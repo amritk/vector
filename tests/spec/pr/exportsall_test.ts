@@ -5,15 +5,15 @@ import { ExportsChange, exportsCheckAll, exportsJudgeAll } from "../../../src/sp
 import { PrReport } from "../../../src/spec/pr/report"
 import { prTestCommit, prTestGit, prTestRemove, prTestRepo, prTestWrite } from "./repo"
 
-/** A contract named `id` on nish/`module`, testing `tested` and leaving `out` out of scope. */
-const exportsallContract = (id: string, module: string, tested: string[], out: string[]): string => {
+/** A contract named `id` on nish/`module`, testing `tested` and leaving `out` out of scope for `reason`. */
+const exportsallContract = (id: string, module: string, tested: string[], out: string[], reason: string): string => {
   const fns: string[] = []
   for (const f of tested) {
     fns.push(`{"name": "${f}", "params": [], "returns": "i32"}`)
   }
   const scope: string[] = []
   for (const o of out) {
-    scope.push(`{"name": "${o}", "reason": "the other spec's"}`)
+    scope.push(`{"name": "${o}", "reason": "${reason}"}`)
   }
   return `{
   "contract": "${id}",
@@ -65,9 +65,9 @@ class ExportsallRow {
 const exportsallRepo = (dir: string): Result<boolean, string> => {
   prTestWrite(dir, "nish/std/h.ts", "export const f0 = (): i32 => 0\n").orReturn()
   prTestWrite(dir, "nish/std/g.ts", "export const g0 = (): i32 => 0\n").orReturn()
-  prTestWrite(dir, "a.json", exportsallContract("a", "h", ["f1"], [])).orReturn()
-  prTestWrite(dir, "b.json", exportsallContract("b", "h", ["f2"], ["f3"])).orReturn()
-  prTestWrite(dir, "c.json", exportsallContract("c", "g", ["g1"], [])).orReturn()
+  prTestWrite(dir, "a.json", exportsallContract("a", "h", ["f1"], [], "")).orReturn()
+  prTestWrite(dir, "b.json", exportsallContract("b", "h", ["f2"], ["f3"], "the other spec's")).orReturn()
+  prTestWrite(dir, "c.json", exportsallContract("c", "g", ["g1"], [], "")).orReturn()
   prTestCommit(dir, "base").orReturn()
   prTestGit(dir, ["checkout", "-q", "-b", "work"]).orReturn()
   prTestWrite(
@@ -92,6 +92,12 @@ const exportsallRows = (dir: string): ExportsallRow[] => [
     "export f2 is added, but the contract",
   ),
   new ExportsallRow("b.json alone leaves f1 uncovered", [`${dir}/b.json`], 1, "export f1 is added, but the contract"),
+  new ExportsallRow(
+    "a.json given twice is still one contract",
+    [`${dir}/a.json`, `${dir}/a.json`],
+    1,
+    "export f2 is added, but the contract neither tests it",
+  ),
   new ExportsallRow("a.json and b.json together cover std/h.ts", [`${dir}/a.json`, `${dir}/b.json`], 0, ""),
   new ExportsallRow("in either order", [`${dir}/b.json`, `${dir}/a.json`], 0, ""),
   new ExportsallRow(
@@ -104,8 +110,8 @@ const exportsallRows = (dir: string): ExportsallRow[] => [
 
 /** exportsJudgeAll on a deleted export: refused when either contract tests it, noted when neither does. */
 const exportsallDeleted = (t: Suite): void => {
-  const a = contractLoad(exportsallContract("a", "h", ["f1"], []), "a")
-  const b = contractLoad(exportsallContract("b", "h", ["f2"], ["f3"]), "b")
+  const a = contractLoad(exportsallContract("a", "h", ["f1"], [], ""), "a")
+  const b = contractLoad(exportsallContract("b", "h", ["f2"], ["f3"], "the other spec's"), "b")
   if (a.isErr() || b.isErr()) {
     t.fail("the contracts load", "")
     return
@@ -122,6 +128,13 @@ const exportsallDeleted = (t: Suite): void => {
     "and one only listed out of scope is a note",
     r.notes.join(" | "),
     "export f3 is deleted; no contract tests it, so its outOfScope entry can go",
+  )
+  const added = new PrReport("exports", "t")
+  exportsJudgeAll(added, [a.value, b.value], [new ExportsChange("f9", "added", "")], "")
+  t.eqStr(
+    "an added export neither contract covers is refused, naming no single contract",
+    added.problems.join(" | "),
+    "export f9 is added, but no contract tests it or lists it in outOfScope with a reason",
   )
 }
 

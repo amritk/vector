@@ -217,6 +217,22 @@ class ExportsModule {
     this.file = file
     this.contracts = [first]
   }
+
+  /**
+   * Whether a contract with id `id` is already in the group: the same
+   * contract given twice is judged once, as one contract.
+   *
+   * @param id the contract's id
+   * @returns true when one of the group's contracts has that id
+   */
+  has(id: string): boolean {
+    for (const c of this.contracts) {
+      if (c.contract === id) {
+        return true
+      }
+    }
+    return false
+  }
 }
 
 /**
@@ -260,8 +276,10 @@ export const exportsCheckAll = (contractPaths: string[], nishRoot: string, base:
     let found = false
     for (const m of modules) {
       if (m.file === file) {
-        m.contracts.push(c)
         found = true
+        if (!m.has(c.contract)) {
+          m.contracts.push(c)
+        }
       }
     }
     if (!found) {
