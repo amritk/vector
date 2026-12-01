@@ -23,8 +23,8 @@
 
 <t>A fixture, not a specification: CRC-32 and Adler-32 over a window of a
 buffer, as nish's std checksum takes them, from spec to a run of that
-module. Each function takes its bytes as
-(buf, off, len), which the interface declares as one bytes parameter.</t>
+module. Each function takes its bytes as (buf, off, len), which the
+interface declares as one bytes parameter.</t>
     </abstract>
   </front>
   <middle>
@@ -49,8 +49,8 @@ bytes.</t>
       <name>Interface</name>
       <sourcecode type="ts-interface"><![CDATA[
 // module: nish/compress/checksum
-export const crc32 = (buf: u8[] /* window */): u32
-export const adler32 = (buf: u8[] /* window */): u32
+export const crc32 = (buf: u8[] /* window */): i64
+export const adler32 = (buf: u8[] /* window */): i64
 export const adler32Update = (adler: u32, buf: u8[] /* window */): u32
 ]]></sourcecode>
     </section>
@@ -66,8 +66,8 @@ and only of those bytes.</t>
       <t anchor="R-ADLER32-UPDATE">adler32Update <bcp14>MUST</bcp14> return the Adler-32 of the bytes an earlier checksum
 covered followed by the window's bytes.</t>
       <sourcecode type="ts-property"><![CDATA[
-// P-ADLER32-SPLIT covers R-ADLER32, R-ADLER32-UPDATE — a checksum continued over a second window is the checksum of both
-forall (a: u8[] /* 0..32 */, b: u8[] /* 0..32 */) => adler32Update(adler32(a), b) === adler32(a.concat(b))
+// P-ADLER32-SPLIT covers R-ADLER32-UPDATE — a checksum continued over a second window is the checksum of both
+forall (a: u8[] /* 0..32 */, b: u8[] /* 0..32 */) => adler32Update(adler32Update(1, a), b) === adler32Update(1, a.concat(b))
 ]]></sourcecode>
     </section>
     <section anchor="check-values">
@@ -188,41 +188,41 @@ only.</t>
     </references>
   </back>
   <!-- ##markdown-source:
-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
-ZlyZUDYk+H8Ttqtc8D9wimVLlQ0AAA==
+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
+LXgym5VrHfJNgn+fMF3FgP8Fb5RRL5wNAAA=
 
 -->
 

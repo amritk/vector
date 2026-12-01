@@ -77,19 +77,27 @@ export const main = (): i32 => {
   )
   t.eqStr("the pinned std satisfies it", windowStdRun(c, program, std), "SATISFIED")
 
-  const crc = "new Crc32().update(toU32(0), buf, off, len)"
+  const crc = "new Crc32().ofRange(buf, off, toI32(toI64(off) + toI64(len)))"
+  const adler = "return toI64(adler32Walk(toU32(1), buf, off, len))"
   const walk = "return adler32Walk(adler, buf, off, len)"
-  const names: string[] = ["crc32 reads from 0", "adler32Update reads from 0", "crc32 reads to the buffer's end"]
-  const froms: string[] = [crc, walk, crc]
+  const names: string[] = [
+    "crc32 reads from 0",
+    "adler32 reads from 0",
+    "adler32Update reads from 0",
+    "crc32 reads to the buffer's end",
+  ]
+  const froms: string[] = [crc, adler, walk, crc]
   const tos: string[] = [
-    "new Crc32().update(toU32(0), buf, 0, len)",
+    "new Crc32().ofRange(buf, 0, len)",
+    "return toI64(adler32Walk(toU32(1), buf, 0, len))",
     "return adler32Walk(adler, buf, 0, len)",
-    "new Crc32().update(toU32(0), buf, off, buf.length - off)",
+    "new Crc32().ofRange(buf, off, toI32(buf.length))",
   ]
   const want: string[] = [
-    'V1: expected "3421780262", got "129283310"',
-    'V3: expected "300286872", got "398722137"\nV5: expected "519570622", got "546047367"\nP-ADLER32-SPLIT: sample 1 of 33 (len(a) = 11, len(b) = 11): the assertion is false',
-    'V1: expected "3421780262", got "3709140582"\nV2: expected "0", got "1434484544"',
+    "V1: expected 3421780262, got 129283310",
+    "V3: expected 300286872, got 398722137",
+    'V5: expected "519570622", got "546047367"\nP-ADLER32-SPLIT: sample 1 of 33 (len(a) = 11, len(b) = 11): the assertion is false',
+    "V1: expected 3421780262, got 3709140582\nV2: expected 0, got 1434484544",
   ]
   for (let i = 0; i < names.length; i++) {
     const mutant = windowStdMutate(std, froms[i], tos[i])

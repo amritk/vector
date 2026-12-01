@@ -26,7 +26,7 @@ From a clone of [amritk/vector](https://github.com/amritk/vector):
 
 <!-- illustrative -->
 ```sh
-bash scripts/fetch-nish.sh   # nish 0.39.0, into .nish/
+bash scripts/fetch-nish.sh   # nish 0.54.0, into .nish/
 bash scripts/fetch-z3.sh     # z3 4.16.0, into .z3/
 npm ci
 ```
@@ -50,7 +50,7 @@ Then check the binary. `--version` prints its version:
 
 <!-- x-release-please-start-version -->
 ```text
-vector 0.6.1
+vector 0.7.0
 ```
 <!-- x-release-please-end -->
 
@@ -62,7 +62,7 @@ and `--help` lists the commands:
 
 <!-- x-release-please-start-version -->
 ```text
-vector 0.6.1  Prove small programs correct, and hold implementations to their specs
+vector 0.7.0  Prove small programs correct, and hold implementations to their specs
 
 usage: vector <command> [flags]
 

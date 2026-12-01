@@ -9,8 +9,8 @@
       <name>Interface</name>
       <sourcecode type="ts-interface"><![CDATA[
 // module: nish/crypto/ed25519
-export const ed25519PublicKey = (seed: u8[]): u8[] | null
-export const ed25519Sign = (seed: u8[], msg: u8[]): u8[] | null
+export const ed25519PublicKey = (seed: Secret<u8[]>): u8[] | null
+export const ed25519Sign = (seed: Secret<u8[]>, msg: u8[]): u8[] | null
 export const ed25519Verify = (pub: u8[], msg: u8[], sig: u8[]): boolean
 ]]></sourcecode>
     </section>
