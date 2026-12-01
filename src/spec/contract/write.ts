@@ -20,18 +20,18 @@ import {
   ExprKind,
   ForallVar,
   Iterate,
-  LitKind,
   Literal,
+  LitKind,
   NameOverride,
   OutOfScope,
   SourceDecl,
   Tail,
   Tolerance,
   Truncate,
-  VectorSource,
-  VectorSourceKind,
   typesIsWords,
   typesWordsKey,
+  VectorSource,
+  VectorSourceKind,
 } from "./types"
 import { vocabLanguages } from "./vocab"
 

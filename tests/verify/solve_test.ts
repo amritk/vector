@@ -2,21 +2,21 @@ import { Suite } from "nish/testing"
 import { newJsonDocument, readJsonFile } from "../../src/core/json"
 import { runZ3 } from "../../src/core/z3"
 import {
-  STATUS_PROVEN,
-  STATUS_REFUTED,
   dashInputs,
   dashWrap,
   renderDashboard,
+  STATUS_PROVEN,
+  STATUS_REFUTED,
   verdictStatus,
 } from "../../src/verify/emit/dashboard"
 import { checkConformance } from "../../src/verify/emit/float64"
 import { EXPR_CALL, EXPR_VAR, LangExpr, Program } from "../../src/verify/lang/ast"
 import { typecheckProgram } from "../../src/verify/lang/check"
 import { readProgram } from "../../src/verify/lang/read"
-import { SmtEmitter, SmtScope, buildVerificationScript, smtPreamble, smtVarName } from "../../src/verify/smt/script"
-import { Counterexample } from "../../src/verify/solve/report"
+import { buildVerificationScript, SmtEmitter, SmtScope, smtPreamble, smtVarName } from "../../src/verify/smt/script"
 import {
   assembleReport,
+  Counterexample,
   signatureOf,
   solveIsModelRefusal,
   solveProgram,

@@ -16,7 +16,7 @@
 
 import { charsCodePointAt, charsFromCodePoint, charsIsStringText, charsIsWordList, charsSequenceLength } from "./chars"
 import { contractF64Bits, contractF64Overflows, contractF64Parse } from "./f64"
-import { FnSig, LitKind, Literal, Param, typesWordsKind } from "./types"
+import { FnSig, Literal, LitKind, Param, typesWordsKind } from "./types"
 import { typeIntBase, typeLiteralFits, typeOfLiteral } from "./typing"
 import { vocabBaseOf, vocabIsJsonSafe, vocabIsWordType, vocabValueType } from "./vocab"
 

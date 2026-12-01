@@ -6,7 +6,7 @@
 
 import { splitWhitespace } from "nish/text"
 import { CheckContext, CheckNote, CheckReport, CheckSampleStat, CheckSourceRun, checkSamplesOf } from "../check"
-import { Clause, ClauseKind, Contract, LitKind, Literal, VectorSourceKind } from "../contract/types"
+import { Clause, ClauseKind, Contract, Literal, LitKind, VectorSourceKind } from "../contract/types"
 import { gateResultApart } from "../gates/provenance"
 import { gateRunCommands } from "../gates/run"
 import { sourceDecls, sourceMainId } from "../source/load"

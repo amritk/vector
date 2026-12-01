@@ -4,16 +4,16 @@ import { runZ3 } from "../../src/core/z3"
 import { findFloat64Delta } from "../../src/verify/emit/float64"
 import { outJsonRender } from "../../src/verify/emit/outjson"
 import {
+  assembleDiffs,
   DIFF_DIFFERENT,
   DIFF_EQUIVALENT,
   DIFF_INVALID,
   DiffOutcome,
-  FunctionPair,
-  assembleDiffs,
   diffOutcomeJson,
   diffPrograms,
   diffReportJson,
   emitDiffScript,
+  FunctionPair,
   pairFunctions,
   renderDiffSummary,
 } from "../../src/verify/equiv/diff"

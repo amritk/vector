@@ -20,12 +20,12 @@ import {
   replayWitness,
 } from "../../src/verify/solve/replay"
 import {
+  assembleReport,
   CLAUSE_PROVEN,
   CLAUSE_REFUTED,
   CLAUSE_UNKNOWN,
   ClauseVerdict,
   Counterexample,
-  assembleReport,
 } from "../../src/verify/solve/report"
 import { BCase, bBin, bCall, bIte, bNum, bProgram, bUn, bVar } from "./build"
 

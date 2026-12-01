@@ -1,7 +1,7 @@
 import { Suite } from "nish/testing"
 import {
-  F64Env,
   checkConformance,
+  F64Env,
   f64Render,
   findFloat64Delta,
   float64Outcome,

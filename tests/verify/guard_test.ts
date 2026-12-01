@@ -3,7 +3,7 @@ import { split } from "nish/text"
 import { verifyExitCode } from "../../src/cli/verify"
 import { Program } from "../../src/verify/lang/ast"
 import { REPLAY_NOT_REPLAYED } from "../../src/verify/solve/replay"
-import { VerifyReport, solveProgram } from "../../src/verify/solve/report"
+import { solveProgram, VerifyReport } from "../../src/verify/solve/report"
 import { OUTCOME_PROVEN, OUTCOME_REFUTED, verifyReportOutcome } from "../../src/verify/verify"
 import { BCase, bBin, bCall, bIte, bNum, bProgram, bVar } from "./build"
 

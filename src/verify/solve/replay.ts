@@ -15,7 +15,7 @@
 
 import { wrappingAdd, wrappingSub } from "nish:unsafe"
 import { trim } from "nish/text"
-import { Sexp, parseSexp } from "../../core/smt"
+import { parseSexp, Sexp } from "../../core/smt"
 import { VOCAB_JSON_SAFE_MAX } from "../../spec/contract/vocab"
 import { OutJson, outJsonString } from "../emit/outjson"
 import {

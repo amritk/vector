@@ -8,16 +8,16 @@ import { runProcess } from "../../src/core/process"
 import { QueryAnswer } from "../../src/core/smt"
 import { resolveZ3 } from "../../src/core/z3"
 import { verdictStatus } from "../../src/verify/emit/dashboard"
-import { QUERY_REACHABLE, QUERY_TRIVIAL, buildVerificationScript } from "../../src/verify/smt/script"
-import { CLAUSE_REFUTED, VerifyReport, assembleReport, solveIsModelRefusal } from "../../src/verify/solve/report"
+import { buildVerificationScript, QUERY_REACHABLE, QUERY_TRIVIAL } from "../../src/verify/smt/script"
+import { assembleReport, CLAUSE_REFUTED, solveIsModelRefusal, VerifyReport } from "../../src/verify/solve/report"
 import {
+  collectFeedbackItems,
   FeedbackItem,
   OUTCOME_ERROR,
   OUTCOME_INVALID,
   OUTCOME_PROVEN,
   OUTCOME_REFUTED,
   OUTCOME_UNKNOWN,
-  collectFeedbackItems,
 } from "../../src/verify/verify"
 import { BCase, bBin, bCall, bNone, bNum, bProgram, bRemoveTree, bSolve, bVar, bVerify } from "./build"
 

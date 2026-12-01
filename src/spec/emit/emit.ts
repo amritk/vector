@@ -15,11 +15,21 @@
  *     emitted.
  */
 
-import { Sample, SampleTable, checkSamplesOf } from "../check"
+import { checkSamplesOf, Sample, SampleTable } from "../check"
 import { capacityNish, capacityParse } from "../contract/capacity"
 import { shapeNishModuleFile } from "../contract/shape"
-import { ClauseKind, ExprKind, LitKind, typesIsWindow, typesIsWords } from "../contract/types"
-import { Clause, Contract, Expr, FnSig, Literal } from "../contract/types"
+import {
+  Clause,
+  ClauseKind,
+  Contract,
+  Expr,
+  ExprKind,
+  FnSig,
+  Literal,
+  LitKind,
+  typesIsWindow,
+  typesIsWords,
+} from "../contract/types"
 import { TypeEnv, typeCallsIn, typeEnvBind, typeIntBase, typeOf } from "../contract/typing"
 import {
   vocabBaseOf,
@@ -857,7 +867,7 @@ const emitSourceName = (c: Contract, id: string | null): string => {
   }
   const main = c.source.main
   if (id === null || (main !== null && id === main)) {
-    return c.source.rfc > 0 ? `RFC ${c.source.rfc}` : main ?? "the spec"
+    return c.source.rfc > 0 ? `RFC ${c.source.rfc}` : (main ?? "the spec")
   }
   return id
 }

@@ -3,6 +3,7 @@ import { QueryAnswer } from "../../src/core/smt"
 import { Float64Delta } from "../../src/verify/emit/float64"
 import { outJsonRender } from "../../src/verify/emit/outjson"
 import {
+  assembleDiffs,
   CHECK_NONE,
   CHECK_UNKNOWN,
   CHECK_WITNESS,
@@ -12,16 +13,15 @@ import {
   DIFF_UNDECIDED,
   DiffCheck,
   DiffQuery,
-  Float64Diff,
-  FunctionPair,
-  MatchedFunctionDiff,
-  ProgramDiffReport,
-  assembleDiffs,
   diffDecide,
   diffPairStatus,
   diffReplayWitnesses,
   diffReportJson,
   emitDiffScript,
+  Float64Diff,
+  FunctionPair,
+  MatchedFunctionDiff,
+  ProgramDiffReport,
   pairFunctions,
   renderDiffSummary,
 } from "../../src/verify/equiv/diff"

@@ -13,6 +13,7 @@ import { FnUnit, Program } from "../lang/ast"
 import { RESULT_NAME } from "../lang/check"
 import { prettyMath } from "../lang/pretty"
 import {
+  buildVerificationScript,
   QUERY_DIV,
   QUERY_ENSURES,
   QUERY_PRE,
@@ -20,7 +21,6 @@ import {
   QUERY_REACHABLE,
   QUERY_TRIVIAL,
   SmtQuery,
-  buildVerificationScript,
   smtVarName,
 } from "../smt/script"
 

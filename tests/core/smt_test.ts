@@ -1,10 +1,10 @@
 import { Suite } from "nish/testing"
 import {
-  QueryAnswer,
   normalizeValue,
   parseModel,
   parseSexp,
   parseZ3Output,
+  QueryAnswer,
   renderSexp,
   smtErrors,
 } from "../../src/core/smt"

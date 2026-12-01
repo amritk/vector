@@ -1,9 +1,9 @@
 import { Suite } from "nish/testing"
 import { joinPath, makeTempDir } from "../../../src/core/fs"
 import { runProcess } from "../../../src/core/process"
-import { Sample, SampleTable, checkAddSample } from "../../../src/spec/check"
+import { checkAddSample, Sample, SampleTable } from "../../../src/spec/check"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
-import { Contract, LitKind, Literal } from "../../../src/spec/contract/types"
+import { Contract, Literal, LitKind } from "../../../src/spec/contract/types"
 import { EmitOptions } from "../../../src/spec/emit/emit"
 import { emitParsePackages, emitResolveModules } from "../../../src/spec/emit/packages"
 import {

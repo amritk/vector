@@ -1,7 +1,7 @@
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
 import { contractParse } from "../../../src/spec/contract/read"
-import { Contract, Expr, LitKind, Literal } from "../../../src/spec/contract/types"
+import { Contract, Expr, Literal, LitKind } from "../../../src/spec/contract/types"
 import {
   TypeEnv,
   typeAssignable,
@@ -85,7 +85,7 @@ const typingOfWith = (expr: string, nType: string): string => {
   typeEnvBind(env, "n", nType)
   const errors: string[] = []
   const ty = typeOf(e, env, "assert", errors)
-  return errors.length > 0 ? errors.join("\n") : ty ?? "null"
+  return errors.length > 0 ? errors.join("\n") : (ty ?? "null")
 }
 
 /** Expression types and the errors typeOf reports. */

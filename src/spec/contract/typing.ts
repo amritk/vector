@@ -5,8 +5,7 @@
  * its path, and gives null for an expression it cannot type.
  */
 
-import { ExprKind, LitKind, typesIsWords, typesWordsKey } from "./types"
-import { Expr, FnSig, Literal } from "./types"
+import { Expr, ExprKind, FnSig, Literal, LitKind, typesIsWords, typesWordsKey } from "./types"
 import {
   VOCAB_SECRET_FORM,
   vocabBaseOf,

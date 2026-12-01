@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { charsCodePointAt, charsSequenceLength } from "../../../src/spec/contract/chars"
-import { RawKind, RawLiteral, literalsSettle } from "../../../src/spec/contract/literals"
+import { literalsSettle, RawKind, RawLiteral } from "../../../src/spec/contract/literals"
 
 /** Whether index `i` of `s` reads as U+FFFD, one byte long: the out-of-range answer. */
 const guardsOutOfRange = (s: string, i: i32): boolean =>

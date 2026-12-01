@@ -23,7 +23,7 @@ import { LoadedSource, SourceSet, sourceFind } from "../source/load"
 import { RfcSection, rfcNormalize, rfcOwnSpans } from "../source/rfc"
 import { XmlDocument, xmlDocParse } from "../xml/doc"
 import { XmlNode, xmlAttr, xmlElements } from "../xml/reader"
-import { gateCiteLabel, gateCitedSection, gatePlace, gateQuoteMissing, gateSources } from "./cite"
+import { gateCitedSection, gateCiteLabel, gatePlace, gateQuoteMissing, gateSources } from "./cite"
 import { gateIssue, gateWarn } from "./note"
 import { gateKeywordName, gateKeywordUses, gateParagraphStarts, gateSentenceSpan } from "./text"
 

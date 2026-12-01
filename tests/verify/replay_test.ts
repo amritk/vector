@@ -6,10 +6,10 @@ import {
   CHECK_WITNESS,
   DIFF_MISMATCH,
   DiffCheck,
-  MatchedFunctionDiff,
-  ProgramDiffReport,
   diffDecide,
   diffReplayWitnesses,
+  MatchedFunctionDiff,
+  ProgramDiffReport,
   pairFunctions,
 } from "../../src/verify/equiv/diff"
 import { FnUnit, Program, programFunctionIndex } from "../../src/verify/lang/ast"

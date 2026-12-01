@@ -6,7 +6,7 @@
 import { toHex, utf8Bytes } from "../../core/hex"
 import { charsCodePointAt, charsIsControl, charsSequenceLength } from "../contract/chars"
 import { contractF64Bits, contractF64Parse } from "../contract/f64"
-import { LitKind, Literal } from "../contract/types"
+import { Literal, LitKind } from "../contract/types"
 import { vocabCompareDecimal, vocabFitsInt } from "../contract/vocab"
 
 /**

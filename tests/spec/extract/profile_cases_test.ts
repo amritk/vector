@@ -7,8 +7,8 @@ import { contractFromJson } from "../../../src/spec/contract/read"
 import {
   Clause,
   Contract,
-  LitKind,
   Literal,
+  LitKind,
   Requirement,
   VectorSource,
   VectorSourceKind,

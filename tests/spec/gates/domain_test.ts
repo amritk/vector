@@ -1,5 +1,5 @@
 import { Suite } from "nish/testing"
-import { CheckContext, Sample, checkSamplesOf } from "../../../src/spec/check"
+import { CheckContext, checkSamplesOf, Sample } from "../../../src/spec/check"
 import { contractParse } from "../../../src/spec/contract/read"
 import { gateDomain } from "../../../src/spec/gates/domain"
 import { sampleParseInt } from "../../../src/spec/sample/ints"

@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
-import { LitKind, Literal } from "../../../src/spec/contract/types"
+import { Literal, LitKind } from "../../../src/spec/contract/types"
 import {
   emitClauseFn,
   emitNishType,

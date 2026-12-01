@@ -11,7 +11,7 @@
 
 import { dirname, joinPath } from "./fs"
 import { ProcessResult, runProcess } from "./process"
-import { QueryAnswer, parseZ3Output, smtErrors } from "./smt"
+import { parseZ3Output, QueryAnswer, smtErrors } from "./smt"
 
 const Z3_BASE_TIMEOUT_MS: i32 = 60000
 const Z3_PER_QUERY_MS: i32 = 3000

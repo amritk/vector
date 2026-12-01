@@ -7,10 +7,10 @@ import {
   CheckReport,
   CheckSampleStat,
   CheckSourceRun,
-  Sample,
-  SampleTable,
   checkAddSample,
   checkContract,
+  Sample,
+  SampleTable,
 } from "../../../src/spec/check"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
 import { contractParse } from "../../../src/spec/contract/read"

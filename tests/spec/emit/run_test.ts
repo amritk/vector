@@ -2,9 +2,9 @@ import { Suite } from "nish/testing"
 import { replaceAll, splitLines } from "nish/text"
 import { makeTempDir } from "../../../src/core/fs"
 import { runProcess } from "../../../src/core/process"
-import { Sample, SampleTable, checkAddSample } from "../../../src/spec/check"
+import { checkAddSample, Sample, SampleTable } from "../../../src/spec/check"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
-import { Contract, LitKind, Literal, Truncate } from "../../../src/spec/contract/types"
+import { Contract, Literal, LitKind, Truncate } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram } from "../../../src/spec/emit/emit"
 import {
   RunClause,
