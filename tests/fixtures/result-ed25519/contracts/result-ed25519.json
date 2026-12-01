@@ -55,7 +55,7 @@
       "params": [
         {
           "name": "seed",
-          "type": "bytes"
+          "type": "secret-bytes"
         }
       ],
       "returns": "bytes?"
@@ -65,7 +65,7 @@
       "params": [
         {
           "name": "seed",
-          "type": "bytes"
+          "type": "secret-bytes"
         },
         {
           "name": "msg",

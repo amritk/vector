@@ -33,8 +33,8 @@ bytes.
 
 ~~~ ts-interface
 // module: nish/compress/checksum
-export const crc32 = (buf: u8[] /* window */): u32
-export const adler32 = (buf: u8[] /* window */): u32
+export const crc32 = (buf: u8[] /* window */): i64
+export const adler32 = (buf: u8[] /* window */): i64
 export const adler32Update = (adler: u32, buf: u8[] /* window */): u32
 ~~~
 
@@ -55,8 +55,8 @@ covered followed by the window's bytes.
 {: #R-ADLER32-UPDATE}
 
 ~~~ ts-property
-// P-ADLER32-SPLIT covers R-ADLER32, R-ADLER32-UPDATE — a checksum continued over a second window is the checksum of both
-forall (a: u8[] /* 0..32 */, b: u8[] /* 0..32 */) => adler32Update(adler32(a), b) === adler32(a.concat(b))
+// P-ADLER32-SPLIT covers R-ADLER32-UPDATE — a checksum continued over a second window is the checksum of both
+forall (a: u8[] /* 0..32 */, b: u8[] /* 0..32 */) => adler32Update(adler32Update(1, a), b) === adler32Update(1, a.concat(b))
 ~~~
 
 # Check values {#check-values}

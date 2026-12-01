@@ -43,14 +43,14 @@
       "params": [
         {
           "name": "secretKey",
-          "type": "bytes"
+          "type": "secret-bytes"
         },
         {
           "name": "message",
           "type": "bytes"
         }
       ],
-      "returns": "bytes"
+      "returns": "bytes?"
     }
   ],
   "clauses": [
