@@ -9,11 +9,17 @@ import {
   contractsOf,
   exitCode,
   formatSite,
+  packageOf,
   parseDiagnostics,
   refusalSite,
   reportSites,
+  stdPanicCallee,
   summarize,
 } from "./no-panic.mjs";
+
+/** An NL2458 as nish 0.54 prints it, for a call into a std function's own panic. */
+const stdCall = (callee, at = "std/compress/checksum.ts:91:5") =>
+  `This call to \`${callee}\` may panic: it reaches the \`panic\` site at ${at}, outside the no-panic scope this call is in, where nothing the caller proves can remove it`;
 
 /** An NL3011 as the compiler prints it, for a std module it lacks. */
 const NO_STD = "Module `nish/hex` is not part of the standard library";
@@ -93,7 +99,7 @@ const report = (...panics) => ({
   functions: [{ name: "f", module: "src/b.ts", line: 1, panics }],
 });
 
-test("reportSites leaves out OOM and proven sites, and keeps every other", () => {
+test("reportSites leaves out OOM, proven and allowed unchecked sites, and keeps every other", () => {
   const rows = [
     [{ kind: "oom", line: 2, column: 1, allowed: true }, false],
     [{ kind: "oom", line: 2, column: 1 }, false],
@@ -102,6 +108,11 @@ test("reportSites leaves out OOM and proven sites, and keeps every other", () =>
     [{ kind: "index", line: 4, column: 9 }, true],
     [{ kind: "overflow", line: 4, column: 9, allowed: true }, true],
     [{ kind: "divide", line: 4, column: 9, proven: "yes" }, true],
+    [{ kind: "unchecked", line: 6, column: 3, allowed: true }, false],
+    [{ kind: "unchecked", line: 6, column: 3, allowed: false }, true],
+    [{ kind: "unchecked", line: 6, column: 3 }, true],
+    [{ kind: "unchecked", line: 6, column: 3, allowed: "yes" }, true],
+    [{ kind: "index", line: 6, column: 3, allowed: true }, true],
   ];
   for (const [p, kept] of rows) {
     const sites = reportSites(report(p));
@@ -245,6 +256,87 @@ test("classifyCompile: a missing import is skipped, with its reason", () => {
     }).outcome,
     "skipped",
   );
+});
+
+test("stdPanicCallee names a listed std function reached in its own file, and nothing else", () => {
+  assert.equal(
+    stdPanicCallee(diag("NL2458", stdCall("adler32Update"))),
+    "adler32Update",
+  );
+  for (const d of [
+    // another callee, even one in the same std file
+    diag("NL2458", stdCall("crc32")),
+    diag("NL2458", stdCall("adler32UpdateX")),
+    // the listed callee, reaching a site in another file
+    diag("NL2458", stdCall("adler32Update", "std/compress/inflate.ts:91:5")),
+    diag("NL2458", stdCall("adler32Update", "src/a.ts:91:5")),
+    // another kind of site, another code, a warning
+    diag(
+      "NL2458",
+      stdCall("adler32Update").replace("`panic` site", "`index` site"),
+    ),
+    diag("NL2457", stdCall("adler32Update")),
+    diag("NL2458", stdCall("adler32Update"), { severity: "warning" }),
+    diag("NL2458", `see: ${stdCall("adler32Update")}`),
+  ]) {
+    assert.equal(stdPanicCallee(d), null, JSON.stringify(d));
+  }
+});
+
+test("classifyCompile: a test whose only refusals are std-contract calls is skipped, with the call", () => {
+  const c = classifyCompile(
+    {
+      status: 1,
+      diags: [
+        diag("NL2458", stdCall("adler32Update"), { line: 66, column: 18 }),
+      ],
+      report: null,
+    },
+    () => "L",
+  );
+  assert.equal(c.outcome, "skipped");
+  assert.equal(
+    c.reason,
+    "L:66:18: calls `adler32Update`, which panics by its std contract",
+  );
+  // Beside any other site, the other site is a panic and the std call is not
+  // listed with it.
+  for (const other of [
+    diag("NL2457", "`index` may panic here"),
+    diag("NL2458", stdCall("crc32")),
+    diag("NL2458", stdCall("adler32Update", "src/a.ts:1:1")),
+  ]) {
+    const p = classifyCompile({
+      status: 1,
+      diags: [diag("NL2458", stdCall("adler32Update")), other],
+      report: null,
+    });
+    assert.equal(p.outcome, "panics", other.message);
+    assert.equal(p.sites.length, 1);
+  }
+  // Beside any other error, it fails.
+  assert.equal(
+    classifyCompile({
+      status: 1,
+      diags: [
+        diag("NL2458", stdCall("adler32Update")),
+        diag("NL2117", "expected u8"),
+      ],
+      report: null,
+    }).outcome,
+    "failed",
+  );
+  // In vector's own build it is no excuse: a required build that is skipped fails.
+  const s = summarize(
+    classifyCompile({
+      status: 1,
+      diags: [diag("NL2458", stdCall("adler32Update"))],
+      report: null,
+    }),
+    [],
+  );
+  assert.equal(s.failures.length, 1);
+  assert.equal(s.exit, 1);
 });
 
 test("classifyCompile: a panic beside a missing import is still a panic", () => {
@@ -436,4 +528,17 @@ test("summarize: a test's panics fail, a std skip skips, and each is counted", (
     ]).exit,
     1,
   );
+});
+
+test("packageOf: src, except a fixture contract whose function only a fixture package defines", () => {
+  for (const [contract, pkg] of [
+    ["contracts/vector-core-hex.json", "src"],
+    ["tests/fixtures/iterate-emit/contracts/sha256-chain.json", "src"],
+    [
+      "tests/fixtures/iterate-emit/contracts/sha256-pair.json",
+      "tests/fixtures/nish/vector",
+    ],
+    ["iterate-emit/contracts/sha256-pair.json", "src"],
+  ])
+    assert.equal(packageOf(contract), pkg, contract);
 });

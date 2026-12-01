@@ -8,18 +8,24 @@
 //
 //   1. builds src/main.ts with NISH_BIN and --emit-panics;
 //   2. emits every contracts/*.json and tests/fixtures/**/contracts/*.json
-//      (not *.survivors.json) with `vector spec emit ... --package vector=src`;
+//      (not *.survivors.json) with `vector spec emit ... --package vector=src`,
+//      or, for a fixture contract that calls a function only the fixture
+//      packages define, the nish one `packageOf` names;
 //   3. compiles each emitted test with NISH_BIN and --emit-panics.
 //
 // A panic site is read from the compiler's refusal (NL2457 for a site in the
 // module, NL2458 for a call that reaches one), since a refused build writes no
 // --emit-panics report, and from the report when it is written: there, any
-// site that is not proven and is not out of memory. Each prints as
-// `file:line:col kind`.
+// site that is not proven, not out of memory, and not an `unchecked` access
+// the report marks allowed (an `uncheckedGet` or `uncheckedSet` from
+// `nish:unsafe`, written at the site, which the default rule accepts). Each
+// prints as `file:line:col kind`.
 //
 // Skipped, with the reason, never failed: a contract spec emit refuses (exit
-// 1: fixtures built to be refused), and an emitted test whose `nish/<module>`
-// import the std does not provide (no such module, or no such export). Failed:
+// 1: fixtures built to be refused), an emitted test whose `nish/<module>`
+// import the std does not provide (no such module, or no such export), and
+// one whose only refusals are calls to a std function that panics by its own
+// contract (`STD_PANICS`), which no caller can prove away. Failed:
 // vector's own build unless it is clean, a panic site, a spec emit exit other
 // than 0 or 1, any other compile error (a missing vector-package module or
 // export among them), or no test compiled at all. Exit 0 when nothing failed,
@@ -27,7 +33,9 @@
 // compiler).
 //
 // A limit: a test skipped for a missing std import is not compiled, so a panic
-// site in it is not seen. Only a test that compiles is held to the rule.
+// site in it is not seen. Only a test that compiles is held to the rule; one
+// skipped for a `STD_PANICS` call had every other site refused alongside it,
+// so it is skipped only when there is none.
 
 import { spawnSync } from "node:child_process";
 import {
@@ -50,6 +58,46 @@ const NO_EXPORT = "NL2376";
 /** What a skip needs the message to say: a `nish/<module>` the std lacks, or lacks an export of. */
 const STD_MISSING =
   /^Module `nish\/[^`]+` (is not part of the standard library|has no exported )/;
+
+/**
+ * The fixture contracts that call a function vector's src does not export,
+ * each with the nish fixture package that defines it (as the go, python, rust
+ * and typescript fixture packages do).
+ */
+const FIXTURE_PACKAGES = new Map([
+  [
+    "tests/fixtures/iterate-emit/contracts/sha256-pair.json",
+    "tests/fixtures/nish/vector",
+  ],
+]);
+
+/**
+ * The std functions that panic by their own contract, each with the std file
+ * its `panic` is in: a call to one reaches a site the caller cannot prove away
+ * (NL2458 says "nothing the caller proves can remove it"), so a test of it
+ * cannot build under the default rule however it is written. nish 0.54's
+ * `adler32Update` panics on a window outside its array, where `crc32`,
+ * `adler32` and `adler32Range` answer -1.
+ */
+const STD_PANICS = new Map([["adler32Update", "std/compress/checksum.ts"]]);
+
+/**
+ * The std function a refusal diagnostic's call is to, when it is one of
+ * `STD_PANICS` and the site it reaches is in that function's std file; null
+ * otherwise.
+ */
+export const stdPanicCallee = (d) => {
+  if (d.severity !== "error" || d.code !== PANIC_CALL) return null;
+  const m =
+    /^This call to `([^`]+)` may panic: it reaches the `panic` site at ([^:\s]+):/.exec(
+      d.message,
+    );
+  if (m === null) return null;
+  return STD_PANICS.get(m[1]) === m[2] ? m[1] : null;
+};
+
+/** The directory `contract`'s emitted test takes as the `vector` package: src, unless it is a fixture's. */
+export const packageOf = (contract) => FIXTURE_PACKAGES.get(contract) ?? "src";
 
 /**
  * The diagnostics in `--json` output, one JSON object per line; a line that is
@@ -92,13 +140,16 @@ export const refusalSite = (d) => {
 /**
  * The sites an --emit-panics report (its parsed JSON) leaves unproven, other
  * than out of memory, as `{ file, line, column, kind }`. A site counts as
- * proven only when the report says `proven: true`; `allowed` relaxes nothing.
+ * proven only when the report says `proven: true`. `allowed: true` passes an
+ * `unchecked` site alone: an `uncheckedGet` or `uncheckedSet` written at the
+ * site, which the default rule accepts; on any other kind it relaxes nothing.
  */
 export const reportSites = (report) => {
   const out = [];
   for (const f of report?.functions ?? []) {
     for (const p of f.panics ?? []) {
       if (p.kind === "oom" || p.proven === true) continue;
+      if (p.kind === "unchecked" && p.allowed === true) continue;
       out.push({
         file: f.module,
         line: p.line,
@@ -154,11 +205,13 @@ export const classifyCompile = (
   }
   const errors = diags.filter((d) => d.severity === "error");
   const sites = [];
+  const stdCalls = [];
   const missing = [];
   const other = [];
   for (const d of errors) {
     const s = refusalSite(d);
-    if (s !== null) sites.push(s);
+    if (stdPanicCallee(d) !== null) stdCalls.push(d);
+    else if (s !== null) sites.push(s);
     else if (
       (d.code === NO_MODULE || d.code === NO_EXPORT) &&
       STD_MISSING.test(d.message)
@@ -178,6 +231,14 @@ export const classifyCompile = (
     };
   }
   if (sites.length > 0) return { outcome: "panics", sites, reason: "" };
+  if (missing.length === 0) {
+    const d = stdCalls[0];
+    return {
+      outcome: "skipped",
+      sites,
+      reason: `${label(d.file)}:${d.line}:${d.column}: calls \`${stdPanicCallee(d)}\`, which panics by its std contract`,
+    };
+  }
   const m = missing[0];
   return {
     outcome: "skipped",
@@ -342,7 +403,15 @@ const main = () => {
     mkdirSync(path.dirname(test), { recursive: true });
     const em = spawnSync(
       vector,
-      ["spec", "emit", contract, "--package", "vector=src", "-o", test],
+      [
+        "spec",
+        "emit",
+        contract,
+        "--package",
+        `vector=${packageOf(contract)}`,
+        "-o",
+        test,
+      ],
       { cwd: root, encoding: "utf8" },
     );
     const emit = classifyEmit(em.status, em.stderr ?? "");
