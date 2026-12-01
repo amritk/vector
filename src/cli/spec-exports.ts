@@ -1,14 +1,16 @@
 /**
  * `cli/spec-exports` — `vector spec exports`: refuse a new export its contract does not cover.
  *
- * Every export the change adds to or changes in the contract's target module
- * is one the contract tests or lists out of scope (`spec/pr/exports`).
+ * Every export the change adds to or changes in a contract's target module
+ * is one a contract targeting that module tests or lists out of scope
+ * (`spec/pr/exports`). Several contracts may be given: a module two of them
+ * target is judged on what they cover together.
  */
 
 import { Cli, CliArgument, CliFlag, ParseResult } from "nish/cli-args"
 import { report, usageError } from "../core/diag"
 import { prCliBase, prCliFinish, prCliFormat } from "../spec/pr/cli"
-import { exportsCheck } from "../spec/pr/exports"
+import { exportsCheckAll } from "../spec/pr/exports"
 
 /** The id `vector spec exports` is parsed to. */
 export const SPEC_EXPORTS_ID: i32 = 9
@@ -21,8 +23,8 @@ export class SpecExportsCommand {
   nishRootFlag: CliFlag
   /** The `--format <f>` flag. */
   formatFlag: CliFlag
-  /** The `<contract.json>` argument. */
-  contractJsonArg: CliArgument
+  /** The `<contracts.json...>` argument. */
+  contractsArg: CliArgument
 
   /**
    * Holds what `registerSpecExports` declared for `vector spec exports`.
@@ -30,13 +32,13 @@ export class SpecExportsCommand {
    * @param baseFlag the `--base <ref>` flag
    * @param nishRootFlag the `--nish-root <dir>` flag
    * @param formatFlag the `--format <f>` flag
-   * @param contractJsonArg the `<contract.json>` argument
+   * @param contractsArg the `<contracts.json...>` argument
    */
-  constructor(baseFlag: CliFlag, nishRootFlag: CliFlag, formatFlag: CliFlag, contractJsonArg: CliArgument) {
+  constructor(baseFlag: CliFlag, nishRootFlag: CliFlag, formatFlag: CliFlag, contractsArg: CliArgument) {
     this.baseFlag = baseFlag
     this.nishRootFlag = nishRootFlag
     this.formatFlag = formatFlag
-    this.contractJsonArg = contractJsonArg
+    this.contractsArg = contractsArg
   }
 
   /**
@@ -59,8 +61,11 @@ export class SpecExportsCommand {
     if (root === null) {
       return report(usageError("spec exports: --nish-root <dir> is required: the nish checkout holding the module"))
     }
-    const contract = r.readPositional(this.contractJsonArg) ?? ""
-    return prCliFinish("spec exports", exportsCheck(contract, root, base.value), format.value)
+    return prCliFinish(
+      "spec exports",
+      exportsCheckAll(r.readPositionals(this.contractsArg), root, base.value),
+      format.value,
+    )
   }
 }
 
@@ -81,6 +86,8 @@ export const registerSpecExports = (cli: Cli, parent: i32): Result<SpecExportsCo
     .tryFlag(handle, "--nish-root <dir>", "a nish checkout: finds the module and the compiler")
     .orReturn()
   const formatFlag = cli.tryFlag(handle, "--format <f>", "text (default), markdown (a PR comment) or json").orReturn()
-  const contractJsonArg = cli.tryArgument(handle, "<contract.json>", "the contract").orReturn()
-  return Ok(new SpecExportsCommand(baseFlag, nishRootFlag, formatFlag, contractJsonArg))
+  const contractsArg = cli
+    .tryArgument(handle, "<contracts.json...>", "the contracts; a module several target is judged on all of them")
+    .orReturn()
+  return Ok(new SpecExportsCommand(baseFlag, nishRootFlag, formatFlag, contractsArg))
 }
