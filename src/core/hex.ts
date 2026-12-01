@@ -25,10 +25,10 @@ export const toHex = (bytes: u8[]): string => {
 /**
  * Writes `n` bytes from `Math.random` as lowercase hex: a name that two runs
  * or two attempts are unlikely to share, for a temporary file and the end
- * line's nonce. It is not secret: `crypto.getRandomValues` exits the process
- * when the system has no entropy, and nothing here needs a value an attacker
- * cannot guess (a temporary is made exclusively, and the nonce only closes
- * accidental output).
+ * line's nonce. It is not secret, so it cannot fail: `crypto.getRandomValues`
+ * answers an error when the system has no entropy, and nothing here needs a
+ * value an attacker cannot guess (a temporary is made exclusively, and the
+ * nonce only closes accidental output).
  *
  * @param n how many bytes; none when it is not positive
  * @returns the hex text, `2 * n` digits
