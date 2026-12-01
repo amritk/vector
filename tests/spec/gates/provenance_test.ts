@@ -1,7 +1,7 @@
 import { Suite } from "nish/testing"
 import { CheckContext, CheckNote, CheckSourceRun } from "../../../src/spec/check"
 import { contractParse } from "../../../src/spec/contract/read"
-import { LitKind, Literal } from "../../../src/spec/contract/types"
+import { Literal, LitKind } from "../../../src/spec/contract/types"
 import { gateWarnings } from "../../../src/spec/gates/note"
 import { gateProvenance } from "../../../src/spec/gates/provenance"
 import { gateResultWord } from "../../../src/spec/gates/result"

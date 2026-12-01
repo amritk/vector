@@ -3,16 +3,15 @@ import { newJsonDocument, readJsonFile } from "../../src/core/json"
 import { outJsonRender } from "../../src/verify/emit/outjson"
 import { typecheckProgram } from "../../src/verify/lang/check"
 import { readProgram } from "../../src/verify/lang/read"
-import { Counterexample } from "../../src/verify/solve/report"
-import { solveProgram } from "../../src/verify/solve/report"
+import { Counterexample, solveProgram } from "../../src/verify/solve/report"
 import {
+  collectFeedbackItems,
+  counterexampleJson,
+  formatReportFeedback,
   OUTCOME_INVALID,
   OUTCOME_PROVEN,
   OUTCOME_REFUTED,
   VerifyOutcome,
-  collectFeedbackItems,
-  counterexampleJson,
-  formatReportFeedback,
   verifyOutcomeJson,
   verifySpecAndProgram,
 } from "../../src/verify/verify"

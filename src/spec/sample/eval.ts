@@ -9,7 +9,7 @@ import { wrappingAdd, wrappingMul, wrappingSub } from "nish:unsafe"
 
 import { fromHex, toHex, utf8Bytes } from "../../core/hex"
 import { SHAPE_MAX_LEN } from "../contract/shape"
-import { Expr, ExprKind, LitKind, Literal, typesIsWords } from "../contract/types"
+import { Expr, ExprKind, Literal, LitKind, typesIsWords } from "../contract/types"
 import { vocabBigEndian, vocabByteWidth, vocabHas, vocabReadOps, vocabReadType, vocabWriteOps } from "../contract/vocab"
 import { sampleIntLess, sampleIntWrap, sampleParseInt } from "./ints"
 

@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { toHex } from "../../../src/core/hex"
-import { Expr, ExprKind, ForallVar, LitKind, Literal } from "../../../src/spec/contract/types"
+import { Expr, ExprKind, ForallVar, Literal, LitKind } from "../../../src/spec/contract/types"
 import { vocabReadOps, vocabReadType, vocabWriteOps } from "../../../src/spec/contract/vocab"
 import { SAMPLE_UNDEFINED, SampleValue, sampleBytes, sampleEval, sampleInt } from "../../../src/spec/sample/eval"
 import { sampleIntTerm, sampleIntTypeOf, sampleLenTerm } from "../../../src/spec/sample/smt"

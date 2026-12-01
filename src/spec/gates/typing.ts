@@ -7,7 +7,7 @@
  */
 
 import { CheckContext } from "../check"
-import { Clause, ClauseKind, Expr, ExprKind, FnSig, Iterate, LitKind, Literal, typesIsWords } from "../contract/types"
+import { Clause, ClauseKind, Expr, ExprKind, FnSig, Iterate, Literal, LitKind, typesIsWords } from "../contract/types"
 import { TypeEnv, typeCallsIn, typeEnvBind, typeLiteralFits, typeOf, typeOfLiteral } from "../contract/typing"
 import {
   vocabBaseOf,

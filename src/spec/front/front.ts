@@ -26,8 +26,8 @@ import {
   FnSig,
   ForallVar,
   LetBinding,
-  LitKind,
   Literal,
+  LitKind,
   OutBuffer,
   Param,
 } from "../contract/types"

@@ -41,7 +41,7 @@ export const main = (): i32 => {
 
   const top = specCheckRepoTop()
   const here = realpathSync(".") ?? "."
-  t.eqStr("inside the repository", top === null ? "" : realpathSync(top) ?? "", here)
+  t.eqStr("inside the repository", top === null ? "" : (realpathSync(top) ?? ""), here)
 
   t.ok("no commands, no warning", specCheckForeignWarning(CLI_TEST_RFC, cliTestRfc(), top) === null)
   const dir = makeTempDir("vector-cli-test-").expect("tmp")

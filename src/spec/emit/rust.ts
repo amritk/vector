@@ -19,11 +19,10 @@
  */
 
 import { langModuleIn, langNameIn } from "../../lang/names"
-import { Sample, SampleTable, checkSamplesOf } from "../check"
+import { checkSamplesOf, Sample, SampleTable } from "../check"
 import { charsCodePointAt, charsSequenceLength } from "../contract/chars"
 import { contractF64Bits, contractF64Parse } from "../contract/f64"
-import { ClauseKind, ExprKind, LitKind } from "../contract/types"
-import { Clause, Contract, Expr, FnSig, Literal } from "../contract/types"
+import { Clause, ClauseKind, Contract, Expr, ExprKind, FnSig, Literal, LitKind } from "../contract/types"
 import { TypeEnv, typeCallsIn, typeEnvBind, typeIntBase, typeOf, typeOfInt } from "../contract/typing"
 import {
   vocabBaseOf,

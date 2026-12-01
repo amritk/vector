@@ -3,8 +3,8 @@ import { CheckContext } from "../../../src/spec/check"
 import { contractParse } from "../../../src/spec/contract/read"
 import {
   gateArgsAt,
-  gateCiteLabel,
   gateCitedSection,
+  gateCiteLabel,
   gateFunction,
   gatePlace,
   gateQuoteMissing,

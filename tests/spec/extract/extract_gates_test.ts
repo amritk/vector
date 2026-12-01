@@ -6,10 +6,10 @@ import {
   CheckFinding,
   CheckNote,
   CheckReport,
-  SampleTable,
   checkAddReader,
   checkContractWith,
   checkGates,
+  SampleTable,
 } from "../../../src/spec/check"
 import { contractLoad } from "../../../src/spec/contract/contract"
 import {

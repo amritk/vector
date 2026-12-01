@@ -5,7 +5,7 @@
  * compile, or that computes the wrong thing, fails the test.
  */
 
-import { Secret, expose, secret } from "nish:secret"
+import { expose, Secret, secret } from "nish:secret"
 import { wrappingAdd, wrappingMul, wrappingSub } from "nish:unsafe"
 
 const formsCopy = (b: u8[]): u8[] => {

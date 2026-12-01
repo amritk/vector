@@ -35,8 +35,8 @@ import {
   FnSig,
   ForallVar,
   Iterate,
-  LitKind,
   Literal,
+  LitKind,
   NameOverride,
   OutBuffer,
   OutOfScope,
@@ -44,9 +44,9 @@ import {
   Tail,
   Tolerance,
   Truncate,
-  VectorSourceKind,
   typesIsWords,
   typesWordsKey,
+  VectorSourceKind,
 } from "./types"
 import { typeOfLiteral } from "./typing"
 import {
@@ -857,7 +857,7 @@ const shapeVectorSource = (s: ShapeContext, k: Clause, at: string): void => {
     shapeNeedSection(s, k, at)
     shapeSourceRef(s, k.sectionSource, `${at}.sectionSource`)
     const top = s.c.source
-    const main = top.rfc >= 1 ? `rfc${top.rfc}` : top.main ?? ""
+    const main = top.rfc >= 1 ? `rfc${top.rfc}` : (top.main ?? "")
     const own = k.sectionSource
     if (own !== null && own === main) {
       shapeFail(s, `${at}.sectionSource`, `"${own}" is the main source; drop "sectionSource"`)

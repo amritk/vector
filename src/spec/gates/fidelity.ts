@@ -35,12 +35,12 @@ import {
   Clause,
   ClauseKind,
   Iterate,
-  LitKind,
   Literal,
+  LitKind,
   Tail,
   Truncate,
-  VectorSourceKind,
   typesIsWords,
+  VectorSourceKind,
 } from "../contract/types"
 import { typeOfLiteral } from "../contract/typing"
 import { SourceSet, sourceFind } from "../source/load"

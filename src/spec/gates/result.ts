@@ -14,7 +14,7 @@
 
 import { split, trim } from "nish/text"
 import { textAsciiLower } from "../../core/text"
-import { Citation, Clause, Contract, LitKind, Literal } from "../contract/types"
+import { Citation, Clause, Contract, Literal, LitKind } from "../contract/types"
 import { SourceSet, sourceFind } from "../source/load"
 import { RfcSection, rfcNormalize, rfcSection } from "../source/rfc"
 import { GATE_CLAUSE_GOES_ON, GATE_DENY, GATE_HEDGE, GATE_RETRACT, gateWordFind, gateWordLeads } from "./text"

@@ -10,6 +10,7 @@ import { QueryAnswer } from "../../src/core/smt"
 import { resolveZ3 } from "../../src/core/z3"
 import { outJsonRender } from "../../src/verify/emit/outjson"
 import {
+  assembleDiffs,
   CHECK_UNKNOWN,
   CHECK_WITNESS,
   DIFF_DIFFERENT,
@@ -19,7 +20,6 @@ import {
   DIFF_UNDECIDED,
   DiffCheck,
   DiffOutcome,
-  assembleDiffs,
   diffPairStatus,
   diffPrograms,
   diffReportJson,

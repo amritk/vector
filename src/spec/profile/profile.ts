@@ -46,15 +46,15 @@ import {
 import { contractF64Overflows, contractF64Parse } from "../contract/f64"
 import {
   LITERALS_PRINTABLE,
-  RawCall,
-  RawLiteral,
-  SettledVector,
   literalsByteLength,
   literalsKindOf,
   literalsParse,
   literalsParseCall,
   literalsPrintable,
   literalsSettleVector,
+  RawCall,
+  RawLiteral,
+  SettledVector,
 } from "../contract/literals"
 import { contractShapeErrors, shapeTestNames, shapeTestPrefixes } from "../contract/shape"
 import {
@@ -68,8 +68,8 @@ import {
   ExprKind,
   FnSig,
   Iterate,
-  LitKind,
   Literal,
+  LitKind,
   OutOfScope,
   Requirement,
   SourceDecl,

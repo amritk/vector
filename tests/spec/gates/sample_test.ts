@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { contractParse } from "../../../src/spec/contract/read"
-import { Clause, Expr, ExprKind, ForallVar, LitKind, Literal } from "../../../src/spec/contract/types"
+import { Clause, Expr, ExprKind, ForallVar, Literal, LitKind } from "../../../src/spec/contract/types"
 import {
   SAMPLE_UNDEFINED,
   SampleKind,

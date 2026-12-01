@@ -20,7 +20,7 @@
 // It also fails when src/index.ts's VECTOR_VERSION differs from package.json's
 // version, which `vector --version` is meant to print.
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 

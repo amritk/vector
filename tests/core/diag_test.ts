@@ -1,9 +1,9 @@
 import { Suite } from "nish/testing"
 import {
+  diagPlace,
   EXIT_PASS,
   EXIT_REFUSED,
   EXIT_USAGE,
-  diagPlace,
   formatDiagnostic,
   refusal,
   refusalAt,

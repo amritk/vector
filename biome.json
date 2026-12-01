@@ -1,36 +1,36 @@
 {
-  "$schema": "https://biomejs.dev/schemas/1.8.3/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "files": {
-    "ignore": [
-      ".nish/**",
-      "dist/**",
-      ".z3/**",
-      "node_modules/**",
-      "contracts/**",
-      "specs/**",
-      "rfcs/**",
-      "schemas/**",
-      "tests/fixtures/**",
-      "tests/dogfood/**"
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!!**/.nish",
+      "!!**/dist",
+      "!!**/.z3",
+      "!!**/node_modules",
+      "!!**/contracts",
+      "!!**/specs",
+      "!!**/rfcs",
+      "!!**/schemas",
+      "!!**/tests/fixtures",
+      "!!**/tests/dogfood"
     ]
   },
-  "organizeImports": {
-    "enabled": true
-  },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "correctness": {
         "noUnusedVariables": "error"
       },
       "suspicious": {
         "noExplicitAny": "warn",
-        "noThenProperty": "off"
+        "noThenProperty": "off",
+        "noVar": "error"
       },
       "style": {
-        "useConst": "error",
-        "noVar": "error"
+        "useConst": "error"
       }
     }
   },
@@ -41,13 +41,16 @@
   },
   "overrides": [
     {
-      "include": ["package.json", ".github/.release-please-manifest.json"],
+      "includes": [
+        "**/package.json",
+        "**/.github/.release-please-manifest.json"
+      ],
       "formatter": {
         "enabled": false
       }
     },
     {
-      "include": ["src/**/*.ts", "tests/**/*.ts"],
+      "includes": ["**/src/**/*.ts", "**/tests/**/*.ts"],
       "formatter": {
         "lineWidth": 120
       },

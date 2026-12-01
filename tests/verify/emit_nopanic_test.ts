@@ -1,11 +1,11 @@
 import { Suite } from "nish/testing"
 import { split } from "nish/text"
 import {
-  STATUS_REFUTED,
-  STATUS_UNKNOWN,
   dashInputs,
   dashWrap,
   renderDashboard,
+  STATUS_REFUTED,
+  STATUS_UNKNOWN,
   verdictStatus,
 } from "../../src/verify/emit/dashboard"
 import {

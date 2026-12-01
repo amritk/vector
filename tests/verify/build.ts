@@ -11,7 +11,7 @@ import { runProcess } from "../../src/core/process"
 import { Program } from "../../src/verify/lang/ast"
 import { typecheckProgram } from "../../src/verify/lang/check"
 import { readProgram } from "../../src/verify/lang/read"
-import { VerifyReport, solveProgram } from "../../src/verify/solve/report"
+import { solveProgram, VerifyReport } from "../../src/verify/solve/report"
 import { VerifyOutcome, verifySpecAndProgram } from "../../src/verify/verify"
 
 /**

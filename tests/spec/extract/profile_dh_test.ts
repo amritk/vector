@@ -83,7 +83,7 @@ const profileDhTestContract = (t: Suite, xml: string): Contract | null => {
 }
 
 /** A literal's label, `?` when it has none. */
-const profileDhTestLabel = (l: Literal | null): string => (l === null ? "?" : l.label ?? "?")
+const profileDhTestLabel = (l: Literal | null): string => (l === null ? "?" : (l.label ?? "?"))
 
 /** A vector's labels as `call(label | label) = label`, or "no such vector". */
 const profileDhTestLabels = (c: Contract, id: string): string => {

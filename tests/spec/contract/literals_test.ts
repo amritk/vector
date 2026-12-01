@@ -8,8 +8,6 @@ import {
   LITERALS_REPEAT_RUN,
   LITERALS_REPEAT_SIZE,
   LITERALS_WORDS,
-  RawKind,
-  RawLiteral,
   literalsKindOf,
   literalsLabelledMessage,
   literalsParse,
@@ -17,11 +15,13 @@ import {
   literalsQuote,
   literalsSettle,
   literalsSettleVector,
+  RawKind,
+  RawLiteral,
 } from "../../../src/spec/contract/literals"
 import {
   FnSig,
-  LitKind,
   Literal,
+  LitKind,
   Param,
   typesIsWindow,
   typesIsWords,
