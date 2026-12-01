@@ -4,7 +4,7 @@
   "source": {
     "title": "A checksum over a window",
     "main": "checksum-window",
-    "sha256": "eeda40743c353e457f39415b59a7052b391e486beed9386d06323b60be071a46"
+    "sha256": "b31d5d4afa7f47a4f20f6762f109e136ade892fadc0eb4faa12c873c1901a26c"
   },
   "sources": [
     {
@@ -46,7 +46,7 @@
           "form": "window"
         }
       ],
-      "returns": "u32"
+      "returns": "i64"
     },
     {
       "name": "adler32",
@@ -57,7 +57,7 @@
           "form": "window"
         }
       ],
-      "returns": "u32"
+      "returns": "i64"
     },
     {
       "name": "adler32Update",
@@ -189,7 +189,7 @@
       "kind": "property",
       "id": "P-ADLER32-SPLIT",
       "title": "a checksum continued over a second window is the checksum of both",
-      "covers": ["R-ADLER32", "R-ADLER32-UPDATE"],
+      "covers": ["R-ADLER32-UPDATE"],
       "forall": [
         {
           "name": "a",
@@ -211,8 +211,11 @@
             "call": "adler32Update",
             "args": [
               {
-                "call": "adler32",
+                "call": "adler32Update",
                 "args": [
+                  {
+                    "int": 1
+                  },
                   {
                     "var": "a"
                   }
@@ -224,8 +227,11 @@
             ]
           },
           {
-            "call": "adler32",
+            "call": "adler32Update",
             "args": [
+              {
+                "int": 1
+              },
               {
                 "op": "concat",
                 "args": [

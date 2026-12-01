@@ -9,7 +9,7 @@
       <name>Interface</name>
       <sourcecode type="ts-interface"><![CDATA[
 // module: nish/crypto/ed25519
-export function ed25519Sign(secretKey: u8[], message: u8[]): u8[]
+export function ed25519Sign(secretKey: Secret<u8[]>, message: u8[]): u8[] | null
 ]]></sourcecode>
     </section>
     <section anchor="sign">

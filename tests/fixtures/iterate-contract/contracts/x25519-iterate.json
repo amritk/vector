@@ -31,14 +31,14 @@
       "params": [
         {
           "name": "k",
-          "type": "bytes"
+          "type": "secret-bytes"
         },
         {
           "name": "u",
           "type": "bytes"
         }
       ],
-      "returns": "bytes"
+      "returns": "secret-bytes?"
     }
   ],
   "clauses": [

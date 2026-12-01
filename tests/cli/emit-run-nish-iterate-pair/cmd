@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/iterate-emit/contracts/sha256-pair.json --package vector=tests/fixtures/nish/vector --nish-root .nish
