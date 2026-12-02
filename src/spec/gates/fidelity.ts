@@ -1453,8 +1453,9 @@ const gateRoundStarts = (l: GateLits, b: GateBound): i32[] | null => {
 /**
  * Whether two lines of a section are in one paragraph: no blank line between
  * them, but a table cell's mark (GATE_ROW_GOES_ON) and the blank lines a page
- * break leaves after a line that ends no sentence (gateProseEnds), as
- * gateProseParagraphs reads them.
+ * break leaves after a line that ends no sentence (gateProseEnds). Unlike
+ * gateProseParagraphs, it does not ask how the line after the break opens
+ * (gateProseGoesOn).
  */
 const gateSameParagraph = (sec: RfcSection, a: i32, b: i32): boolean => {
   const lo = Math.min(a, b)

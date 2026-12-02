@@ -246,6 +246,18 @@ const proseBytesTestRows = (t: Suite): void => {
       ["   With password 'pencil' and salt 5b6d99ab.", "|~", "   With 4096 iterations the output c0ffee01 follows."],
       PROSE_BYTES_TEST_APART,
     ),
+    proseBytesTestCase(
+      // A lower-case line after the break would go on a sentence, but this one has ended, so
+      // the paragraph ends too and `this value` chains onto nothing.
+      "a sentence that ends before a page break, the next in lower case",
+      salt,
+      [
+        "   With password 'pencil' and salt 5b6d99ab.",
+        "|~",
+        "   with this value, 4096 iterations give output c0ffee01.",
+      ],
+      PROSE_BYTES_TEST_APART,
+    ),
   ]
   for (const r of rows) {
     proseBytesTestIs(t, r.name, proseBytesTestRun(r.ascii, r.salt, r.lines), r.want)
