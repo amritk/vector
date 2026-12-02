@@ -1,0 +1,13 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ sha256-million · sha (SHA-256 of a Long Run: Test Vectors) · bytes/sha
+ Status: CONTRACT_VALID
+
+ Requirements
+  ○ R-DIGEST  §1 MUST  "sha256Bytes MUST return the SHA-256 digest of its input, as low…"
+      ○ TEST3
+
+ Warnings
+  ! clauses: no property clauses: the contract checks only the RFC's own vectors
+  ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

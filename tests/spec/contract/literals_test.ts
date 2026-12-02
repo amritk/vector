@@ -5,6 +5,7 @@ import {
   LITERALS_BYTES,
   LITERALS_MAX_REPEAT,
   LITERALS_REPEAT_COUNT,
+  LITERALS_REPEAT_INLINE,
   LITERALS_REPEAT_RUN,
   LITERALS_REPEAT_SIZE,
   LITERALS_WORDS,
@@ -14,6 +15,7 @@ import {
   literalsParse,
   literalsParseCall,
   literalsQuote,
+  literalsRepeatText,
   literalsSettle,
   literalsSettleVector,
   RawKind,
@@ -29,6 +31,7 @@ import {
   typesWordsKey,
 } from "../../../src/spec/contract/types"
 import { typeIntBase } from "../../../src/spec/contract/typing"
+import { specTestRepeat } from "../repeat"
 
 /** A raw kind's name. */
 const litTestKind = (k: RawKind): string => {
@@ -208,7 +211,54 @@ export const main = (): i32 => {
   t.eqStr("a string", litTestParse('"f\\u00e9\\n"'), `str:f${charsFromCodePoint(0xe9)}\n`)
   t.eqStr("a surrogate pair", litTestParse('"\\ud83d\\ude00"'), `str:${charsFromCodePoint(0x1f600)}`)
   t.eqStr("a bad escape", litTestParse('"a\\q"'), "a quoted string is a JSON string; bad escape @1")
-  t.eqStr("a raw tab in a string", litTestParse('"a\tb"'), "a quoted string is a JSON string; bad escape @1")
+  t.eqStr(
+    "a raw tab in a string",
+    litTestParse('"a\tb"'),
+    "a quoted string is a JSON string; U+0009 is a control character; write it as an escape @1",
+  )
+  // Any Unicode scalar value, raw or escaped; a control character only as an escape; no lone surrogate.
+  const kana = `${charsFromCodePoint(0x65e5)}${charsFromCodePoint(0x672c)}${charsFromCodePoint(0x8a9e)}`
+  const strIn: string[] = [
+    `"${charsFromCodePoint(0xe9)}"`,
+    `"${kana}"`,
+    `"${charsFromCodePoint(0x1f600)}"`,
+    '"\\u65e5"',
+    '"\\u0001"',
+    '"\\ud7ff"',
+    '"\\ue000"',
+    `"${charsFromCodePoint(0xfffd)}"`,
+    `"a${charsFromCodePoint(0x7f)}"`,
+    `"a${charsFromCodePoint(0x85)}"`,
+    `"a${charsFromCodePoint(0x2028)}"`,
+    `"a${charsFromCodePoint(0x1f)}"`,
+    '"\\ud800"',
+    '"\\udfff"',
+    '"\\ud83d\\u0041"',
+    '"\\udc00\\ud800"',
+    `"a${charsFromCodePoint(0xe9).substring(0, 1)}"`,
+  ]
+  const strOut: string[] = [
+    `str:${charsFromCodePoint(0xe9)}`,
+    `str:${kana}`,
+    `str:${charsFromCodePoint(0x1f600)}`,
+    `str:${charsFromCodePoint(0x65e5)}`,
+    `str:${charsFromCodePoint(1)}`,
+    `str:${charsFromCodePoint(0xd7ff)}`,
+    `str:${charsFromCodePoint(0xe000)}`,
+    `str:${charsFromCodePoint(0xfffd)}`,
+    "a quoted string is a JSON string; U+007F is a control character; write it as an escape @1",
+    "a quoted string is a JSON string; U+0085 is a control character; write it as an escape @1",
+    "a quoted string is a JSON string; U+2028 is a control character; write it as an escape @1",
+    "a quoted string is a JSON string; U+001F is a control character; write it as an escape @1",
+    "a quoted string is a JSON string; the escape for U+D800 is a surrogate without its pair @1",
+    "a quoted string is a JSON string; the escape for U+DFFF is a surrogate without its pair @1",
+    "a quoted string is a JSON string; the escape for U+D83D is a surrogate without its pair @1",
+    "a quoted string is a JSON string; the escape for U+DC00 is a surrogate without its pair @1",
+    "a quoted string is a JSON string; it is not well-formed UTF-8 @1",
+  ]
+  for (let i = 0; i < strIn.length; i++) {
+    t.eqStr(`string ${i}`, litTestParse(strIn[i]), strOut[i])
+  }
   t.eqStr("an unclosed string", litTestParse('"ab'), "not a literal @1")
   t.eqStr("bytes", litTestParse("[00 0f ff]"), "bytes:000fff")
   t.eqStr("no bytes", litTestParse("[]"), "bytes:")
@@ -456,10 +506,32 @@ export const main = (): i32 => {
     'the types do not settle "ab": a quoted string goes where bytes or a string does, not past the last parameter',
   )
   t.eqStr(
-    "a string that is not string text",
+    "non-ASCII where bytes go",
     litTestSettle('"caf\\u00e9\\u0000"', "bytes"),
     'a quoted string is printable ASCII, tab, LF and CR only; "caf\\u00e9\\u0000" is not',
   )
+  t.ok(
+    "a control where bytes go",
+    litTestSettle('"a\\u0000"', "bytes").startsWith("a quoted string is printable ASCII"),
+  )
+  // Where a string goes: any Unicode text but a control other than tab, LF and CR.
+  const ctlRefused = "a quoted string is printable ASCII, tab, LF and CR only; "
+  const strSettle: string[][] = [
+    ['"caf\\u00e9"', `{str:caf${charsFromCodePoint(0xe9)}}`],
+    ['"\\u65e5\\u672c"', `{str:${charsFromCodePoint(0x65e5)}${charsFromCodePoint(0x672c)}}`],
+    ['"\\ud83d\\ude00"', `{str:${charsFromCodePoint(0x1f600)}}`],
+    ['"a\\tb\\nc\\rd"', "{str:a\tb\nc\rd}"],
+    ['"~\\u00a0"', `{str:~${charsFromCodePoint(0xa0)}}`],
+    ['"caf\\u00e9\\u0000"', `${ctlRefused}"caf\\u00e9\\u0000" is not`],
+    ['"\\u001f"', `${ctlRefused}"\\u001f" is not`],
+    ['"\\u007f"', `${ctlRefused}"\\u007f" is not`],
+    ['"\\u0085"', `${ctlRefused}"\\u0085" is not`],
+    ['"\\u009f"', `${ctlRefused}"\\u009f" is not`],
+    ['"\\u2028"', `${ctlRefused}"\\u2028" is not`],
+  ]
+  for (const row of strSettle) {
+    t.eqStr(`settle ${row[0]} where a string goes`, litTestSettle(row[0], "string"), row[1])
+  }
   t.eqStr("quote escapes", literalsQuote(`a"\\\n${charsFromCodePoint(0x1f600)}`), '"a\\"\\\\\\n\\ud83d\\ude00"')
   t.eqStr("an int where an f64 goes", litTestSettle("1", "f64"), "{f64:1 bits:3ff0000000000000}")
   t.eqStr("an f64", litTestSettle("-0.5", null), "{f64:-0.5 bits:bfe0000000000000}")
@@ -533,7 +605,20 @@ export const main = (): i32 => {
   t.eqStr("labelled", litTestParse(`IKM = 22 ${times} 0b`), "repeat:0b label=IKM x22")
   t.eqStr("no spaces", litTestParse(`22${times}0b`), ikm)
   t.eqStr("a space before", litTestParse(`22 ${times}0b`), ikm)
-  t.eqStr("the largest", litTestParse(`${LITERALS_MAX_REPEAT / 2} ${times} 00ff`), "repeat:00ff x32768")
+  t.eqStr("the largest", litTestParse(`${LITERALS_MAX_REPEAT / 2} ${times} 00ff`), "repeat:00ff x8388608")
+  t.eqStr("a million, as RFC 6234 prints", litTestParse(`1000000 ${times} 61`), "repeat:61 x1000000")
+  t.eqStr("the largest single byte", litTestParse(`${LITERALS_MAX_REPEAT} ${times} 61`), "repeat:61 x16777216")
+  t.ok("the inline limit is under the cap", LITERALS_REPEAT_INLINE < LITERALS_MAX_REPEAT)
+  // literalsRepeatText doubles: each count, odd and even, gives exactly that many copies.
+  const counts: i32[] = [-1, 0, 1, 2, 3, 4, 5, 7, 8, 9, 1000, 1023, 1024, 1025]
+  for (const c of counts) {
+    let want = ""
+    for (let i = 0; i < (c < 1 ? 1 : c); i++) {
+      want = `${want}0b1c`
+    }
+    t.eqStr(`${c} copies`, literalsRepeatText("0b1c", c), want)
+  }
+  t.eqStr("a million bytes", `${literalsRepeatText("61", 1000000).length}`, "2000000")
   t.eqStr("settled", litTestSettle(`22 ${times} 0b`, "bytes"), "{hex:0b repeat:22}")
   t.eqStr("settled with its label", litTestSettle("IKM = 22 x 0b", "bytes"), "{hex:0b repeat:22 label:IKM}")
   t.eqStr(
@@ -560,7 +645,16 @@ export const main = (): i32 => {
     `${LITERALS_MAX_REPEAT} ${times} 0b0b`,
     LITERALS_REPEAT_SIZE,
     "1",
+    `100000000 ${times} 0b`,
+    LITERALS_REPEAT_SIZE,
+    "1",
     `99999999999 ${times} 0b`,
+    LITERALS_REPEAT_SIZE,
+    "1",
+    `100000000000000000000 ${times} 0b`,
+    LITERALS_REPEAT_SIZE,
+    "1",
+    `${specTestRepeat("9", 400)} ${times} 0b`,
     LITERALS_REPEAT_SIZE,
     "1",
     `IKM = 0 ${times} 0b`,

@@ -1,0 +1,64 @@
+{
+  "$schema": "../../../../schemas/rfc-contract.json",
+  "contract": "sha256-million",
+  "source": {
+    "title": "SHA-256 of a Long Run: Test Vectors",
+    "main": "sha",
+    "sha256": "724957f24e90c30d7f7388c94a4da233662f522085eca83649e4f6bcdd98ffc2"
+  },
+  "sources": [
+    {
+      "id": "sha",
+      "path": "../rfcs/sha.txt",
+      "sha256": "724957f24e90c30d7f7388c94a4da233662f522085eca83649e4f6bcdd98ffc2"
+    }
+  ],
+  "target": {
+    "module": "bytes/sha"
+  },
+  "requirements": [
+    {
+      "id": "R-DIGEST",
+      "section": "1",
+      "level": "MUST",
+      "quote": "sha256Bytes MUST return the SHA-256 digest of its input, as lowercase hex."
+    }
+  ],
+  "functions": [
+    {
+      "name": "sha256Bytes",
+      "params": [
+        {
+          "name": "data",
+          "type": "bytes"
+        }
+      ],
+      "returns": "string"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "TEST3",
+      "title": "sha256Bytes of \"a\", one million times over",
+      "covers": [
+        "R-DIGEST"
+      ],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "sha256Bytes",
+      "args": [
+        {
+          "hex": "61",
+          "repeat": 1000000
+        }
+      ],
+      "expect": {
+        "str": "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+      }
+    }
+  ]
+}

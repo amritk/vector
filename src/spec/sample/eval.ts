@@ -8,6 +8,7 @@
 import { wrappingAdd, wrappingMul, wrappingSub } from "nish:unsafe"
 
 import { fromHex, toHex, utf8Bytes } from "../../core/hex"
+import { literalsRepeatText } from "../contract/literals"
 import { SHAPE_MAX_LEN } from "../contract/shape"
 import { Expr, ExprKind, Literal, LitKind, typesIsWords } from "../contract/types"
 import { vocabBigEndian, vocabByteWidth, vocabHas, vocabReadOps, vocabReadType, vocabWriteOps } from "../contract/vocab"
@@ -123,14 +124,7 @@ export const sampleLiteral = (lit: Literal): Result<SampleValue, string> => {
     return Ok(sampleInt(sampleParseInt(lit.text).orReturn(), ""))
   }
   if (lit.kind === LitKind.Hex) {
-    const one = fromHex(lit.text).orReturn()
-    const out: u8[] = []
-    for (let i = 0; i < Math.max(lit.repeat, 1); i++) {
-      for (const b of one) {
-        out.push(b)
-      }
-    }
-    return Ok(sampleBytes(out))
+    return Ok(sampleBytes(fromHex(literalsRepeatText(lit.text, lit.repeat)).orReturn()))
   }
   if (lit.kind === LitKind.Ascii) {
     return Ok(sampleBytes(utf8Bytes(lit.text)))

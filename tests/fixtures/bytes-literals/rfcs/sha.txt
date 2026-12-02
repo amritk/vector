@@ -1,0 +1,29 @@
+Test Fixture                                                      vector
+Request for Comments: 99998                               Not an RFC
+Category: Informational                                  December 2026
+
+
+                  SHA-256 of a Long Run: Test Vectors
+
+Abstract
+
+   This text is a test fixture for vector's repeated byte literals,
+   laid out as an RFC's plain text so that vector reads it.  It is not
+   an RFC.  Its vector is RFC 6234's TEST3.
+
+1.  Test Vectors
+
+   sha256Bytes MUST return the SHA-256 digest of its input, as
+   lowercase hex.  TEST3 is the letter "a", one million times over:
+
+      #define TEST3    "a"    /* times 1000000 */
+
+   Hashing "a" repeated 1000000 times with SHA-256 gives
+   "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0".
+
+
+
+
+
+vector                        Informational                     [Page 1]
+

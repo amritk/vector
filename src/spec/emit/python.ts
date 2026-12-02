@@ -41,7 +41,7 @@ import {
   emitTestName,
   emitUndefinedWhy,
 } from "./emit"
-import { EMIT_SLOW_SKIP, emitF64IsFinite, emitLiteralHex, emitQuote } from "./lit"
+import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitQuote, emitRepeatLong, emitRunHex } from "./lit"
 import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
 
 /** What emitting one Python test has gathered so far. */
@@ -271,8 +271,14 @@ const emitPyLiteral = (lit: Literal): string => {
   if (lit.kind === LitKind.Str) {
     return emitQuote(lit.text)
   }
-  return `bytes.fromhex("${emitLiteralHex(lit)}")`
+  if (emitRepeatLong(lit)) {
+    return `(bytes.fromhex("${emitRunHex(lit)}") * ${lit.repeat})`
+  }
+  return `bytes.fromhex(${emitPyHexText(lit)})`
 }
+
+/** A bytes literal's hex as a Python str expression: each long run built with `*`. */
+const emitPyHexText = (lit: Literal): string => emitHexText(lit, "(", " * ", ")", " + ")
 
 const emitPyTypeOf = (ctx: EmitPyContext, e: Expr): string => {
   const errors: string[] = []
@@ -511,12 +517,12 @@ const emitPyVector = (ctx: EmitPyContext, k: Clause): string => {
   let body = ""
   const tr = k.truncate
   if (ret === "bytes" && tr !== null) {
-    body = `t.eq_str(${name}, _hex_prefix(${call}, ${tr.bytes}), "${emitLiteralHex(expect)}")`
+    body = `t.eq_str(${name}, _hex_prefix(${call}, ${tr.bytes}), ${emitPyHexText(expect)})`
   } else if (ret === "bytes") {
-    body = `t.eq_str(${name}, _hex_of(${call}), "${emitLiteralHex(expect)}")`
+    body = `t.eq_str(${name}, _hex_of(${call}), ${emitPyHexText(expect)})`
   } else if (ret === "bytes?") {
-    const want = expect.kind === LitKind.Null ? "null" : emitLiteralHex(expect)
-    body = `t.eq_str(${name}, _hex_of(${call}), "${want}")`
+    const want = expect.kind === LitKind.Null ? '"null"' : emitPyHexText(expect)
+    body = `t.eq_str(${name}, _hex_of(${call}), ${want})`
   } else if (ret === "bool") {
     body = `t.eq_bool(${name}, ${call}, ${expect.flag ? "True" : "False"})`
   } else if (vocabIsIntType(ret)) {
@@ -616,7 +622,7 @@ const emitPyTable = (
     } else if (type === "bool") {
       vals.push(lit.flag ? "True" : "False")
     } else if (type === "bytes") {
-      vals.push(`"${emitLiteralHex(lit)}"`)
+      vals.push(emitPyHexText(lit))
     } else {
       vals.push(emitQuote(lit.text))
     }

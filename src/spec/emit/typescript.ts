@@ -44,7 +44,7 @@ import {
   emitTestName,
   emitUndefinedWhy,
 } from "./emit"
-import { EMIT_SLOW_SKIP, emitF64IsFinite, emitLiteralHex, emitQuote } from "./lit"
+import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitQuote } from "./lit"
 import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
 
 /** What emitting one TypeScript test has gathered so far. */
@@ -298,8 +298,11 @@ const emitTsLiteral = (lit: Literal, want: string | null): string => {
   if (lit.kind === LitKind.Str) {
     return emitQuote(lit.text)
   }
-  return `_h("${emitLiteralHex(lit)}")`
+  return `_h(${emitTsHexText(lit)})`
 }
+
+/** A bytes literal's hex as a TypeScript string expression: each long run built with String.repeat. */
+const emitTsHexText = (lit: Literal): string => emitHexText(lit, "", ".repeat(", ")", " + ")
 
 /** A literal passed straight to a parameter of type `ty`: an absent optional input is `undefined`. */
 const emitTsLitArg = (lit: Literal, ty: string): string => {
@@ -595,12 +598,12 @@ const emitTsVector = (ctx: EmitTsContext, k: Clause): string => {
   let body = ""
   const tr = k.truncate
   if (ret === "bytes" && tr !== null) {
-    body = `t.eq_str(${name}, _hex_prefix(${call}, ${tr.bytes}), "${emitLiteralHex(expect)}")`
+    body = `t.eq_str(${name}, _hex_prefix(${call}, ${tr.bytes}), ${emitTsHexText(expect)})`
   } else if (ret === "bytes") {
-    body = `t.eq_str(${name}, _hex_of(${call}), "${emitLiteralHex(expect)}")`
+    body = `t.eq_str(${name}, _hex_of(${call}), ${emitTsHexText(expect)})`
   } else if (ret === "bytes?") {
-    const want = expect.kind === LitKind.Null ? "null" : emitLiteralHex(expect)
-    body = `t.eq_str(${name}, _hex_of(${call}), "${want}")`
+    const want = expect.kind === LitKind.Null ? '"null"' : emitTsHexText(expect)
+    body = `t.eq_str(${name}, _hex_of(${call}), ${want})`
   } else if (ret === "bool") {
     body = `t.eq_bool(${name}, ${call}, ${expect.flag ? "true" : "false"})`
   } else if (vocabIsIntType(ret)) {
@@ -707,7 +710,7 @@ const emitTsTable = (
       elem = "boolean"
       vals.push(lit.flag ? "true" : "false")
     } else if (type === "bytes") {
-      vals.push(`"${emitLiteralHex(lit)}"`)
+      vals.push(emitTsHexText(lit))
     } else {
       vals.push(emitQuote(lit.text))
     }

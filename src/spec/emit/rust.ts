@@ -46,7 +46,7 @@ import {
   emitTestName,
   emitUndefinedWhy,
 } from "./emit"
-import { EMIT_SLOW_SKIP, emitF64IsFinite, emitLiteralHex } from "./lit"
+import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexPieces, emitHexText } from "./lit"
 import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
 
 /** What emitting one Rust test has gathered so far. */
@@ -315,6 +315,12 @@ const emitRsIntLit = (text: string, want: string | null): string => {
   return w === null ? lit : `(${lit} as ${w})`
 }
 
+/** A bytes literal's hex as a Rust &str expression: each long run built with str::repeat. */
+const emitRsHexText = (lit: Literal): string => {
+  const text = emitHexText(lit, "&", ".repeat(", ")", " + ")
+  return emitHexPieces(lit).length > 1 ? `&(String::new() + ${text})` : text
+}
+
 /** A literal as an owned value: Vec<u8> for bytes, String for a string. */
 const emitRsLiteral = (lit: Literal, want: string | null): string => {
   if (lit.kind === LitKind.Null) {
@@ -332,7 +338,7 @@ const emitRsLiteral = (lit: Literal, want: string | null): string => {
   if (lit.kind === LitKind.Str) {
     return `String::from(${emitRsQuote(lit.text)})`
   }
-  return `_h("${emitLiteralHex(lit)}")`
+  return `_h(${emitRsHexText(lit)})`
 }
 
 /** A literal passed straight to a parameter of type `ty`: borrowed where the parameter borrows. */
@@ -342,10 +348,10 @@ const emitRsLitArg = (lit: Literal, ty: string): string => {
     return "None"
   }
   if (t === "bytes") {
-    return `&_h("${emitLiteralHex(lit)}")`
+    return `&_h(${emitRsHexText(lit)})`
   }
   if (t === "bytes?") {
-    return `Some(&_h("${emitLiteralHex(lit)}")[..])`
+    return `Some(&_h(${emitRsHexText(lit)})[..])`
   }
   if (t === "string") {
     return emitRsQuote(lit.text)
@@ -693,12 +699,12 @@ const emitRsVector = (ctx: EmitRsContext, k: Clause): string => {
   let body = ""
   const tr = k.truncate
   if (ret === "bytes" && tr !== null) {
-    body = `t.eq_str(${name}, &_hex_prefix(&${call}, ${tr.bytes}), "${emitLiteralHex(expect)}")`
+    body = `t.eq_str(${name}, &_hex_prefix(&${call}, ${tr.bytes}), ${emitRsHexText(expect)})`
   } else if (ret === "bytes") {
-    body = `t.eq_str(${name}, &_hex_of(&${call}), "${emitLiteralHex(expect)}")`
+    body = `t.eq_str(${name}, &_hex_of(&${call}), ${emitRsHexText(expect)})`
   } else if (ret === "bytes?") {
-    const want = expect.kind === LitKind.Null ? "null" : emitLiteralHex(expect)
-    body = `t.eq_str(${name}, &_ohex(${call}), "${want}")`
+    const want = expect.kind === LitKind.Null ? '"null"' : emitRsHexText(expect)
+    body = `t.eq_str(${name}, &_ohex(${call}), ${want})`
   } else if (ret === "bool") {
     body = `t.eq_bool(${name}, ${call}, ${expect.flag ? "true" : "false"})`
   } else if (vocabIsIntType(ret)) {
@@ -852,7 +858,7 @@ const emitRsTable = (
       elem = "bool"
       vals.push(lit.flag ? "true" : "false")
     } else if (type === "bytes") {
-      vals.push(`"${emitLiteralHex(lit)}"`)
+      vals.push(emitRsHexText(lit))
     } else {
       vals.push(emitRsQuote(lit.text))
     }

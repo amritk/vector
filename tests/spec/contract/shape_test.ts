@@ -1,7 +1,7 @@
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
 import { contractLoad, contractLoadFile } from "../../../src/spec/contract/contract"
-import { literalsPrintable } from "../../../src/spec/contract/literals"
+import { LITERALS_REPEAT_SIZE, literalsPrintable } from "../../../src/spec/contract/literals"
 import { contractParse } from "../../../src/spec/contract/read"
 import {
   contractShapeErrors,
@@ -391,7 +391,54 @@ export const main = (): i32 => {
     "clauses[0].args[0].label: the name the RFC prints the value under, with a letter",
   )
   shapeExpect(t, `{"hex": "00"}`, `{"hex": "00", "unchecked": " "}`, "clauses[0].args[0].unchecked: a non-empty reason")
-  shapeExpect(t, `{"hex": "00"}`, `{"str": "é"}`, "clauses[0].args[0].str: a string of printable ASCII, tab, LF or CR")
+  // A repeated run expands to at most 16 MiB, counted in bytes, not repeats.
+  const size = `clauses[0].args[0].repeat: ${LITERALS_REPEAT_SIZE}`
+  const runs: string[] = ["61", "61", "6162", "6162", "61", "6162"]
+  const counts: string[] = ["16777216", "16777217", "8388608", "8388609", "2147483647", "1"]
+  const refused: boolean[] = [false, true, false, true, true, false]
+  for (let i = 0; i < runs.length; i++) {
+    const errors = shapeErrorsOf(`{"hex": "00"}`, `{"hex": "${runs[i]}", "repeat": ${counts[i]}}`)
+    t.ok(`${runs[i]} x${counts[i]} is refused: ${refused[i]}`, errors.indexOf(size) >= 0 === refused[i])
+  }
+  // The cap is on a run, not a value written out: 16 MiB + 1 bytes written once
+  // stands, and twice is refused. The reader takes no text that long, so the
+  // value is set on a contract built in memory.
+  const big = specTestRepeat("61", 16777217)
+  for (const n of [1, 2]) {
+    const c = contractParse(BASE, "base")
+    if (c.isOk()) {
+      c.value.clauses[0].args[0].text = big
+      c.value.clauses[0].args[0].repeat = n
+      const errs = contractShapeErrors(c.value)
+      t.ok(`16 MiB + 1 bytes, repeat ${n}, is refused: ${n > 1}`, errs.indexOf(size) >= 0 === n > 1)
+      t.ok(`16 MiB + 1 bytes, repeat ${n}: no other error`, errs.length === (n > 1 ? 1 : 0))
+    } else {
+      t.fail("the base contract reads", c.error.join("\n"))
+    }
+  }
+  // A str is any Unicode scalar values, as UTF-8: 2-, 3- and 4-byte characters, raw or escaped, and controls.
+  const strs: string[] = ["é", "日本語", "😀", "\\ud83d\\ude00", "\\u0001", "\\u0085"]
+  for (const v of strs) {
+    t.eqStr(`str ${v}`, shapeErrorsOf(`{"hex": "00"}`, `{"str": "${v}"}`).join("\n"), "")
+  }
+  // The reader refuses malformed UTF-8 before shape sees it; a contract built in memory is checked all the same.
+  const built = contractParse(replaceAll(BASE, `{"hex": "00"}`, `{"str": "ok"}`), "base")
+  if (built.isOk()) {
+    const raw: u8[] = [0x61, 0xed, 0xa0, 0x80]
+    built.value.clauses[0].args[0].text = String.fromBytes(raw, 0, raw.length)
+    t.ok(
+      "an encoded surrogate in a built str",
+      contractShapeErrors(built.value).indexOf(
+        "clauses[0].args[0].str: a string of Unicode scalar values (an unpaired surrogate is none)",
+      ) >= 0,
+    )
+  } else {
+    t.fail("the built contract reads", built.error.join("\n"))
+  }
+  // An unpaired surrogate is no scalar value: the read refuses it.
+  for (const v of ["\\ud800", "\\udfff", "\\udc00\\ud800"]) {
+    t.ok(`str ${v} is refused`, shapeErrorsOf(`{"hex": "00"}`, `{"str": "${v}"}`).join("\n").startsWith("read: "))
+  }
   shapeExpect(
     t,
     `{"hex": "00"}`,

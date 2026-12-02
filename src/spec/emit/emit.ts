@@ -56,9 +56,13 @@ import {
   emitCommentText,
   emitF64IsFinite,
   emitF64Lit,
+  emitHexLong,
+  emitHexText,
   emitIntLit,
   emitLiteralHex,
   emitQuote,
+  emitRepeatLong,
+  emitRunHex,
   emitToInt,
 } from "./lit"
 
@@ -544,7 +548,19 @@ const emitLiteral = (ctx: EmitContext, lit: Literal, ty: string): string => {
   if (typesIsWords(lit.kind)) {
     return emitWordsLit(lit)
   }
-  return `${emitUse(ctx, "unhex")}("${emitLiteralHex(lit)}")`
+  if (emitRepeatLong(lit)) {
+    return `${emitUse(ctx, "repeatHex")}("${emitRunHex(lit)}", ${lit.repeat})`
+  }
+  return `${emitUse(ctx, "unhex")}(${emitNishHexText(ctx, lit)})`
+}
+
+/** A bytes literal's hex as a Nish string expression: each long run built with repeatHex and hexOf. */
+const emitNishHexText = (ctx: EmitContext, lit: Literal): string => {
+  if (!emitHexLong(lit)) {
+    return `"${emitLiteralHex(lit)}"`
+  }
+  const pre = `${emitUse(ctx, "hexOf")}(${emitUse(ctx, "repeatHex")}(`
+  return emitHexText(lit, pre, ", ", "))", " + ")
 }
 
 /** The type of a (contract-checked) expression in the current scope. */
@@ -1213,12 +1229,12 @@ const emitVectorCheck = (
   let body = ""
   const tr = k.truncate
   if (ret === "bytes" && tr !== null) {
-    body = `t.eqStr(${name}, ${emitUse(ctx, "hexPrefix")}(${call}, ${tr.bytes}), "${emitLiteralHex(expect)}")`
+    body = `t.eqStr(${name}, ${emitUse(ctx, "hexPrefix")}(${call}, ${tr.bytes}), ${emitNishHexText(ctx, expect)})`
   } else if (ret === "bytes") {
-    body = `t.eqStr(${name}, ${emitUse(ctx, "hexOf")}(${call}), "${emitLiteralHex(expect)}")`
+    body = `t.eqStr(${name}, ${emitUse(ctx, "hexOf")}(${call}), ${emitNishHexText(ctx, expect)})`
   } else if (ret === "bytes?") {
-    const want = expect.kind === LitKind.Null ? "null" : emitLiteralHex(expect)
-    body = `t.eqStr(${name}, ${emitUse(ctx, "hexOrNull")}(${call}), "${want}")`
+    const want = expect.kind === LitKind.Null ? '"null"' : emitNishHexText(ctx, expect)
+    body = `t.eqStr(${name}, ${emitUse(ctx, "hexOrNull")}(${call}), ${want})`
   } else if (ret === "bool") {
     body = `t.eqBool(${name}, ${call}, ${expect.flag ? "true" : "false"})`
   } else if (ret === "i32") {
@@ -1276,7 +1292,7 @@ const emitTable = (ctx: EmitContext, name: string, type: string, j: i32, samples
     } else if (vocabIsIntType(type)) {
       vals.push(emitIntLit(lit.text, type))
     } else if (type === "bytes") {
-      vals.push(`"${emitLiteralHex(lit)}"`)
+      vals.push(emitNishHexText(ctx, lit))
     } else {
       vals.push(emitQuote(lit.text))
     }

@@ -14,7 +14,16 @@
  * binary64 encoding that text reads as.
  */
 
-import { charsCodePointAt, charsFromCodePoint, charsIsStringText, charsIsWordList, charsSequenceLength } from "./chars"
+import {
+  charsCodePointAt,
+  charsFromCodePoint,
+  charsIsControl,
+  charsIsStringText,
+  charsIsUtf8Text,
+  charsIsWordList,
+  charsName,
+  charsSequenceLength,
+} from "./chars"
 import { contractF64Bits, contractF64Overflows, contractF64Parse } from "./f64"
 import { FnSig, Literal, LitKind, Param, typesWordsKind } from "./types"
 import { typeIntBase, typeLiteralFits, typeOfLiteral } from "./typing"
@@ -163,12 +172,46 @@ export class SettledVector {
   }
 }
 
-/** The most bytes a run may expand to: enough for any RFC-printed run. */
-export const LITERALS_MAX_REPEAT: i32 = 65536
+/**
+ * The most bytes a run may expand to, 16 MiB: enough for any RFC-printed run,
+ * such as RFC 6234's one million "a".
+ */
+export const LITERALS_MAX_REPEAT: i32 = 16777216
+/**
+ * The most bytes a run's expansion is written out in an emitted test or
+ * checked against the RFC as one printed value; past it, a run is its bytes
+ * and its count, each printed and each emitted.
+ */
+export const LITERALS_REPEAT_INLINE: i32 = 4096
+
+/**
+ * A run's text repeated, by doubling: a million copies take twenty joins,
+ * not a million.
+ *
+ * @param run the text of one copy
+ * @param times how many copies, at least 1 (0 or less is one copy)
+ * @returns the copies joined
+ */
+export const literalsRepeatText = (run: string, times: i32): string => {
+  let out = ""
+  let block = run
+  let n = times < 1 ? 1 : times
+  while (n > 0) {
+    if ((n & 1) === 1) {
+      out = `${out}${block}`
+    }
+    n = n >> 1
+    if (n > 0) {
+      block = `${block}${block}`
+    }
+  }
+  return out
+}
+
 /** The refusal of a run's count. */
 export const LITERALS_REPEAT_COUNT: string = "a repeat count is a whole number of at least 1"
 /** The refusal of a run that expands too far. */
-export const LITERALS_REPEAT_SIZE: string = "a repeated run expands to at most 65536 bytes"
+export const LITERALS_REPEAT_SIZE: string = "a repeated run expands to at most 16777216 bytes"
 /** The refusal of a run that is not whole bytes. */
 export const LITERALS_REPEAT_RUN: string = "a repeated run is whole bytes: lowercase hex pairs with no spaces"
 /** The refusal of a bracketed byte string. */
@@ -349,19 +392,29 @@ const literalsHex4 = (s: string, j: u32): i32 => {
   return toI32(v)
 }
 
-/** The body of a quoted string (between the quotes) as JSON reads it, or null when an escape is bad. */
-const literalsUnescape = (body: string): string | null => {
+/**
+ * The body of a quoted string (between the quotes) as JSON reads it: any
+ * Unicode scalar value, a control character only as an escape. The error is
+ * why not: a raw control character, malformed UTF-8, a bad escape, or a
+ * `\\u` surrogate without its pair.
+ */
+const literalsUnescape = (body: string): Result<string, string> => {
   const out: string[] = []
   // A position below the body's length, in u32 so a step past it cannot overflow.
   let j: u32 = 0
   while (j < toU32(body.length)) {
     const c = body.charCodeAt(j)
-    if (c < 0x20) {
-      return null
-    }
     if (c !== 0x5c) {
       const n = toU32(charsSequenceLength(body, toI32(j)))
-      out.push(body.substring(toI32(j), toI32(j + n)))
+      const raw = body.substring(toI32(j), toI32(j + n))
+      const cp = charsCodePointAt(body, toI32(j))
+      if (charsIsControl(cp)) {
+        return Err(`${charsName(cp)} is a control character; write it as an escape`)
+      }
+      if (!charsIsUtf8Text(raw)) {
+        return Err("it is not well-formed UTF-8")
+      }
+      out.push(raw)
       j += n
       continue
     }
@@ -383,7 +436,7 @@ const literalsUnescape = (body: string): string | null => {
     } else if (e === 0x75) {
       let cp = literalsHex4(body, j)
       if (cp < 0) {
-        return null
+        return Err("bad escape")
       }
       j += 4
       if (cp >= 0xd800 && cp <= 0xdbff && body.substring(toI32(j), toI32(j + 2)) === "\\u") {
@@ -393,12 +446,15 @@ const literalsUnescape = (body: string): string | null => {
           j += 6
         }
       }
-      out.push(charsFromCodePoint(cp >= 0xd800 && cp <= 0xdfff ? 0xfffd : cp))
+      if (cp >= 0xd800 && cp <= 0xdfff) {
+        return Err(`the escape for ${charsName(cp)} is a surrogate without its pair`)
+      }
+      out.push(charsFromCodePoint(cp))
     } else {
-      return null
+      return Err("bad escape")
     }
   }
-  return out.join("")
+  return Ok(out.join(""))
 }
 
 /** `"..."` at the reader; null with no refusal when the text there is not a closed string. */
@@ -425,10 +481,10 @@ const literalsString = (r: LiteralsReader): RawLiteral | null => {
   }
   r.i = literalsPlus(j, 1)
   const value = literalsUnescape(r.text.substring(literalsPlus(at, 1), j))
-  if (value === null) {
-    return literalsFail(r, "a quoted string is a JSON string; bad escape", at)
+  if (value.isErr()) {
+    return literalsFail(r, `a quoted string is a JSON string; ${value.error}`, at)
   }
-  return new RawLiteral(RawKind.Str, value)
+  return new RawLiteral(RawKind.Str, value.value)
 }
 
 /** `[00 0f]` at the reader. */
@@ -834,13 +890,13 @@ const literalsRepeat = (r: LiteralsReader): RawLiteral | null => {
   if (!literalsIsHexPairs(run)) {
     return literalsFail(r, LITERALS_REPEAT_RUN, k)
   }
-  if (countText.length > 6) {
+  // Sized in f64, which holds any count exactly up to 2^53, before it is
+  // narrowed: a count of any length is refused here, never wrapped.
+  const want = parseFloat(countText)
+  if (want * toF64(run.length / 2) > toF64(LITERALS_MAX_REPEAT)) {
     return literalsFail(r, LITERALS_REPEAT_SIZE, at)
   }
-  const count = toI32(parseFloat(countText))
-  if (toI64(count) * toI64(run.length / 2) > toI64(LITERALS_MAX_REPEAT)) {
-    return literalsFail(r, LITERALS_REPEAT_SIZE, at)
-  }
+  const count = toI32(want)
   r.i = end
   const lit = new RawLiteral(RawKind.Repeat, run)
   lit.count = count
@@ -1281,6 +1337,20 @@ const literalsHexLit = (hex: string, label: string | null): Literal => {
   return lit
 }
 
+/** Whether `s` holds a control character other than tab, LF and CR. */
+const literalsHasControl = (s: string): boolean => {
+  // In u32: a sequence is 1 to 4 bytes, so the sum stays below 2^31 + 4.
+  let i: u32 = 0
+  while (i < toU32(s.length)) {
+    const cp = charsCodePointAt(s, toI32(i))
+    if (charsIsControl(cp) && cp !== 0x09 && cp !== 0x0a && cp !== 0x0d) {
+      return true
+    }
+    i += toU32(charsSequenceLength(s, toI32(i)))
+  }
+  return false
+}
+
 /**
  * Settles a raw literal where a value of type `ty` goes. A quoted string is
  * `{ascii}` where bytes go and `{str}` where a string goes; an int where an
@@ -1296,10 +1366,13 @@ const literalsHexLit = (hex: string, label: string | null): Literal => {
 export const literalsSettle = (raw: RawLiteral, ty: string | null): Result<Literal, string> => {
   const k = raw.kind
   if (k === RawKind.Str) {
-    if (!charsIsStringText(raw.text)) {
+    // Bytes take printable ASCII, tab, LF and CR; a string takes any
+    // Unicode text but the other control characters.
+    const bytesLike = literalsIsBytesLike(ty)
+    if (bytesLike ? !charsIsStringText(raw.text) : literalsHasControl(raw.text)) {
       return Err(`a quoted string is printable ASCII, tab, LF and CR only; ${literalsQuote(raw.text)} is not`)
     }
-    if (literalsIsBytesLike(ty)) {
+    if (bytesLike) {
       return Ok(new Literal(LitKind.Ascii, raw.text))
     }
     if (literalsIsStringLike(ty)) {

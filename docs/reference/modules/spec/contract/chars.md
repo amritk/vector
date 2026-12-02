@@ -18,6 +18,7 @@ Generated from [src/spec/contract/chars.ts](https://github.com/amritk/vector/blo
 - [`charsIsControl`](#charsiscontrol)
 - [`charsFirstControl`](#charsfirstcontrol)
 - [`charsIsStringText`](#charsisstringtext)
+- [`charsIsUtf8Text`](#charsisutf8text)
 - [`charsIsLowerHex`](#charsislowerhex)
 - [`charsIsId`](#charsisid)
 - [`charsIsIdent`](#charsisident)
@@ -185,6 +186,29 @@ the text
 <scalar-field name="returns" type="boolean">
 
 true when `s` uses only those characters
+
+</scalar-field>
+
+### charsIsUtf8Text
+
+Whether `s` is well-formed UTF-8: Unicode scalar values only, the text a
+contract's str value may hold. A malformed, truncated or overlong sequence,
+an encoded surrogate, and one past U+10FFFF are refused; U+FFFD written as
+itself (EF BF BD) is not one of those.
+
+```ts
+function charsIsUtf8Text(s: string): boolean
+```
+
+<scalar-field name="s" type="string" required>
+
+the text
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+true when `s` is well-formed UTF-8
 
 </scalar-field>
 

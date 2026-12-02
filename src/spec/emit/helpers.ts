@@ -17,6 +17,7 @@ export const emitHelperNames = (): string[] => [
   "hexPrefix",
   "hexOrNull",
   "unhex",
+  "repeatHex",
   "nibble",
   "bytesEq",
   "isNullBytes",
@@ -64,6 +65,9 @@ export const emitHelperDeps = (name: string): string[] => {
   }
   if (name === "unhex") {
     return ["nibble"]
+  }
+  if (name === "repeatHex") {
+    return ["unhex"]
   }
   if (name === "flipBit") {
     return ["sliceBytes"]
@@ -188,6 +192,19 @@ const unhex = (hex: string): u8[] => {
   const n: i32 = toI32(hex.length);
   for (let i: i32 = 0; i < n - 1; i += 2) {
     out.push(toU8((nibble(hex.charCodeAt(i)) << 4) | nibble(hex.charCodeAt(i + 1))));
+  }
+  return out;
+};`
+  }
+  if (name === "repeatHex") {
+    return `/** The bytes a lowercase hex run spells, n times over. */
+const repeatHex = (hex: string, n: i32): u8[] => {
+  const one: u8[] = unhex(hex);
+  const out: u8[] = [];
+  for (let k: i32 = 0; k < n; k++) {
+    for (const b of one) {
+      out.push(b);
+    }
   }
   return out;
 };`

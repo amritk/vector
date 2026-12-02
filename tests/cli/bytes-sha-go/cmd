@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/bytes-literals/contracts/sha256-million.json --lang go --package bytes=tests/fixtures/bytes-literals/good/go/bytes
