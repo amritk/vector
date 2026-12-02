@@ -284,17 +284,22 @@ reason (RFC 5480 §2.2 says the uncompressed form is indicated by `0x04`):
 Format: P256-PUB expect.concat[0] is 04, {{Section 2.2 of EC-SPKI}}
 ```
 
-- The citation ends the paragraph, and it is one section of an RFC with a
-  `<reference>`: two citations, text after it, or a cite with no section
-  is refused.
+- The citation is the whole reason: one `{{Section N of X}}`, alone after
+  the comma, naming a section of an RFC with a `<reference>`. Words before
+  it, text or a period after it, a second citation, or a cite with no
+  section make the paragraph a plain reason, whose text is the cite's (`why,
+  Section 2.2 of [EC-SPKI]`).
 - That RFC becomes a source of the contract, pinned by SHA-256 as any other
-  is, and the cited section must print the constant: as a `0x04` token in
-  its prose, or as a whole value of a dump. A longer token (`0x0400`) or a
-  bare `04` does not count (`rfc5480 §2.1 ("…") does not print the format
+  is. A cite of the spec's own RFC names no source. The cited section, its
+  subsections included, must print the constant: as a `0x04` token in its
+  prose, or as a whole value of a dump. A longer token (`0x0400`) or a bare
+  `04` does not count (`rfc5480 §2.1 ("…") does not print the format
   constant 04, …`).
+- Only a vector's arguments and expect may cite, where fidelity checks it; a
+  property's concat may not (`a cited format constant stands in a vector's
+  args or expect, …`).
 - The contract records the citation as the part's `formatCite`, and `spec
-  check` reports `printed in rfc5480 §2.2` as evidence; its JSON adds the
-  `cite`.
+  check` reports `cites rfc5480 §2.2` as evidence; its JSON adds the `cite`.
 
 **A tail** is a value the RFC prints whole that the function takes apart,
 such as the Retry packet of RFC 9001 §A.4, whose last 16 bytes are its

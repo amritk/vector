@@ -8,7 +8,7 @@
  Requirements
   ○ R-PUB  §A.2.5 DEFINITION  "public key: U = xG"
       ○ P256-PUB
-      P256-PUB format expect.concat[0] = 04: printed in rfc5480 §2.1
+      P256-PUB format expect.concat[0] = 04: cites rfc5480 §2.1
 
  Warnings
   ! clauses: no property clauses: the contract checks only the RFC's own vectors

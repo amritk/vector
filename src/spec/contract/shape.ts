@@ -390,7 +390,7 @@ const shapeFormatPlace = (s: ShapeContext, lit: Literal, fat: string, part: bool
   if (!part) {
     shapeFail(s, fat, "a format constant is a hex part of a concat")
   } else if (lit.label !== null || lit.unchecked !== null) {
-    shapeFail(s, fat, "a format constant has no label and is not unchecked: it is taken on its reason")
+    shapeFail(s, fat, "a format constant has no label and is not unchecked: it is taken on its reason or its citation")
   } else if (lit.repeat >= 0) {
     shapeFail(s, fat, "a format constant is its hex, not a repeated run")
   }
@@ -429,11 +429,32 @@ const shapeF64Literal = (s: ShapeContext, lit: Literal, at: string): void => {
   }
 }
 
+/**
+ * No cited format constant in an expression: the fidelity gate checks a
+ * citation against its section only in a vector's args and expect.
+ */
+const shapeNoFormatCite = (s: ShapeContext, lit: Literal, at: string): void => {
+  for (let i = 0; i < lit.parts.length; i++) {
+    const part = lit.parts[i]
+    const pat = `${at}.concat[${i}]`
+    if (part.formatCite !== null) {
+      shapeFail(
+        s,
+        `${pat}.formatCite`,
+        "a cited format constant stands in a vector's args or expect, where it is checked",
+      )
+    } else {
+      shapeNoFormatCite(s, part, pat)
+    }
+  }
+}
+
 const shapeExpr = (s: ShapeContext, e: Expr, at: string): void => {
   if (e.kind === ExprKind.Lit) {
     const lit = e.lit
     if (lit !== null) {
       shapeLiteral(s, lit, at, false)
+      shapeNoFormatCite(s, lit, at)
     }
     return
   }

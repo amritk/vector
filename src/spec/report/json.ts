@@ -73,7 +73,7 @@ export const reportJson = (ctx: CheckContext, report: CheckReport): string => {
   }
   const parts: string[] = []
   for (const k of ctx.contract.clauses) {
-    const formats = reportFormats(k).map(
+    const formats = reportFormats(ctx.contract, k).map(
       (f: ReportFormat): string =>
         `{"at":${reportQ(f.at)},"hex":${reportQ(f.hex)},"reason":${reportQ(f.reason)}${reportFormatCite(f.cite)}}`,
     )

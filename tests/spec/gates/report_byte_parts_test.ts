@@ -39,7 +39,7 @@ const reportBpTestCtx = (): CheckContext => {
 
 /** The clause `id`'s formats as `at=hex:reason`, joined by " | ". */
 const reportBpTestFormats = (ctx: CheckContext, i: i32): string =>
-  reportFormats(ctx.contract.clauses[i])
+  reportFormats(ctx.contract, ctx.contract.clauses[i])
     .map((f: ReportFormat): string => `${f.at}=${f.hex}:${f.reason}`)
     .join(" | ")
 
@@ -63,20 +63,34 @@ const reportBpTestCite = (t: Suite): void => {
   t.eqStr(
     "cited: the formats",
     reportBpTestFormats(ctx, 0),
-    "args[1].concat[1]=02:a length byte | expect.concat[0]=04:printed in rfc5480 §2.2",
+    "args[1].concat[1]=02:a length byte | expect.concat[0]=04:cites rfc5480 §2.2",
   )
   t.eqStr(
     "cited: of the main source",
     reportBpTestFormats(reportBpTestCited(""), 0),
-    "args[1].concat[1]=02:a length byte | expect.concat[0]=04:printed in RFC §2.2",
+    "args[1].concat[1]=02:a length byte | expect.concat[0]=04:cites rfc9999 §2.2",
+  )
+  const nested = new CheckContext("bp.json", ".")
+  nested.contract = contractParse(
+    replaceAll(
+      REPORT_BP_C,
+      '"args": [{"hex": "aa"}, {"concat": [{"hex": "bb"}, {"hex": "cc"}]}]',
+      '"args": [{"hex": "aa"}, {"concat": [{"concat": [{"hex": "05", "format": "a nested tag"}, {"hex": "bb"}]}, {"hex": "cc"}]}]',
+    ),
+    "bp",
+  ).expect("parse")
+  t.eqStr(
+    "a nested concat's format part",
+    reportBpTestFormats(nested, 2),
+    "args[1].concat[0].concat[0]=05:a nested tag",
   )
   const text = reportText(ctx, new CheckReport(new SampleTable()))
-  t.ok("cited: the text line", text.indexOf("      V-FMT format expect.concat[0] = 04: printed in rfc5480 §2.2\n") >= 0)
+  t.ok("cited: the text line", text.indexOf("      V-FMT format expect.concat[0] = 04: cites rfc5480 §2.2\n") >= 0)
   const json = reportJson(ctx, new CheckReport(new SampleTable()))
   t.ok(
     "cited: the JSON names the citation, and only on the cited part",
     json.indexOf(
-      '"formats":[{"at":"args[1].concat[1]","hex":"02","reason":"a length byte"},{"at":"expect.concat[0]","hex":"04","reason":"printed in rfc5480 §2.2","cite":{"source":"rfc5480","section":"2.2"}}]',
+      '"formats":[{"at":"args[1].concat[1]","hex":"02","reason":"a length byte"},{"at":"expect.concat[0]","hex":"04","reason":"cites rfc5480 §2.2","cite":{"source":"rfc5480","section":"2.2"}}]',
     ) >= 0,
   )
   t.ok(
@@ -100,15 +114,15 @@ export const main = (): i32 => {
   t.eqStr("a concat with no format part", reportBpTestFormats(ctx, 2), "")
   t.eqStr(
     "the format lines",
-    reportByteParts(ctx.contract.clauses[0]).join("\n"),
+    reportByteParts(ctx.contract, ctx.contract.clauses[0]).join("\n"),
     "format args[1].concat[1] = 02: a length byte\nformat expect.concat[0] = 04: an uncompressed point\u001b[2J",
   )
   t.eqStr(
     "the tail line",
-    reportByteParts(ctx.contract.clauses[1]).join("\n"),
+    reportByteParts(ctx.contract, ctx.contract.clauses[1]).join("\n"),
     "tail: expect is the last 1 bytes of the value args[1] is printed in: the tag ends the packet",
   )
-  t.eqStr("no line for a vector with neither", `${reportByteParts(ctx.contract.clauses[2]).length}`, "0")
+  t.eqStr("no line for a vector with neither", `${reportByteParts(ctx.contract, ctx.contract.clauses[2]).length}`, "0")
 
   const text = reportText(ctx, new CheckReport(new SampleTable()))
   t.ok("text: the format line", text.indexOf("      V-FMT format args[1].concat[1] = 02: a length byte\n") >= 0)

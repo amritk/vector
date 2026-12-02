@@ -503,7 +503,7 @@ hex: string
 
 #### ReportFormat.reason
 
-Why the RFC does not print it, or `printed in rfc5480 §2.2` for a cited one.
+Why the RFC does not print it, or `cites rfc5480 §2.2` for a cited one.
 
 ```ts
 reason: string
@@ -511,11 +511,18 @@ reason: string
 
 ### reportFormats
 
-The format constants of a vector, its arguments' then its expect's.
+The format constants of a vector, its arguments' then its expect's, a
+nested concat's among them.
 
 ```ts
-function reportFormats(k: Clause): ReportFormat[]
+function reportFormats(c: Contract, k: Clause): ReportFormat[]
 ```
+
+<scalar-field name="c" type="Contract" required>
+
+the contract, whose main source a cite with no source names
+
+</scalar-field>
 
 <scalar-field name="k" type="Clause" required>
 
@@ -535,8 +542,14 @@ The bytes a vector takes on the spec's word beside the RFC's, as evidence:
 each format constant, then its tail.
 
 ```ts
-function reportByteParts(k: Clause): string[]
+function reportByteParts(c: Contract, k: Clause): string[]
 ```
+
+<scalar-field name="c" type="Contract" required>
+
+the contract
+
+</scalar-field>
 
 <scalar-field name="k" type="Clause" required>
 
