@@ -1,0 +1,96 @@
+{
+  "$schema": "../../../../schemas/rfc-contract.json",
+  "contract": "class-key",
+  "source": {
+    "title": "Keys and Zones: Test Vectors",
+    "main": "keyed",
+    "sha256": "48fd6c41e2f9b05375532eef9fb6d402a195f05e1ec40d7a8e438a30f2aca73c"
+  },
+  "sources": [
+    {
+      "id": "keyed",
+      "path": "../rfcs/keyed.txt",
+      "sha256": "48fd6c41e2f9b05375532eef9fb6d402a195f05e1ec40d7a8e438a30f2aca73c"
+    }
+  ],
+  "target": {
+    "module": "fix/key"
+  },
+  "requirements": [
+    {
+      "id": "R-KEY",
+      "section": "1",
+      "level": "MUST",
+      "quote": "A key MUST be made only for the algorithm \"XOR8\"."
+    }
+  ],
+  "exclusions": [
+    {
+      "section": "2",
+      "quote": "The offset of a zone MUST be given in seconds: the zone's hours times 3600.",
+      "reason": "class-zone.json tests the zones"
+    }
+  ],
+  "functions": [
+    {
+      "name": "keyTag",
+      "params": [
+        {
+          "name": "alg",
+          "type": "string"
+        },
+        {
+          "name": "secret",
+          "type": "bytes"
+        },
+        {
+          "name": "msg",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes",
+      "objects": [
+        {
+          "name": "key",
+          "class": "XorKey",
+          "make": "keyMake",
+          "at": 0,
+          "count": 2
+        }
+      ]
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "KEY-1",
+      "title": "the tag of 01020304 under the key 0f0f",
+      "covers": [
+        "R-KEY"
+      ],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "keyTag",
+      "args": [
+        {
+          "str": "XOR8"
+        },
+        {
+          "hex": "0f0f",
+          "label": "Key"
+        },
+        {
+          "hex": "01020304",
+          "label": "Message"
+        }
+      ],
+      "expect": {
+        "hex": "0e0d0c0b",
+        "label": "Tag"
+      }
+    }
+  ]
+}

@@ -11,7 +11,8 @@ import {
   shapeTestNames,
   shapeTestPrefixes,
 } from "../../../src/spec/contract/shape"
-import { LitKind } from "../../../src/spec/contract/types"
+import { LitKind, typesCallCount, typesInObject, typesObjectsAt } from "../../../src/spec/contract/types"
+import { contractWrite } from "../../../src/spec/contract/write"
 import { specTestRepeat } from "../repeat"
 
 /** A small valid contract; each case below changes one part of it. */
@@ -56,7 +57,31 @@ const shapeForm = (f: string): string => `{"name": "b", "type": "bytes", "form":
 /** BASE's expect followed by an `iterate` of `body`. */
 const shapeIter = (body: string): string => `"expect": {"str": "00"}, "iterate": ${body}`
 
-/** The values the shape check refuses, each with its message. */
+/** The function's returns with `objects` set to the list `o`. */
+const shapeOb = (o: string): string => `"returns": "string", "objects": [${o}]}`
+
+/** The function's returns with `project` set to `p`. */
+const shapePj = (p: string): string => `"returns": "string", "project": ${p}}`
+
+/** The shape errors of BASE with the function's returns replaced by `fn` and its property's assert by `clause`. */
+const shapePropOf = (fn: string, clause: string): string[] => {
+  const assert = `"assert": {"op": "<=", "args": [{"var": "x"}, {"int": 255}]}`
+  const text = replaceAll(replaceAll(BASE, `"returns": "string"}`, fn), assert, clause)
+  const c = contractParse(text, "base")
+  return c.isErr() ? c.error : contractShapeErrors(c.value)
+}
+
+/** How many times the shape check refuses a property over enc, with its returns `fn` and its assert `clause`. */
+const shapePropRefused = (fn: string, clause: string): i32 => {
+  let n: i32 = 0
+  for (const e of shapePropOf(fn, clause)) {
+    if (e === "clauses[1]: a vector: a property cannot call enc, which takes or returns an object") {
+      n++
+    }
+  }
+  return n
+}
+
 export const main = (): i32 => {
   const t = new Suite("spec/contract shape")
   t.eqStr("the base contract is valid", shapeErrorsOf("", "").join("\n"), "")
@@ -706,6 +731,198 @@ export const main = (): i32 => {
     `{"name": "b", "type": "u8"}], "returns": "bytes", "out": {"at": 0, "capacity": "b.length"}}`,
     "functions[0].out.capacity: reads b.length, but b is not a bytes parameter of enc",
   )
+
+  // Objects: each a class built by make from its own run of the parameters, before a projection's.
+  const key = `{"name": "key", "class": "Key", "make": "keyMake", "at": 0, "count": 1}`
+  const objs: string[][] = [
+    ["a factory over the parameter", shapeOb(key), ""],
+    ["a constructor", shapeOb(replaceAll(key, `"keyMake"`, `"new"`)), ""],
+    [
+      "a scratch object after the parameter",
+      shapeOb(`{"name": "s", "class": "S", "make": "sMake", "at": 1, "count": 0}`),
+      "",
+    ],
+    [
+      "a scratch object, then one over the parameter",
+      shapeOb(`{"name": "s", "class": "S", "make": "sMake", "at": 0, "count": 0}, ${key}`),
+      "",
+    ],
+    ["an empty list", shapeOb(""), "functions[0].objects: a non-empty array, or absent"],
+    [
+      "a make that is no name",
+      shapeOb(replaceAll(key, `"keyMake"`, `"key.make"`)),
+      "functions[0].objects[0].make: a function name, or new for the class's constructor",
+    ],
+    [
+      "a class that is no name",
+      shapeOb(replaceAll(key, `"Key"`, `"Key[]"`)),
+      "functions[0].objects[0].class: a class name",
+    ],
+    [
+      "a name that is no identifier",
+      shapeOb(replaceAll(key, `"key"`, `"1key"`)),
+      "functions[0].objects[0].name: an identifier",
+    ],
+    [
+      "two objects of one name",
+      shapeOb(`${key}, {"name": "key", "class": "S", "make": "sMake", "at": 1, "count": 0}`),
+      "functions[0].objects[1].name: a name no other object of enc has",
+    ],
+    [
+      "a run past the parameters",
+      shapeOb(replaceAll(key, `"count": 1`, `"count": 2`)),
+      "functions[0].objects[0].at: a run of parameters in 0..1, after the last object's and before the projection's",
+    ],
+    [
+      "an at past the parameters",
+      shapeOb(replaceAll(key, `"at": 0, "count": 1`, `"at": 2, "count": 0`)),
+      "functions[0].objects[0].at: a run of parameters in 0..1, after the last object's and before the projection's",
+    ],
+    [
+      "two runs that overlap",
+      shapeOb(`${key}, {"name": "s", "class": "S", "make": "sMake", "at": 0, "count": 0}`),
+      "functions[0].objects[1].at: a run of parameters in 1..1, after the last object's and before the projection's",
+    ],
+    [
+      "a run over the projection's parameter",
+      `"returns": "string", "objects": [${key}], "project": {"class": "Z", "call": ".at", "count": 1}}`,
+      "functions[0].objects[0].at: a run of parameters in 0..0, after the last object's and before the projection's",
+    ],
+    [
+      "with an out buffer",
+      `"returns": "bytes", "out": {"at": 0, "capacity": "8"}, "objects": [${key}]}`,
+      "functions[0].objects: absent: a function with an out buffer takes no object",
+    ],
+    [
+      "a missing make",
+      shapeOb(replaceAll(key, `"make": "keyMake", `, "")),
+      "read: functions[0].objects[0].make: missing; a string",
+    ],
+    [
+      "another field",
+      shapeOb(replaceAll(key, `"count": 1`, `"count": 1, "free": 1`)),
+      `read: functions[0].objects[0]: unknown field "free"`,
+    ],
+    [
+      "a negative count",
+      shapeOb(replaceAll(key, `"count": 1`, `"count": -1`)),
+      "read: functions[0].objects[0].count: an integer in 0..255",
+    ],
+  ]
+  for (const k of objs) {
+    t.eqStr(`objects: ${k[0]}`, shapeErrorsOf(ret, k[1]).join(" | "), k[2])
+  }
+  t.eqStr(
+    "objects: a run over a window",
+    shapeErrorsOf(
+      `{"name": "b", "type": "bytes"}], "returns": "string"}`,
+      `${shapeForm(`"window"`)}], ${shapeOb(key)}`,
+    ).join(" | "),
+    "functions[0].objects[0].at: a run without b, a window: make takes plain values",
+  )
+  // A projection: a class, a method or function, and its parameters at the end.
+  const zone = `{"class": "Zone", "call": ".offsetAt", "count": 1}`
+  const projs: string[][] = [
+    ["a method over the parameter", shapePj(zone), ""],
+    [
+      "a function with no parameter",
+      shapePj(replaceAll(zone, `".offsetAt", "count": 1`, `"zoneName", "count": 0`)),
+      "",
+    ],
+    [
+      "a call that is no name",
+      shapePj(replaceAll(zone, `".offsetAt"`, `"z.offsetAt"`)),
+      "functions[0].project.call: a method as .name, or a function name",
+    ],
+    [
+      "a bare dot",
+      shapePj(replaceAll(zone, `".offsetAt"`, `"."`)),
+      "functions[0].project.call: a method as .name, or a function name",
+    ],
+    [
+      "a class that is no name",
+      shapePj(replaceAll(zone, `"Zone"`, `"Zone?"`)),
+      "functions[0].project.class: a class name",
+    ],
+    [
+      "more parameters than the function's",
+      shapePj(replaceAll(zone, `"count": 1`, `"count": 2`)),
+      "functions[0].project.count: a count in 0..1, how many parameters at the end are the projection's",
+    ],
+    [
+      "with an out buffer",
+      `"returns": "bytes", "out": {"at": 0, "capacity": "8"}, "project": ${zone}}`,
+      "functions[0].project: absent: a function with an out buffer returns no object",
+    ],
+    [
+      "a missing call",
+      shapePj(replaceAll(zone, `"call": ".offsetAt", `, "")),
+      "read: functions[0].project.call: missing; a string",
+    ],
+    ["not an object", shapePj("1"), "read: functions[0].project: an object"],
+  ]
+  for (const k of projs) {
+    t.eqStr(`project: ${k[0]}`, shapeErrorsOf(ret, k[1]).join(" | "), k[2])
+  }
+
+  // A property cannot call a function that takes or returns an object; a vector can.
+  // Which parameters an object takes, which it comes before, and which the call itself takes.
+  const three = `"params": [{"name": "a", "type": "u8"}, {"name": "b", "type": "bytes"}, {"name": "t", "type": "i64"}], `
+  const laid = replaceAll(
+    BASE,
+    `"params": [{"name": "b", "type": "bytes"}], "returns": "string"}`,
+    `${three}"returns": "i64", "objects": [{"name": "s", "class": "S", "make": "sMake", "at": 0, "count": 0}, ${replaceAll(key, `"at": 0`, `"at": 1`)}], "project": ${zone}}`,
+  )
+  const lc = contractParse(
+    replaceAll(
+      laid,
+      `"args": [{"hex": "00"}], "expect": {"str": "00"}`,
+      `"args": [{"int": 1}, {"hex": "00"}, {"int": 2}], "expect": {"int": 3}`,
+    ),
+    "laid",
+  )
+  if (lc.isErr()) {
+    t.fail("a contract with objects and a projection reads", lc.error.join(" | "))
+  } else {
+    const fs = lc.value.functions
+    t.ok("its function is read", fs.length > 0)
+    if (fs.length > 0) {
+      const f = fs[0]
+      t.eqI32("the scratch object comes before the first parameter", typesObjectsAt(f, 0).length, 1)
+      t.eqStr(
+        "the key comes before the second",
+        typesObjectsAt(f, 1)
+          .map((o): string => o.name)
+          .join(","),
+        "key",
+      )
+      t.eqI32("nothing comes before the third", typesObjectsAt(f, 2).length, 0)
+      t.ok("the first parameter is the call's", !typesInObject(f, 0))
+      t.ok("the second is the key's", typesInObject(f, 1))
+      t.ok("the third is not the key's", !typesInObject(f, 2))
+      t.eqI32("the call takes two, the projection the last", typesCallCount(f), 2)
+      const w = contractWrite(lc.value)
+      t.ok("the objects are written", w.indexOf(`"make": "keyMake"`) >= 0 && w.indexOf(`"class": "S"`) >= 0)
+      t.ok("the projection is written", w.indexOf(`"call": ".offsetAt"`) >= 0)
+      const again = contractParse(w, "again")
+      t.ok("the write reads back to the same contract", again.isOk() && contractWrite(again.value) === w)
+    }
+  }
+  const plainFns = contractParse(BASE, "base").expect("base").functions
+  if (plainFns.length > 0) {
+    t.eqI32("a function without a projection calls with every parameter", typesCallCount(plainFns[0]), 1)
+    t.ok("a function without objects has none in its parameters", !typesInObject(plainFns[0], 0))
+  }
+
+  const encX = `{"call": "enc", "args": [{"var": "x"}]}`
+  const inAssert = `"assert": {"op": "==", "args": [${encX}, {"str": ""}]}`
+  const inWhere = `"where": {"op": "==", "args": [${encX}, {"str": ""}]}, "assert": {"bool": true}`
+  const twice = `"where": {"op": "==", "args": [${encX}, {"str": ""}]}, "assert": {"op": "==", "args": [${encX}, ${encX}]}`
+  t.eqI32("a property over a function with an object is refused", shapePropRefused(shapeOb(key), inAssert), 1)
+  t.eqI32("a property over a function with a projection is refused", shapePropRefused(shapePj(zone), inAssert), 1)
+  t.eqI32("a property over a plain function is not", shapePropRefused(ret, inAssert), 0)
+  t.eqI32("a call in where is refused too", shapePropRefused(shapeOb(key), inWhere), 1)
+  t.eqI32("a function called in where and assert is refused once", shapePropRefused(shapeOb(key), twice), 1)
 
   // A parameter's form: only "window", only on bytes.
   const param = `{"name": "b", "type": "bytes"}`

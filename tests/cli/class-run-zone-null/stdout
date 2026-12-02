@@ -1,0 +1,6 @@
+VIOLATED: class-zone (exit 1)
+  fail  R-OFFSET
+FAIL  [ZONE-OFFSET] the zone read from 07 is 25200 seconds ahead (R-OFFSET)
+      zoneRead returned null
+FAIL  [ZONE-NAME] the zone read from 07 is named UTC+7 (R-OFFSET)
+      zoneNamed returned null

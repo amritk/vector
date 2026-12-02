@@ -1,0 +1,1 @@
+vector: tests/fixtures/class-args/contracts/class-key.json: keyTag: key is a XorKey built by keyMake, which is not emitted for Python yet; emit the Nish test

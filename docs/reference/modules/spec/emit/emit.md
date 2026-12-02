@@ -15,7 +15,10 @@ Nish has no closures, exceptions or generics, which shapes the output:
   - `unwrap` of a null cannot throw, so it records the null on an `Unwrap`
     and the sample fails;
   - every helper is spelled for one type, and only the ones used are
-    emitted.
+    emitted;
+  - a class argument is built in the vector's check from its plain
+    arguments, and a class result is read back through its projection; a
+    make or call that gives null fails the check.
 
 Generated from [src/spec/emit/emit.ts](https://github.com/amritk/vector/blob/main/src/spec/emit/emit.ts).
 

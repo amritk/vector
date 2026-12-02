@@ -1,0 +1,2 @@
+vector: tests/fixtures/class-args/contracts/class-zone.json: zoneRead: its result is a Zone read back by .offsetAt, which is not emitted for Python yet; emit the Nish test
+vector: tests/fixtures/class-args/contracts/class-zone.json: zoneNamed: its result is a Zone read back by zoneName, which is not emitted for Python yet; emit the Nish test

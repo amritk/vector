@@ -38,17 +38,20 @@ import {
   Literal,
   LitKind,
   NameOverride,
+  ObjectArg,
   OutBuffer,
   OutOfScope,
+  Projection,
   SourceDecl,
   Tail,
   Tolerance,
   Truncate,
+  typesCallCount,
   typesIsWords,
   typesWordsKey,
   VectorSourceKind,
 } from "./types"
-import { typeOfLiteral } from "./typing"
+import { typeCallsIn, typeOfLiteral } from "./typing"
 import {
   vocabCompareDecimal,
   vocabFitsInt,
@@ -593,6 +596,79 @@ const shapeFunctions = (s: ShapeContext): void => {
     if (out !== null) {
       shapeOut(s, f, out, `${at}.out`)
     }
+    const project = f.project
+    if (project !== null) {
+      shapeProject(s, f, project, `${at}.project`)
+    }
+    const objects = f.objects
+    if (objects !== null) {
+      shapeObjects(s, f, objects, `${at}.objects`)
+    }
+  }
+}
+
+/** Whether `f` takes an object or returns one, which only the Nish emitter builds and projects. */
+const shapeHasObjects = (f: FnSig): boolean => f.objects !== null || f.project !== null
+
+/** A projection: a class, a method or function to call, and its parameters at the end. */
+const shapeProject = (s: ShapeContext, f: FnSig, p: Projection, at: string): void => {
+  if (!charsIsIdent(p.className)) {
+    shapeFail(s, `${at}.class`, "a class name")
+  }
+  const call = p.call
+  if (!charsIsIdent(call.startsWith(".") ? call.substring(1) : call)) {
+    shapeFail(s, `${at}.call`, "a method as .name, or a function name")
+  }
+  if (p.count < 0 || p.count > toI32(f.params.length)) {
+    shapeFail(s, `${at}.count`, `a count in 0..${f.params.length}, how many parameters at the end are the projection's`)
+  }
+  if (f.out !== null) {
+    shapeFail(s, at, "absent: a function with an out buffer returns no object")
+  }
+}
+
+/** The objects: each a class built by make from its own run of plain parameters, in order. */
+const shapeObjects = (s: ShapeContext, f: FnSig, objects: ObjectArg[], at: string): void => {
+  if (objects.length === 0) {
+    shapeFail(s, at, "a non-empty array, or absent")
+  }
+  if (f.out !== null) {
+    shapeFail(s, at, "absent: a function with an out buffer takes no object")
+  }
+  const end = typesCallCount(f)
+  let from: i32 = 0
+  const names: string[] = []
+  for (let i = 0; i < objects.length; i++) {
+    const o = objects[i]
+    const oat = `${at}[${i}]`
+    if (!charsIsIdent(o.name)) {
+      shapeFail(s, `${oat}.name`, "an identifier")
+    } else if (names.indexOf(o.name) >= 0) {
+      shapeFail(s, `${oat}.name`, `a name no other object of ${f.name} has`)
+    }
+    names.push(o.name)
+    if (!charsIsIdent(o.className)) {
+      shapeFail(s, `${oat}.class`, "a class name")
+    }
+    if (o.make !== "new" && !charsIsIdent(o.make)) {
+      shapeFail(s, `${oat}.make`, "a function name, or new for the class's constructor")
+    }
+    const stop = toI64(o.at) + toI64(o.count)
+    if (o.at < from || o.at > end || o.count < 0 || stop > toI64(end)) {
+      shapeFail(
+        s,
+        `${oat}.at`,
+        `a run of parameters in ${from}..${end}, after the last object's and before the projection's`,
+      )
+      continue
+    }
+    const ps = f.params
+    for (let j = o.at; j >= 0 && j < ps.length && toI64(j) < stop; j++) {
+      if (ps[j].form !== null) {
+        shapeFail(s, `${oat}.at`, `a run without ${ps[j].name}, a window: make takes plain values`)
+      }
+    }
+    from = toI32(stop)
   }
 }
 
@@ -976,6 +1052,7 @@ const shapeClauses = (s: ShapeContext): void => {
       for (let j = 0; j < k.forall.length; j++) {
         shapeForall(s, k.forall[j], `${at}.forall[${j}]`)
       }
+      shapePropertyObjects(s, k, at)
       const where = k.where
       if (where !== null) {
         shapeExpr(s, where, `${at}.where`)
@@ -983,6 +1060,29 @@ const shapeClauses = (s: ShapeContext): void => {
       const assert = k.assert
       if (assert !== null) {
         shapeExpr(s, assert, `${at}.assert`)
+      }
+    }
+  }
+}
+
+/** A property is refused when it calls a function that takes or returns an object: its samples are plain values. */
+const shapePropertyObjects = (s: ShapeContext, k: Clause, at: string): void => {
+  const seen: string[] = []
+  const exprs: Expr[] = []
+  const where = k.where
+  if (where !== null) {
+    exprs.push(where)
+  }
+  const assert = k.assert
+  if (assert !== null) {
+    exprs.push(assert)
+  }
+  for (const e of exprs) {
+    for (const n of typeCallsIn(e)) {
+      const f = shapeFn(s, n)
+      if (f !== null && shapeHasObjects(f) && seen.indexOf(n) < 0) {
+        seen.push(n)
+        shapeFail(s, at, `a vector: a property cannot call ${n}, which takes or returns an object`)
       }
     }
   }

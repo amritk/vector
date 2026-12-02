@@ -427,6 +427,39 @@ that reads another name or is over 2^20 even with every length 0, one that
 multiplies 0 by a product past what an f64 holds, and a result that is not
 bytes.
 
+### A class argument or result
+
+Some functions take an object built from plain values, such as a key, or
+return one the caller reads back, such as a parsed zone. Say how the test
+builds a class parameter with `/* make … */` after its type, and how it
+reads a class result with `/* project … */` after the return type:
+
+~~~ ts-interface
+// module: nish/jwt
+export const sign = (key: HmacKey /* make jwtHmacKey(alg: string, secret: u8[]) */, msg: u8[]): u8[]
+export const tzifParse = (b: u8[]): TzifZone | null /* project .offsetAt(at: i64): i64 */
+~~~
+
+A make is an exported function, `make f(a: T)`, or the constructor,
+`make new HmacKey(a: T)`; `make f()` builds a scratch object from nothing.
+A projection is a method, `project .m(a: T): R`, or an exported function
+that takes the object first, `project f(a: T): R`. The contract lists the
+make's parameters in the object's place and the projection's last, so
+`sign` is called `sign("HS256", secret, msg)` and `tzifParse` is
+`tzifParse(b, at)`, returning `i64`; its `"objects"` and `"project"` say
+which are which.
+
+The signatures gate checks the make, the constructor, the method or the
+function against the module. The Nish test builds each object, fails the
+clause when a make or the class result is `null`, and reads the result
+back. Only vectors may call such a function: a property is refused. Only
+the Nish emitter writes one; the others refuse the function, naming the
+class.
+
+Extract refuses a class parameter with no make, a make or projection that
+takes a class, `new` of another class, and a projection that returns a
+class.
+
 ### Literals in the contract
 
 Beyond the profile's literals:

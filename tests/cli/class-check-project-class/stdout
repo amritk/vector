@@ -1,0 +1,18 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ class-zone · keyed (Keys and Zones: Test Vectors) · fix/zone
+ Status: INVALID
+
+ Gate failures
+  ✘ signatures zoneNamed: zoneNamed is read back by zoneName, declared (Zone) -> string, but fix/zone has (Zone): Zone
+
+ Requirements
+  ○ R-OFFSET  §2 MUST  "The offset of a zone MUST be given in seconds: the zone's hours…"
+      ○ ZONE-OFFSET  ○ ZONE-NAME
+
+ Not tested, by decision
+  §1 "A key MUST be made only for the algorithm "XOR8"." — class-key.json tests the keys
+
+ Warnings
+  ! clauses: no property clauses: the contract checks only the RFC's own vectors
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

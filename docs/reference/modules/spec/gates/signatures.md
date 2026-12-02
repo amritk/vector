@@ -6,8 +6,12 @@
 under test are what that module exports. It reads the module's source
 (`--module`, or `std/<path>.ts` under `--nish-root` for a `nish/<path>`
 module) and compares each `export const name = (a: T, ...): R =>` with the
-declaration, mapping the Nish types onto the contract's. Without the source
-it is skipped with a warning, never passed in silence.
+declaration, mapping the Nish types onto the contract's. A class argument's
+make (an exported factory, or the `export class`'s constructor) must take
+its plain parameters and return the class, and a class result's projection
+(a method of the class, or an exported function taking it first) must take
+its parameters and return the declared result. Without the source it is
+skipped with a warning, never passed in silence.
 
 Generated from [src/spec/gates/signatures.ts](https://github.com/amritk/vector/blob/main/src/spec/gates/signatures.ts).
 
@@ -15,6 +19,7 @@ Generated from [src/spec/gates/signatures.ts](https://github.com/amritk/vector/b
 
 - [`GateModuleSig`](#gatemodulesig)
 - [`gateModuleSignatures`](#gatemodulesignatures)
+- [`gateModuleClasses`](#gatemoduleclasses)
 - [`gateNishType`](#gatenishtype)
 - [`gateSignatures`](#gatesignatures)
 
@@ -101,6 +106,28 @@ the module's source text
 <scalar-field name="returns" type="GateModuleSig[]">
 
 each signature, in source order
+
+</scalar-field>
+
+### gateModuleClasses
+
+The constructor and methods of each `export class C { ... }` in a Nish
+module's source, as signatures named `C.constructor` (returning C) and
+`C.method`. Only the members at the class's own depth are read.
+
+```ts
+function gateModuleClasses(source: string): GateModuleSig[]
+```
+
+<scalar-field name="source" type="string" required>
+
+the module's source text
+
+</scalar-field>
+
+<scalar-field name="returns" type="GateModuleSig[]">
+
+each member's signature, in source order
 
 </scalar-field>
 

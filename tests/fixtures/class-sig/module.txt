@@ -1,0 +1,44 @@
+export class HmacKey {
+  readonly alg: string
+  constructor(k: u8[]) {
+    if (k.length > 0) {
+      this.alg = "x"
+    }
+  }
+  bytes(): u8[] {
+    return []
+  }
+}
+
+export class TzifZone {
+  offsetAt(at: i64): i64 {
+    return at
+  }
+  name(): string {
+    return ""
+  }
+}
+
+export const jwtHmacKey = (alg: string, secret: u8[]): HmacKey | null => null
+export const badKey = (alg: string): u8[] => []
+export const sign = (key: HmacKey, msg: u8[]): u8[] => []
+export const signNew = (key: HmacKey, msg: u8[]): u8[] => []
+export const signMissing = (key: HmacKey): u8[] => []
+export const signBad = (key: HmacKey): u8[] => []
+export const signNoClass = (key: Missing): u8[] => []
+export const signTwo = (n: u32, key: HmacKey, msg: u8[]): u8[] => []
+export const signOrder = (n: u32, key: HmacKey, msg: u8[]): u8[] => []
+export const tzifParse = (b: u8[]): TzifZone | null => null
+export const tzifNamed = (b: u8[]): TzifZone => null
+export const tzifZoneName = (z: TzifZone): string => ""
+export const tzifNoMethod = (b: u8[]): TzifZone | null => null
+export const tzifNoFn = (b: u8[]): TzifZone | null => null
+export const tzifWrong = (b: u8[]): TzifZone | null => null
+export const tzifWrongFn = (b: u8[]): TzifZone | null => null
+export const tzifPlain = (b: u8[]): u32 => 0
+export const tzifClassFn = (b: u8[]): TzifZone | null => null
+export const zoneAsClass = (z: TzifZone): TzifZone => z
+export const tzifFnAt = (b: u8[]): TzifZone | null => null
+export const tzifFnAtWrong = (b: u8[]): TzifZone | null => null
+export const tzifFnAtMissing = (b: u8[]): TzifZone | null => null
+export const zoneOffsetAt = (z: TzifZone, at: i64): i64 => at

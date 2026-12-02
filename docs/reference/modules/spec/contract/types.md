@@ -25,6 +25,8 @@ Generated from [src/spec/contract/types.ts](https://github.com/amritk/vector/blo
 - [`Exclusion`](#exclusion)
 - [`Param`](#param)
 - [`OutBuffer`](#outbuffer)
+- [`ObjectArg`](#objectarg)
+- [`Projection`](#projection)
 - [`FnSig`](#fnsig)
 - [`Citation`](#citation)
 - [`VectorSourceKind`](#vectorsourcekind)
@@ -43,6 +45,9 @@ Generated from [src/spec/contract/types.ts](https://github.com/amritk/vector/blo
 - [`typesWordsKey`](#typeswordskey)
 - [`typesWordsKind`](#typeswordskind)
 - [`typesIsWindow`](#typesiswindow)
+- [`typesObjectsAt`](#typesobjectsat)
+- [`typesInObject`](#typesinobject)
+- [`typesCallCount`](#typescallcount)
 
 ## Declarations
 
@@ -770,6 +775,106 @@ The bytes the buffer holds after `at`, as a capacity expression like `2 * src.le
 capacity: string
 ```
 
+### ObjectArg
+
+A parameter of the real function that is an object of a class, built from
+plain values: the contract parameters `[at, at + count)` are the arguments
+of `make`, and the object they build is what the real function takes.
+
+```ts
+class ObjectArg
+```
+
+#### new ObjectArg
+
+Starts with no name, class or factory, at 0 with no arguments.
+
+```ts
+new ObjectArg(): ObjectArg
+```
+
+#### ObjectArg.at
+
+The first contract parameter that is an argument of `make`.
+
+```ts
+at: i32
+```
+
+#### ObjectArg.className
+
+The class the parameter is, like `HmacKey`.
+
+```ts
+className: string
+```
+
+#### ObjectArg.count
+
+How many contract parameters `make` takes; 0 for a scratch object.
+
+```ts
+count: i32
+```
+
+#### ObjectArg.make
+
+The module's exported function that builds it, or `new` for the class's constructor.
+
+```ts
+make: string
+```
+
+#### ObjectArg.name
+
+The real function's name for the parameter.
+
+```ts
+name: string
+```
+
+### Projection
+
+A result that is an object of a class, read back through a projection of
+plain type: the function's `returns` is the projection's, and the last
+`count` contract parameters are the projection's arguments.
+
+```ts
+class Projection
+```
+
+#### new Projection
+
+Starts with no class or call, with no arguments.
+
+```ts
+new Projection(): Projection
+```
+
+#### Projection.call
+
+A method of the class as `.name`, or an exported function that takes the object first.
+
+```ts
+call: string
+```
+
+#### Projection.className
+
+The class the real function returns, like `TzifZone`.
+
+```ts
+className: string
+```
+
+#### Projection.count
+
+How many contract parameters, at the end, are the projection's arguments.
+
+```ts
+count: i32
+```
+
 ### FnSig
 
 A function under test: its name and signature.
@@ -810,6 +915,14 @@ Per-language overrides of the name.
 names: NameOverride[] | null
 ```
 
+#### FnSig.objects
+
+The real function's parameters that are objects built from plain ones; null when none is.
+
+```ts
+objects: ObjectArg[] | null
+```
+
 #### FnSig.out
 
 The buffer the real function writes its `bytes` result into; null when it returns it.
@@ -824,6 +937,14 @@ Its parameters, in order.
 
 ```ts
 params: Param[]
+```
+
+#### FnSig.project
+
+How a result that is an object is read back; null when the result is plain.
+
+```ts
+project: Projection | null
 ```
 
 #### FnSig.returns
@@ -1728,5 +1849,80 @@ the parameter
 <scalar-field name="returns" type="boolean">
 
 true when its form is `window`
+
+</scalar-field>
+
+### typesObjectsAt
+
+The objects the real function takes just before contract parameter `i`:
+each whose `make` arguments start at `i`, in order.
+
+```ts
+function typesObjectsAt(f: FnSig, i: i32): ObjectArg[]
+```
+
+<scalar-field name="f" type="FnSig" required>
+
+the function
+
+</scalar-field>
+
+<scalar-field name="i" type="i32" required>
+
+a contract parameter's index, or the count of plain ones for those after the last
+
+</scalar-field>
+
+<scalar-field name="returns" type="ObjectArg[]">
+
+those objects
+
+</scalar-field>
+
+### typesInObject
+
+Whether contract parameter `i` is an argument of an object's `make`,
+rather than one the real function takes itself.
+
+```ts
+function typesInObject(f: FnSig, i: i32): boolean
+```
+
+<scalar-field name="f" type="FnSig" required>
+
+the function
+
+</scalar-field>
+
+<scalar-field name="i" type="i32" required>
+
+the parameter's index
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+true when it builds an object
+
+</scalar-field>
+
+### typesCallCount
+
+How many contract parameters, at the start, are the real function's (its
+own and its objects'), before a projection's.
+
+```ts
+function typesCallCount(f: FnSig): i32
+```
+
+<scalar-field name="f" type="FnSig" required>
+
+the function
+
+</scalar-field>
+
+<scalar-field name="returns" type="i32">
+
+the count
 
 </scalar-field>
