@@ -1,0 +1,123 @@
+{
+  "$schema": "../../../../schemas/rfc-contract.json",
+  "contract": "class-zone",
+  "source": {
+    "title": "Keys and Zones: Test Vectors",
+    "main": "keyed",
+    "sha256": "48fd6c41e2f9b05375532eef9fb6d402a195f05e1ec40d7a8e438a30f2aca73c"
+  },
+  "sources": [
+    {
+      "id": "keyed",
+      "path": "../rfcs/keyed.txt",
+      "sha256": "48fd6c41e2f9b05375532eef9fb6d402a195f05e1ec40d7a8e438a30f2aca73c"
+    }
+  ],
+  "target": {
+    "module": "fix/zone"
+  },
+  "requirements": [
+    {
+      "id": "R-OFFSET",
+      "section": "2",
+      "level": "MUST",
+      "quote": "The offset of a zone MUST be given in seconds: the zone's hours times 3600."
+    }
+  ],
+  "exclusions": [
+    {
+      "section": "1",
+      "quote": "A key MUST be made only for the algorithm \"XOR8\".",
+      "reason": "class-key.json tests the keys"
+    }
+  ],
+  "functions": [
+    {
+      "name": "zoneRead",
+      "params": [
+        {
+          "name": "b",
+          "type": "bytes"
+        },
+        {
+          "name": "at",
+          "type": "i64"
+        }
+      ],
+      "returns": "i64",
+      "project": {
+        "class": "Zone",
+        "call": ".offsetAt",
+        "count": 1
+      }
+    },
+    {
+      "name": "zoneNamed",
+      "params": [
+        {
+          "name": "b",
+          "type": "bytes"
+        }
+      ],
+      "returns": "string",
+      "project": {
+        "class": "Zone",
+        "call": "zoneName",
+        "count": 0
+      }
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "ZONE-OFFSET",
+      "title": "the zone read from 07 is 25200 seconds ahead",
+      "covers": [
+        "R-OFFSET"
+      ],
+      "source": {
+        "cite": {
+          "section": "2"
+        }
+      },
+      "call": "zoneRead",
+      "args": [
+        {
+          "hex": "07",
+          "label": "Zone"
+        },
+        {
+          "int": 0,
+          "label": "Time"
+        }
+      ],
+      "expect": {
+        "int": 25200,
+        "label": "Offset"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "ZONE-NAME",
+      "title": "the zone read from 07 is named UTC+7",
+      "covers": [
+        "R-OFFSET"
+      ],
+      "source": {
+        "cite": {
+          "section": "2"
+        }
+      },
+      "call": "zoneNamed",
+      "args": [
+        {
+          "hex": "07",
+          "label": "Zone"
+        }
+      ],
+      "expect": {
+        "str": "UTC+7"
+      }
+    }
+  ]
+}

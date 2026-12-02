@@ -1,0 +1,1 @@
+vector spec check tests/fixtures/class-args/contracts/class-zone.json --module tests/fixtures/class-args/sig/zone-class.ts

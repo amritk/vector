@@ -1,0 +1,1 @@
+vector spec emit tests/fixtures/class-args/contracts/class-key.json --lang rust -o dist/class-emit-key-rust-golden

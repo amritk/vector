@@ -1,0 +1,4 @@
+VIOLATED: class-key (exit 1)
+  fail  R-KEY
+FAIL  [KEY-1] the tag of 01020304 under the key 0f0f (R-KEY)
+      keyMake returned null for key

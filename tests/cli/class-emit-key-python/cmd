@@ -1,0 +1,1 @@
+vector spec emit tests/fixtures/class-args/contracts/class-key.json --lang python -o dist/class-emit-key-python-golden
