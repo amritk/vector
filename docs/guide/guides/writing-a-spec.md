@@ -29,7 +29,7 @@ becomes in the XML.
 | a vector's `tolerance` | a paragraph `Tolerance: V1 ulps 1, {{Section N of RFCx}}: "quote"` (or `abs 1e-9`) right after the vector table or another `Tolerance:` paragraph (see [Tolerances](#tolerances)) | the next sibling `<t>Tolerance: …</t>` |
 | a vector's `iterate` | a paragraph `Iterate: V1 1,000 times, (k, u) <- (f(k, u), k)` in the run after the vector table, among its `Tolerance:` paragraphs (see [Iterations](#iterations)) | the next sibling `<t>Iterate: … &lt;- …</t>` |
 | a vector's `truncate` | a paragraph `Truncate: V1 to 128 bits` (or `to 16 bytes`) in the same run after the vector table (see [Truncations](#truncations)) | the next sibling `<t>Truncate: …</t>` |
-| a concat part's `format` | a paragraph `Format: V1 expect.concat[0] is 04, <reason>` in the same run (see [Byte parts](#byte-parts)) | the next sibling `<t>Format: …</t>` |
+| a concat part's `format` | a paragraph `Format: V1 expect.concat[0] is 04, <reason>` or `…, {{Section 2.2 of EC-SPKI}}` in the same run (see [Byte parts](#byte-parts)) | the next sibling `<t>Format: …</t>` |
 | a vector's `tail` | a paragraph `Tail: V1 expect is the last 16 bytes of the value args[0] is printed in, <reason>` in the same run (see [Byte parts](#byte-parts)) | the next sibling `<t>Tail: …</t>` |
 | an `outOfScope` export | a paragraph `Out of scope: <export>, <the reason no clause tests it>`, anywhere in the body | `<t>Out of scope: …</t>` |
 | a requirement's or vector's `section` | the enclosing numbered section (`--- back` gives appendices A, B, …) | the section number `xml2rfc` gives |
@@ -276,6 +276,25 @@ Format: P256-PUB expect.concat[0] is 04, SEC1 prefixes an uncompressed point wit
   printed in …`).
 - The contract records the reason as the part's `format`, and `spec check`
   reports it as evidence.
+
+When another RFC prints the constant, cite that section instead of giving a
+reason (RFC 5480 §2.2 says the uncompressed form is indicated by `0x04`):
+
+```md
+Format: P256-PUB expect.concat[0] is 04, {{Section 2.2 of EC-SPKI}}
+```
+
+- The citation ends the paragraph, and it is one section of an RFC with a
+  `<reference>`: two citations, text after it, or a cite with no section
+  is refused.
+- That RFC becomes a source of the contract, pinned by SHA-256 as any other
+  is, and the cited section must print the constant: as a `0x04` token in
+  its prose, or as a whole value of a dump. A longer token (`0x0400`) or a
+  bare `04` does not count (`rfc5480 §2.1 ("…") does not print the format
+  constant 04, …`).
+- The contract records the citation as the part's `formatCite`, and `spec
+  check` reports `printed in rfc5480 §2.2` as evidence; its JSON adds the
+  `cite`.
 
 **A tail** is a value the RFC prints whole that the function takes apart,
 such as the Retry packet of RFC 9001 §A.4, whose last 16 bytes are its

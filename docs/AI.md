@@ -84,7 +84,7 @@ vector does two things, and no model is involved in either:
   `MISMATCH` is a bug in vector: report it, change nothing.
 - **A contract's gates.** `spec check` wants quotes in their section,
   MUST and SHALL tested or excluded, values whole and named (or a
-  `Format:` part or `Tail:`), one case per vector (`= hex` lines, call
+  `Format:` part, by reason or cite, or `Tail:`), one case per vector (`= hex` lines, call
   labels in order, `With …:` headings, rounds, sentence/row), and a run
   over 4096 bytes on one line with its count.
   See [The gates](guide/guides/spec-to-contract.md#the-gates).
