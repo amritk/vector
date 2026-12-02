@@ -428,6 +428,28 @@ const writeTree = (c: Contract): WriteNode => {
       writeSet(b, "capacity", writeStr(out.capacity))
       writeSet(o, "out", b)
     }
+    const objects = f.objects
+    if (objects !== null) {
+      const a = writeArr()
+      for (const ob of objects) {
+        const b = writeObj()
+        writeSet(b, "name", writeStr(ob.name))
+        writeSet(b, "class", writeStr(ob.className))
+        writeSet(b, "make", writeStr(ob.make))
+        writeSet(b, "at", writeRaw(`${ob.at}`))
+        writeSet(b, "count", writeRaw(`${ob.count}`))
+        writePush(a, b)
+      }
+      writeSet(o, "objects", a)
+    }
+    const project = f.project
+    if (project !== null) {
+      const b = writeObj()
+      writeSet(b, "class", writeStr(project.className))
+      writeSet(b, "call", writeStr(project.call))
+      writeSet(b, "count", writeRaw(`${project.count}`))
+      writeSet(o, "project", b)
+    }
     writeOverrides(o, "names", f.names)
     writePush(fns, o)
   }

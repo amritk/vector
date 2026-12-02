@@ -1,0 +1,18 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ class-key · keyed (Keys and Zones: Test Vectors) · fix/key
+ Status: INVALID
+
+ Gate failures
+  ✘ signatures keyTag: keyTag(key) is built by keyMake, declared (string, bytes) -> XorKey, but fix/key has (string, u8[]): u8[]
+
+ Requirements
+  ○ R-KEY  §1 MUST  "A key MUST be made only for the algorithm "XOR8"."
+      ○ KEY-1
+
+ Not tested, by decision
+  §2 "The offset of a zone MUST be given in seconds: the zone…" — class-zone.json tests the zones
+
+ Warnings
+  ! clauses: no property clauses: the contract checks only the RFC's own vectors
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

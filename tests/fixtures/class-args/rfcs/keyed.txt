@@ -1,0 +1,40 @@
+Test Fixture                                                      vector
+Request for Comments: 99998                               Not an RFC
+Category: Informational                                  December 2026
+
+
+                     Keys and Zones: Test Vectors
+
+Abstract
+
+   This text is a test fixture for vector's class arguments and class
+   results, laid out as an RFC's plain text so that vector reads it.
+   It is not an RFC.
+
+1.  Keys
+
+   A key is made from an algorithm name and the key's bytes.  A key
+   MUST be made only for the algorithm "XOR8".  The tag of a message
+   is each byte of the message XORed with the key byte at its index
+   modulo the key's length.
+
+   Key:      0f0f
+   Message:  01020304
+   Tag:      0e0d0c0b
+
+2.  Zones
+
+   A zone is read from one byte, the number of hours it is ahead of
+   UTC.  The offset of a zone MUST be given in seconds: the zone's
+   hours times 3600.  The name of a zone is "UTC+" followed by its
+   hours.  A zone has the same offset at every time.
+
+   Zone:     07
+   Time:     0
+   Offset:   25200
+   Name:     UTC+7
+
+
+
+vector                        Informational                     [Page 1]
+

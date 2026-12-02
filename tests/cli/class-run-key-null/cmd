@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/class-args/contracts/class-key.json --package fix=tests/fixtures/class-args/broken-null/nish/fix --nish-root .nish

@@ -1,0 +1,1 @@
+vector spec emit tests/fixtures/class-args/contracts/class-zone.json --lang python -o dist/class-emit-zone-python-golden

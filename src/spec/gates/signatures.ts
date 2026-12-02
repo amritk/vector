@@ -3,13 +3,17 @@
  * under test are what that module exports. It reads the module's source
  * (`--module`, or `std/<path>.ts` under `--nish-root` for a `nish/<path>`
  * module) and compares each `export const name = (a: T, ...): R =>` with the
- * declaration, mapping the Nish types onto the contract's. Without the source
- * it is skipped with a warning, never passed in silence.
+ * declaration, mapping the Nish types onto the contract's. A class argument's
+ * make (an exported factory, or the `export class`'s constructor) must take
+ * its plain parameters and return the class, and a class result's projection
+ * (a method of the class, or an exported function taking it first) must take
+ * its parameters and return the declared result. Without the source it is
+ * skipped with a warning, never passed in silence.
  */
 
 import { splitWhitespace } from "nish/text"
 import { CheckContext } from "../check"
-import { Contract, FnSig, typesIsWindow } from "../contract/types"
+import { Contract, FnSig, ObjectArg, OutBuffer, Projection, typesInObject, typesIsWindow } from "../contract/types"
 import { vocabBaseTypes, vocabIsWordType } from "../contract/vocab"
 import { gateTargets } from "./cite"
 import { gateIssue, gateWarn } from "./note"
@@ -130,6 +134,193 @@ export const gateModuleSignatures = (source: string): GateModuleSig[] => {
   return out
 }
 
+/** The byte at `i`, or -1 outside `s`. */
+const gateSigAt = (s: string, i: i32): i32 => (i >= 0 && i < s.length ? s.charCodeAt(i) : -1)
+
+/** The offset of the `}` that closes the `{` at `open`; -1 when unbalanced. */
+const gateSigBlockEnd = (s: string, open: i32): i32 => {
+  // Each byte moves depth by one, so it stays within s.length of zero.
+  let depth: i32 = 0
+  for (let i = open; i >= 0 && i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c === 0x7b) {
+      depth = toI32(toI64(depth) + toI64(1))
+    } else if (c === 0x7d) {
+      depth = toI32(toI64(depth) - toI64(1))
+      if (depth === 0) {
+        return i
+      }
+    }
+  }
+  return -1
+}
+
+/**
+ * The constructor and methods of each `export class C { ... }` in a Nish
+ * module's source, as signatures named `C.constructor` (returning C) and
+ * `C.method`. Only the members at the class's own depth are read.
+ *
+ * @param source the module's source text
+ * @returns each member's signature, in source order
+ */
+export const gateModuleClasses = (source: string): GateModuleSig[] => {
+  const out: GateModuleSig[] = []
+  const key = "export class "
+  let at = source.indexOf(key)
+  while (at >= 0) {
+    // The key is in source at `at`, so the sum is at most source.length.
+    let i = toI32(toI64(at) + toI64(key.length))
+    const nameStart = i
+    while (i >= 0 && i < source.length && gateSigIsIdent(source.charCodeAt(i))) {
+      i++
+    }
+    const cls = source.substring(nameStart, i)
+    const open = source.indexOf("{", i)
+    const close = open < 0 ? -1 : gateSigBlockEnd(source, open)
+    if (cls.length > 0 && close > open) {
+      gateSigMembers(source, cls, open, close, out)
+    }
+    at = source.indexOf(key, nameStart)
+  }
+  return out
+}
+
+/** The members of class `cls`, whose body is between `{` at `open` and `}` at `close`. */
+const gateSigMembers = (s: string, cls: string, open: i32, close: i32, out: GateModuleSig[]): void => {
+  // Each byte moves depth by one, so it stays within s.length of zero.
+  let depth: i32 = 0
+  let i = toI32(toI64(open) + toI64(1))
+  while (i > open && i < close) {
+    const c = gateSigAt(s, i)
+    let next = toI32(toI64(i) + toI64(1))
+    if (c === 0x7b) {
+      depth = toI32(toI64(depth) + toI64(1))
+    } else if (c === 0x7d) {
+      depth = toI32(toI64(depth) - toI64(1))
+    } else if (depth === 0 && gateSigIsIdent(c) && !gateSigIsIdent(gateSigAt(s, toI32(toI64(i) - toI64(1))))) {
+      let j = i
+      while (j >= 0 && j < close && gateSigIsIdent(gateSigAt(s, j))) {
+        j++
+      }
+      next = j
+      const name = s.substring(i, j)
+      if (gateSigAt(s, j) === 0x28) {
+        const params: string[] = []
+        const end = gateSigParams(s, j, params)
+        const k = end < 0 ? -1 : gateSigSkip(s, end)
+        if (k < 0 || k >= close) {
+          return
+        }
+        if (name === "constructor") {
+          out.push(new GateModuleSig(`${cls}.constructor`, params, cls))
+        } else if (gateSigAt(s, k) === 0x3a) {
+          const body = s.indexOf("{", k)
+          if (body > k && body < close) {
+            out.push(new GateModuleSig(`${cls}.${name}`, params, gateSigType(s.substring(k + 1, body))))
+          }
+        }
+        next = k
+      }
+    }
+    i = next
+  }
+}
+
+/** What the real call passes before contract parameter `i`: objects built there, and an out pair. */
+const gateSigBefore = (types: string[], objects: ObjectArg[], o: OutBuffer | null, i: i32): void => {
+  for (const ob of objects) {
+    if (ob.at === i) {
+      types.push(ob.className)
+    }
+  }
+  if (o !== null && o.at === i) {
+    types.push("bytes, i32")
+  }
+}
+
+/** A Nish type as the contract writes it, with class `cls` (or `cls | null`) kept by name. */
+const gateSigTypeIn = (t: string, cls: string): string => {
+  if (t === cls) {
+    return cls
+  }
+  if (t === `${cls} | null` || t === `null | ${cls}`) {
+    return `${cls}?`
+  }
+  return gateNishType(t)
+}
+
+/** The signature named `name`, or null. */
+const gateSigFind = (sigs: GateModuleSig[], name: string): GateModuleSig | null => {
+  const i = sigs.findIndex((s: GateModuleSig): boolean => s.name === name)
+  return i >= 0 && i < sigs.length ? sigs[i] : null
+}
+
+/** The contract types of parameters `[from, from + count)` of `f`. */
+const gateSigSlice = (f: FnSig, from: i32, count: i32): string[] => {
+  const types: string[] = []
+  for (let i: i32 = 0; i < f.params.length; i++) {
+    if (i >= from && toI64(i) - toI64(from) < toI64(count)) {
+      types.push(f.params[i].type)
+    }
+  }
+  return types
+}
+
+/** What is wrong with object `o`'s make in the module, or "". */
+const gateSigMake = (
+  f: FnSig,
+  o: ObjectArg,
+  sigs: GateModuleSig[],
+  classes: GateModuleSig[],
+  module: string,
+): string => {
+  const isNew = o.make === "new"
+  const real = isNew ? gateSigFind(classes, `${o.className}.constructor`) : gateSigFind(sigs, o.make)
+  const what = isNew ? `new ${o.className}` : o.make
+  if (real === null) {
+    return isNew
+      ? `${f.name}(${o.name}) is built by new ${o.className}, but ${module} exports no class ${o.className} with a constructor`
+      : `${f.name}(${o.name}) is built by ${o.make}, but ${module} does not export ${o.make}`
+  }
+  const want = `(${gateSigSlice(f, o.at, o.count).join(", ")}) -> ${o.className}`
+  const ret = gateSigTypeIn(real.returns, o.className)
+  const got = `(${real.params.map((p: string): string => gateNishType(p)).join(", ")}) -> ${ret === `${o.className}?` ? o.className : ret}`
+  if (want !== got) {
+    return `${f.name}(${o.name}) is built by ${what}, declared ${want}, but ${module} has (${real.params.join(", ")}): ${real.returns}`
+  }
+  return ""
+}
+
+/** What is wrong with projection `p` of `f`'s result in the module, or "". */
+const gateSigProject = (
+  f: FnSig,
+  p: Projection,
+  sigs: GateModuleSig[],
+  classes: GateModuleSig[],
+  module: string,
+): string => {
+  const method = p.call.startsWith(".")
+  const real = method ? gateSigFind(classes, `${p.className}${p.call}`) : gateSigFind(sigs, p.call)
+  if (real === null) {
+    return method
+      ? `${f.name} is read back by ${p.call}, but ${module} exports no class ${p.className} with that method`
+      : `${f.name} is read back by ${p.call}, but ${module} does not export ${p.call}`
+  }
+  const own = gateSigSlice(f, toI32(toI64(f.params.length) - toI64(p.count)), p.count)
+  const args = method ? own : [p.className]
+  if (!method) {
+    for (const t of own) {
+      args.push(t)
+    }
+  }
+  const want = `(${args.join(", ")}) -> ${f.returns}`
+  const got = `(${real.params.map((q: string): string => gateSigTypeIn(q, p.className)).join(", ")}) -> ${gateNishType(real.returns)}`
+  if (want !== got) {
+    return `${f.name} is read back by ${p.call}, declared ${want}, but ${module} has (${real.params.join(", ")}): ${real.returns}`
+  }
+  return ""
+}
+
 /**
  * A Nish type as the contract writes it: `u8[]` is `bytes`, `u16[]`,
  * `u32[]` and `u64[]` are `words16`, `words32` and `words64`, `boolean` is
@@ -198,6 +389,7 @@ export const gateSignatures = (ctx: CheckContext): string[] => {
     return out
   }
   const sigs = gateModuleSignatures(text)
+  const classes = gateModuleClasses(text)
   const module = c.target.module
   for (const name of gateTargets(c)) {
     const ri = sigs.findIndex((s: GateModuleSig): boolean => s.name === name)
@@ -215,21 +407,30 @@ export const gateSignatures = (ctx: CheckContext): string[] => {
     const f = fns[fi]
     // A window is one bytes parameter the real function takes as (buf, off, len).
     // An out buffer is an (out, at) pair the real function writes into, returning end.
+    // A class argument is one parameter the test builds from a run of plain
+    // ones; a projected result is the class, read back through the last few.
     const o = f.out
+    const objects = f.objects ?? []
+    const pj = f.project
     const types: string[] = []
     const params = f.params
+    const plain = pj === null ? params.length : toI32(toI64(params.length) - toI64(pj.count))
     for (let i: i32 = 0; i < params.length; i++) {
       const p = params[i]
-      if (o !== null && o.at === i) {
-        types.push("bytes, i32")
+      gateSigBefore(types, objects, o, i)
+      if (i < plain && !typesInObject(f, i)) {
+        types.push(typesIsWindow(p) ? "bytes, i32, i32" : p.type)
       }
-      types.push(typesIsWindow(p) ? "bytes, i32, i32" : p.type)
     }
-    if (o !== null && o.at === params.length) {
-      types.push("bytes, i32")
+    gateSigBefore(types, objects, o, toI32(params.length))
+    const cls = pj === null ? "" : pj.className
+    const ret = gateSigTypeIn(real.returns, cls)
+    const want = `(${types.join(", ")}) -> ${o !== null ? "i32" : pj !== null ? cls : f.returns}`
+    const realTypes: string[] = []
+    for (const p of real.params) {
+      realTypes.push(objects.some((x: ObjectArg): boolean => x.className === p) ? p : gateNishType(p))
     }
-    const want = `(${types.join(", ")}) -> ${o === null ? f.returns : "i32"}`
-    const got = `(${real.params.map((p: string): string => gateNishType(p)).join(", ")}) -> ${gateNishType(real.returns)}`
+    const got = `(${realTypes.join(", ")}) -> ${pj !== null && ret === `${cls}?` ? cls : ret}`
     if (want !== got) {
       const why = o === null ? "" : ` (its /* out */ is the (bytes, i32) pair at ${o.at}, returning end)`
       gateIssue(
@@ -239,6 +440,18 @@ export const gateSignatures = (ctx: CheckContext): string[] => {
         name,
         `declared ${want}${why}, but ${module} has (${real.params.join(", ")}): ${real.returns}`,
       )
+    }
+    for (const ob of objects) {
+      const m = gateSigMake(f, ob, sigs, classes, module)
+      if (m.length > 0) {
+        gateIssue(ctx, out, g, name, m)
+      }
+    }
+    if (pj !== null) {
+      const m = gateSigProject(f, pj, sigs, classes, module)
+      if (m.length > 0) {
+        gateIssue(ctx, out, g, name, m)
+      }
     }
   }
   return out

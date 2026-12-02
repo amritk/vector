@@ -1,0 +1,1 @@
+vector spec emit tests/fixtures/class-args/contracts/class-key.json --lang typescript -o dist/class-emit-key-typescript-golden

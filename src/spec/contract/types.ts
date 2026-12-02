@@ -275,6 +275,52 @@ export class OutBuffer {
   }
 }
 
+/**
+ * A parameter of the real function that is an object of a class, built from
+ * plain values: the contract parameters `[at, at + count)` are the arguments
+ * of `make`, and the object they build is what the real function takes.
+ */
+export class ObjectArg {
+  /** The real function's name for the parameter. */
+  name: string
+  /** The class the parameter is, like `HmacKey`. */
+  className: string
+  /** The module's exported function that builds it, or `new` for the class's constructor. */
+  make: string
+  /** The first contract parameter that is an argument of `make`. */
+  at: i32
+  /** How many contract parameters `make` takes; 0 for a scratch object. */
+  count: i32
+  /** Starts with no name, class or factory, at 0 with no arguments. */
+  constructor() {
+    this.name = ""
+    this.className = ""
+    this.make = ""
+    this.at = 0
+    this.count = 0
+  }
+}
+
+/**
+ * A result that is an object of a class, read back through a projection of
+ * plain type: the function's `returns` is the projection's, and the last
+ * `count` contract parameters are the projection's arguments.
+ */
+export class Projection {
+  /** The class the real function returns, like `TzifZone`. */
+  className: string
+  /** A method of the class as `.name`, or an exported function that takes the object first. */
+  call: string
+  /** How many contract parameters, at the end, are the projection's arguments. */
+  count: i32
+  /** Starts with no class or call, with no arguments. */
+  constructor() {
+    this.className = ""
+    this.call = ""
+    this.count = 0
+  }
+}
+
 /** A function under test: its name and signature. */
 export class FnSig {
   /** The function's name. */
@@ -287,6 +333,10 @@ export class FnSig {
   returns: string
   /** The buffer the real function writes its `bytes` result into; null when it returns it. */
   out: OutBuffer | null = null
+  /** The real function's parameters that are objects built from plain ones; null when none is. */
+  objects: ObjectArg[] | null = null
+  /** How a result that is an object is read back; null when the result is plain. */
+  project: Projection | null = null
   /** Per-language overrides of the name. */
   names: NameOverride[] | null = null
   /** Starts with no name, parameters or result. */
@@ -651,4 +701,46 @@ export const typesWordsKind = (digits: i32): LitKind => {
 export const typesIsWindow = (p: Param): boolean => {
   const form = p.form
   return form !== null && form === "window"
+}
+
+/**
+ * The objects the real function takes just before contract parameter `i`:
+ * each whose `make` arguments start at `i`, in order.
+ *
+ * @param f the function
+ * @param i a contract parameter's index, or the count of plain ones for those after the last
+ * @returns those objects
+ */
+export const typesObjectsAt = (f: FnSig, i: i32): ObjectArg[] => {
+  const objects = f.objects
+  return objects === null ? [] : objects.filter((o: ObjectArg): boolean => o.at === i)
+}
+
+/**
+ * Whether contract parameter `i` is an argument of an object's `make`,
+ * rather than one the real function takes itself.
+ *
+ * @param f the function
+ * @param i the parameter's index
+ * @returns true when it builds an object
+ */
+export const typesInObject = (f: FnSig, i: i32): boolean => {
+  const objects = f.objects
+  if (objects === null) {
+    return false
+  }
+  return objects.some((o: ObjectArg): boolean => i >= o.at && toI64(i) - toI64(o.at) < toI64(o.count))
+}
+
+/**
+ * How many contract parameters, at the start, are the real function's (its
+ * own and its objects'), before a projection's.
+ *
+ * @param f the function
+ * @returns the count
+ */
+export const typesCallCount = (f: FnSig): i32 => {
+  const p = f.project
+  // Both are at most 255 apart in a read contract; the sum stays far inside i64.
+  return toI32(toI64(f.params.length) - toI64(p === null ? 0 : p.count))
 }
