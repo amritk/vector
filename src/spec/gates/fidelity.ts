@@ -1804,15 +1804,15 @@ class GateProseParagraph {
   }
 }
 
-/** Whether a normalized line is a text table's border: `+`, then only `+`, `-`, `=` and spaces. */
+/** Whether a normalized line is a text table's border: `+`, then only `+`, `-` and `=`. */
 const gateProseBorder = (t: string): boolean => {
   if (t.length < 2 || !t.startsWith("+")) {
     return false
   }
   for (let k = 0; k < t.length; k++) {
     const c = t.charCodeAt(k)
-    // 43 is `+`, 45 `-`, 61 `=` and 32 a space.
-    if (c !== 43 && c !== 45 && c !== 61 && c !== 32) {
+    // 43 is `+`, 45 `-` and 61 `=`.
+    if (c !== 43 && c !== 45 && c !== 61) {
       return false
     }
   }
@@ -1865,7 +1865,7 @@ const gateProseParagraphs = (sec: RfcSection): GateProseParagraph[] => {
     i = gateProseAt(i, 1)
     const on = line.endsWith(GATE_ROW_GOES_ON)
     const t = rfcNormalize(line)
-    if (xmlRow || (on && t.length > 0)) {
+    if (xmlRow || on) {
       if (!xmlRow) {
         gateProseClose(out, cur, barRow)
         cur = ""
