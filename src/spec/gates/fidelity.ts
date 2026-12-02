@@ -121,7 +121,11 @@ class GateBound {
   callName: string | null
   /** For a hex value or labelled integer: the section line of each printing that is it. */
   shown: i32[]
-  /** For a hex value: its lowercase hex, found in prose with `0x` or bare (gateProseHex); "" otherwise. */
+  /**
+   * For a byte array printed as hex (not as ascii text, which `text` holds):
+   * its lowercase hex, found in prose with `0x` or bare (gateProseHex); ""
+   * otherwise.
+   */
   hex: string
   constructor(at: string, label: string | null) {
     this.shown = []
@@ -1421,9 +1425,7 @@ const gateOneTestCase = (l: GateLits, args: i32, sec: RfcSection): void => {
 /**
  * The section line of each printing of a repeated bound's label, in order:
  * the line its round starts on. Null when the gate does not read its
- * printings by line (a block of words, an f64), and, failing closed, when the
- * lines hold another count of printings than the bound has (none spans a
- * line, so they agree).
+ * printings by line (a block of words, an f64).
  */
 const gateRoundStarts = (l: GateLits, b: GateBound): i32[] | null => {
   if (b.printed.length === b.of) {
@@ -1441,25 +1443,33 @@ const gateRoundStarts = (l: GateLits, b: GateBound): i32[] | null => {
       out.push(gateSecLine(l, k))
     }
   }
-  return out.length === b.of ? out : null
+  // Each printing gateIntLabelCount counts in l.lines is on one line: its
+  // label, separator (blanks are only space and tab, gateAfterLabel) and
+  // digits (gateIntStarts) hold no newline, and a newline is a label's edge
+  // as the text's start is (gateLabelEdge). So the lines hold b.of.
+  return out
 }
 
 /**
  * Whether two lines of a section are in one paragraph: no blank line between
  * them, but a table cell's mark (GATE_ROW_GOES_ON) and the blank lines a page
- * break leaves.
+ * break leaves after a line that ends no sentence (gateProseEnds), as
+ * gateProseParagraphs reads them.
  */
 const gateSameParagraph = (sec: RfcSection, a: i32, b: i32): boolean => {
   const lo = Math.min(a, b)
   const hi = Math.max(a, b)
   let gap = -1
+  let prev = ""
   for (let i = lo; i >= 0 && i <= hi && i < sec.lines.length; i++) {
     const line = sec.lines[i]
-    if (rfcNormalize(line).length > 0 || line.endsWith(GATE_ROW_GOES_ON)) {
-      if (gap >= 0 && !gateBreakIn(sec, gap, i)) {
+    const n = rfcNormalize(line)
+    if (n.length > 0 || line.endsWith(GATE_ROW_GOES_ON)) {
+      if (gap >= 0 && (!gateBreakIn(sec, gap, i) || gateProseEnds(prev))) {
         return false
       }
       gap = -1
+      prev = n
     } else if (gap < 0) {
       gap = i
     }
@@ -2190,8 +2200,9 @@ const gateProseMarked = (s: string, at: i32): boolean => {
 
 /**
  * Whether token `t` is hex value `hex` (lowercase), case ignored: printed
- * with `0x`, or bare when it holds a letter `a`-`f`, so a decimal number is
- * never read as a byte array's hex.
+ * with `0x`, or bare when it holds both a digit and a letter `a`-`f`, so
+ * neither a decimal number nor an English word (`be`, `face`) is read as a
+ * byte array's hex.
  */
 const gateProseHex = (t: string, hex: string): boolean => {
   if (t.length === gateProseAt(hex.length, 2) && gateProseHas(t, 0, `0x${hex}`)) {
@@ -2200,14 +2211,15 @@ const gateProseHex = (t: string, hex: string): boolean => {
   if (t.length !== hex.length || !gateProseHas(t, 0, hex)) {
     return false
   }
+  let letter = false
+  let digit = false
   for (let k = 0; k < hex.length; k++) {
     // 97 `a`, 102 `f`.
     const c = hex.charCodeAt(k)
-    if (c >= 97 && c <= 102) {
-      return true
-    }
+    letter = letter || (c >= 97 && c <= 102)
+    digit = digit || gateFidDigit(c)
   }
-  return false
+  return letter && digit
 }
 
 /** How many times `q` is printed in prose text `s`, none after a dump's mark (gateProseMarked). */

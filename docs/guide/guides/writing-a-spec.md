@@ -768,13 +768,13 @@ of matching bytes:
   in TEST 1, so it is refused beside TEST 2's `SECRET KEY` and `SIGNATURE`.
   A string beside a repeated label goes with the round that holds its
   printing, from where the label is printed through its paragraph (a page
-  break is no paragraph break) up to the next printing. A string outside
-  every round, only where two rounds meet, or in another test case's round
-  than the vector's labelled values is refused.
+  break ends it only after a sentence's end) up to the next printing. A
+  string outside every round, only where two rounds meet, or in another test
+  case's round than the vector's labelled values is refused.
 - **Prose examples.** Values that share no line but that the cited section
   prints in prose (a string, or a byte array's text, in double or single
-  quotes; a byte array's hex as `0x…`, or bare when it holds a letter `a`-`f`,
-  so `12345678` is a number; a whole integer, commas allowed) are one test
+  quotes; a byte array's hex as `0x…`, or bare when it holds a digit and a letter
+  `a`-`f`, so `12345678` is a number and `be` a word; a whole integer, commas allowed) are one test
   case when one example holds them all: a sentence, one `;` part of it, or
   one table row, read across wrapped lines and page breaks. A text table's
   row runs from its `|` line to a border or the next row; the next row or

@@ -15,7 +15,7 @@ const PROSE_BYTES_TEST_APART: string = "but never "
 /**
  * The findings and warnings for vector P1, `f(pass, salt, 4096) = 0xc0ffee01`
  * with `pass` the byte array `ascii`, citing section 3 of a text RFC whose
- * section 3 is `body`'s lines, then a dump of the salt and the output under
+ * section 3 is `body`'s lines (`|~` a page break), then a dump of the salt and the output under
  * the labels the vector names.
  */
 const proseBytesTestRun = (ascii: string, salt: string, body: string[]): string[] => {
@@ -33,7 +33,12 @@ const proseBytesTestRun = (ascii: string, salt: string, body: string[]): string[
 }`
   const lines = ["Request for Comments: 9000", "", "1.  Rules", "", "   It MUST derive.", "", "3.  Examples", ""]
   for (const line of body) {
-    lines.push(line)
+    // `|~` breaks the page there, with blank lines around its footer and header.
+    lines.push(
+      line === "|~"
+        ? "\nAuthor                        Informational                     [Page 140]\n\f\nRFC 9000                       Example Spec                     May 2021\n"
+        : line,
+    )
   }
   lines.push("")
   lines.push(`   salt:   ${salt}`)
@@ -184,6 +189,61 @@ const proseBytesTestRows = (t: Suite): void => {
       "12345678",
       ["   With password 'pencil', salt 0x12345678 and 4096 iterations the", "   output c0ffee01 follows."],
       "",
+    ),
+    proseBytesTestCase(
+      "a salt whose only digit is 0",
+      "0abcdefa",
+      ["   With password 'pencil', salt 0abcdefa and 4096 iterations the", "   output c0ffee01 follows."],
+      "",
+    ),
+    proseBytesTestCase(
+      "a salt whose only digit is 9",
+      "9abcdefa",
+      ["   With password 'pencil', salt 9abcdefa and 4096 iterations the", "   output c0ffee01 follows."],
+      "",
+    ),
+    // Bare hex of letters alone is an English word, never a byte array's hex.
+    proseBytesTestCase(
+      "a one-byte salt that is a word",
+      "be",
+      ["   With password 'pencil' the salt must be 4096 iterations and the", "   output c0ffee01 follows."],
+      PROSE_BYTES_TEST_LOOSE,
+    ),
+    proseBytesTestCase(
+      "a one-byte salt of letters, with 0x",
+      "be",
+      ["   With password 'pencil', salt 0xbe and 4096 iterations the", "   output c0ffee01 follows."],
+      "",
+    ),
+    proseBytesTestCase(
+      "a one-byte salt of a digit and a letter, bare",
+      "0b",
+      ["   With password 'pencil', salt 0b and 4096 iterations the", "   output c0ffee01 follows."],
+      "",
+    ),
+    proseBytesTestCase(
+      "a salt that is a word",
+      "face",
+      ["   With password 'pencil', face 4096 iterations and the output", "   c0ffee01 follows."],
+      PROSE_BYTES_TEST_LOOSE,
+    ),
+    proseBytesTestCase(
+      "a salt of letters, with 0x",
+      "face",
+      ["   With password 'pencil', salt 0xFACE and 4096 iterations the", "   output c0ffee01 follows."],
+      "",
+    ),
+    proseBytesTestCase(
+      "a sentence across a page break",
+      salt,
+      ["   With password 'pencil', salt 5b6d99ab and 4096 iterations the", "|~", "   output c0ffee01 follows."],
+      "",
+    ),
+    proseBytesTestCase(
+      "a sentence that ends before a page break",
+      salt,
+      ["   With password 'pencil' and salt 5b6d99ab.", "|~", "   With 4096 iterations the output c0ffee01 follows."],
+      PROSE_BYTES_TEST_APART,
     ),
   ]
   for (const r of rows) {

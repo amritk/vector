@@ -154,6 +154,19 @@ const proseRowsTestTextRows = (t: Suite): void => {
     ),
     // A lone `|` or `+` is no table line: the sentence goes on past it.
     proseRowsTestCase("a lone | in a sentence", ['   The key "dGhl" with', "   |", '   4096 gives "s3pP".'], ""),
+    // A line is a row's only with a `|` at both ends: one at either end alone is prose.
+    proseRowsTestCase("a line that opens with |", ['   The key "dGhl" with', '   | 4096 gives "s3pP".'], ""),
+    proseRowsTestCase("a line that ends with |", ['   The key "dGhl" with 4096 |', '   gives "s3pP".'], ""),
+    proseRowsTestCase(
+      "a borderless row's blank first cell after a blank line, still its row",
+      ['   | "dGhl" | 4096 |        |', "", '   |        |      | "s3pP" |'],
+      "",
+    ),
+    proseRowsTestCase(
+      "a borderless row's blank first cell on the next line",
+      ['   | "dGhl" | 4096 |        |', '   |        |      | "s3pP" |'],
+      "",
+    ),
     proseRowsTestCase("a lone + in a sentence", ['   The key "dGhl" with', "   +", '   4096 gives "s3pP".'], ""),
     // A border is a table's edge: a sentence does not go on past it.
     proseRowsTestCase(

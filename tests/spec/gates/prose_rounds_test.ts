@@ -1,8 +1,10 @@
 import { Suite } from "nish/testing"
+import { split } from "nish/text"
 import { CheckContext } from "../../../src/spec/check"
 import { contractParse } from "../../../src/spec/contract/read"
 import { gateFidelity } from "../../../src/spec/gates/fidelity"
 import { gateWarnings } from "../../../src/spec/gates/note"
+import { gateIntLabelCount } from "../../../src/spec/gates/text"
 import { LoadedSource, SourceSet } from "../../../src/spec/source/load"
 import { RfcDocument, rfcParse } from "../../../src/spec/source/rfc"
 import { xmlRead } from "../../../src/spec/xml/doc"
@@ -30,16 +32,36 @@ const proseRoundsTestRun = (doc: RfcDocument, p: string, c: i32, dk: string): st
   proseRoundsTestRunAt(doc, "A.1", p, c, dk)
 
 /** proseRoundsTestRun's vector, citing section `sec` of `doc`. */
-const proseRoundsTestRunAt = (doc: RfcDocument, sec: string, p: string, c: i32, dk: string): string[] => {
+const proseRoundsTestRunAt = (doc: RfcDocument, sec: string, p: string, c: i32, dk: string): string[] =>
+  proseRoundsTestRunWith(
+    doc,
+    sec,
+    '{"name": "p", "type": "string"}, {"name": "c", "type": "i32"}',
+    `{"str": "${p}"}, {"int": ${c}, "label": "c"}`,
+    dk,
+  )
+
+/** The vector `f(p, s, c) = DK`, two printed strings, citing §A.1 of `doc`. */
+const proseRoundsTestRunTwo = (doc: RfcDocument, p: string, s: string, c: i32, dk: string): string[] =>
+  proseRoundsTestRunWith(
+    doc,
+    "A.1",
+    '{"name": "p", "type": "string"}, {"name": "s", "type": "string"}, {"name": "c", "type": "i32"}',
+    `{"str": "${p}"}, {"str": "${s}"}, {"int": ${c}, "label": "c"}`,
+    dk,
+  )
+
+/** The vector with `params` and `args` (JSON), DK labelled "DK", citing section `sec` of `doc`. */
+const proseRoundsTestRunWith = (doc: RfcDocument, sec: string, params: string, args: string, dk: string): string[] => {
   const contract = `{
   "contract": "c7",
   "source": {"title": "T", "rfc": 9000},
   "target": {"module": "nish/x"},
   "requirements": [{"id": "R1", "section": "1", "level": "MUST", "quote": "It MUST derive."}],
-  "functions": [{"name": "f", "params": [{"name": "p", "type": "string"}, {"name": "c", "type": "i32"}], "returns": "bytes"}],
+  "functions": [{"name": "f", "params": [${params}], "returns": "bytes"}],
   "clauses": [
     {"kind": "vector", "id": "W1", "title": "t", "covers": ["R1"], "source": {"cite": {"section": "${sec}"}}, "call": "f",
-     "args": [{"str": "${p}"}, {"int": ${c}, "label": "c"}], "expect": {"hex": "${dk}", "label": "DK"}}
+     "args": [${args}], "expect": {"hex": "${dk}", "label": "DK"}}
   ]
 }`
   const ctx = new CheckContext("contracts/c7.json", ".")
@@ -286,9 +308,118 @@ const proseRoundsTestRows = (t: Suite): void => {
       dk1,
       "",
     ),
+    proseRoundsTestCase(
+      "the string printed twice in its round",
+      ['   P = "passwd"', "   c = 1", '   again "passwd"', `   DK = ${dk1}`, "", "   c = 2", `   DK = ${dk2}`],
+      "passwd",
+      1,
+      dk1,
+      "",
+    ),
+    // A page break joins two paragraphs only when the sentence before it goes on.
+    proseRoundsTestCase(
+      "a sentence that ends before a page break, its round after it",
+      ['   The password is "passwd".', "|~", "   c = 1", `   DK = ${dk1}`, "", "   c = 2", `   DK = ${dk2}`],
+      "passwd",
+      1,
+      dk1,
+      PROSE_ROUNDS_TEST_OUTSIDE,
+    ),
+    proseRoundsTestCase(
+      "a sentence that goes on across a page break into its round",
+      ['   The password "passwd" goes with', "|~", "   c = 1", `   DK = ${dk1}`, "", "   c = 2", `   DK = ${dk2}`],
+      "passwd",
+      1,
+      dk1,
+      "",
+    ),
+    proseRoundsTestCase(
+      "the string in a round of c and in one of DK, never both",
+      ["   c = 1", '   "passwd"', "", `   DK = ${dk1}`, '   "passwd"', "", "   c = 2", "", `   DK = ${dk2}`],
+      "passwd",
+      1,
+      dk1,
+      `W1: args[0] "passwd" is printed in RFC §A.1 ("Examples"), but in no one round of args[1] (one of 2 "c"), expect (one of 2 "DK") together, so nothing pairs them as one test case`,
+    ),
+    // The same, with a third DK: that refusal is the only one, not a second
+    // on the labels' counts.
+    proseRoundsTestCase(
+      "the string in a round of c and in one of DK, never both, DK printed thrice",
+      [
+        "   c = 1",
+        '   "passwd"',
+        "",
+        `   DK = ${dk1}`,
+        '   "passwd"',
+        "",
+        "   c = 2",
+        "",
+        `   DK = ${dk2}`,
+        "",
+        `   DK = ${dk2}`,
+      ],
+      "passwd",
+      1,
+      dk1,
+      `W1: args[0] "passwd" is printed in RFC §A.1 ("Examples"), but in no one round of args[1] (one of 2 "c"), expect (one of 3 "DK") together, so nothing pairs them as one test case`,
+    ),
   ]
   for (const r of rows) {
     proseRoundsTestIs(t, r.name, proseRoundsTestRun(proseRoundsTestText(r.lines), r.p, r.c, r.dk), r.want)
+  }
+}
+
+/** Two printed strings: each is checked, the second after the first pairs. */
+const proseRoundsTestTwoStrings = (t: Suite): void => {
+  const dk1 = PROSE_ROUNDS_TEST_DK1
+  const dk2 = PROSE_ROUNDS_TEST_DK2
+  const lines = [
+    '   P = "passwd"',
+    "   c = 1",
+    `   DK = ${dk1}`,
+    "",
+    '   P = "passwd", S = "NaCl"',
+    "   c = 2",
+    `   DK = ${dk2}`,
+  ]
+  const doc = proseRoundsTestText(lines)
+  proseRoundsTestIs(
+    t,
+    "two strings, both of the second round",
+    proseRoundsTestRunTwo(doc, "passwd", "NaCl", 2, dk2),
+    "",
+  )
+  proseRoundsTestIs(
+    t,
+    "two strings, the first paired by the first round, the second only in the second",
+    proseRoundsTestRunTwo(doc, "passwd", "NaCl", 1, dk1),
+    PROSE_ROUNDS_TEST_OTHER,
+  )
+}
+
+/**
+ * The rounds are read line by line (gateRoundStarts): the printings of a
+ * labelled integer counted on each line add up to those counted in the text.
+ */
+const proseRoundsTestCounts = (t: Suite): void => {
+  const texts: string[][] = [
+    ["two lines", "c = 1\nc = 2", "2"],
+    ["two on a line", "c = 1 c = 2\nc = 3", "3"],
+    ["the value on the next line", "c =\n1", "0"],
+    ["the separator on the next line", "c\n= 1", "0"],
+    ["a sign at a line's end", "c = -\n1", "0"],
+    ["0 at a line's end, x after it", "c = 0\nx1", "1"],
+    ["a label in a word", "xc = 1\nc = 2", "1"],
+    ["0x at a line's end", "c: 0x\n1f", "0"],
+    ["a blank line", "c = 4096\n\nc = 1", "2"],
+  ]
+  for (const r of texts) {
+    let sum = 0
+    for (const line of split(r[1], "\n")) {
+      sum = sum + gateIntLabelCount(line, "c")
+    }
+    const whole = gateIntLabelCount(r[1], "c")
+    t.eqStr(`counts: ${r[0]}`, `${whole} ${sum}`, `${r[2]} ${r[2]}`)
   }
 }
 
@@ -306,6 +437,27 @@ const proseRoundsTestXmlRows = (t: Suite): void => {
     proseRoundsTestRunAt(doc, "2", "passwd", 2, dk2),
     PROSE_ROUNDS_TEST_OTHER,
   )
+  proseRoundsTestIs(
+    t,
+    "xml: the string in a paragraph before the table",
+    proseRoundsTestRunAt(
+      proseRoundsTestXml(
+        `<t>The password is "passwd".</t><table><tbody><tr><td>c = 1</td><td>DK = ${dk1}</td></tr><tr><td>c = 2</td><td>DK = ${dk2}</td></tr></tbody></table>`,
+      ),
+      "2",
+      "passwd",
+      1,
+      dk1,
+    ),
+    PROSE_ROUNDS_TEST_OUTSIDE,
+  )
+  const art = `<artwork>c = 1\nDK = ${dk1}\nP = "passwd"\nc = 2\nDK = ${dk2}</artwork>`
+  proseRoundsTestIs(
+    t,
+    "xml: the string between two rounds of one figure",
+    proseRoundsTestRunAt(proseRoundsTestXml(art), "2", "passwd", 1, dk1),
+    PROSE_ROUNDS_TEST_MEET,
+  )
 }
 
 /** A printed string paired with one of several labelled values by its round. */
@@ -313,5 +465,7 @@ export const main = (): i32 => {
   const t = new Suite("spec/gates/prose rounds")
   proseRoundsTestRows(t)
   proseRoundsTestXmlRows(t)
+  proseRoundsTestTwoStrings(t)
+  proseRoundsTestCounts(t)
   return t.done()
 }
