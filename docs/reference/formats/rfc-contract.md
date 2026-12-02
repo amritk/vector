@@ -249,7 +249,7 @@ No other property is allowed.
 | `params` | [object[]](#def-function-params) | yes |  |
 | `returns` | [`returnType`](#def-returntype) | yes |  |
 | `out` | [object](#def-function-out) | no | Only on a function returning bytes or bytes? that the real function writes into a buffer: it takes (out: u8[], at: i32) among its parameters and returns end, an i32, the result being out[at, end). |
-| `objects` | [object[]](#def-function-objects) | no | The real function's parameters that are objects of a class, each built by make from a run of the declared params, in order. Emitted for Nish only. |
+| `objects` | [object[]](#def-function-objects) | no | The real function's parameters that are objects of a class, each built by make from a run of the declared params, in order. Emitted for Nish only. at least 1 items. |
 | `project` | [object](#def-function-project) | no | On a function whose real result is an object of a class: returns is the type of call on it, which takes the last count declared params. Emitted for Nish only. |
 | `names` | [`nameOverrides`](#def-nameoverrides) | no |  |
 

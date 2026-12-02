@@ -514,6 +514,7 @@
         },
         "objects": {
           "type": "array",
+          "minItems": 1,
           "description": "The real function's parameters that are objects of a class, each built by make from a run of the declared params, in order. Emitted for Nish only.",
           "items": {
             "type": "object",

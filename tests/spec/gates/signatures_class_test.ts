@@ -39,7 +39,13 @@ const SIGNATURES_CLASS_C: string = `{
     {"name": "tzifPlain", "params": [{"name": "b", "type": "bytes"}, {"name": "at", "type": "i64"}], "returns": "i64",
      "project": {"class": "TzifZone", "call": ".offsetAt", "count": 1}},
     {"name": "tzifClassFn", "params": [{"name": "b", "type": "bytes"}], "returns": "bytes",
-     "project": {"class": "TzifZone", "call": "zoneAsClass", "count": 0}}
+     "project": {"class": "TzifZone", "call": "zoneAsClass", "count": 0}},
+    {"name": "tzifFnAt", "params": [{"name": "b", "type": "bytes"}, {"name": "at", "type": "i64"}], "returns": "i64",
+     "project": {"class": "TzifZone", "call": "zoneOffsetAt", "count": 1}},
+    {"name": "tzifFnAtWrong", "params": [{"name": "b", "type": "bytes"}, {"name": "at", "type": "i32"}], "returns": "i64",
+     "project": {"class": "TzifZone", "call": "zoneOffsetAt", "count": 1}},
+    {"name": "tzifFnAtMissing", "params": [{"name": "b", "type": "bytes"}], "returns": "i64",
+     "project": {"class": "TzifZone", "call": "zoneOffsetAt", "count": 0}}
   ],
   "clauses": []
 }`
@@ -75,6 +81,8 @@ export const main = (): i32 => {
     "tzifWrongFn: tzifWrongFn is read back by .name, declared () -> u32, but nish/m has (): string",
     "tzifPlain: declared (bytes) -> TzifZone, but nish/m has (u8[]): u32",
     "tzifClassFn: tzifClassFn is read back by zoneAsClass, declared (TzifZone) -> bytes, but nish/m has (TzifZone): TzifZone",
+    "tzifFnAtWrong: tzifFnAtWrong is read back by zoneOffsetAt, declared (TzifZone, i32) -> i64, but nish/m has (TzifZone, i64): i64",
+    "tzifFnAtMissing: tzifFnAtMissing is read back by zoneOffsetAt, declared (TzifZone) -> i64, but nish/m has (TzifZone, i64): i64",
   ])
   return t.done()
 }

@@ -57,20 +57,29 @@ const shapeForm = (f: string): string => `{"name": "b", "type": "bytes", "form":
 /** BASE's expect followed by an `iterate` of `body`. */
 const shapeIter = (body: string): string => `"expect": {"str": "00"}, "iterate": ${body}`
 
-/** The values the shape check refuses, each with its message. */
 /** The function's returns with `objects` set to the list `o`. */
 const shapeOb = (o: string): string => `"returns": "string", "objects": [${o}]}`
 
 /** The function's returns with `project` set to `p`. */
 const shapePj = (p: string): string => `"returns": "string", "project": ${p}}`
 
-/** The shape errors of BASE with the function's returns replaced by `fn` and its property calling enc. */
-const shapePropOf = (fn: string): string[] => {
+/** The shape errors of BASE with the function's returns replaced by `fn` and its property's assert by `clause`. */
+const shapePropOf = (fn: string, clause: string): string[] => {
   const assert = `"assert": {"op": "<=", "args": [{"var": "x"}, {"int": 255}]}`
-  const callEnc = `"assert": {"op": "==", "args": [{"call": "enc", "args": [{"var": "x"}]}, {"str": ""}]}`
-  const text = replaceAll(replaceAll(BASE, `"returns": "string"}`, fn), assert, callEnc)
+  const text = replaceAll(replaceAll(BASE, `"returns": "string"}`, fn), assert, clause)
   const c = contractParse(text, "base")
   return c.isErr() ? c.error : contractShapeErrors(c.value)
+}
+
+/** How many times the shape check refuses a property over enc, with its returns `fn` and its assert `clause`. */
+const shapePropRefused = (fn: string, clause: string): i32 => {
+  let n: i32 = 0
+  for (const e of shapePropOf(fn, clause)) {
+    if (e === "clauses[1]: a vector: a property cannot call enc, which takes or returns an object") {
+      n++
+    }
+  }
+  return n
 }
 
 export const main = (): i32 => {
@@ -905,10 +914,15 @@ export const main = (): i32 => {
     t.ok("a function without objects has none in its parameters", !typesInObject(plainFns[0], 0))
   }
 
-  const refused = "clauses[1]: a vector: a property cannot call enc, which takes or returns an object"
-  t.ok("a property over a function with an object is refused", shapePropOf(shapeOb(key)).indexOf(refused) >= 0)
-  t.ok("a property over a function with a projection is refused", shapePropOf(shapePj(zone)).indexOf(refused) >= 0)
-  t.ok("a property over a plain function is not", shapePropOf(ret).indexOf(refused) < 0)
+  const encX = `{"call": "enc", "args": [{"var": "x"}]}`
+  const inAssert = `"assert": {"op": "==", "args": [${encX}, {"str": ""}]}`
+  const inWhere = `"where": {"op": "==", "args": [${encX}, {"str": ""}]}, "assert": {"bool": true}`
+  const twice = `"where": {"op": "==", "args": [${encX}, {"str": ""}]}, "assert": {"op": "==", "args": [${encX}, ${encX}]}`
+  t.eqI32("a property over a function with an object is refused", shapePropRefused(shapeOb(key), inAssert), 1)
+  t.eqI32("a property over a function with a projection is refused", shapePropRefused(shapePj(zone), inAssert), 1)
+  t.eqI32("a property over a plain function is not", shapePropRefused(ret, inAssert), 0)
+  t.eqI32("a call in where is refused too", shapePropRefused(shapeOb(key), inWhere), 1)
+  t.eqI32("a function called in where and assert is refused once", shapePropRefused(shapeOb(key), twice), 1)
 
   // A parameter's form: only "window", only on bytes.
   const param = `{"name": "b", "type": "bytes"}`

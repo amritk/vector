@@ -1037,7 +1037,9 @@ const emitMakeCall = (className: string, make: string, args: string[]): string =
 /**
  * A class vector's steps before its check: each object built from its run of
  * the vector's arguments, then, under a projection, the call's class result,
- * each bound to a local that fails the clause `name` when it is null.
+ * each bound to a local that fails the clause `name` when it is null. An
+ * object's local is `obj_<name>` and the result's `proj_r`, so no object
+ * name can take the result's.
  */
 const emitClassSteps = (sig: FnSig, args: string[], name: string): string[] => {
   const lines: string[] = []
@@ -1054,8 +1056,8 @@ const emitClassSteps = (sig: FnSig, args: string[], name: string): string[] => {
   }
   const p = sig.project
   if (p !== null) {
-    lines.push(`  const obj_r: ${p.className} | null = ${emitClassCallOf(sig, args)};`)
-    emitClassNull(lines, "obj_r", name, `${sig.name} returned null`)
+    lines.push(`  const proj_r: ${p.className} | null = ${emitClassCallOf(sig, args)};`)
+    emitClassNull(lines, "proj_r", name, `${sig.name} returned null`)
   }
   return lines
 }
@@ -1098,14 +1100,14 @@ const emitClassCall = (sig: FnSig, args: string[]): string => {
     return emitClassCallOf(sig, args)
   }
   const method = p.call.startsWith(".")
-  const own: string[] = method ? [] : ["obj_r"]
+  const own: string[] = method ? [] : ["proj_r"]
   const n = typesCallCount(sig)
   for (let i: i32 = 0; i < args.length; i++) {
     if (i >= n) {
       own.push(args[i])
     }
   }
-  return method ? `obj_r${p.call}(${own.join(", ")})` : `${p.call}(${own.join(", ")})`
+  return method ? `proj_r${p.call}(${own.join(", ")})` : `${p.call}(${own.join(", ")})`
 }
 
 /**

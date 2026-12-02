@@ -13,7 +13,8 @@ import { RunOutcome, runTestFile } from "../../../src/spec/run/run"
  * A contract over classes: `sign` takes a key a make builds from an algorithm
  * and its bytes, `signNew` one its constructor builds, `bump` a scratch
  * object made from nothing, and `zoneAt` and `zoneName` return a zone read
- * back through a method and through a function.
+ * back through a method and through a function; `zoneKeyed` takes an object
+ * named `r` and returns a zone, so the two locals must not collide.
  */
 const classEmitContract = (extra: string, clause: string): string => `{
   "contract": "class-emit",
@@ -30,7 +31,10 @@ const classEmitContract = (extra: string, clause: string): string => `{
     {"name": "zoneAt", "params": [{"name": "b", "type": "bytes"}, {"name": "at", "type": "i64"}],
       "returns": "i64", "project": {"class": "TzifZone", "call": ".offsetAt", "count": 1}},
     {"name": "zoneName", "params": [{"name": "b", "type": "bytes"}],
-      "returns": "string", "project": {"class": "TzifZone", "call": "zoneLabel", "count": 0}}${extra}
+      "returns": "string", "project": {"class": "TzifZone", "call": "zoneLabel", "count": 0}},
+    {"name": "zoneKeyed", "params": [{"name": "k", "type": "bytes"}, {"name": "b", "type": "bytes"}, {"name": "at", "type": "i64"}],
+      "returns": "i64", "objects": [{"name": "r", "class": "HmacKey", "make": "new", "at": 0, "count": 1}],
+      "project": {"class": "TzifZone", "call": ".offsetAt", "count": 1}}${extra}
   ],
   "clauses": [${clause}
     {"kind": "vector", "id": "V-SIGN", "title": "made key", "covers": ["R-1"], "source": {"cite": {"section": "1"}},
@@ -42,7 +46,9 @@ const classEmitContract = (extra: string, clause: string): string => `{
     {"kind": "vector", "id": "V-AT", "title": "offset", "covers": ["R-1"], "source": {"cite": {"section": "1"}},
      "call": "zoneAt", "args": [{"hex": "07"}, {"int": 1}], "expect": {"int": 7}},
     {"kind": "vector", "id": "V-NAME", "title": "name", "covers": ["R-1"], "source": {"cite": {"section": "1"}},
-     "call": "zoneName", "args": [{"hex": "07"}], "expect": {"str": "UTC+7"}}
+     "call": "zoneName", "args": [{"hex": "07"}], "expect": {"str": "UTC+7"}},
+    {"kind": "vector", "id": "V-KEYED", "title": "an object named r", "covers": ["R-1"], "source": {"cite": {"section": "1"}},
+     "call": "zoneKeyed", "args": [{"hex": "01"}, {"hex": "07"}, {"int": 1}], "expect": {"int": 7}}
   ]
 }`
 
@@ -97,6 +103,8 @@ export const zoneAt = (b: u8[]): TzifZone | null =>
   b.length === 1${bug === "parse" ? " && b.length === 0" : ""} ? new TzifZone(toI64(b[0])) : null
 
 export const zoneName = (b: u8[]): TzifZone | null => zoneAt(b)
+
+export const zoneKeyed = (r: HmacKey, b: u8[]): TzifZone | null => (r.k.length > 0 ? zoneAt(b) : null)
 
 export const zoneLabel = (z: TzifZone): string => \`UTC+\${z.base${bug === "label" ? " + 1" : ""}}\`
 `
@@ -172,7 +180,7 @@ export const main = (): i32 => {
   t.contains(
     "the make and the class are imported from the module",
     program,
-    'import { HmacKey, Scratch, TzifZone, bump, keyMake, scratchNew, sign, signNew, zoneAt, zoneLabel, zoneName } from "./klass";',
+    'import { HmacKey, Scratch, TzifZone, bump, keyMake, scratchNew, sign, signNew, zoneAt, zoneKeyed, zoneLabel, zoneName } from "./klass";',
   )
   t.contains(
     "a make is called on its run of arguments",
@@ -183,8 +191,14 @@ export const main = (): i32 => {
   t.contains("new builds with the constructor", program, 'const obj_key: HmacKey | null = new HmacKey(unhex("0a"));')
   t.contains("a scratch object takes no argument", program, "const obj_s: Scratch | null = scratchNew();")
   t.contains("and goes after the arguments before it", program, "bump(toU32(4), obj_s)")
-  t.contains("a projected result is read back by its method", program, "obj_r.offsetAt(toI64(1))")
-  t.contains("or by its function", program, "zoneLabel(obj_r)")
+  t.contains("a projected result is read back by its method", program, "proj_r.offsetAt(toI64(1))")
+  t.contains("or by its function", program, "zoneLabel(proj_r)")
+  t.contains(
+    "an object named r keeps its own local beside the result's",
+    program,
+    'const obj_r: HmacKey | null = new HmacKey(unhex("01"));',
+  )
+  t.contains("and is passed to the call", program, 'const proj_r: TzifZone | null = zoneKeyed(obj_r, unhex("07"));')
 
   const iterated = contractParse(
     classEmitContract(
@@ -203,6 +217,16 @@ export const main = (): i32 => {
   t.eqLines("a class beside a Secret is refused", emitRefusals(keyed, ["fixture/klass"]), [
     "signSecret: a class argument or result beside a Secret or a window is not emitted yet",
   ])
+  const windowed = contractParse(
+    classEmitContract(
+      ',\n    {"name": "zoneWindow", "params": [{"name": "b", "type": "bytes", "form": "window"}], "returns": "string", "project": {"class": "TzifZone", "call": "zoneLabel", "count": 0}}',
+      "",
+    ),
+    "class-emit",
+  ).expect("parse the windowed contract")
+  t.eqLines("a class beside a window is refused", emitRefusals(windowed, ["fixture/klass"]), [
+    "zoneWindow: a class argument or result beside a Secret or a window is not emitted yet",
+  ])
   t.ok("a plain contract refuses nothing", emitRefusals(c, ["fixture/klass"]).length === 0)
   if (iterated.isOk()) {
     t.eqLines("an iterated class vector is refused", emitRefusals(iterated.value, ["fixture/klass"]), [
@@ -218,8 +242,8 @@ export const main = (): i32 => {
   const failed: string[] = [
     "V-SIGN: keyMake returned null for key",
     'V-SIGN: expected "010203", got "0102"\nV-NEW: expected "0a0b0c", got "0a"',
-    "V-AT: zoneAt returned null\nV-NAME: zoneName returned null",
-    "V-AT: expected 7, got 0",
+    "V-AT: zoneAt returned null\nV-NAME: zoneName returned null\nV-KEYED: zoneKeyed returned null",
+    "V-AT: expected 7, got 0\nV-KEYED: expected 7, got 0",
     'V-NAME: expected "UTC+7", got "UTC+8"',
   ]
   for (let i = 0; i < bugs.length; i++) {
