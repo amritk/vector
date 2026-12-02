@@ -32,6 +32,7 @@ import { textAsciiLower } from "../../core/text"
 import { CheckContext, CheckNote } from "../check"
 import { charsTestVector } from "../contract/chars"
 import { contractF64Bits, contractF64IsNaN, contractF64Parse } from "../contract/f64"
+import { LITERALS_REPEAT_INLINE, literalsRepeatText } from "../contract/literals"
 import {
   Clause,
   ClauseKind,
@@ -43,7 +44,6 @@ import {
   typesIsWords,
   VectorSourceKind,
 } from "../contract/types"
-import { LITERALS_REPEAT_INLINE, literalsRepeatText } from "../contract/literals"
 import { typeOfLiteral } from "../contract/typing"
 import { SourceSet, sourceFind } from "../source/load"
 import {
