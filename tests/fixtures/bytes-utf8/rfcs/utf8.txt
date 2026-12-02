@@ -1,0 +1,29 @@
+Test Fixture                                                      vector
+Request for Comments: 99997                               Not an RFC
+Category: Informational                                  December 2026
+
+
+                     UTF-8 Text as Bytes: Test Vectors
+
+Abstract
+
+   This text is a test fixture for vector's non-ASCII strings, laid out
+   as an RFC's plain text so that vector reads it.  It is not an RFC.
+
+1.  Test Vectors
+
+   utf8Hex MUST return the UTF-8 encoding of its text, as lowercase
+   hex.  A character takes one to four bytes:
+
+   utf8Hex of "é" gives "c3a9".
+
+   utf8Hex of "日本語" gives "e697a5e69cace8aa9e".
+
+   utf8Hex of "😀" gives "f09f9880".
+
+
+
+
+
+vector                        Informational                     [Page 1]
+

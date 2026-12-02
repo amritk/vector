@@ -210,7 +210,50 @@ export const main = (): i32 => {
   t.eqStr("a string", litTestParse('"f\\u00e9\\n"'), `str:f${charsFromCodePoint(0xe9)}\n`)
   t.eqStr("a surrogate pair", litTestParse('"\\ud83d\\ude00"'), `str:${charsFromCodePoint(0x1f600)}`)
   t.eqStr("a bad escape", litTestParse('"a\\q"'), "a quoted string is a JSON string; bad escape @1")
-  t.eqStr("a raw tab in a string", litTestParse('"a\tb"'), "a quoted string is a JSON string; bad escape @1")
+  t.eqStr(
+    "a raw tab in a string",
+    litTestParse('"a\tb"'),
+    "a quoted string is a JSON string; U+0009 is a control character; write it as an escape @1",
+  )
+  // Any Unicode scalar value, raw or escaped; a control character only as an escape; no lone surrogate.
+  const kana = `${charsFromCodePoint(0x65e5)}${charsFromCodePoint(0x672c)}${charsFromCodePoint(0x8a9e)}`
+  const strIn: string[] = [
+    `"${charsFromCodePoint(0xe9)}"`,
+    `"${kana}"`,
+    `"${charsFromCodePoint(0x1f600)}"`,
+    '"\\u65e5"',
+    '"\\u0001"',
+    `"${charsFromCodePoint(0xfffd)}"`,
+    `"a${charsFromCodePoint(0x7f)}"`,
+    `"a${charsFromCodePoint(0x85)}"`,
+    `"a${charsFromCodePoint(0x2028)}"`,
+    `"a${charsFromCodePoint(0x1f)}"`,
+    '"\\ud800"',
+    '"\\udfff"',
+    '"\\ud83d\\u0041"',
+    '"\\udc00\\ud800"',
+    `"a${charsFromCodePoint(0xe9).substring(0, 1)}"`,
+  ]
+  const strOut: string[] = [
+    `str:${charsFromCodePoint(0xe9)}`,
+    `str:${kana}`,
+    `str:${charsFromCodePoint(0x1f600)}`,
+    `str:${charsFromCodePoint(0x65e5)}`,
+    `str:${charsFromCodePoint(1)}`,
+    `str:${charsFromCodePoint(0xfffd)}`,
+    "a quoted string is a JSON string; U+007F is a control character; write it as an escape @1",
+    "a quoted string is a JSON string; U+0085 is a control character; write it as an escape @1",
+    "a quoted string is a JSON string; U+2028 is a control character; write it as an escape @1",
+    "a quoted string is a JSON string; U+001F is a control character; write it as an escape @1",
+    "a quoted string is a JSON string; the escape for U+D800 is a surrogate without its pair @1",
+    "a quoted string is a JSON string; the escape for U+DFFF is a surrogate without its pair @1",
+    "a quoted string is a JSON string; the escape for U+D83D is a surrogate without its pair @1",
+    "a quoted string is a JSON string; the escape for U+DC00 is a surrogate without its pair @1",
+    "a quoted string is a JSON string; it is not well-formed UTF-8 @1",
+  ]
+  for (let i = 0; i < strIn.length; i++) {
+    t.eqStr(`string ${i}`, litTestParse(strIn[i]), strOut[i])
+  }
   t.eqStr("an unclosed string", litTestParse('"ab'), "not a literal @1")
   t.eqStr("bytes", litTestParse("[00 0f ff]"), "bytes:000fff")
   t.eqStr("no bytes", litTestParse("[]"), "bytes:")
@@ -458,10 +501,32 @@ export const main = (): i32 => {
     'the types do not settle "ab": a quoted string goes where bytes or a string does, not past the last parameter',
   )
   t.eqStr(
-    "a string that is not string text",
+    "non-ASCII where bytes go",
     litTestSettle('"caf\\u00e9\\u0000"', "bytes"),
     'a quoted string is printable ASCII, tab, LF and CR only; "caf\\u00e9\\u0000" is not',
   )
+  t.ok(
+    "a control where bytes go",
+    litTestSettle('"a\\u0000"', "bytes").startsWith("a quoted string is printable ASCII"),
+  )
+  // Where a string goes: any Unicode text but a control other than tab, LF and CR.
+  const ctlRefused = "a quoted string is printable ASCII, tab, LF and CR only; "
+  const strSettle: string[][] = [
+    ['"caf\\u00e9"', `{str:caf${charsFromCodePoint(0xe9)}}`],
+    ['"\\u65e5\\u672c"', `{str:${charsFromCodePoint(0x65e5)}${charsFromCodePoint(0x672c)}}`],
+    ['"\\ud83d\\ude00"', `{str:${charsFromCodePoint(0x1f600)}}`],
+    ['"a\\tb\\nc\\rd"', "{str:a\tb\nc\rd}"],
+    ['"~\\u00a0"', `{str:~${charsFromCodePoint(0xa0)}}`],
+    ['"caf\\u00e9\\u0000"', `${ctlRefused}"caf\\u00e9\\u0000" is not`],
+    ['"\\u001f"', `${ctlRefused}"\\u001f" is not`],
+    ['"\\u007f"', `${ctlRefused}"\\u007f" is not`],
+    ['"\\u0085"', `${ctlRefused}"\\u0085" is not`],
+    ['"\\u009f"', `${ctlRefused}"\\u009f" is not`],
+    ['"\\u2028"', `${ctlRefused}"\\u2028" is not`],
+  ]
+  for (const row of strSettle) {
+    t.eqStr(`settle ${row[0]} where a string goes`, litTestSettle(row[0], "string"), row[1])
+  }
   t.eqStr("quote escapes", literalsQuote(`a"\\\n${charsFromCodePoint(0x1f600)}`), '"a\\"\\\\\\n\\ud83d\\ude00"')
   t.eqStr("an int where an f64 goes", litTestSettle("1", "f64"), "{f64:1 bits:3ff0000000000000}")
   t.eqStr("an f64", litTestSettle("-0.5", null), "{f64:-0.5 bits:bfe0000000000000}")

@@ -1,0 +1,1 @@
+vector: tests/fixtures/bytes-utf8/contracts/utf8-surrogate.json: invalid JSON at byte 1164 (code -6)

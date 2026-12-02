@@ -164,6 +164,30 @@ export const charsIsStringText = (s: string): boolean => {
 }
 
 /**
+ * Whether `s` is well-formed UTF-8: Unicode scalar values only, the text a
+ * contract's str value may hold. A malformed, truncated or overlong sequence,
+ * an encoded surrogate, and one past U+10FFFF are refused; U+FFFD written as
+ * itself (EF BF BD) is not one of those.
+ *
+ * @param s the text
+ * @returns true when `s` is well-formed UTF-8
+ */
+export const charsIsUtf8Text = (s: string): boolean => {
+  // In u32: a sequence is 1 to 4 bytes, so the sum stays below 2^31 + 4.
+  let i: u32 = 0
+  while (i < toU32(s.length)) {
+    const at = toI32(i)
+    const n = toU32(charsSequenceLength(s, at))
+    const seq = s.substring(at, toI32(i + n))
+    if (charsCodePointAt(s, at) === CHARS_BAD && seq !== charsFromCodePoint(CHARS_BAD)) {
+      return false
+    }
+    i += n
+  }
+  return true
+}
+
+/**
  * Whether `s` is lowercase hex: an even number of digits, or exactly `digits`
  * of them when `digits` is not negative.
  *

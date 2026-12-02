@@ -629,8 +629,8 @@
           "properties": {
             "str": {
               "type": "string",
-              "pattern": "^[\\x20-\\x7e\\t\\n\\r]*$",
-              "description": "A string value: printable ASCII, tab, LF and CR."
+              "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+              "description": "A string value: any Unicode scalar values, which every language passes as their UTF-8 bytes. An unpaired surrogate is none."
             },
             "unchecked": {
               "type": "string"

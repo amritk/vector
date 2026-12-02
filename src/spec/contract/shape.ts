@@ -19,6 +19,7 @@ import {
   charsIsModule,
   charsIsSection,
   charsIsStringText,
+  charsIsUtf8Text,
   charsIsWordList,
   charsTestVector,
 } from "./chars"
@@ -327,8 +328,8 @@ const shapeLiteral = (s: ShapeContext, lit: Literal, at: string, part: boolean):
       shapeFail(s, `${at}.repeat`, LITERALS_REPEAT_SIZE)
     }
   } else if (lit.kind === LitKind.Str) {
-    if (!charsIsStringText(lit.text)) {
-      shapeFail(s, `${at}.str`, "a string of printable ASCII, tab, LF or CR")
+    if (!charsIsUtf8Text(lit.text)) {
+      shapeFail(s, `${at}.str`, "a string of Unicode scalar values (an unpaired surrogate is none)")
     }
   } else if (lit.kind === LitKind.F64) {
     shapeF64Literal(s, lit, at)

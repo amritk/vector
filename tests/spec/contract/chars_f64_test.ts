@@ -13,6 +13,7 @@ import {
   charsIsModule,
   charsIsSection,
   charsIsStringText,
+  charsIsUtf8Text,
   charsName,
   charsSequenceLength,
   charsTestVector,
@@ -59,6 +60,51 @@ export const main = (): i32 => {
 
   // Patterns.
   t.ok("string text", charsIsStringText("a\tb\r\n~") && !charsIsStringText("é") && !charsIsStringText("\u0001"))
+  // UTF-8 text: 1- to 4-byte scalar values pass, controls included; malformed bytes do not.
+  const utf8Rows: u8[][] = [
+    [0x61, 0x09, 0x00],
+    [0xc3, 0xa9],
+    [0xe6, 0x97, 0xa5, 0xe6, 0x9c, 0xac, 0xe8, 0xaa, 0x9e],
+    [0xf0, 0x9f, 0x98, 0x80],
+    [0xf4, 0x8f, 0xbf, 0xbf],
+    [0xef, 0xbf, 0xbd],
+    [0xc2, 0x85],
+    [],
+    [0xc3],
+    [0xe6, 0x97],
+    [0x80],
+    [0xff],
+    [0xc0, 0xaf],
+    [0xe0, 0x80, 0xaf],
+    [0xed, 0xa0, 0x80],
+    [0xed, 0xbf, 0xbf],
+    [0xf4, 0x90, 0x80, 0x80],
+    [0x61, 0xc3, 0x41],
+  ]
+  const utf8Ok: boolean[] = [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+  ]
+  for (let i = 0; i < utf8Rows.length; i++) {
+    const row = utf8Rows[i]
+    t.ok(`utf8 row ${i} is ${utf8Ok[i]}`, charsIsUtf8Text(String.fromBytes(row, 0, row.length)) === utf8Ok[i])
+  }
   t.ok("lower hex", charsIsLowerHex("00ff", -1) && !charsIsLowerHex("0", -1) && !charsIsLowerHex("0F", -1))
   t.ok("lower hex of a length", charsIsLowerHex("abc", 3) && !charsIsLowerHex("ab", 3))
   t.ok("ids", charsIsId("rfc-4648.v1_x") && !charsIsId("-x") && !charsIsId("") && !charsIsId("a b"))

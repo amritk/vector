@@ -324,7 +324,7 @@ These are what Call and Expected cells may hold:
 
 | Literal | Means |
 |---|---|
-| `"text"` | a JSON string of printable ASCII, tab, LF and CR. Where the signature takes bytes it is the ASCII bytes (`{ascii}`); where it takes a string, the string (`{str}`); anywhere else it is refused |
+| `"text"` | a JSON string. Where the signature takes a string it is the string (`{str}`): any Unicode text but a control character other than tab, LF and CR, which every language is given as the same UTF-8 bytes, so `"日本語"` is 9 bytes long; tab, LF and CR are written as escapes, and an unpaired surrogate (`\ud800`) is refused. Where it takes bytes it is the ASCII bytes (`{ascii}`), so it is printable ASCII, tab, LF and CR only, and other text is written in hex; anywhere else it is refused |
 | `[00 0f f0 ff]` | bytes: lowercase hex pairs, separated by single spaces |
 | `[]`, `(empty)` | empty bytes; labelled (`MESSAGE (length 0 bytes) = (empty)`), the empty value a section prints under that label (see [What a printed value is](#what-a-printed-value-is)) |
 | `null`, `true`, `false` | themselves |

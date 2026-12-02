@@ -1,0 +1,13 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ utf8-hex · utf8 (UTF-8 Text as Bytes: Test Vectors) · vector/core/text
+ Status: CONTRACT_VALID
+
+ Requirements
+  ○ R-UTF8  §1 MUST  "utf8Hex MUST return the UTF-8 encoding of its text, as lowercas…"
+      ○ ACUTE  ○ NIHONGO  ○ GRIN
+
+ Warnings
+  ! clauses: no property clauses: the contract checks only the RFC's own vectors
+  ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

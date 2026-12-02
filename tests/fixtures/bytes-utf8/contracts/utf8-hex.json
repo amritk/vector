@@ -1,0 +1,107 @@
+{
+  "$schema": "../../../../schemas/rfc-contract.json",
+  "contract": "utf8-hex",
+  "source": {
+    "title": "UTF-8 Text as Bytes: Test Vectors",
+    "main": "utf8",
+    "sha256": "ec6511e9bdee537e426d9a41664c7b1ffa562c72adeacf299be8e6b05eb7f686"
+  },
+  "sources": [
+    {
+      "id": "utf8",
+      "path": "../rfcs/utf8.txt",
+      "sha256": "ec6511e9bdee537e426d9a41664c7b1ffa562c72adeacf299be8e6b05eb7f686"
+    }
+  ],
+  "target": {
+    "module": "vector/core/text"
+  },
+  "requirements": [
+    {
+      "id": "R-UTF8",
+      "section": "1",
+      "level": "MUST",
+      "quote": "utf8Hex MUST return the UTF-8 encoding of its text, as lowercase hex."
+    }
+  ],
+  "functions": [
+    {
+      "name": "utf8Hex",
+      "params": [
+        {
+          "name": "text",
+          "type": "string"
+        }
+      ],
+      "returns": "string"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "ACUTE",
+      "title": "utf8Hex of a 2-byte character",
+      "covers": [
+        "R-UTF8"
+      ],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "utf8Hex",
+      "args": [
+        {
+          "str": "é"
+        }
+      ],
+      "expect": {
+        "str": "c3a9"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "NIHONGO",
+      "title": "utf8Hex of three 3-byte characters",
+      "covers": [
+        "R-UTF8"
+      ],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "utf8Hex",
+      "args": [
+        {
+          "str": "日本語"
+        }
+      ],
+      "expect": {
+        "str": "e697a5e69cace8aa9e"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "GRIN",
+      "title": "utf8Hex of a 4-byte character",
+      "covers": [
+        "R-UTF8"
+      ],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "utf8Hex",
+      "args": [
+        {
+          "str": "😀"
+        }
+      ],
+      "expect": {
+        "str": "f09f9880"
+      }
+    }
+  ]
+}

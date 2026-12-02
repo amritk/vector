@@ -359,7 +359,7 @@ No other property is allowed.
 
 | Property | Type | Required | Description |
 | --- | --- | --- | --- |
-| `str` | `string` | yes | A string value: printable ASCII, tab, LF and CR. matches `^[\x20-\x7e\t\n\r]*$`. |
+| `str` | `string` | yes | A string value: any Unicode scalar values, which every language passes as their UTF-8 bytes. An unpaired surrogate is none. matches `^(?:[^\ud800-\udfff]\|[\ud800-\udbff][\udc00-\udfff])*$`. |
 | `unchecked` | `string` | no |  |
 
 No other property is allowed.

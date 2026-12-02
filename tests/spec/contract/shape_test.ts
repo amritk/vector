@@ -400,7 +400,29 @@ export const main = (): i32 => {
     const errors = shapeErrorsOf(`{"hex": "00"}`, `{"hex": "${runs[i]}", "repeat": ${counts[i]}}`)
     t.ok(`${runs[i]} x${counts[i]} is refused: ${refused[i]}`, errors.indexOf(size) >= 0 === refused[i])
   }
-  shapeExpect(t, `{"hex": "00"}`, `{"str": "é"}`, "clauses[0].args[0].str: a string of printable ASCII, tab, LF or CR")
+  // A str is any Unicode scalar values, as UTF-8: 2-, 3- and 4-byte characters, raw or escaped, and controls.
+  const strs: string[] = ["é", "日本語", "😀", "\\ud83d\\ude00", "\\u0001", "\\u0085"]
+  for (const v of strs) {
+    t.eqStr(`str ${v}`, shapeErrorsOf(`{"hex": "00"}`, `{"str": "${v}"}`).join("\n"), "")
+  }
+  // The reader refuses malformed UTF-8 before shape sees it; a contract built in memory is checked all the same.
+  const built = contractParse(replaceAll(BASE, `{"hex": "00"}`, `{"str": "ok"}`), "base")
+  if (built.isOk()) {
+    const raw: u8[] = [0x61, 0xed, 0xa0, 0x80]
+    built.value.clauses[0].args[0].text = String.fromBytes(raw, 0, raw.length)
+    t.ok(
+      "an encoded surrogate in a built str",
+      contractShapeErrors(built.value).indexOf(
+        "clauses[0].args[0].str: a string of Unicode scalar values (an unpaired surrogate is none)",
+      ) >= 0,
+    )
+  } else {
+    t.fail("the built contract reads", built.error.join("\n"))
+  }
+  // An unpaired surrogate is no scalar value: the read refuses it.
+  for (const v of ["\\ud800", "\\udfff", "\\udc00\\ud800"]) {
+    t.ok(`str ${v} is refused`, shapeErrorsOf(`{"hex": "00"}`, `{"str": "${v}"}`).join("\n").startsWith("read: "))
+  }
   shapeExpect(
     t,
     `{"hex": "00"}`,

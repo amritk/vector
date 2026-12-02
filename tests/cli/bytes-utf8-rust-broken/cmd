@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/bytes-utf8/contracts/utf8-hex.json --lang rust --package vector=tests/fixtures/bytes-utf8/broken/rust/vector

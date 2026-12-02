@@ -1,0 +1,63 @@
+{
+  "$schema": "../../../../schemas/rfc-contract.json",
+  "contract": "utf8-surrogate",
+  "source": {
+    "title": "UTF-8 Text as Bytes: Test Vectors",
+    "main": "utf8",
+    "sha256": "ec6511e9bdee537e426d9a41664c7b1ffa562c72adeacf299be8e6b05eb7f686"
+  },
+  "sources": [
+    {
+      "id": "utf8",
+      "path": "../rfcs/utf8.txt",
+      "sha256": "ec6511e9bdee537e426d9a41664c7b1ffa562c72adeacf299be8e6b05eb7f686"
+    }
+  ],
+  "target": {
+    "module": "vector/core/text"
+  },
+  "requirements": [
+    {
+      "id": "R-UTF8",
+      "section": "1",
+      "level": "MUST",
+      "quote": "utf8Hex MUST return the UTF-8 encoding of its text, as lowercase hex."
+    }
+  ],
+  "functions": [
+    {
+      "name": "utf8Hex",
+      "params": [
+        {
+          "name": "text",
+          "type": "string"
+        }
+      ],
+      "returns": "string"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "LONE",
+      "title": "utf8Hex of an unpaired surrogate",
+      "covers": [
+        "R-UTF8"
+      ],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "utf8Hex",
+      "args": [
+        {
+          "str": "\ud800"
+        }
+      ],
+      "expect": {
+        "str": ""
+      }
+    }
+  ]
+}
