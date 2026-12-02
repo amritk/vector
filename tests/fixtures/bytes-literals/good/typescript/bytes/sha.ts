@@ -1,6 +1,6 @@
 // Hashes byte strings, for the bytes-literals goldens.
 
-import { sha256 } from "../../../../../typescript/sha256.ts"
+import { sha256 } from "../../../../typescript/sha256.ts"
 
 /** Each byte of `data` as two lowercase hex digits. */
 function toHex(data: Uint8Array): string {

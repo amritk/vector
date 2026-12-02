@@ -1,5 +1,5 @@
 ── VECTOR RFC CONTRACT ─────────────────────────────────────────
- utf8-hex · utf8 (UTF-8 Text as Bytes: Test Vectors) · vector/core/text
+ utf8-hex · utf8 (UTF-8 Text as Bytes: Test Vectors) · bytes/text
  Status: CONTRACT_VALID
 
  Requirements

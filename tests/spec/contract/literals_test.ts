@@ -31,6 +31,7 @@ import {
   typesWordsKey,
 } from "../../../src/spec/contract/types"
 import { typeIntBase } from "../../../src/spec/contract/typing"
+import { specTestRepeat } from "../repeat"
 
 /** A raw kind's name. */
 const litTestKind = (k: RawKind): string => {
@@ -223,6 +224,8 @@ export const main = (): i32 => {
     `"${charsFromCodePoint(0x1f600)}"`,
     '"\\u65e5"',
     '"\\u0001"',
+    '"\\ud7ff"',
+    '"\\ue000"',
     `"${charsFromCodePoint(0xfffd)}"`,
     `"a${charsFromCodePoint(0x7f)}"`,
     `"a${charsFromCodePoint(0x85)}"`,
@@ -240,6 +243,8 @@ export const main = (): i32 => {
     `str:${charsFromCodePoint(0x1f600)}`,
     `str:${charsFromCodePoint(0x65e5)}`,
     `str:${charsFromCodePoint(1)}`,
+    `str:${charsFromCodePoint(0xd7ff)}`,
+    `str:${charsFromCodePoint(0xe000)}`,
     `str:${charsFromCodePoint(0xfffd)}`,
     "a quoted string is a JSON string; U+007F is a control character; write it as an escape @1",
     "a quoted string is a JSON string; U+0085 is a control character; write it as an escape @1",
@@ -644,6 +649,12 @@ export const main = (): i32 => {
     LITERALS_REPEAT_SIZE,
     "1",
     `99999999999 ${times} 0b`,
+    LITERALS_REPEAT_SIZE,
+    "1",
+    `100000000000000000000 ${times} 0b`,
+    LITERALS_REPEAT_SIZE,
+    "1",
+    `${specTestRepeat("9", 400)} ${times} 0b`,
     LITERALS_REPEAT_SIZE,
     "1",
     `IKM = 0 ${times} 0b`,

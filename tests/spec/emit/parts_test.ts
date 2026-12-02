@@ -76,9 +76,10 @@ export const main = (): i32 => {
   const once = new Literal(LitKind.Hex, plain.join(""))
   once.repeat = 1
   t.ok("a run repeated once is spelled out, however long", !emitRepeatLong(once))
-  const asc = new Literal(LitKind.Ascii, "a")
+  const asc = new Literal(LitKind.Ascii, "abcd")
   asc.repeat = 5000
   t.ok("only a hex run is built", !emitRepeatLong(asc))
+  t.eqStr("an ascii literal's bytes", emitLiteralHex(new Literal(LitKind.Ascii, "abcd")), "61626364")
   const cat = new Literal(LitKind.Concat, "")
   cat.parts = [new Literal(LitKind.Hex, "00"), new Literal(LitKind.Str, "A")]
   t.eqStr("a concat's bytes", emitLiteralHex(cat), "0041")

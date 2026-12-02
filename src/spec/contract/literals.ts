@@ -890,13 +890,13 @@ const literalsRepeat = (r: LiteralsReader): RawLiteral | null => {
   if (!literalsIsHexPairs(run)) {
     return literalsFail(r, LITERALS_REPEAT_RUN, k)
   }
-  if (countText.length > 8) {
+  // Sized in f64, which holds any count exactly up to 2^53, before it is
+  // narrowed: a count of any length is refused here, never wrapped.
+  const want = parseFloat(countText)
+  if (want * toF64(run.length / 2) > toF64(LITERALS_MAX_REPEAT)) {
     return literalsFail(r, LITERALS_REPEAT_SIZE, at)
   }
-  const count = toI32(parseFloat(countText))
-  if (toI64(count) * toI64(run.length / 2) > toI64(LITERALS_MAX_REPEAT)) {
-    return literalsFail(r, LITERALS_REPEAT_SIZE, at)
-  }
+  const count = toI32(want)
   r.i = end
   const lit = new RawLiteral(RawKind.Repeat, run)
   lit.count = count

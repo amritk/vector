@@ -1,5 +1,5 @@
 ── VECTOR RFC CONTRACT ─────────────────────────────────────────
- sha256-million · sha (SHA-256 of a Long Run: Test Vectors) · vector/core/bytes
+ sha256-million · sha (SHA-256 of a Long Run: Test Vectors) · bytes/sha
  Status: CONTRACT_VALID
 
  Requirements

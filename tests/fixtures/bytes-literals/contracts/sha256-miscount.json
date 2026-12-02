@@ -14,7 +14,7 @@
     }
   ],
   "target": {
-    "module": "vector/core/bytes"
+    "module": "bytes/sha"
   },
   "requirements": [
     {

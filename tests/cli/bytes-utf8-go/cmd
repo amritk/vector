@@ -1,1 +1,1 @@
-vector spec run tests/fixtures/bytes-utf8/contracts/utf8-hex.json --lang go --package vector=tests/fixtures/bytes-utf8/good/go/vector
+vector spec run tests/fixtures/bytes-utf8/contracts/utf8-hex.json --lang go --package bytes=tests/fixtures/bytes-utf8/good/go/bytes

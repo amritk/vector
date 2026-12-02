@@ -1,7 +1,7 @@
-// A broken vector/core/bytes: sha256Bytes drops the last 64 bytes of an
+// A broken bytes/sha: sha256Bytes drops the last 64 bytes of an
 // input longer than 64, so a million-byte run hashes wrong.
 
-import { sha256 } from "../../../../../typescript/sha256.ts"
+import { sha256 } from "../../../../typescript/sha256.ts"
 
 /** Each byte of `data` as two lowercase hex digits. */
 function toHex(data: Uint8Array): string {

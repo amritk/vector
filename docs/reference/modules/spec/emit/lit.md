@@ -19,6 +19,10 @@ Generated from [src/spec/emit/lit.ts](https://github.com/amritk/vector/blob/main
 - [`emitRunHex`](#emitrunhex)
 - [`emitRepeatLong`](#emitrepeatlong)
 - [`emitLiteralHex`](#emitliteralhex)
+- [`EmitHexPiece`](#emithexpiece)
+- [`emitHexPieces`](#emithexpieces)
+- [`emitHexLong`](#emithexlong)
+- [`emitHexText`](#emithextext)
 
 ## Declarations
 
@@ -243,5 +247,145 @@ a hex, ascii, str or concat literal
 <scalar-field name="returns" type="string">
 
 the hex digits, two per byte
+
+</scalar-field>
+
+### EmitHexPiece
+
+One piece of a bytes literal's hex: `hex` written `count` times over.
+
+```ts
+class EmitHexPiece
+```
+
+#### new EmitHexPiece
+
+A piece of hex.
+
+```ts
+new EmitHexPiece(hex: string, count: i32): EmitHexPiece
+```
+
+<scalar-field name="hex" type="string" required>
+
+its digits, once
+
+</scalar-field>
+
+<scalar-field name="count" type="i32" required>
+
+how many times they repeat
+
+</scalar-field>
+
+#### EmitHexPiece.count
+
+How many times the piece repeats: 1 for hex written out whole.
+
+```ts
+count: i32
+```
+
+#### EmitHexPiece.hex
+
+The piece's hex digits, once.
+
+```ts
+hex: string
+```
+
+### emitHexPieces
+
+A bytes literal's hex in pieces: each run longer than a test spells out
+(`emitRepeatLong`), a concat's parts included, as its run and count, and
+the hex between them written out, adjacent pieces merged.
+
+```ts
+function emitHexPieces(lit: Literal): EmitHexPiece[]
+```
+
+<scalar-field name="lit" type="Literal" required>
+
+a hex, ascii, str or concat literal
+
+</scalar-field>
+
+<scalar-field name="returns" type="EmitHexPiece[]">
+
+its pieces, in order, at least one
+
+</scalar-field>
+
+### emitHexLong
+
+Whether a bytes literal holds a run longer than a test spells out, in
+itself or in one of a concat's parts.
+
+```ts
+function emitHexLong(lit: Literal): boolean
+```
+
+<scalar-field name="lit" type="Literal" required>
+
+a literal
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+true when a test builds some of its hex at run time
+
+</scalar-field>
+
+### emitHexText
+
+A bytes literal's hex as a string expression in a test's language: hex
+written out is a quoted string, a long run is `pre"run"mid` count `post`,
+and the pieces are joined by `join`, so no run past
+`LITERALS_REPEAT_INLINE` bytes is spelled out in the test.
+
+```ts
+function emitHexText(
+  lit: Literal,
+  pre: string,
+  mid: string,
+  post: string,
+  join: string,
+): string
+```
+
+<scalar-field name="lit" type="Literal" required>
+
+a hex, ascii, str or concat literal
+
+</scalar-field>
+
+<scalar-field name="pre" type="string" required>
+
+what comes before a long run's quoted hex
+
+</scalar-field>
+
+<scalar-field name="mid" type="string" required>
+
+what comes between the quoted hex and its count
+
+</scalar-field>
+
+<scalar-field name="post" type="string" required>
+
+what comes after the count
+
+</scalar-field>
+
+<scalar-field name="join" type="string" required>
+
+what joins two pieces
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the expression
 
 </scalar-field>

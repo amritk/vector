@@ -14,7 +14,7 @@
     }
   ],
   "target": {
-    "module": "vector/core/text"
+    "module": "bytes/text"
   },
   "requirements": [
     {

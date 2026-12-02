@@ -263,3 +263,104 @@ export const emitLiteralHex = (lit: Literal): string => {
   }
   return literalsRepeatText(emitRunHex(lit), lit.repeat)
 }
+
+/** One piece of a bytes literal's hex: `hex` written `count` times over. */
+export class EmitHexPiece {
+  /** The piece's hex digits, once. */
+  hex: string
+  /** How many times the piece repeats: 1 for hex written out whole. */
+  count: i32
+
+  /**
+   * A piece of hex.
+   *
+   * @param hex its digits, once
+   * @param count how many times they repeat
+   */
+  constructor(hex: string, count: i32) {
+    this.hex = hex
+    this.count = count
+  }
+}
+
+/** A literal's pieces, in order, appended to `out`: a long run as itself, anything else written out. */
+const emitHexPiecesInto = (lit: Literal, out: EmitHexPiece[]): void => {
+  if (lit.kind === LitKind.Concat) {
+    for (const p of lit.parts) {
+      emitHexPiecesInto(p, out)
+    }
+    return
+  }
+  if (emitRepeatLong(lit)) {
+    out.push(new EmitHexPiece(emitRunHex(lit), lit.repeat))
+    return
+  }
+  out.push(new EmitHexPiece(emitLiteralHex(lit), 1))
+}
+
+/**
+ * A bytes literal's hex in pieces: each run longer than a test spells out
+ * (`emitRepeatLong`), a concat's parts included, as its run and count, and
+ * the hex between them written out, adjacent pieces merged.
+ *
+ * @param lit a hex, ascii, str or concat literal
+ * @returns its pieces, in order, at least one
+ */
+export const emitHexPieces = (lit: Literal): EmitHexPiece[] => {
+  const flat: EmitHexPiece[] = []
+  emitHexPiecesInto(lit, flat)
+  const out: EmitHexPiece[] = []
+  let text: string[] = []
+  for (const p of flat) {
+    if (p.count === 1) {
+      text.push(p.hex)
+    } else {
+      if (text.length > 0) {
+        out.push(new EmitHexPiece(text.join(""), 1))
+        text = []
+      }
+      out.push(p)
+    }
+  }
+  if (text.length > 0 || out.length === 0) {
+    out.push(new EmitHexPiece(text.join(""), 1))
+  }
+  return out
+}
+
+/**
+ * Whether a bytes literal holds a run longer than a test spells out, in
+ * itself or in one of a concat's parts.
+ *
+ * @param lit a literal
+ * @returns true when a test builds some of its hex at run time
+ */
+export const emitHexLong = (lit: Literal): boolean => {
+  for (const p of emitHexPieces(lit)) {
+    if (p.count > 1) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * A bytes literal's hex as a string expression in a test's language: hex
+ * written out is a quoted string, a long run is `pre"run"mid` count `post`,
+ * and the pieces are joined by `join`, so no run past
+ * `LITERALS_REPEAT_INLINE` bytes is spelled out in the test.
+ *
+ * @param lit a hex, ascii, str or concat literal
+ * @param pre what comes before a long run's quoted hex
+ * @param mid what comes between the quoted hex and its count
+ * @param post what comes after the count
+ * @param join what joins two pieces
+ * @returns the expression
+ */
+export const emitHexText = (lit: Literal, pre: string, mid: string, post: string, join: string): string => {
+  const out: string[] = []
+  for (const p of emitHexPieces(lit)) {
+    out.push(p.count === 1 ? `"${p.hex}"` : `${pre}"${p.hex}"${mid}${p.count}${post}`)
+  }
+  return out.join(join)
+}

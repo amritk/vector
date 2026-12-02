@@ -1,6 +1,6 @@
 //! Hashes byte strings, for the bytes-literals goldens.
 
-#[path = "../../../../../rust/sha256.rs"]
+#[path = "../../../../rust/sha256.rs"]
 mod sha256;
 
 /// The SHA-256 of `data`, as lowercase hex.

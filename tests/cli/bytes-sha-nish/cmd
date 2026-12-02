@@ -1,1 +1,1 @@
-vector spec run tests/fixtures/bytes-literals/contracts/sha256-million.json --package vector=tests/fixtures/bytes-literals/good/nish/vector --nish-root .nish
+vector spec run tests/fixtures/bytes-literals/contracts/sha256-million.json --package bytes=tests/fixtures/bytes-literals/good/nish/bytes --nish-root .nish

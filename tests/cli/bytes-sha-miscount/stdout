@@ -1,5 +1,5 @@
 ── VECTOR RFC CONTRACT ─────────────────────────────────────────
- sha256-miscount · sha (SHA-256 of a Long Run: Test Vectors) · vector/core/bytes
+ sha256-miscount · sha (SHA-256 of a Long Run: Test Vectors) · bytes/sha
  Status: INVALID
 
  Gate failures

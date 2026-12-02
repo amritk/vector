@@ -318,8 +318,8 @@ const gateRepeatCheck = (l: GateLits, lit: Literal, at: string): void => {
   const shown: i32[] = []
   for (let k = 0; k < rows.length; k++) {
     const row = rows[k]
-    const has = text !== null ? gateTextLines(row, text).length > 0 : gateLineHasHex(row, run)
-    if (has && gateWholeNumbers(row).indexOf(count) >= 0) {
+    const quoted = text !== null && gateTextLines(row, text).length > 0
+    if ((quoted || gateLineHasHex(row, run)) && gateWholeNumbers(row).indexOf(count) >= 0) {
       shown.push(k)
     }
   }

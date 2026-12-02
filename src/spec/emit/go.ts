@@ -43,7 +43,7 @@ import {
   emitTestName,
   emitUndefinedWhy,
 } from "./emit"
-import { EMIT_SLOW_SKIP, emitF64IsFinite, emitLiteralHex, emitRepeatLong, emitRunHex } from "./lit"
+import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText } from "./lit"
 import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
 
 /** What emitting one Go test has gathered so far. */
@@ -276,11 +276,10 @@ const emitGoIntLit = (text: string, want: string | null): string => {
   return w === null ? lit : `${emitGoIntType(w)}(_v(${lit}))`
 }
 
-/** A literal as a value: `[]byte` for bytes, a string for a string. */
-/** A bytes literal's hex as a Go string expression: a long run built with strings.Repeat. */
-const emitGoHexText = (lit: Literal): string =>
-  emitRepeatLong(lit) ? `strings.Repeat("${emitRunHex(lit)}", ${lit.repeat})` : `"${emitLiteralHex(lit)}"`
+/** A bytes literal's hex as a Go string expression: each long run built with strings.Repeat. */
+const emitGoHexText = (lit: Literal): string => emitHexText(lit, "strings.Repeat(", ", ", ")", " + ")
 
+/** A literal as a value: `[]byte` for bytes, a string for a string. */
 const emitGoLiteral = (lit: Literal, want: string | null): string => {
   if (lit.kind === LitKind.Null) {
     return "nil"
@@ -626,12 +625,12 @@ const emitGoVector = (ctx: EmitGoContext, k: Clause): string => {
   let body = ""
   const tr = k.truncate
   if (ret === "bytes" && tr !== null) {
-    body = `t.eqStr(${name}, _hexPrefix(${call}, ${tr.bytes}), "${emitLiteralHex(expect)}")`
+    body = `t.eqStr(${name}, _hexPrefix(${call}, ${tr.bytes}), ${emitGoHexText(expect)})`
   } else if (ret === "bytes") {
-    body = `t.eqStr(${name}, _hexOf(${call}), "${emitLiteralHex(expect)}")`
+    body = `t.eqStr(${name}, _hexOf(${call}), ${emitGoHexText(expect)})`
   } else if (ret === "bytes?") {
-    const want = expect.kind === LitKind.Null ? "null" : emitLiteralHex(expect)
-    body = `t.eqStr(${name}, _ohex(${call}), "${want}")`
+    const want = expect.kind === LitKind.Null ? '"null"' : emitGoHexText(expect)
+    body = `t.eqStr(${name}, _ohex(${call}), ${want})`
   } else if (ret === "bool") {
     body = `t.eqBool(${name}, ${call}, ${expect.flag ? "true" : "false"})`
   } else if (vocabIsIntType(ret)) {
@@ -752,7 +751,7 @@ const emitGoTable = (
       elem = "bool"
       vals.push(lit.flag ? "true" : "false")
     } else if (type === "bytes") {
-      vals.push(`"${emitLiteralHex(lit)}"`)
+      vals.push(emitGoHexText(lit))
     } else {
       vals.push(emitGoQuote(lit.text))
     }

@@ -1,5 +1,5 @@
-// Package bytes hashes byte strings, for the bytes-literals goldens.
-package bytes
+// Package sha hashes byte strings, for the bytes-literals goldens.
+package sha
 
 import (
 	"crypto/sha256"

@@ -400,6 +400,22 @@ export const main = (): i32 => {
     const errors = shapeErrorsOf(`{"hex": "00"}`, `{"hex": "${runs[i]}", "repeat": ${counts[i]}}`)
     t.ok(`${runs[i]} x${counts[i]} is refused: ${refused[i]}`, errors.indexOf(size) >= 0 === refused[i])
   }
+  // The cap is on a run, not a value written out: 16 MiB + 1 bytes written once
+  // stands, and twice is refused. The reader takes no text that long, so the
+  // value is set on a contract built in memory.
+  const big = specTestRepeat("61", 16777217)
+  for (const n of [1, 2]) {
+    const c = contractParse(BASE, "base")
+    if (c.isOk()) {
+      c.value.clauses[0].args[0].text = big
+      c.value.clauses[0].args[0].repeat = n
+      const errs = contractShapeErrors(c.value)
+      t.ok(`16 MiB + 1 bytes, repeat ${n}, is refused: ${n > 1}`, errs.indexOf(size) >= 0 === n > 1)
+      t.ok(`16 MiB + 1 bytes, repeat ${n}: no other error`, errs.length === (n > 1 ? 1 : 0))
+    } else {
+      t.fail("the base contract reads", c.error.join("\n"))
+    }
+  }
   // A str is any Unicode scalar values, as UTF-8: 2-, 3- and 4-byte characters, raw or escaped, and controls.
   const strs: string[] = ["é", "日本語", "😀", "\\ud83d\\ude00", "\\u0001", "\\u0085"]
   for (const v of strs) {
