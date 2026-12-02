@@ -8,6 +8,7 @@ import {
   LITERALS_REPEAT_RUN,
   LITERALS_REPEAT_SIZE,
   LITERALS_WORDS,
+  literalsCallGroupMessage,
   literalsKindOf,
   literalsLabelledMessage,
   literalsParse,
@@ -339,6 +340,52 @@ export const main = (): i32 => {
   for (let i = 0; i < labelRows.length; i++) {
     t.eqStr(`the label ${labelRows[i][0]}`, litTestParse(labelRows[i][0]), labelRows[i][1])
   }
+  // Call labels as RFC 7914 Section 11 prints them: a group of `name=value`
+  // pairs, `, ` apart, each value an integer or a quoted string.
+  const groupMsg = literalsCallGroupMessage()
+  const callRows: string[][] = [
+    [
+      'PBKDF2-HMAC-SHA-256 (P="passwd", S="salt", c=1, dkLen=64) = 55ac',
+      'labelled:55ac label=PBKDF2-HMAC-SHA-256 (P="passwd", S="salt", c=1, dkLen=64)',
+    ],
+    ['S (P="") = 00', 'labelled:00 label=S (P="")'],
+    ['S (P="a b)c, d=1") = 00', 'labelled:00 label=S (P="a b)c, d=1")'],
+    ["S (dk_Len2=64) = 00", "labelled:00 label=S (dk_Len2=64)"],
+    ["S (c=1) = 7", "labelled-int:7 label=S (c=1)"],
+    ["S (c=1) x = 00", "labelled:00 label=S (c=1) x"],
+    ['S (P="passwd, c=1) = 00', `${groupMsg} @4`],
+    ['S (P="a\tb") = 00', `${groupMsg} @4`],
+    [`S (P="a${charsFromCodePoint(0x7f)}") = 00`, `${groupMsg} @4`],
+    [`S (P="${charsFromCodePoint(0xe9)}") = 00`, `${groupMsg} @4`],
+    ['S (P="a", c=2, P="b") = 00', "the call label names `P` twice @16"],
+    ["S (c=1, c=1) = 00", "the call label names `c` twice @9"],
+    ["S (c=1,d=2) = 00", `${groupMsg} @7`],
+    ["S (c=1 , d=2) = 00", `${groupMsg} @7`],
+    ["S (c=1, d=) = 00", `${groupMsg} @9`],
+    ["S (c=(1)) = 00", `${groupMsg} @4`],
+    ["S (c=x) = 00", `${groupMsg} @4`],
+    ["S (c=-1) = 00", `${groupMsg} @4`],
+    ["S (c=1x) = 00", `${groupMsg} @7`],
+    ["S (c=1, length 1 byte) = 00", `${groupMsg} @9`],
+    ["S (c=1, =2) = 00", `${groupMsg} @9`],
+    ["S (=1) = 00", "not a literal @1"],
+    ["S (1c=1) = 00", "not a literal @1"],
+    ["S (c-d=1) = 00", "not a literal @1"],
+    ["S (c = 1) = 00", "not a literal @1"],
+    ["S (a b=1) = 00", "not a literal @1"],
+    ["S c=1 = 00", "not a literal @1"],
+    ["S (c=1) (d=2) = 00", "not a literal @1"],
+    ["S (x) (c=1) = 00", "not a literal @1"],
+    ["key, X25519(c=1) = 00", "not a literal @1"],
+  ]
+  for (let i = 0; i < callRows.length; i++) {
+    t.eqStr(`the call label ${callRows[i][0]}`, litTestParse(callRows[i][0]), callRows[i][1])
+  }
+  t.eqStr(
+    "a call label's comma does not end the argument",
+    litTestCall('f(S (P="a, b", c=1) = 00, K = 11)'),
+    'f(labelled:00 label=S (P="a, b", c=1), labelled-int:11 label=K hex=11)',
+  )
   // The comma ends the argument unless the alias after it is a label's.
   const split: string[][] = [
     ["f(Key = 00, b = 11)", "f(labelled:00 label=Key, labelled-int:11 label=b hex=11)"],
