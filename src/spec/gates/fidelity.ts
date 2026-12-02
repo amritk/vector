@@ -21,7 +21,8 @@
  * expected value is still a whole printed value, the truncated output.
  * A concat's format part (`format`) is a constant the RFC does not print,
  * taken on its reason, and only beside another part that is printed and
- * bound. A tail vector's arg then its expect is one whole printed value,
+ * bound; one that cites a section instead (`formatCite`) is printed there,
+ * as a token `0x04` or a whole dump value (gateFormatPrinted). A tail vector's arg then its expect is one whole printed value,
  * bound and paired as the expected value is, the expect its last bytes.
  */
 
@@ -762,7 +763,7 @@ const gateLitCheck = (l: GateLits, lit: Literal, at: string): void => {
       const part = lit.parts[i]
       // A format constant is taken on its reason (the report names it);
       // the parts around it are checked as any other value.
-      if (part.format !== null) {
+      if (part.format !== null || part.formatCite !== null) {
         format = `${at}.concat[${i}]`
       } else {
         gateLitCheck(l, part, `${at}.concat[${i}]`)
@@ -2883,6 +2884,53 @@ const gateQuoteFinding = (
 }
 
 /** One vector's values, tolerance and stated result against its section. */
+/**
+ * Whether a section prints a format constant's hex: as a token, `0x04` or
+ * bare hex holding a digit and a letter (gateProseHex), or as a whole value
+ * of a dump. A longer token (`0x0400`) or a value it only starts is not it.
+ *
+ * @param sec the section
+ * @param hex the constant, lowercase hex
+ * @returns true when the section prints it
+ */
+export const gateFormatPrinted = (sec: RfcSection, hex: string): boolean => {
+  for (const t of gateFidTokens(rfcSectionText(sec))) {
+    if (gateProseHex(t, hex)) {
+      return true
+    }
+  }
+  for (const v of rfcHexValues(sec)) {
+    if (v.hex === hex) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Each format part of a concat that cites a section is printed there (gateFormatPrinted). */
+const gateFormatCites = (ctx: CheckContext, out: string[], set: SourceSet, lit: Literal, at: string): void => {
+  for (let j = 0; j < lit.parts.length; j++) {
+    const part = lit.parts[j]
+    const pat = `${at}.concat[${j}]`
+    const cite = part.formatCite
+    if (cite === null) {
+      gateFormatCites(ctx, out, set, part, pat)
+      continue
+    }
+    const sec = gateCitedSection(ctx, out, GATE_FIDELITY, cite.source, cite.section, pat)
+    if (sec !== null && !gateFormatPrinted(sec, part.text)) {
+      const where = gatePlace(set, cite.source, cite.section)
+      gateIssue(
+        ctx,
+        out,
+        GATE_FIDELITY,
+        pat,
+        `${where} ("${sec.title}") does not print the format constant ${part.text}, as 0x${part.text} or a whole value: cite the section that does, or give the reason the RFC does not print it`,
+      )
+    }
+  }
+}
+
 const gateFidelityVector = (ctx: CheckContext, out: string[], set: SourceSet, k: Clause): void => {
   const g = GATE_FIDELITY
   const tol = k.tolerance
@@ -2895,6 +2943,13 @@ const gateFidelityVector = (ctx: CheckContext, out: string[], set: SourceSet, k:
         gateIssue(ctx, out, g, at, why)
       }
     }
+  }
+  for (let i = 0; i < k.args.length; i++) {
+    gateFormatCites(ctx, out, set, k.args[i], `${k.id}.args[${i}]`)
+  }
+  const ex = k.expect
+  if (ex !== null) {
+    gateFormatCites(ctx, out, set, ex, `${k.id}.expect`)
   }
   const at = gateArgsAt(k)
   if (at.section.length === 0) {

@@ -33,6 +33,7 @@ import {
 } from "./literals"
 import {
   AllowedSurvivor,
+  Citation,
   Clause,
   ClauseKind,
   Contract,
@@ -310,8 +311,13 @@ const shapeSourceRef = (s: ShapeContext, v: string | null, at: string): void => 
 /** A literal; `part` when it is a concat's part, the one place a format constant may stand. */
 const shapeLiteral = (s: ShapeContext, lit: Literal, at: string, part: boolean): void => {
   const format = lit.format
-  if (format !== null) {
-    shapeFormat(s, lit, format, at, part)
+  const cited = lit.formatCite
+  if (format !== null && cited !== null) {
+    shapeFail(s, `${at}.formatCite`, "a format constant has a reason or a citation, not both")
+  } else if (format !== null) {
+    shapeFormat(s, lit, format, `${at}.format`, part)
+  } else if (cited !== null) {
+    shapeFormatCite(s, lit, cited, `${at}.formatCite`, part)
   }
   const label = lit.label
   if (label !== null && !charsHasLetter(label)) {
@@ -340,7 +346,7 @@ const shapeLiteral = (s: ShapeContext, lit: Literal, at: string, part: boolean):
       const part = parts[i]
       shapeLiteral(s, part, `${at}.concat[${i}]`, true)
       // formats counts parts before i, so it is at most i.
-      if (part.format !== null && formats <= i) {
+      if ((part.format !== null || part.formatCite !== null) && formats <= i) {
         formats = formats + 1
       }
     }
@@ -359,13 +365,30 @@ const shapeLiteral = (s: ShapeContext, lit: Literal, at: string, part: boolean):
 }
 
 /** A format constant: a hex concat part the RFC does not print, taken on its reason. */
-const shapeFormat = (s: ShapeContext, lit: Literal, format: string, at: string, part: boolean): void => {
-  const fat = `${at}.format`
+const shapeFormat = (s: ShapeContext, lit: Literal, format: string, fat: string, part: boolean): void => {
+  if (trim(format) === "") {
+    shapeFail(s, fat, "a non-empty reason")
+  } else {
+    shapeFormatPlace(s, lit, fat, part)
+  }
+}
+
+/** A format constant that cites the section printing it: one whole section, of a declared source. */
+const shapeFormatCite = (s: ShapeContext, lit: Literal, cite: Citation, fat: string, part: boolean): void => {
+  shapeSourceRef(s, cite.source, `${fat}.source`)
+  shapeSection(s, cite.section, `${fat}.section`)
+  if (cite.testCase !== null) {
+    shapeFail(s, `${fat}.case`, "a format constant cites a whole section, not one test case")
+  } else {
+    shapeFormatPlace(s, lit, fat, part)
+  }
+}
+
+/** Where a format constant may stand: a bare hex part of a concat. */
+const shapeFormatPlace = (s: ShapeContext, lit: Literal, fat: string, part: boolean): void => {
   // read takes a format only on a hex literal, so the place is all to check.
   if (!part) {
     shapeFail(s, fat, "a format constant is a hex part of a concat")
-  } else if (trim(format) === "") {
-    shapeFail(s, fat, "a non-empty reason")
   } else if (lit.label !== null || lit.unchecked !== null) {
     shapeFail(s, fat, "a format constant has no label and is not unchecked: it is taken on its reason")
   } else if (lit.repeat >= 0) {

@@ -6,7 +6,7 @@
 
 import { splitWhitespace } from "nish/text"
 import { CheckContext, CheckNote, CheckReport, CheckSampleStat, CheckSourceRun, checkSamplesOf } from "../check"
-import { Clause, ClauseKind, Contract, Literal, LitKind, VectorSourceKind } from "../contract/types"
+import { Citation, Clause, ClauseKind, Contract, Literal, LitKind, VectorSourceKind } from "../contract/types"
 import { gateResultApart } from "../gates/provenance"
 import { gateRunCommands } from "../gates/run"
 import { sourceDecls, sourceMainId } from "../source/load"
@@ -277,14 +277,19 @@ export const reportEvidence = (ctx: CheckContext, k: Clause): string => {
   return stat === null ? "property" : `${reportSampleCount(ctx, k.id)} samples (${stat.boundary} boundary)`
 }
 
-/** A format constant of a vector: a concat part the RFC does not print, taken on its reason. */
+/**
+ * A format constant of a vector: a concat part taken on its reason, that the
+ * RFC does not print, or on the section it cites, that prints it.
+ */
 export class ReportFormat {
   /** Its path in the vector, such as `expect.concat[0]`. */
   at: string
   /** Its bytes, in hex. */
   hex: string
-  /** Why the RFC does not print it. */
+  /** Why the RFC does not print it, or `printed in rfc5480 §2.2` for a cited one. */
   reason: string
+  /** The section that prints it, for a cited one. */
+  cite: Citation | null = null
   /**
    * Makes a format constant.
    *
@@ -305,9 +310,20 @@ const reportFormatsIn = (out: ReportFormat[], lit: Literal, at: string): void =>
     return
   }
   for (let i = 0; i < lit.parts.length; i++) {
-    const f = lit.parts[i].format
+    const part = lit.parts[i]
+    const f = part.format
+    const cite = part.formatCite
     if (f !== null) {
-      out.push(new ReportFormat(`${at}.concat[${i}]`, lit.parts[i].text, f))
+      out.push(new ReportFormat(`${at}.concat[${i}]`, part.text, f))
+    } else if (cite !== null) {
+      const src = cite.source
+      const r = new ReportFormat(
+        `${at}.concat[${i}]`,
+        part.text,
+        `printed in ${src === null ? "RFC" : src} §${cite.section}`,
+      )
+      r.cite = cite
+      out.push(r)
     }
   }
 }

@@ -6,6 +6,7 @@
 
 import { jsonStringifyString } from "nish/json"
 import { CheckContext, CheckNote, CheckReport, CheckSampleStat } from "../check"
+import { Citation } from "../contract/types"
 import {
   ReportFormat,
   reportFormats,
@@ -22,12 +23,22 @@ const reportQ = (s: string): string => jsonStringifyString(s)
 /** A JSON array of strings. */
 const reportStrings = (xs: string[]): string => `[${xs.map(reportQ).join(",")}]`
 
+/** A cited format constant's `,"cite":{...}`; nothing for one taken on its reason. */
+const reportFormatCite = (cite: Citation | null): string => {
+  if (cite === null) {
+    return ""
+  }
+  const src = cite.source
+  return `,"cite":{"source":${src === null ? "null" : reportQ(src)},"section":${reportQ(cite.section)}}`
+}
+
 /**
  * The report as JSON on one line: the status, every finding and warning with
  * its gate and place, which clauses cover each requirement, each property's
  * sampling, each source command's run, and each vector held to its result's
  * first bytes (`{"bits": 128}` or `{"bytes": 16}`, as the contract writes it),
- * and each vector's format constants and tail with their reasons.
+ * and each vector's format constants and tail with their reasons (a cited
+ * constant's section as `cite`).
  *
  * @param ctx the check's context, after the gates ran
  * @param report what the gates found
@@ -63,7 +74,8 @@ export const reportJson = (ctx: CheckContext, report: CheckReport): string => {
   const parts: string[] = []
   for (const k of ctx.contract.clauses) {
     const formats = reportFormats(k).map(
-      (f: ReportFormat): string => `{"at":${reportQ(f.at)},"hex":${reportQ(f.hex)},"reason":${reportQ(f.reason)}}`,
+      (f: ReportFormat): string =>
+        `{"at":${reportQ(f.at)},"hex":${reportQ(f.hex)},"reason":${reportQ(f.reason)}${reportFormatCite(f.cite)}}`,
     )
     const t = k.tail
     if (formats.length > 0 || t !== null) {

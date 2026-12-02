@@ -603,6 +603,10 @@
               "type": "string",
               "minLength": 1,
               "description": "Why this hex, a part of a concat, is a constant of the encoding that the RFC does not print (SEC1's 04 before an uncompressed point). Only on a bare hex part, without `label`, `unchecked` or `repeat`; a concat has at most one, beside another part that is printed and bound. The spec's `Format:` paragraph states the same hex; the report shows it with its reason."
+            },
+            "formatCite": {
+              "$ref": "#/$defs/citation",
+              "description": "Instead of `format`, the section that prints this hex, a format constant (RFC 5480 §2.2's 04): a whole section, no `case`. `vector spec check` refuses it unless that section prints the hex, as `0x04` in prose or as a dump value. Same place rules as `format`, and not both."
             }
           },
           "required": ["hex"]
