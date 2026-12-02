@@ -318,20 +318,31 @@ const casesTestHeadingRows = (t: Suite): void => {
 }
 
 /**
- * A section with no case heading pairs as before: by rounds. A string with a
- * repeated label is refused, whatever its line.
+ * A section with no case heading pairs as before: by rounds. A string pairs
+ * with a repeated label's round when it is printed in that round's paragraph.
  */
 const casesTestNoHeadingRows = (t: Suite): void => {
   casesTestRowIs(
     t,
-    "6979 §A.3: no heading, a string and a repeated label",
+    "6979 §A.3: no heading, a string in the first round's paragraph and that round's x and r",
     casesTestRun(
       "sign256",
       "A.3",
       `${casesTestHex(CASES_TEST_X, "x")}, {"str": "sample"}`,
       casesTestHex(CASES_TEST_R256, "r"),
     ),
-    "nothing pairs a printed string with one of several labelled values",
+    "",
+  )
+  casesTestRowIs(
+    t,
+    "6979 §A.3: no heading, a string in the first round's paragraph and the second round's x and r",
+    casesTestRun(
+      "sign256",
+      "A.3",
+      `${casesTestHex(CASES_TEST_UX, "x")}, {"str": "sample"}`,
+      casesTestHex(CASES_TEST_R1T, "r"),
+    ),
+    'args[1] "sample" is printed in the round of the 1st of 2 "x" in RFC §A.3 ("Rounds"), but args[0] is the 2nd, so they are from different test cases',
   )
   // A labelled number is placed by its line, as a hex value is.
   const nm = `{"name": "n", "type": "i32"}, {"name": "m", "type": "string"}`
@@ -414,7 +425,7 @@ const casesTestSubsectionRows = (t: Suite): void => {
     t,
     "6979 §A.5: a key from one subsection, r from another",
     casesTestRun("sign256", "A.5", `${x}, {"str": "test"}`, casesTestHex(CASES_TEST_R256T, "r")),
-    'in RFC §A.5 ("Parent"): nothing pairs a printed string with one of several labelled values: cite the subsection that holds one test case',
+    `args[1] "test" is printed in RFC §A.5 ("Parent") outside every round of "x" (its printing's paragraph, up to the next printing), so nothing pairs it with args[0] as one test case`,
   )
   casesTestRowIs(
     t,
