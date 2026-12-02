@@ -12,7 +12,10 @@
  *   - `unwrap` of a null cannot throw, so it records the null on an `Unwrap`
  *     and the sample fails;
  *   - every helper is spelled for one type, and only the ones used are
- *     emitted.
+ *     emitted;
+ *   - a class argument is built in the vector's check from its plain
+ *     arguments, and a class result is read back through its projection; a
+ *     make or call that gives null fails the check.
  */
 
 import { checkSamplesOf, Sample, SampleTable } from "../check"
@@ -27,6 +30,8 @@ import {
   FnSig,
   Literal,
   LitKind,
+  typesCallCount,
+  typesInObject,
   typesIsWindow,
   typesIsWords,
 } from "../contract/types"
@@ -228,13 +233,33 @@ export const emitNishType = (t: string): string => {
   return vocabIsOptional(t) ? `${out} | null` : out
 }
 
-const emitFn = (ctx: EmitContext, name: string): FnSig | null => {
-  for (const f of ctx.c.functions) {
+const emitFn = (ctx: EmitContext, name: string): FnSig | null => emitFnOf(ctx.c, name)
+
+/** The contract function `name`, or null. */
+const emitFnOf = (c: Contract, name: string): FnSig | null => {
+  for (const f of c.functions) {
     if (f.name === name) {
       return f
     }
   }
   return null
+}
+
+/**
+ * The module a called name comes from: a contract function's own, or, for a
+ * make, a class or a projection, the module of the function that uses it.
+ */
+const emitModuleOf = (ctx: EmitContext, name: string): string => {
+  const f = emitFn(ctx, name)
+  if (f !== null) {
+    return f.module ?? ctx.c.target.module
+  }
+  for (const g of ctx.c.functions) {
+    if (emitClassImports(g).indexOf(name) >= 0) {
+      return g.module ?? ctx.c.target.module
+    }
+  }
+  return ctx.c.target.module
 }
 
 const emitIsSecret = (t: string): boolean => t !== vocabValueType(t)
@@ -973,6 +998,11 @@ const emitVector = (ctx: EmitContext, k: Clause): string => {
     args.push(emitLiteral(ctx, k.args[i], vocabValueType(params[i].type)))
   }
   const name = emitQuote(emitTestName(k))
+  if (emitHasClass(sig)) {
+    const lines = emitClassSteps(sig, args, name)
+    lines.push(`  return ${emitVectorCheck(ctx, k, sig, expect, name, emitClassCall(sig, args))};`)
+    return `const ${emitClauseFn(k)} = (t: Suite): boolean => {\n${lines.join("\n")}\n};`
+  }
   const it = k.iterate
   if (it !== null) {
     if (it.slow && !ctx.opts.slow) {
@@ -995,6 +1025,109 @@ const emitVector = (ctx: EmitContext, k: Clause): string => {
     return `const ${emitClauseFn(k)} = (t: Suite): boolean => {\n${lines.join("\n")}\n};`
   }
   return `const ${emitClauseFn(k)} = (t: Suite): boolean => ${emitVectorCheck(ctx, k, sig, expect, name, emitCall(ctx, sig, args))};`
+}
+
+/** Whether `sig` takes a class argument or returns a class read back through a projection. */
+const emitHasClass = (sig: FnSig): boolean => sig.objects !== null || sig.project !== null
+
+/** How an object is built: `new C(args)`, or its make called on them. */
+const emitMakeCall = (className: string, make: string, args: string[]): string =>
+  make === "new" ? `new ${className}(${args.join(", ")})` : `${make}(${args.join(", ")})`
+
+/**
+ * A class vector's steps before its check: each object built from its run of
+ * the vector's arguments, then, under a projection, the call's class result,
+ * each bound to a local that fails the clause `name` when it is null.
+ */
+const emitClassSteps = (sig: FnSig, args: string[], name: string): string[] => {
+  const lines: string[] = []
+  for (const o of sig.objects ?? []) {
+    const own: string[] = []
+    for (let i: i32 = 0; i < args.length; i++) {
+      if (i >= o.at && toI64(i) - toI64(o.at) < toI64(o.count)) {
+        own.push(args[i])
+      }
+    }
+    const what = o.make === "new" ? `new ${o.className}` : o.make
+    lines.push(`  const obj_${o.name}: ${o.className} | null = ${emitMakeCall(o.className, o.make, own)};`)
+    emitClassNull(lines, `obj_${o.name}`, name, `${what} returned null for ${o.name}`)
+  }
+  const p = sig.project
+  if (p !== null) {
+    lines.push(`  const obj_r: ${p.className} | null = ${emitClassCallOf(sig, args)};`)
+    emitClassNull(lines, "obj_r", name, `${sig.name} returned null`)
+  }
+  return lines
+}
+
+/** Fails the clause `name` with `why` when the local `v` is null. */
+const emitClassNull = (lines: string[], v: string, name: string, why: string): void => {
+  lines.push(`  if (${v} === null) {`)
+  lines.push(`    return t.fail(${name}, ${emitQuote(why)});`)
+  lines.push("  }")
+}
+
+/** The real call of `sig`: its own arguments, with each object in its place. */
+const emitClassCallOf = (sig: FnSig, args: string[]): string => {
+  const real: string[] = []
+  const n = typesCallCount(sig)
+  for (let i: i32 = 0; i < args.length; i++) {
+    const a = args[i]
+    emitClassObjectsAt(sig, i, real)
+    if (i < n && !typesInObject(sig, i)) {
+      real.push(a)
+    }
+  }
+  emitClassObjectsAt(sig, args.length, real)
+  return `${sig.name}(${real.join(", ")})`
+}
+
+/** Pushes the local of each object `sig` passes at position `i`. */
+const emitClassObjectsAt = (sig: FnSig, i: i32, real: string[]): void => {
+  for (const o of sig.objects ?? []) {
+    if (o.at === i) {
+      real.push(`obj_${o.name}`)
+    }
+  }
+}
+
+/** What a class vector checks: the real call, or the projection of its result on the last arguments. */
+const emitClassCall = (sig: FnSig, args: string[]): string => {
+  const p = sig.project
+  if (p === null) {
+    return emitClassCallOf(sig, args)
+  }
+  const method = p.call.startsWith(".")
+  const own: string[] = method ? [] : ["obj_r"]
+  const n = typesCallCount(sig)
+  for (let i: i32 = 0; i < args.length; i++) {
+    if (i >= n) {
+      own.push(args[i])
+    }
+  }
+  return method ? `obj_r${p.call}(${own.join(", ")})` : `${p.call}(${own.join(", ")})`
+}
+
+/**
+ * The names a class vector of `sig` imports beside `sig` itself: each
+ * object's class and make, and a projection's class and function.
+ */
+const emitClassImports = (sig: FnSig): string[] => {
+  const out: string[] = []
+  for (const o of sig.objects ?? []) {
+    out.push(o.className)
+    if (o.make !== "new") {
+      out.push(o.make)
+    }
+  }
+  const p = sig.project
+  if (p !== null) {
+    out.push(p.className)
+    if (!p.call.startsWith(".")) {
+      out.push(p.call)
+    }
+  }
+  return out
 }
 
 /**
@@ -1309,6 +1442,17 @@ export const emitRefusals = (c: Contract, local: string[]): string[] => {
     }
   }
   for (const f of c.functions) {
+    if (emitHasClass(f) && emitWraps(f)) {
+      out.push(`${f.name}: a class argument or result beside a Secret or a window is not emitted yet`)
+    }
+  }
+  for (const k of c.clauses) {
+    const f = emitFnOf(c, k.call)
+    if (k.kind === ClauseKind.Vector && k.iterate !== null && f !== null && emitHasClass(f)) {
+      out.push(`${k.id}: an iterated vector cannot call ${k.call}, which takes or returns a class`)
+    }
+  }
+  for (const f of c.functions) {
     if (emitWraps(f) && names.indexOf(`plain_${f.name}`) >= 0) {
       out.push(`${f.name}: its wrapper would be plain_${f.name}, which is a contract function's name`)
     }
@@ -1359,9 +1503,7 @@ const emitImports = (ctx: EmitContext, called: string[]): string => {
   const lines: string[] = [`import { Suite } from "nish/testing";`]
   const imports: EmitImport[] = []
   for (const n of emitSortedUnique(called)) {
-    const f = emitFn(ctx, n)
-    const m: string | null = f === null ? null : f.module
-    const named = m ?? ctx.c.target.module
+    const named = emitModuleOf(ctx, n)
     const mod = emitLocalImport(ctx.opts, named) ?? named
     let found = false
     for (const x of imports) {
@@ -1444,6 +1586,12 @@ export const emitProgram = (c: Contract, table: SampleTable, opts: EmitOptions):
   for (const k of c.clauses) {
     if (k.kind === ClauseKind.Vector) {
       called.push(k.call)
+      const f = emitFn(ctx, k.call)
+      if (f !== null) {
+        for (const n of emitClassImports(f)) {
+          called.push(n)
+        }
+      }
       bodies.push(`${emitDocComment(c, k)}\n${emitVector(ctx, k)}`)
     } else {
       const assert = k.assert

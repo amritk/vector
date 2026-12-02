@@ -216,7 +216,8 @@ the refusal, or null when no parameter or result is a word array
 
 Why a function cannot be tested in a language whose emitter has no windows
 yet: a parameter is a window, which the real function takes as
-`(buf, off, len)`. Only the Nish emitter expands one.
+`(buf, off, len)`, or it takes a class built from plain values or returns
+one read back through a projection. Only the Nish emitter expands either.
 
 ```ts
 function emitTargetWindowRefusal(f: FnSig, language: string): string | null
@@ -236,7 +237,8 @@ the language's name, as a message spells it (`Rust`)
 
 <scalar-field name="returns" type="string | null">
 
-the refusal, naming every window, or null when no parameter is one
+the refusal, naming the first class argument or result or else
+  every window, or null when there is neither
 
 </scalar-field>
 
