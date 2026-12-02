@@ -163,12 +163,46 @@ export class SettledVector {
   }
 }
 
-/** The most bytes a run may expand to: enough for any RFC-printed run. */
-export const LITERALS_MAX_REPEAT: i32 = 65536
+/**
+ * The most bytes a run may expand to, 16 MiB: enough for any RFC-printed run,
+ * such as RFC 6234's one million "a".
+ */
+export const LITERALS_MAX_REPEAT: i32 = 16777216
+/**
+ * The most bytes a run's expansion is written out in an emitted test or
+ * checked against the RFC as one printed value; past it, a run is its bytes
+ * and its count, each printed and each emitted.
+ */
+export const LITERALS_REPEAT_INLINE: i32 = 4096
+
+/**
+ * A run's text repeated, by doubling: a million copies take twenty joins,
+ * not a million.
+ *
+ * @param run the text of one copy
+ * @param times how many copies, at least 1 (0 or less is one copy)
+ * @returns the copies joined
+ */
+export const literalsRepeatText = (run: string, times: i32): string => {
+  let out = ""
+  let block = run
+  let n = times < 1 ? 1 : times
+  while (n > 0) {
+    if ((n & 1) === 1) {
+      out = `${out}${block}`
+    }
+    n = n >> 1
+    if (n > 0) {
+      block = `${block}${block}`
+    }
+  }
+  return out
+}
+
 /** The refusal of a run's count. */
 export const LITERALS_REPEAT_COUNT: string = "a repeat count is a whole number of at least 1"
 /** The refusal of a run that expands too far. */
-export const LITERALS_REPEAT_SIZE: string = "a repeated run expands to at most 65536 bytes"
+export const LITERALS_REPEAT_SIZE: string = "a repeated run expands to at most 16777216 bytes"
 /** The refusal of a run that is not whole bytes. */
 export const LITERALS_REPEAT_RUN: string = "a repeated run is whole bytes: lowercase hex pairs with no spaces"
 /** The refusal of a bracketed byte string. */
@@ -834,7 +868,7 @@ const literalsRepeat = (r: LiteralsReader): RawLiteral | null => {
   if (!literalsIsHexPairs(run)) {
     return literalsFail(r, LITERALS_REPEAT_RUN, k)
   }
-  if (countText.length > 6) {
+  if (countText.length > 8) {
     return literalsFail(r, LITERALS_REPEAT_SIZE, at)
   }
   const count = toI32(parseFloat(countText))

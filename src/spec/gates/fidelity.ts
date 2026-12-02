@@ -27,7 +27,7 @@
 
 import { jsonStringifyString } from "nish/json"
 import { replaceAll, split } from "nish/text"
-import { toHex, utf8Bytes } from "../../core/hex"
+import { fromHex, toHex, utf8Bytes } from "../../core/hex"
 import { textAsciiLower } from "../../core/text"
 import { CheckContext, CheckNote } from "../check"
 import { charsTestVector } from "../contract/chars"
@@ -43,6 +43,7 @@ import {
   typesIsWords,
   VectorSourceKind,
 } from "../contract/types"
+import { LITERALS_REPEAT_INLINE, literalsRepeatText } from "../contract/literals"
 import { typeOfLiteral } from "../contract/typing"
 import { SourceSet, sourceFind } from "../source/load"
 import {
@@ -269,13 +270,72 @@ const gateLitHex = (lit: Literal): string => {
   if (lit.kind === LitKind.Ascii) {
     return toHex(utf8Bytes(lit.text))
   }
-  const run = textAsciiLower(lit.text)
-  const parts: string[] = []
-  const n = lit.repeat >= 1 ? lit.repeat : 1
-  for (let i = 0; i < n; i++) {
-    parts.push(run)
+  return literalsRepeatText(textAsciiLower(lit.text), lit.repeat)
+}
+
+/** Whether a literal is a run too long to be printed whole: past LITERALS_REPEAT_INLINE bytes. */
+const gateRepeatLong = (lit: Literal): boolean =>
+  lit.kind === LitKind.Hex &&
+  lit.repeat > 1 &&
+  toI64(lit.text.length / 2) * toI64(lit.repeat) > toI64(LITERALS_REPEAT_INLINE)
+
+/** A run's bytes as the text they spell: printable ASCII, no leading, trailing or doubled blank; null otherwise. */
+const gateRunText = (hex: string): string | null => {
+  const bytes = fromHex(hex)
+  if (bytes.isErr()) {
+    return null
   }
-  return parts.join("")
+  const b = bytes.value
+  for (const c of b) {
+    if (c < 0x20 || c > 0x7e) {
+      return null
+    }
+  }
+  const text = String.fromBytes(b, 0, b.length)
+  return text.length > 0 && text === rfcNormalize(text) ? text : null
+}
+
+/** Whether a line prints `hex` as a whole token, in either case, with or without `0x`. */
+const gateLineHasHex = (line: string, hex: string): boolean => {
+  for (const t of gateFidTokens(line)) {
+    if (gateWordBare(textAsciiLower(t)) === hex) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * A run too long to be printed whole (RFC 6234's one million "a"): its run,
+ * as quoted text or as hex, and its count, as a whole number, are printed on
+ * one line of the section, and that line binds it as a text value does.
+ */
+const gateRepeatCheck = (l: GateLits, lit: Literal, at: string): void => {
+  const run = textAsciiLower(lit.text)
+  const count = `${lit.repeat}`
+  const text = gateRunText(run)
+  const rows = split(l.lines, "\n")
+  const shown: i32[] = []
+  for (let k = 0; k < rows.length; k++) {
+    const row = rows[k]
+    const has = text !== null ? gateTextLines(row, text).length > 0 : gateLineHasHex(row, run)
+    if (has && gateWholeNumbers(row).indexOf(count) >= 0) {
+      shown.push(k)
+    }
+  }
+  const what = text !== null ? jsonStringifyString(text) : run
+  if (shown.length === 0) {
+    gateLitFail(
+      l,
+      at,
+      `the run ${what} repeated ${count} times is too long to be printed whole, and ${l.inSection} prints no line with both ${what} and ${count}`,
+    )
+    return
+  }
+  const b = new GateBound(at, null)
+  b.lines = shown
+  b.text = text !== null ? text : run
+  l.bounds.push(b)
 }
 
 /** A finding about one literal, at `${id}.${at}`. */
@@ -743,6 +803,10 @@ const gateLitCheck = (l: GateLits, lit: Literal, at: string): void => {
     // is matched only as hex.
     const shown = rfcNormalize(lit.text)
     if (lit.kind === LitKind.Ascii && shown.length > 0 && gateTextBound(l, at, shown)) {
+      return
+    }
+    if (gateRepeatLong(lit)) {
+      gateRepeatCheck(l, lit, at)
       return
     }
     gateHexCheck(l, at, gateLitHex(lit), lit.label)

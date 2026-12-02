@@ -5,6 +5,7 @@ import {
   LITERALS_BYTES,
   LITERALS_MAX_REPEAT,
   LITERALS_REPEAT_COUNT,
+  LITERALS_REPEAT_INLINE,
   LITERALS_REPEAT_RUN,
   LITERALS_REPEAT_SIZE,
   LITERALS_WORDS,
@@ -14,6 +15,7 @@ import {
   literalsParse,
   literalsParseCall,
   literalsQuote,
+  literalsRepeatText,
   literalsSettle,
   literalsSettleVector,
   RawKind,
@@ -533,7 +535,20 @@ export const main = (): i32 => {
   t.eqStr("labelled", litTestParse(`IKM = 22 ${times} 0b`), "repeat:0b label=IKM x22")
   t.eqStr("no spaces", litTestParse(`22${times}0b`), ikm)
   t.eqStr("a space before", litTestParse(`22 ${times}0b`), ikm)
-  t.eqStr("the largest", litTestParse(`${LITERALS_MAX_REPEAT / 2} ${times} 00ff`), "repeat:00ff x32768")
+  t.eqStr("the largest", litTestParse(`${LITERALS_MAX_REPEAT / 2} ${times} 00ff`), "repeat:00ff x8388608")
+  t.eqStr("a million, as RFC 6234 prints", litTestParse(`1000000 ${times} 61`), "repeat:61 x1000000")
+  t.eqStr("the largest single byte", litTestParse(`${LITERALS_MAX_REPEAT} ${times} 61`), "repeat:61 x16777216")
+  t.ok("the inline limit is under the cap", LITERALS_REPEAT_INLINE < LITERALS_MAX_REPEAT)
+  // literalsRepeatText doubles: each count, odd and even, gives exactly that many copies.
+  const counts: i32[] = [-1, 0, 1, 2, 3, 4, 5, 7, 8, 9, 1000, 1023, 1024, 1025]
+  for (const c of counts) {
+    let want = ""
+    for (let i = 0; i < (c < 1 ? 1 : c); i++) {
+      want = `${want}0b1c`
+    }
+    t.eqStr(`${c} copies`, literalsRepeatText("0b1c", c), want)
+  }
+  t.eqStr("a million bytes", `${literalsRepeatText("61", 1000000).length}`, "2000000")
   t.eqStr("settled", litTestSettle(`22 ${times} 0b`, "bytes"), "{hex:0b repeat:22}")
   t.eqStr("settled with its label", litTestSettle("IKM = 22 x 0b", "bytes"), "{hex:0b repeat:22 label:IKM}")
   t.eqStr(
@@ -558,6 +573,9 @@ export const main = (): i32 => {
     LITERALS_REPEAT_SIZE,
     "1",
     `${LITERALS_MAX_REPEAT} ${times} 0b0b`,
+    LITERALS_REPEAT_SIZE,
+    "1",
+    `100000000 ${times} 0b`,
     LITERALS_REPEAT_SIZE,
     "1",
     `99999999999 ${times} 0b`,
