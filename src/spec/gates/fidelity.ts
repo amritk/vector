@@ -22,7 +22,8 @@
  * A concat's format part (`format`) is a constant the RFC does not print,
  * taken on its reason, and only beside another part that is printed and
  * bound; one that cites a section instead (`formatCite`) is printed there,
- * as a token `0x04` or a whole dump value (gateFormatPrinted). A tail vector's arg then its expect is one whole printed value,
+ * as a token `0x04` or a whole dump value (gateFormatPrinted). A tail
+ * vector's arg then its expect is one whole printed value,
  * bound and paired as the expected value is, the expect its last bytes.
  */
 
@@ -2883,7 +2884,6 @@ const gateQuoteFinding = (
   return why === "quote not found" ? `quote not found in ${place} ("${sec.title}"): ${jsonStringifyString(quote)}` : why
 }
 
-/** One vector's values, tolerance and stated result against its section. */
 /**
  * Whether a section prints a format constant's hex: as a token, `0x04` or
  * bare hex holding a digit and a letter (gateProseHex), or as a whole value
@@ -2931,6 +2931,7 @@ const gateFormatCites = (ctx: CheckContext, out: string[], set: SourceSet, lit: 
   }
 }
 
+/** One vector's values, tolerance and stated result against its section. */
 const gateFidelityVector = (ctx: CheckContext, out: string[], set: SourceSet, k: Clause): void => {
   const g = GATE_FIDELITY
   const tol = k.tolerance

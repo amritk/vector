@@ -25,7 +25,8 @@ expected value is still a whole printed value, the truncated output.
 A concat's format part (`format`) is a constant the RFC does not print,
 taken on its reason, and only beside another part that is printed and
 bound; one that cites a section instead (`formatCite`) is printed there,
-as a token `0x04` or a whole dump value (gateFormatPrinted). A tail vector's arg then its expect is one whole printed value,
+as a token `0x04` or a whole dump value (gateFormatPrinted). A tail
+vector's arg then its expect is one whole printed value,
 bound and paired as the expected value is, the expect its last bytes.
 
 Generated from [src/spec/gates/fidelity.ts](https://github.com/amritk/vector/blob/main/src/spec/gates/fidelity.ts).
