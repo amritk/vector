@@ -799,10 +799,19 @@ of matching bytes:
   values from two test cases. A label printed once goes with the round it is
   printed among: RFC 8032 Section 7.1 prints `MESSAGE (length 0 bytes)` once,
   in TEST 1, so it is refused beside TEST 2's `SECRET KEY` and `SIGNATURE`.
+  A string beside a repeated label goes with the round that holds its
+  printing, from where the label is printed through its paragraph (a page
+  break ends it only after a sentence's end) up to the next printing. A
+  string outside every round, only where two rounds meet, or in another test
+  case's round than the vector's labelled values is refused.
 - **Prose examples.** Values that share no line but that the cited section
-  prints in prose (a string in quotes, a `0x` value, a whole integer, commas
-  allowed) are one test case when one example holds them all: a sentence,
-  or one `;` part of it, read across wrapped lines and page breaks. A
+  prints in prose (a string, or a byte array's text, in double or single
+  quotes; a byte array's hex as `0x…`, or bare when it holds a digit and a letter
+  `a`-`f`, so `12345678` is a number and `be` a word; a whole integer, commas allowed) are one test
+  case when one example holds them all: a sentence, one `;` part of it, or
+  one table row, read across wrapped lines and page breaks. A text table's
+  row runs from its `|` line to a border or the next row; the next row or
+  another table is another example. A
   sentence that says `this value` or `this string` goes on the one before
   it. RFC 6455 §4.2.2's NOTE pairs `"dGhlIHNhbXBsZSBub25jZQ=="` with
   `"s3pPLMBiTxaQ9kYGzzhZRbK+xOo="` across three sentences; RFC 9000 §A.1

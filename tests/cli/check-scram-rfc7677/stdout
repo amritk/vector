@@ -1,0 +1,26 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ rfc7677-proof · RFC 7677 (SCRAM-SHA-256 and SCRAM-SHA-256-PLUS Simple Authentication and Security Layer (SASL) Mechanisms) · nish/scram
+ Status: INVALID
+
+ Gate failures
+  ✘ fidelity PROOF.args[1]: the string "W22ZaJ0SNY7soEsUEjb6gQ==" is only part of a longer value in RFC §3 ("SCRAM-SHA-256 and SCRAM-SHA-256-PLUS"): it must be printed whole (in quotes, on a line of its own, or ending a line after "=" or ":")
+  ✘ fidelity PROOF: args[0] "pencil", expect "dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=" are each printed in RFC §3 ("SCRAM-SHA-256 and SCRAM-SHA-256-PLUS"), but never on one line or in one sentence together, so nothing pairs them as one test case
+
+ Requirements
+  ○ R-ITER  §3 SHOULD  "the hash iteration-count announced by a server SHOULD be at lea…"
+      ○ PROOF
+
+ Not tested, by decision
+  §4 "To be secure, either SCRAM-SHA-256-PLUS and SCRAM-SHA-1…" — this fixture checks the section 3 example only
+  §5.1 "Reviews MUST be requested on the KITTEN mailing list ki…" — this fixture checks the section 3 example only
+  §5.1 "Note to future SCRAM-mechanism designers: each new SASL…" — this fixture checks the section 3 example only
+  §5.2 "Note: Members of this family MUST be explicitly registe…" — this fixture checks the section 3 example only
+  §5.2 "Reviews MUST be requested on the KITTEN mailing list ki…" — this fixture checks the section 3 example only
+  §5.2 "Note to future SASL SCRAM mechanism designers: each new…" — this fixture checks the section 3 example only
+  §5.1 "SASL mechanism name (or prefix for the family): SCRAM-*…" — this fixture checks the section 3 example only
+
+ Warnings
+  ! clauses: no property clauses: the contract checks only the RFC's own vectors
+  ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

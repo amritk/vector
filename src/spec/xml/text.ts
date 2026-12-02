@@ -14,7 +14,10 @@
  * one line, each line of a code block one line, and a blank line between two
  * blocks (two cells that each hold only a printed word are one block), so a
  * reader that ends a paragraph at a blank line (as RFC text is read) never
- * runs one block's sentence into the next. A sentence holding a
+ * runs one block's sentence into the next. Each line of a table row but its
+ * last (blank lines between its cells included) ends in a tab, which every
+ * reader normalizes away, so the fidelity gate can read a row as one
+ * sentence. A sentence holding a
  * `<bcp14>` is recorded as normative at the level its markup names.
  */
 
@@ -927,13 +930,28 @@ const xmlNormativeIn = (
   return Ok(true)
 }
 
+/**
+ * What a table cell's line ends with when its row goes on to another cell:
+ * a tab, which rfcNormalize drops, so a cell reads as before everywhere
+ * but where a row is read as one sentence (gateProseParagraphs).
+ */
+const XML_ROW_GOES_ON: string = "\t"
+
 /** Starts a block on `out`: a blank line after the block before it, if any, recorded on `b.breaks`. */
 const xmlBlockBreak = (b: XmlLines, out: string[]): void => {
+  xmlBlockBreakIn(b, out, "")
+}
+
+/**
+ * xmlBlockBreak, the blank line being `blank`: XML_ROW_GOES_ON inside a
+ * table row. A line that is only that mark is as blank as an empty one.
+ */
+const xmlBlockBreakIn = (b: XmlLines, out: string[], blank: string): void => {
   const last = out.length - 1
   // `last < out.length` always holds; it is stated for the prover.
-  if (last >= 0 && last < out.length && out[last].length > 0) {
+  if (last >= 0 && last < out.length && out[last].length > 0 && out[last] !== XML_ROW_GOES_ON) {
     b.breaks.push(out.length)
-    out.push("")
+    out.push(blank)
   }
 }
 
@@ -1005,12 +1023,17 @@ const xmlBlock = (
     xmlBlockBreak(b, out)
     let bare = false
     for (const row of xmlTableRows(n)) {
-      for (const cell of row) {
-        const text = xmlPlainText(b.t, cell.node)
-        const next = xmlBareCell(text)
+      for (let k = 0; k < row.length; k++) {
+        const cell = row[k]
+        const plain = xmlPlainText(b.t, cell.node)
+        const next = xmlBareCell(plain)
         if (!bare || !next) {
-          xmlBlockBreak(b, out)
+          xmlBlockBreakIn(b, out, k > 0 ? XML_ROW_GOES_ON : "")
         }
+        // Every line from a row's first cell to its last but one ends in
+        // XML_ROW_GOES_ON; every reader normalizes whitespace, so only the
+        // fidelity gate sees it.
+        const text = k < row.length - 1 ? `${plain}${XML_ROW_GOES_ON}` : plain
         bare = next
         xmlNormativeIn(b, [cell.node], section, here, out.length).orReturn()
         out.push(text)

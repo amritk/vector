@@ -26,6 +26,7 @@
  */
 
 import { jsonStringifyString } from "nish/json"
+import { replaceAll, split } from "nish/text"
 import { toHex, utf8Bytes } from "../../core/hex"
 import { textAsciiLower } from "../../core/text"
 import { CheckContext, CheckNote } from "../check"
@@ -120,7 +121,11 @@ class GateBound {
   callName: string | null
   /** For a hex value or labelled integer: the section line of each printing that is it. */
   shown: i32[]
-  /** For a hex value: its lowercase hex, found in prose as `0x` and it (gateProseCount); "" otherwise. */
+  /**
+   * For a byte array printed as hex (not as ascii text, which `text` holds):
+   * its lowercase hex, found in prose with `0x` or bare (gateProseHex); ""
+   * otherwise.
+   */
   hex: string
   constructor(at: string, label: string | null) {
     this.shown = []
@@ -1344,15 +1349,9 @@ const gateOneTestCase = (l: GateLits, args: i32, sec: RfcSection): void => {
   if (l.heads.length > 0) {
     // Placed under the case headings, by line.
     gateHeadingCase(l, inSection)
-  } else if (texts.length > 0 && repeated.length > 0) {
-    // A string is placed by its line and a labelled value by its round;
-    // nothing relates the two.
-    gateNote(
-      l,
-      id,
-      `${texts.map(gateArgText).join(", ")} and ${repeated.map(gateBoundRound).join(", ")} in ${inSection}: nothing pairs a printed string with one of several labelled values: cite the subsection that holds one test case`,
-      false,
-    )
+  } else if (texts.length > 0 && repeated.length > 0 && gateTextRounds(l, texts, repeated, inSection)) {
+    // A string is placed by its line and a labelled value by its round:
+    // refused (saying why) unless the string is printed in the round.
   } else if (repeated.length > 1 && !gateSameRounds(repeated)) {
     // Rounds pair only when every label is printed once per test case.
     const counts = repeated.map((b: GateBound): string => `"${gateBoundLabel(b)}" is printed ${b.of} times`)
@@ -1422,6 +1421,195 @@ const gateOneTestCase = (l: GateLits, args: i32, sec: RfcSection): void => {
     }
   }
 }
+
+/**
+ * The section line of each printing of a repeated bound's label, in order:
+ * the line its round starts on. Null when the gate does not read its
+ * printings by line (a block of words, an f64).
+ */
+const gateRoundStarts = (l: GateLits, b: GateBound): i32[] | null => {
+  if (b.printed.length === b.of) {
+    return b.printed
+  }
+  const label = b.label
+  if (label === null || b.num.length === 0) {
+    return null
+  }
+  const out: i32[] = []
+  const lines = split(l.lines, "\n")
+  for (let k = 0; k < lines.length; k++) {
+    const n = gateIntLabelCount(lines[k], label)
+    for (let i = 0; i < n; i++) {
+      out.push(gateSecLine(l, k))
+    }
+  }
+  // Each printing gateIntLabelCount counts in l.lines is on one line: its
+  // label, separator (blanks are only space and tab, gateAfterLabel) and
+  // digits (gateIntStarts) hold no newline, and a newline is a label's edge
+  // as the text's start is (gateLabelEdge). So the lines hold b.of.
+  return out
+}
+
+/**
+ * Whether two lines of a section are in one paragraph: no blank line between
+ * them, but a table cell's mark (GATE_ROW_GOES_ON) and the blank lines a page
+ * break leaves after a line that ends no sentence (gateProseEnds). Unlike
+ * gateProseParagraphs, it does not ask how the line after the break opens
+ * (gateProseGoesOn).
+ */
+const gateSameParagraph = (sec: RfcSection, a: i32, b: i32): boolean => {
+  const lo = Math.min(a, b)
+  const hi = Math.max(a, b)
+  let gap = -1
+  let prev = ""
+  for (let i = lo; i >= 0 && i <= hi && i < sec.lines.length; i++) {
+    const line = sec.lines[i]
+    const n = rfcNormalize(line)
+    if (n.length > 0 || line.endsWith(GATE_ROW_GOES_ON)) {
+      if (gap >= 0 && (!gateBreakIn(sec, gap, i) || gateProseEnds(prev))) {
+        return false
+      }
+      gap = -1
+      prev = n
+    } else if (gap < 0) {
+      gap = i
+    }
+  }
+  return true
+}
+
+/** Whether a page break falls on a line from `from` to `to`, both included. */
+const gateBreakIn = (sec: RfcSection, from: i32, to: i32): boolean =>
+  sec.pageBreaks.some((p: i32): boolean => p >= from && p <= to)
+
+/**
+ * The rounds of a repeated label (each starting on a line of `starts`) that
+ * section line `p` is in: the round's printing is in p's paragraph, and no
+ * other printing of the label is between the two (or on either's line).
+ */
+const gateRoundsAt = (sec: RfcSection, starts: i32[], p: i32): i32[] => {
+  const out: i32[] = []
+  for (let r = 0; r < starts.length; r++) {
+    const s = starts[r]
+    const lo = Math.min(s, p)
+    const hi = Math.max(s, p)
+    let other = false
+    for (let o = 0; o < starts.length; o++) {
+      if (o !== r && starts[o] >= lo && starts[o] <= hi) {
+        other = true
+      }
+    }
+    if (!other && gateSameParagraph(sec, s, p)) {
+      out.push(r)
+    }
+  }
+  return out
+}
+
+/**
+ * Pairs each printed string with a round of the repeated labelled values: one
+ * of the string's printings is in the same round of every repeated label,
+ * and that round holds each of their values. Refuses, saying why, a string
+ * outside every round, one only where two rounds meet, and one in another
+ * test case's round. The rounds are read from where the RFC prints the
+ * labels, never from the contract.
+ *
+ * @returns true when the vector was refused
+ */
+const gateTextRounds = (l: GateLits, texts: GateBound[], repeated: GateBound[], inSection: string): boolean => {
+  const starts: i32[][] = []
+  for (const b of repeated) {
+    const s = gateRoundStarts(l, b)
+    if (s === null) {
+      gateNote(
+        l,
+        l.id,
+        `${texts.map(gateArgText).join(", ")} and ${repeated.map(gateBoundRound).join(", ")} in ${inSection}: nothing pairs a printed string with one of several labelled values: cite the subsection that holds one test case`,
+        false,
+      )
+      return true
+    }
+    starts.push(s)
+  }
+  const shared: i32[] = []
+  const none: i32[] = []
+  const first = repeated.length > 0 ? repeated[0].has : none
+  for (const r of first) {
+    if (repeated.every((b: GateBound): boolean => b.has.indexOf(r) >= 0)) {
+      shared.push(r)
+    }
+  }
+  for (const t of texts) {
+    const places = gateBoundSecLines(l, t)
+    if (places === null) {
+      gateLitBroken(l, `${t.at} has no line`)
+      return true
+    }
+    // The rounds one printing of t is in for every repeated label.
+    let paired = false
+    for (const p of places) {
+      for (const r of shared) {
+        if (starts.every((s: i32[]): boolean => gateSameRound(gateRoundsAt(l.sec, s, p), r))) {
+          paired = true
+        }
+      }
+    }
+    if (paired) {
+      continue
+    }
+    for (let i = 0; i < repeated.length; i++) {
+      if (i >= starts.length) {
+        break
+      }
+      const b = repeated[i]
+      const bStarts = starts[i]
+      const label = gateBoundLabel(b)
+      const at: i32[] = []
+      let meet = false
+      for (const p of places) {
+        const rs = gateRoundsAt(l.sec, bStarts, p)
+        meet = meet || rs.length > 1
+        for (const r of rs) {
+          if (rs.length === 1 && at.indexOf(r) < 0) {
+            at.push(r)
+          }
+        }
+      }
+      if (at.length === 0) {
+        const where = meet
+          ? `only where two rounds of "${label}" meet`
+          : `outside every round of "${label}" (its printing's paragraph, up to the next printing)`
+        gateNote(
+          l,
+          l.id,
+          `${gateArgText(t)} is printed in ${inSection} ${where}, so nothing pairs it with ${b.at} as one test case: cite the subsection that holds one test case`,
+          false,
+        )
+        return true
+      }
+      if (!at.some((r: i32): boolean => b.has.indexOf(r) >= 0)) {
+        gateNote(
+          l,
+          l.id,
+          `${gateArgText(t)} is printed in the round of the ${gateNth(at)} of ${b.of} "${label}" in ${inSection}, but ${b.at} is the ${gateNth(b.has)}, so they are from different test cases: use the values printed together`,
+          false,
+        )
+        return true
+      }
+    }
+    gateNote(
+      l,
+      l.id,
+      `${gateArgText(t)} is printed in ${inSection}, but in no one round of ${repeated.map(gateBoundRound).join(", ")} together, so nothing pairs them as one test case`,
+      false,
+    )
+    return true
+  }
+  return false
+}
+
+/** Whether `rounds` is the one round `r`. */
+const gateSameRound = (rounds: i32[], r: i32): boolean => rounds.length === 1 && rounds[0] === r
 
 /**
  * A label printed once is tied to the round its line falls in: after the last
@@ -1786,17 +1974,75 @@ const gateProseBullet = (line: string): boolean =>
   line.startsWith("o ") || line.startsWith("* ") || line.startsWith("- ")
 
 /**
+ * What a line of an XML table row ends with when the row goes on past it
+ * (XML_ROW_GOES_ON in spec/xml/text): a tab, which rfcNormalize drops.
+ */
+const GATE_ROW_GOES_ON: string = "\t"
+
+/** A paragraph of a section, and whether it is one table row, which is read whole as one example. */
+class GateProseParagraph {
+  /** Its lines, trimmed and joined by one space; a text table's bars dropped. */
+  text: string
+  /** Whether it is one table row. */
+  row: boolean
+  constructor(text: string, row: boolean) {
+    this.text = text
+    this.row = row
+  }
+}
+
+/** Whether a normalized line is a text table's border: `+`, then only `+`, `-` and `=`. */
+const gateProseBorder = (t: string): boolean => {
+  if (t.length < 2 || !t.startsWith("+")) {
+    return false
+  }
+  for (let k = 0; k < t.length; k++) {
+    const c = t.charCodeAt(k)
+    // 43 is `+`, 45 `-` and 61 `=`.
+    if (c !== 43 && c !== 45 && c !== 61) {
+      return false
+    }
+  }
+  return true
+}
+
+/** Whether a normalized line is a line of a text table's row: a `|` at each end. */
+const gateProseBar = (t: string): boolean => t.length > 1 && t.startsWith("|") && t.endsWith("|")
+
+/** Whether a text table's row line goes on the row above it: its first cell is blank. */
+const gateProseBarGoesOn = (t: string): boolean => {
+  const k = t.indexOf("|", 1)
+  return k > 0 && rfcNormalize(t.substring(1, k)).length === 0
+}
+
+/** The text of a run of lines, closed: appended to `out` as a paragraph, if it holds any. */
+const gateProseClose = (out: GateProseParagraph[], cur: string, row: boolean): void => {
+  if (cur.length > 0) {
+    out.push(new GateProseParagraph(cur, row))
+  }
+}
+
+/**
  * A section's paragraphs, each line trimmed and joined by one space. A blank
  * line ends one, and a list item starts one. A page break among the blank
  * lines ends one too, unless the line before it ends no sentence and the
  * line after it goes on it (gateProseGoesOn).
+ *
+ * A table row is a paragraph of its own, ended where the row ends whatever
+ * follows: an XML row's lines but its last end in GATE_ROW_GOES_ON, and a
+ * text table's row runs from a `|` line to a border, a line that is no `|`
+ * line, or a `|` line whose first cell is not blank (a new row). Blank lines
+ * and page breaks inside a row do not end it.
  */
-const gateProseParagraphs = (sec: RfcSection): string[] => {
-  const out: string[] = []
+const gateProseParagraphs = (sec: RfcSection): GateProseParagraph[] => {
+  const out: GateProseParagraph[] = []
   let cur = ""
   let last = ""
   let gap = false
   let broke = false
+  // Whether `cur` is an XML row that goes on, or a text table's row.
+  let xmlRow = false
+  let barRow = false
   let i = 0
   for (const line of sec.lines) {
     if (sec.pageBreaks.indexOf(i) >= 0) {
@@ -1804,15 +2050,52 @@ const gateProseParagraphs = (sec: RfcSection): string[] => {
       gap = true
     }
     i = gateProseAt(i, 1)
+    const on = line.endsWith(GATE_ROW_GOES_ON)
     const t = rfcNormalize(line)
+    if (xmlRow || on) {
+      if (!xmlRow) {
+        gateProseClose(out, cur, barRow)
+        cur = ""
+        barRow = false
+      }
+      cur = t.length === 0 ? cur : cur.length > 0 ? `${cur} ${t}` : t
+      xmlRow = on
+      if (!on) {
+        gateProseClose(out, cur, true)
+        cur = ""
+      }
+      last = ""
+      gap = false
+      broke = false
+      continue
+    }
     if (t.length === 0) {
       gap = true
       continue
     }
+    if (gateProseBorder(t) || gateProseBar(t)) {
+      const unbarred = gateProseBar(t) ? rfcNormalize(replaceAll(t, "|", " ")) : ""
+      if (barRow && unbarred.length > 0 && gateProseBarGoesOn(t)) {
+        cur = cur.length > 0 ? `${cur} ${unbarred}` : unbarred
+      } else {
+        gateProseClose(out, cur, barRow)
+        cur = unbarred
+        barRow = unbarred.length > 0
+      }
+      last = ""
+      gap = false
+      broke = false
+      continue
+    }
+    if (barRow) {
+      gateProseClose(out, cur, true)
+      cur = ""
+      barRow = false
+    }
     if (cur.length > 0) {
-      const on = broke && !gateProseEnds(last) && gateProseGoesOn(t)
-      if ((gap && !on) || gateProseBullet(t)) {
-        out.push(cur)
+      const goes = broke && !gateProseEnds(last) && gateProseGoesOn(t)
+      if ((gap && !goes) || gateProseBullet(t)) {
+        out.push(new GateProseParagraph(cur, false))
         cur = ""
       }
     }
@@ -1821,9 +2104,7 @@ const gateProseParagraphs = (sec: RfcSection): string[] => {
     gap = false
     broke = false
   }
-  if (cur.length > 0) {
-    out.push(cur)
-  }
+  gateProseClose(out, cur, xmlRow || barRow)
   return out
 }
 
@@ -1861,10 +2142,16 @@ const gateProseChains = (unit: string): boolean =>
 /**
  * A paragraph's examples: each sentence, or `;` part of one, that a
  * terminator ends (gateProseEndAt), with text after the last left out. One
- * that says `this string` or `this value` goes on the example before it.
+ * that says `this string` or `this value` goes on the example before it. A
+ * table row is one example, whole.
  */
-const gateProseExamples = (p: string): string[] => {
+const gateProseExamples = (para: GateProseParagraph): string[] => {
   const out: string[] = []
+  const p = para.text
+  if (para.row) {
+    out.push(p)
+    return out
+  }
   let cur = ""
   let start = 0
   let i = 0
@@ -1912,30 +2199,56 @@ const gateProseMarked = (s: string, at: i32): boolean => {
   return c === 115 && d === 105 && !gateProseWordByte(gateProseByte(s, gateProseBack(k, 2)))
 }
 
-/** Whether token `t` is hex value `hex` (lowercase) printed with `0x`, case ignored. */
-const gateProseHex = (t: string, hex: string): boolean =>
-  t.length === gateProseAt(hex.length, 2) && gateProseHas(t, 0, `0x${hex}`)
+/**
+ * Whether token `t` is hex value `hex` (lowercase), case ignored: printed
+ * with `0x`, or bare when it holds both a digit and a letter `a`-`f`, so
+ * neither a decimal number nor an English word (`be`, `face`) is read as a
+ * byte array's hex.
+ */
+const gateProseHex = (t: string, hex: string): boolean => {
+  if (t.length === gateProseAt(hex.length, 2) && gateProseHas(t, 0, `0x${hex}`)) {
+    return true
+  }
+  if (t.length !== hex.length || !gateProseHas(t, 0, hex)) {
+    return false
+  }
+  let letter = false
+  let digit = false
+  for (let k = 0; k < hex.length; k++) {
+    // 97 `a`, 102 `f`.
+    const c = hex.charCodeAt(k)
+    letter = letter || (c >= 97 && c <= 102)
+    digit = digit || gateFidDigit(c)
+  }
+  return letter && digit
+}
+
+/** How many times `q` is printed in prose text `s`, none after a dump's mark (gateProseMarked). */
+const gateProseQuoted = (s: string, q: string): u32 => {
+  let n: u32 = 0
+  let at = toI32(s.indexOf(q))
+  while (at >= 0) {
+    if (!gateProseMarked(s, at)) {
+      n = n + 1
+    }
+    at = toI32(s.indexOf(q, gateProseAt(at, 1)))
+  }
+  return n
+}
 
 /**
- * How many times a value is printed in prose text `s`: a string in quotes, a
- * hex value as a `0x` token (case ignored), an integer as a whole number
+ * How many times a value is printed in prose text `s`: a string or a byte
+ * array's text in double or single quotes, a hex value as a token
+ * (gateProseHex), an integer as a whole number
  * token with no `-` against it (`SHA-256`, `16-bit` and `-5` print none);
  * none after a dump's mark (gateProseMarked). A value of another kind is
  * never printed in prose.
  */
 const gateProseCount = (b: GateBound, s: string): u32 => {
-  let n: u32 = 0
   if (b.lines !== null) {
-    const q = `"${b.text}"`
-    let at = toI32(s.indexOf(q))
-    while (at >= 0) {
-      if (!gateProseMarked(s, at)) {
-        n = n + 1
-      }
-      at = toI32(s.indexOf(q, gateProseAt(at, 1)))
-    }
-    return n
+    return gateProseQuoted(s, `"${b.text}"`) + gateProseQuoted(s, `'${b.text}'`)
   }
+  let n: u32 = 0
   if (b.hex.length === 0 && b.num.length === 0) {
     return 0
   }
@@ -1963,7 +2276,7 @@ const gateProseCount = (b: GateBound, s: string): u32 => {
 /** Whether a value is printed in prose anywhere in the section (gateProseCount). */
 const gateProseShown = (l: GateLits, b: GateBound): boolean => {
   for (const p of gateProseParagraphs(l.sec)) {
-    if (gateProseCount(b, p) > 0) {
+    if (gateProseCount(b, p.text) > 0) {
       return true
     }
   }
@@ -2011,7 +2324,7 @@ const gateProsePair = (l: GateLits): GateProsePairing => {
     }
     const twice: GateBound[] = []
     for (const b of bs) {
-      if (gateProseCount(b, p) > 1) {
+      if (gateProseCount(b, p.text) > 1) {
         twice.push(b)
       }
     }

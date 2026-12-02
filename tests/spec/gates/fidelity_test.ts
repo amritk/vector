@@ -1075,7 +1075,7 @@ const fidelityTestPairedRows = (t: Suite): void => {
       withN,
       `{"str": "passwd"}, {"int": 3, "label": "n"}`,
       "0",
-      "nothing pairs a printed string with one of several labelled values",
+      `W1: args[0] "passwd" is printed in RFC §4 ("Test Vectors") outside every round of "n" (its printing's paragraph, up to the next printing), so nothing pairs it with args[1] as one test case`,
     ],
     [
       "one paired and the other in another case's call label",
@@ -1548,7 +1548,7 @@ const fidelityTestLabels = (t: Suite): void => {
     fidelityTestHas(
       cGot,
       "W1:",
-      `args[0] "passwd" and args[1] (one of 3 "c") in RFC §4 ("Test Vectors"): nothing pairs a printed string with one of several labelled values`,
+      `args[0] "passwd" is printed in the round of the 1st of 3 "c" in RFC §4 ("Test Vectors"), but args[1] is the 3rd, so they are from different test cases`,
     ) &&
     fidelityTestHas(
       cGot,
@@ -1644,9 +1644,8 @@ const fidelityTestWrapped = (t: Suite): void => {
   for (const r of quicRows) {
     fidelityTestRowIs(t, `9001 A.1: ${r[0]}`, fidelityTestWrap("9001", quic, quicFn, "A.1", r[1], r[2]), r[3])
   }
-  // "quic key" is a whole label in A.1, not a call label: it pairs with no
-  // test case, so the vector is refused only as one whose string and
-  // repeated key nothing relates.
+  // "quic key" is no call label in A.1, but it is printed in the first key's
+  // round (on its line), so it pairs with that key and not the second.
   const expandFn = `{"name": "f", "params": [{"name": "s", "type": "bytes"}, {"name": "l", "type": "string"}], "returns": "bytes"}`
   fidelityTestRowIs(
     t,
@@ -1659,7 +1658,20 @@ const fidelityTestWrapped = (t: Suite): void => {
       `{"hex": "${client}", "label": "client_initial_secret"}, {"str": "quic key"}`,
       `{"hex": "1f369613dd76d5467730efcbe3b1a22d", "label": "key"}`,
     ),
-    `W1: args[1] "quic key" and expect (one of 2 "key") in RFC §A.1 ("Keys"): nothing pairs a printed string with one of several labelled values: cite the subsection that holds one test case`,
+    "",
+  )
+  fidelityTestRowIs(
+    t,
+    "9001 A.1: a string printed in each key's round, with the second key",
+    fidelityTestWrap(
+      "9001",
+      quic,
+      expandFn,
+      "A.1",
+      `{"hex": "${server}", "label": "server_initial_secret"}, {"str": "quic key"}`,
+      `{"hex": "cf3a5331653c364c88f0f379b6067e37", "label": "key"}`,
+    ),
+    "",
   )
   const scrypt = fidelityTestScryptRfc()
   const pbkdf2Fn = `{"name": "f", "params": [{"name": "p", "type": "string"}, {"name": "s", "type": "string"},

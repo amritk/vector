@@ -24,9 +24,15 @@ const xmlGuardsTestEscape = (s: string): string => {
   let from = 0
   for (let k = 0; k < s.length; k++) {
     const b = s.charCodeAt(k)
-    if (b === 10 || b >= 128) {
+    if (b === 9 || b === 10 || b >= 128) {
       parts.push(s.substring(from, k))
-      parts.push(b === 10 ? "\\n" : `<${hex.substring(b >> 4, (b >> 4) + 1)}${hex.substring(b & 15, (b & 15) + 1)}>`)
+      parts.push(
+        b === 9
+          ? "\\t"
+          : b === 10
+            ? "\\n"
+            : `<${hex.substring(b >> 4, (b >> 4) + 1)}${hex.substring(b & 15, (b & 15) + 1)}>`,
+      )
       from = k + 1
     }
   }
@@ -229,6 +235,12 @@ const xmlGuardsTestRows = (): string[][] => {
     xmlGuardsTestIn(
       '<figure anchor="f1"><artwork>a</artwork></figure><table anchor="t1"><tr><td>c</td></tr></table><figure anchor="f2"><artwork>b</artwork></figure><table anchor="t2"><tr><td>d</td></tr></table><t><xref target="f2"/> <xref target="t2" format="counter"/> <xref target="f1" format="counter"/> <xref target="t1"/></t>',
     ),
+  )
+  // A row's empty cell is no blank line between its neighbours.
+  xmlGuardsTestAdd(
+    rows,
+    "table: an empty middle cell",
+    xmlGuardsTestIn("<table><tr><td>pp</td><td></td><td>qq</td></tr></table>"),
   )
   // The xref budget, at it and one past.
   xmlGuardsTestAdd(rows, "budget: at it", xmlGuardsTestBudget(100, 1000, 0))
@@ -454,6 +466,7 @@ const xmlGuardsTestExpected = (): string[] => [
   "<back> has more than 26 sections; appendix letters run out at Z",
   "A: x |  ;; A.1: x | ",
   "1: a /  / c /  / b /  / d /  / Figure 2 2 1 Table 1 | 0,4",
+  "1: pp\\t / \\t / \\t / qq | ",
   "ok",
   "the xref text worked out runs past 99999 characters, the input's length and XML_MAX_XREF_TEXT",
   "1: p /  / a / b /  / c /  / x /  / d /  / y / z | 2,3,7,11,12 ;; 1.1: c /  / x /  / d /  / y / z | 2,6,7 ;; 2: q | 0",
