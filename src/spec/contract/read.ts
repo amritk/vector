@@ -35,9 +35,11 @@ import {
   Literal,
   LitKind,
   NameOverride,
+  ObjectArg,
   OutBuffer,
   OutOfScope,
   Param,
+  Projection,
   Requirement,
   SourceDecl,
   Tail,
@@ -562,17 +564,63 @@ const readOut = (r: ContractReader, o: JsonValue, at: string): OutBuffer | null 
   return b
 }
 
+/** A function's `objects`; null when absent. */
+const readObjects = (r: ContractReader, o: JsonValue, at: string): ObjectArg[] | null => {
+  const got = readArray(r, o, "objects", at, false)
+  if (got === null) {
+    return null
+  }
+  const items: JsonValue[] = got
+  const out: ObjectArg[] = []
+  for (let i = 0; i < items.length; i++) {
+    const v = items[i]
+    const oat = `${at}.objects[${i}]`
+    if (readObject(r, v, oat, ["name", "class", "make", "at", "count"])) {
+      const b = new ObjectArg()
+      b.name = readRequiredString(r, v, "name", oat)
+      b.className = readRequiredString(r, v, "class", oat)
+      b.make = readRequiredString(r, v, "make", oat)
+      const n = readCount(r, v, "at", oat, 0, 255, true)
+      b.at = n < 0 ? 0 : toI32(n)
+      const m = readCount(r, v, "count", oat, 0, 255, true)
+      b.count = m < 0 ? 0 : toI32(m)
+      out.push(b)
+    }
+  }
+  return out
+}
+
+/** A function's `project`; null when it is absent or refused. */
+const readProject = (r: ContractReader, o: JsonValue, at: string): Projection | null => {
+  const v = r.doc.get(o, "project")
+  if (r.doc.kind(v) === JSON_VALUE_NONE) {
+    return null
+  }
+  const pat = `${at}.project`
+  if (!readObject(r, v, pat, ["class", "call", "count"])) {
+    return null
+  }
+  const p = new Projection()
+  p.className = readRequiredString(r, v, "class", pat)
+  p.call = readRequiredString(r, v, "call", pat)
+  const n = readCount(r, v, "count", pat, 0, 255, true)
+  p.count = n < 0 ? 0 : toI32(n)
+  return p
+}
+
 const readFunctions = (r: ContractReader, root: JsonValue, c: Contract): void => {
   const items: JsonValue[] = readArray(r, root, "functions", "contract", true) ?? []
   for (let i = 0; i < items.length; i++) {
     const item = items[i]
     const at = `functions[${i}]`
-    if (readObject(r, item, at, ["name", "module", "params", "returns", "out", "names"])) {
+    if (readObject(r, item, at, ["name", "module", "params", "returns", "out", "objects", "project", "names"])) {
       const f = new FnSig()
       f.name = readRequiredString(r, item, "name", at)
       f.module = readString(r, item, "module", at, false)
       f.returns = readRequiredString(r, item, "returns", at)
       f.out = readOut(r, item, at)
+      f.objects = readObjects(r, item, at)
+      f.project = readProject(r, item, at)
       f.names = readOverrides(r, item, "names", at)
       const params: JsonValue[] = readArray(r, item, "params", at, true) ?? []
       for (let j = 0; j < params.length; j++) {

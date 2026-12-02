@@ -512,6 +512,63 @@
           },
           "required": ["at", "capacity"]
         },
+        "objects": {
+          "type": "array",
+          "description": "The real function's parameters that are objects of a class, each built by make from a run of the declared params, in order. Emitted for Nish only.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The real function's name for the parameter."
+              },
+              "class": {
+                "type": "string",
+                "description": "The class the parameter is."
+              },
+              "make": {
+                "type": "string",
+                "description": "The module's exported function that builds it from the params [at, at + count), or new for the class's constructor. One returning null fails the test."
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255,
+                "description": "The first declared param that is an argument of make."
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255,
+                "description": "How many declared params make takes; 0 for a scratch object."
+              }
+            },
+            "required": ["name", "class", "make", "at", "count"]
+          }
+        },
+        "project": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "On a function whose real result is an object of a class: returns is the type of call on it, which takes the last count declared params. Emitted for Nish only.",
+          "properties": {
+            "class": {
+              "type": "string",
+              "description": "The class the real function returns."
+            },
+            "call": {
+              "type": "string",
+              "description": "A method of the class as .name, or an exported function that takes the object first."
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "How many declared params, at the end, are call's arguments."
+            }
+          },
+          "required": ["class", "call", "count"]
+        },
         "names": {
           "$ref": "#/$defs/nameOverrides"
         }
