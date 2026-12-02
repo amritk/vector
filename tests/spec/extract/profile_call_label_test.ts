@@ -12,7 +12,7 @@ import { xmlDocParse } from "../../../src/spec/xml/doc"
 // call group is refused at its cell.
 
 const PROFILE_CL_XML: string = "tests/fixtures/rfc7914/specs/rfc7914-pbkdf2.xml"
-const PROFILE_CL_JSON: string = "tests/cli/check-rfc7914-wrapped/contracts/rfc7914-pbkdf2.json"
+const PROFILE_CL_JSON: string = "tests/fixtures/rfc7914/contracts/rfc7914-pbkdf2.json"
 const PROFILE_CL_LABEL: string = 'PBKDF2-HMAC-SHA-256 (P="passwd", S="salt", c=1, dkLen=64)'
 
 /** RFC 7914's excerpt, the RFC the fixture cites. */
@@ -41,13 +41,12 @@ export const main = (): i32 => {
   const json = readFileSyncOrNull(PROFILE_CL_JSON) ?? ""
   t.ok("the fixture spec is read", xml.indexOf(PROFILE_CL_LABEL) >= 0)
 
-  // The JSON form's first two clauses are the vectors the Markdown spec writes.
+  // The JSON form holds the vectors the Markdown spec writes.
   const form = contractParse(json, PROFILE_CL_JSON)
   if (form.isErr()) {
     t.fail("the JSON form parses", form.error.join("; "))
   } else {
     const c = form.value
-    c.clauses = c.clauses.slice(0, 2)
     c.schema = null
     // `spec extract` pins the RFC's file after the profile reads it.
     c.source.sha256 = null
