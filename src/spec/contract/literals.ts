@@ -1051,9 +1051,6 @@ const literalsOne = (r: LiteralsReader, inConcat: boolean): RawLiteral | null =>
   if (labelEnd >= 0) {
     return literalsLabelled(r, labelEnd)
   }
-  if (r.message !== "") {
-    return null
-  }
   const run = literalsRepeat(r)
   if (run !== null || r.message !== "") {
     return run

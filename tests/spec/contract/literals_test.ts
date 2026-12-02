@@ -349,6 +349,7 @@ export const main = (): i32 => {
       'labelled:55ac label=PBKDF2-HMAC-SHA-256 (P="passwd", S="salt", c=1, dkLen=64)',
     ],
     ['S (P="") = 00', 'labelled:00 label=S (P="")'],
+    ['S (P=" ~") = 00', 'labelled:00 label=S (P=" ~")'],
     ['S (P="a b)c, d=1") = 00', 'labelled:00 label=S (P="a b)c, d=1")'],
     ["S (dk_Len2=64) = 00", "labelled:00 label=S (dk_Len2=64)"],
     ["S (c=1) = 7", "labelled-int:7 label=S (c=1)"],
