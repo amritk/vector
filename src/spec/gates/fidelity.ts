@@ -26,6 +26,7 @@
  */
 
 import { jsonStringifyString } from "nish/json"
+import { replaceAll } from "nish/text"
 import { toHex, utf8Bytes } from "../../core/hex"
 import { textAsciiLower } from "../../core/text"
 import { CheckContext, CheckNote } from "../check"
@@ -1786,17 +1787,75 @@ const gateProseBullet = (line: string): boolean =>
   line.startsWith("o ") || line.startsWith("* ") || line.startsWith("- ")
 
 /**
+ * What a line of an XML table row ends with when the row goes on past it
+ * (XML_ROW_GOES_ON in spec/xml/text): a tab, which rfcNormalize drops.
+ */
+const GATE_ROW_GOES_ON: string = "\t"
+
+/** A paragraph of a section, and whether it is one table row, which is read whole as one example. */
+class GateProseParagraph {
+  /** Its lines, trimmed and joined by one space; a text table's bars dropped. */
+  text: string
+  /** Whether it is one table row. */
+  row: boolean
+  constructor(text: string, row: boolean) {
+    this.text = text
+    this.row = row
+  }
+}
+
+/** Whether a normalized line is a text table's border: `+`, then only `+`, `-`, `=` and spaces. */
+const gateProseBorder = (t: string): boolean => {
+  if (t.length < 2 || !t.startsWith("+")) {
+    return false
+  }
+  for (let k = 0; k < t.length; k++) {
+    const c = t.charCodeAt(k)
+    // 43 is `+`, 45 `-`, 61 `=` and 32 a space.
+    if (c !== 43 && c !== 45 && c !== 61 && c !== 32) {
+      return false
+    }
+  }
+  return true
+}
+
+/** Whether a normalized line is a line of a text table's row: a `|` at each end. */
+const gateProseBar = (t: string): boolean => t.length > 1 && t.startsWith("|") && t.endsWith("|")
+
+/** Whether a text table's row line goes on the row above it: its first cell is blank. */
+const gateProseBarGoesOn = (t: string): boolean => {
+  const k = t.indexOf("|", 1)
+  return k > 0 && rfcNormalize(t.substring(1, k)).length === 0
+}
+
+/** The text of a run of lines, closed: appended to `out` as a paragraph, if it holds any. */
+const gateProseClose = (out: GateProseParagraph[], cur: string, row: boolean): void => {
+  if (cur.length > 0) {
+    out.push(new GateProseParagraph(cur, row))
+  }
+}
+
+/**
  * A section's paragraphs, each line trimmed and joined by one space. A blank
  * line ends one, and a list item starts one. A page break among the blank
  * lines ends one too, unless the line before it ends no sentence and the
  * line after it goes on it (gateProseGoesOn).
+ *
+ * A table row is a paragraph of its own, ended where the row ends whatever
+ * follows: an XML row's lines but its last end in GATE_ROW_GOES_ON, and a
+ * text table's row runs from a `|` line to a border, a line that is no `|`
+ * line, or a `|` line whose first cell is not blank (a new row). Blank lines
+ * and page breaks inside a row do not end it.
  */
-const gateProseParagraphs = (sec: RfcSection): string[] => {
-  const out: string[] = []
+const gateProseParagraphs = (sec: RfcSection): GateProseParagraph[] => {
+  const out: GateProseParagraph[] = []
   let cur = ""
   let last = ""
   let gap = false
   let broke = false
+  // Whether `cur` is an XML row that goes on, or a text table's row.
+  let xmlRow = false
+  let barRow = false
   let i = 0
   for (const line of sec.lines) {
     if (sec.pageBreaks.indexOf(i) >= 0) {
@@ -1804,15 +1863,52 @@ const gateProseParagraphs = (sec: RfcSection): string[] => {
       gap = true
     }
     i = gateProseAt(i, 1)
+    const on = line.endsWith(GATE_ROW_GOES_ON)
     const t = rfcNormalize(line)
+    if (xmlRow || (on && t.length > 0)) {
+      if (!xmlRow) {
+        gateProseClose(out, cur, barRow)
+        cur = ""
+        barRow = false
+      }
+      cur = t.length === 0 ? cur : cur.length > 0 ? `${cur} ${t}` : t
+      xmlRow = on
+      if (!on) {
+        gateProseClose(out, cur, true)
+        cur = ""
+      }
+      last = ""
+      gap = false
+      broke = false
+      continue
+    }
     if (t.length === 0) {
       gap = true
       continue
     }
+    if (gateProseBorder(t) || gateProseBar(t)) {
+      const unbarred = gateProseBar(t) ? rfcNormalize(replaceAll(t, "|", " ")) : ""
+      if (barRow && unbarred.length > 0 && gateProseBarGoesOn(t)) {
+        cur = cur.length > 0 ? `${cur} ${unbarred}` : unbarred
+      } else {
+        gateProseClose(out, cur, barRow)
+        cur = unbarred
+        barRow = unbarred.length > 0
+      }
+      last = ""
+      gap = false
+      broke = false
+      continue
+    }
+    if (barRow) {
+      gateProseClose(out, cur, true)
+      cur = ""
+      barRow = false
+    }
     if (cur.length > 0) {
-      const on = broke && !gateProseEnds(last) && gateProseGoesOn(t)
-      if ((gap && !on) || gateProseBullet(t)) {
-        out.push(cur)
+      const goes = broke && !gateProseEnds(last) && gateProseGoesOn(t)
+      if ((gap && !goes) || gateProseBullet(t)) {
+        out.push(new GateProseParagraph(cur, false))
         cur = ""
       }
     }
@@ -1821,9 +1917,7 @@ const gateProseParagraphs = (sec: RfcSection): string[] => {
     gap = false
     broke = false
   }
-  if (cur.length > 0) {
-    out.push(cur)
-  }
+  gateProseClose(out, cur, xmlRow || barRow)
   return out
 }
 
@@ -1861,10 +1955,16 @@ const gateProseChains = (unit: string): boolean =>
 /**
  * A paragraph's examples: each sentence, or `;` part of one, that a
  * terminator ends (gateProseEndAt), with text after the last left out. One
- * that says `this string` or `this value` goes on the example before it.
+ * that says `this string` or `this value` goes on the example before it. A
+ * table row is one example, whole.
  */
-const gateProseExamples = (p: string): string[] => {
+const gateProseExamples = (para: GateProseParagraph): string[] => {
   const out: string[] = []
+  const p = para.text
+  if (para.row) {
+    out.push(p)
+    return out
+  }
   let cur = ""
   let start = 0
   let i = 0
@@ -1963,7 +2063,7 @@ const gateProseCount = (b: GateBound, s: string): u32 => {
 /** Whether a value is printed in prose anywhere in the section (gateProseCount). */
 const gateProseShown = (l: GateLits, b: GateBound): boolean => {
   for (const p of gateProseParagraphs(l.sec)) {
-    if (gateProseCount(b, p) > 0) {
+    if (gateProseCount(b, p.text) > 0) {
       return true
     }
   }
@@ -2011,7 +2111,7 @@ const gateProsePair = (l: GateLits): GateProsePairing => {
     }
     const twice: GateBound[] = []
     for (const b of bs) {
-      if (gateProseCount(b, p) > 1) {
+      if (gateProseCount(b, p.text) > 1) {
         twice.push(b)
       }
     }

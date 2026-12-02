@@ -1,5 +1,5 @@
 import { Suite } from "nish/testing"
-import { split } from "nish/text"
+import { split, trim } from "nish/text"
 import { RfcSection } from "../../../src/spec/source/rfc"
 import { XmlDocument, xmlDocParse } from "../../../src/spec/xml/doc"
 import { XML_MAX_DEPTH, XmlNode, xmlAttr, xmlElements, xmlParse } from "../../../src/spec/xml/reader"
@@ -70,9 +70,12 @@ const xmlCasesTestRawLines = (d: XmlDocument, id: string): string[] => {
   return [`<no section ${id}>`]
 }
 
-/** The lines of text of the section numbered `id`: the blank line between two blocks left out. */
+/**
+ * The lines of text of the section numbered `id`: the blank line between two
+ * blocks left out, one that only says a table row goes on (a tab) included.
+ */
 const xmlCasesTestLines = (d: XmlDocument, id: string): string[] =>
-  xmlCasesTestRawLines(d, id).filter((l: string): boolean => l.length > 0)
+  xmlCasesTestRawLines(d, id).filter((l: string): boolean => trim(l).length > 0)
 
 /** The first element named `name`, depth first. */
 const xmlCasesTestFind = (n: XmlNode, name: string): XmlNode | null => {
