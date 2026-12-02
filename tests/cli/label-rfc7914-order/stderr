@@ -1,0 +1,1 @@
+vector: tests/fixtures/rfc7914/specs/rfc7914-pbkdf2-order.xml:25: fidelity: args[1] "passwd" is printed in the call label "PBKDF2-HMAC-SHA-256 (P="passwd", S="salt", c=1, dkLen=64)" in RFC §11 ("Test Vectors for PBKDF2 with HMAC-SHA-256") only before args[0], which the contract passes ahead of it: the arguments are not in the order the label prints them

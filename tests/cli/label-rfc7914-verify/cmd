@@ -1,0 +1,1 @@
+vector spec check tests/fixtures/rfc7914/contracts/rfc7914-pbkdf2.json --spec tests/fixtures/rfc7914/rfcs/rfc7914.txt
