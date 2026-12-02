@@ -249,6 +249,8 @@ No other property is allowed.
 | `params` | [object[]](#def-function-params) | yes |  |
 | `returns` | [`returnType`](#def-returntype) | yes |  |
 | `out` | [object](#def-function-out) | no | Only on a function returning bytes or bytes? that the real function writes into a buffer: it takes (out: u8[], at: i32) among its parameters and returns end, an i32, the result being out[at, end). |
+| `objects` | [object[]](#def-function-objects) | no | The real function's parameters that are objects of a class, each built by make from a run of the declared params, in order. Emitted for Nish only. |
+| `project` | [object](#def-function-project) | no | On a function whose real result is an object of a class: returns is the type of call on it, which takes the last count declared params. Emitted for Nish only. |
 | `names` | [`nameOverrides`](#def-nameoverrides) | no |  |
 
 No other property is allowed.
@@ -276,6 +278,34 @@ Only on a function returning bytes or bytes? that the real function writes into 
 | --- | --- | --- | --- |
 | `at` | `integer` | yes | Where among the declared params the (out, at) pair goes. at least 0; at most 255. |
 | `capacity` | `string` | yes | How many bytes past at the buffer holds: decimal numbers, +, *, parentheses and &lt;bytes param&gt;.length, spelt with single spaces around + and *, like 2 * src.length + 8. |
+
+No other property is allowed.
+
+<a id="def-function-objects"></a>
+
+#### `objects[]`
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | `string` | yes | The real function's name for the parameter. |
+| `class` | `string` | yes | The class the parameter is. |
+| `make` | `string` | yes | The module's exported function that builds it from the params [at, at + count), or new for the class's constructor. One returning null fails the test. |
+| `at` | `integer` | yes | The first declared param that is an argument of make. at least 0; at most 255. |
+| `count` | `integer` | yes | How many declared params make takes; 0 for a scratch object. at least 0; at most 255. |
+
+No other property is allowed.
+
+<a id="def-function-project"></a>
+
+#### `project`
+
+On a function whose real result is an object of a class: returns is the type of call on it, which takes the last count declared params. Emitted for Nish only.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `class` | `string` | yes | The class the real function returns. |
+| `call` | `string` | yes | A method of the class as .name, or an exported function that takes the object first. |
+| `count` | `integer` | yes | How many declared params, at the end, are call's arguments. at least 0; at most 255. |
 
 No other property is allowed.
 

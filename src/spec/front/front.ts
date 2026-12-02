@@ -16,7 +16,7 @@ import { replaceAll, split, splitWhitespace, trim } from "nish/text"
 import { newJsonDocument, parseJson } from "../../core/json"
 import { textAsciiLower } from "../../core/text"
 import { capacityNames, capacityParse, capacityShow } from "../contract/capacity"
-import { charsIsId, charsIsModule, charsIsStringText, charsSequenceLength } from "../contract/chars"
+import { charsIsId, charsIsIdent, charsIsModule, charsIsStringText, charsSequenceLength } from "../contract/chars"
 import { SHAPE_MAX_LEN, shapeAlphabetClasses } from "../contract/shape"
 import {
   Clause,
@@ -28,8 +28,10 @@ import {
   LetBinding,
   Literal,
   LitKind,
+  ObjectArg,
   OutBuffer,
   Param,
+  Projection,
 } from "../contract/types"
 import { TypeEnv, typeAssignable, typeEnvBind, typeOf, typeOfLiteral } from "../contract/typing"
 import {
@@ -683,8 +685,8 @@ const frontReadType = (c: FrontCursor): Result<FrontType, FrontRefusal> => {
   return Ok(new FrontType(ordered.join(" | "), frontAt(first)))
 }
 
-const frontSigType = (c: FrontCursor): Result<string, FrontRefusal> => {
-  const ty = frontReadType(c).orReturn()
+/** A type read by frontReadType as the contract writes it, or the refusal naming the types there are. */
+const frontSigTypeOf = (ty: FrontType): Result<string, FrontRefusal> => {
   const sig = frontSigTy(ty.name)
   if (sig === null) {
     return Err(
@@ -698,6 +700,168 @@ const frontSigType = (c: FrontCursor): Result<string, FrontRefusal> => {
 }
 
 // ── ts-interface ───────────────────────────────────────────────────────────
+
+/** Whether a type is a class's name: an identifier that starts with a capital. */
+const frontIsClass = (ts: string): boolean => {
+  const c = frontByte(ts, 0)
+  return c >= 0x41 && c <= 0x5a && charsIsIdent(ts)
+}
+
+/**
+ * The block comment right after a class type, read as its own tokens, which
+ * must open with `word` (`make`, `project`). The comment is consumed.
+ */
+const frontClassComment = (
+  c: FrontCursor,
+  word: string,
+  at: string,
+  like: string,
+): Result<FrontCursor, FrontRefusal> => {
+  const t = frontRaw(c)
+  const words: string[] = t.kind === FrontKind.Comment && !t.lineComment ? splitWhitespace(t.value) : []
+  if (!(words.length > 0 && words[0] === word)) {
+    return Err(frontRefuse(`${at}; say how the test ${like}`, frontAt(t)))
+  }
+  const lexed = frontLex(t.value, "ts-interface")
+  if (lexed.isErr()) {
+    return Err(frontRefuse(`${at}: in /* ${word} */, ${lexed.error.message}`, frontAt(t)))
+  }
+  frontSkipRaw(c)
+  const sub = new FrontCursor(lexed.value, false)
+  frontNext(sub)
+  return Ok(sub)
+}
+
+/** A refusal read inside a class comment, placed at the comment `t`. */
+const frontInComment = (r: FrontRefusal, at: string, word: string, t: FrontTok): FrontRefusal =>
+  frontRefuse(`${at}: in /* ${word} */, ${r.message}`, frontAt(t))
+
+/**
+ * The plain parameters a make or a projection lists, `(a: T, b: U)`, each
+ * pushed onto `sig.params` under a name no other parameter of it has.
+ */
+const frontClassParams = (c: FrontCursor, sig: FnSig): Result<i32, FrontRefusal> => {
+  frontExpect(c, "(").orReturn()
+  let n: i32 = 0
+  while (!frontIs(c, ")")) {
+    const p = frontIdent(c, "a parameter name").orReturn()
+    for (const q of sig.params) {
+      if (q.name === p.text) {
+        return Err(frontRefuse(`\`${sig.name}\` has two parameters named \`${p.text}\``, frontAt(p)))
+      }
+    }
+    frontExpect(c, ":").orReturn()
+    const ty = frontReadType(c).orReturn()
+    if (frontIsClass(ty.name)) {
+      return Err(frontRefuse(`\`${p.text}\` is a class, ${ty.name}: these parameters are plain values`, ty.pos))
+    }
+    const param = new Param()
+    param.name = p.text
+    param.type = frontSigTypeOf(ty).orReturn()
+    sig.params.push(param)
+    // A block holds fewer tokens than i32 counts, and each parameter is at least three.
+    n = toI32(toI64(n) + toI64(1))
+    if (!frontEat(c, ",")) {
+      break
+    }
+  }
+  frontExpect(c, ")").orReturn()
+  return Ok(n)
+}
+
+/** The rest of a class comment after its word: anything left is refused. */
+const frontClassEnd = (c: FrontCursor): Result<boolean, FrontRefusal> => {
+  const t = frontPeek(c)
+  if (t.kind !== FrontKind.Eof) {
+    return Err(frontRefuse(`nothing goes after the signature, not ${frontShown(t)}`, frontAt(t)))
+  }
+  return Ok(true)
+}
+
+/**
+ * A class parameter's make, `/* make f(a: T) *\/` or `/* make new C(a: T) *\/`:
+ * the exported factory or constructor the test builds it with, from plain
+ * values that become the function's parameters in the contract.
+ */
+const frontMake = (c: FrontCursor, sig: FnSig, name: string, cls: string): Result<ObjectArg, FrontRefusal> => {
+  const at = `\`${sig.name}(${name})\` is a class, ${cls}`
+  const t = frontRaw(c)
+  const sub = frontClassComment(
+    c,
+    "make",
+    at,
+    `builds it, like /* make make${cls}(key: u8[]) */ or /* make new ${cls}(key: u8[]) */`,
+  ).orReturn()
+  const o = new ObjectArg()
+  o.name = name
+  o.className = cls
+  o.at = toI32(sig.params.length)
+  const r = frontMakeIn(sub, sig, cls, o)
+  if (r.isErr()) {
+    return Err(frontInComment(r.error, at, "make", t))
+  }
+  const se = sub.err
+  if (se !== null) {
+    return Err(frontInComment(se, at, "make", t))
+  }
+  return Ok(o)
+}
+
+/** The inside of a make comment, after `make`. */
+const frontMakeIn = (c: FrontCursor, sig: FnSig, cls: string, o: ObjectArg): Result<boolean, FrontRefusal> => {
+  if (frontEat(c, "new")) {
+    const k = frontIdent(c, "the class").orReturn()
+    if (k.text !== cls) {
+      return Err(frontRefuse(`new ${k.text} builds no ${cls}; write new ${cls}`, frontAt(k)))
+    }
+    o.make = "new"
+  } else {
+    o.make = frontIdent(c, "a factory function's name").orReturn().text
+  }
+  o.count = frontClassParams(c, sig).orReturn()
+  return frontClassEnd(c)
+}
+
+/**
+ * A class result's projection, `/* project .m(a: T): R *\/` or
+ * `/* project f(a: T): R *\/` (f takes the object first): what the test reads
+ * the object back as. Its parameters end the function's in the contract, and
+ * R, a plain type, is the result the vectors expect.
+ */
+const frontProject = (c: FrontCursor, sig: FnSig, cls: string): Result<Projection, FrontRefusal> => {
+  const at = `\`${sig.name}\` returns a class, ${cls}`
+  const t = frontRaw(c)
+  const sub = frontClassComment(c, "project", at, "reads it back, like /* project .toBytes(): u8[] */").orReturn()
+  const p = new Projection()
+  p.className = cls
+  const r = frontProjectIn(sub, sig, p)
+  if (r.isErr()) {
+    return Err(frontInComment(r.error, at, "project", t))
+  }
+  const se = sub.err
+  if (se !== null) {
+    return Err(frontInComment(se, at, "project", t))
+  }
+  return Ok(p)
+}
+
+/** The inside of a project comment, after `project`. */
+const frontProjectIn = (c: FrontCursor, sig: FnSig, p: Projection): Result<boolean, FrontRefusal> => {
+  const dot = frontEat(c, ".")
+  const k = frontIdent(c, dot ? "a method's name" : "a method as .name, or a function's name").orReturn()
+  p.call = dot ? `.${k.text}` : k.text
+  p.count = frontClassParams(c, sig).orReturn()
+  frontExpect(c, ":").orReturn()
+  const ty = frontReadType(c).orReturn()
+  if (
+    frontIsClass(ty.name) ||
+    (ty.name.endsWith(" | null") && frontIsClass(ty.name.substring(0, ty.name.length - 7)))
+  ) {
+    return Err(frontRefuse(`${p.call} returns a class, ${ty.name}; a projection returns a plain type`, ty.pos))
+  }
+  sig.returns = frontSigTypeOf(ty).orReturn()
+  return frontClassEnd(c)
+}
 
 /** Ops written as plain calls: `xor(a, b)`, and every byte-order op. */
 const frontCallOps = (): string[] => {
@@ -1009,6 +1173,7 @@ function frontInterfaceIn(c: FrontCursor): Result<FrontInterface, FrontRefusal> 
     const sig = new FnSig()
     sig.name = name.text
     let outTok: FrontTok | null = null
+    const objects: ObjectArg[] = []
     let outName = ""
     let outAt: i32 = 0
     while (!frontIs(c, ")")) {
@@ -1022,9 +1187,17 @@ function frontInterfaceIn(c: FrontCursor): Result<FrontInterface, FrontRefusal> 
         return Err(frontRefuse(`\`${name.text}\` has two parameters named \`${p.text}\``, frontAt(p)))
       }
       frontExpect(c, ":").orReturn()
+      const ty = frontReadType(c).orReturn()
+      if (frontIsClass(ty.name)) {
+        objects.push(frontMake(c, sig, p.text, ty.name).orReturn())
+        if (!frontEat(c, ",")) {
+          break
+        }
+        continue
+      }
       const param = new Param()
       param.name = p.text
-      param.type = frontSigType(c).orReturn()
+      param.type = frontSigTypeOf(ty).orReturn()
       const o = frontParamForm(c, name.text, param).orReturn()
       if (o === null) {
         sig.params.push(param)
@@ -1046,7 +1219,16 @@ function frontInterfaceIn(c: FrontCursor): Result<FrontInterface, FrontRefusal> 
     }
     frontExpect(c, ")").orReturn()
     frontExpect(c, ":").orReturn()
-    sig.returns = frontSigType(c).orReturn()
+    const rty = frontReadType(c).orReturn()
+    const rcls = rty.name.endsWith(" | null") ? rty.name.substring(0, rty.name.length - 7) : rty.name
+    if (frontIsClass(rcls)) {
+      sig.project = frontProject(c, sig, rcls).orReturn()
+    } else {
+      sig.returns = frontSigTypeOf(rty).orReturn()
+    }
+    if (objects.length > 0) {
+      sig.objects = objects
+    }
     if (outTok !== null) {
       sig.out = frontOutBuffer(sig, outName, outAt, outTok).orReturn()
     }
