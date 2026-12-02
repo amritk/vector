@@ -102,6 +102,6 @@ vector does two things, and no model is involved in either:
 - A function calls only those layered below it: no recursion.
 - Strings, arrays, IO, loops, state and data structures do not fit: offer to
   verify the numeric core alone.
-- Word arrays go in vectors, not properties, yet. Nish tests only:
-  `u8[] /* window */` is `(buf, off, len)`, and `u8[] /* out CAP */` an
-  `(out, at) -> end` bytes result.
+- Word arrays: vectors, not properties. Nish only: `u8[] /* window */` is
+  `(buf, off, len)`, `u8[] /* out CAP */` `(out, at) -> end`;
+  class `C /* make f(a: T) */` in, `/* project .m(): R */` out.
