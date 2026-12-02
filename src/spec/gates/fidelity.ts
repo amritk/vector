@@ -121,7 +121,7 @@ class GateBound {
   callName: string | null
   /** For a hex value or labelled integer: the section line of each printing that is it. */
   shown: i32[]
-  /** For a hex value: its lowercase hex, found in prose as `0x` and it (gateProseCount); "" otherwise. */
+  /** For a hex value: its lowercase hex, found in prose with `0x` or bare (gateProseHex); "" otherwise. */
   hex: string
   constructor(at: string, label: string | null) {
     this.shown = []
@@ -2188,30 +2188,54 @@ const gateProseMarked = (s: string, at: i32): boolean => {
   return c === 115 && d === 105 && !gateProseWordByte(gateProseByte(s, gateProseBack(k, 2)))
 }
 
-/** Whether token `t` is hex value `hex` (lowercase) printed with `0x`, case ignored. */
-const gateProseHex = (t: string, hex: string): boolean =>
-  t.length === gateProseAt(hex.length, 2) && gateProseHas(t, 0, `0x${hex}`)
+/**
+ * Whether token `t` is hex value `hex` (lowercase), case ignored: printed
+ * with `0x`, or bare when it holds a letter `a`-`f`, so a decimal number is
+ * never read as a byte array's hex.
+ */
+const gateProseHex = (t: string, hex: string): boolean => {
+  if (t.length === gateProseAt(hex.length, 2) && gateProseHas(t, 0, `0x${hex}`)) {
+    return true
+  }
+  if (t.length !== hex.length || !gateProseHas(t, 0, hex)) {
+    return false
+  }
+  for (let k = 0; k < hex.length; k++) {
+    // 97 `a`, 102 `f`.
+    const c = hex.charCodeAt(k)
+    if (c >= 97 && c <= 102) {
+      return true
+    }
+  }
+  return false
+}
+
+/** How many times `q` is printed in prose text `s`, none after a dump's mark (gateProseMarked). */
+const gateProseQuoted = (s: string, q: string): u32 => {
+  let n: u32 = 0
+  let at = toI32(s.indexOf(q))
+  while (at >= 0) {
+    if (!gateProseMarked(s, at)) {
+      n = n + 1
+    }
+    at = toI32(s.indexOf(q, gateProseAt(at, 1)))
+  }
+  return n
+}
 
 /**
- * How many times a value is printed in prose text `s`: a string in quotes, a
- * hex value as a `0x` token (case ignored), an integer as a whole number
+ * How many times a value is printed in prose text `s`: a string or a byte
+ * array's text in double or single quotes, a hex value as a token
+ * (gateProseHex), an integer as a whole number
  * token with no `-` against it (`SHA-256`, `16-bit` and `-5` print none);
  * none after a dump's mark (gateProseMarked). A value of another kind is
  * never printed in prose.
  */
 const gateProseCount = (b: GateBound, s: string): u32 => {
-  let n: u32 = 0
   if (b.lines !== null) {
-    const q = `"${b.text}"`
-    let at = toI32(s.indexOf(q))
-    while (at >= 0) {
-      if (!gateProseMarked(s, at)) {
-        n = n + 1
-      }
-      at = toI32(s.indexOf(q, gateProseAt(at, 1)))
-    }
-    return n
+    return gateProseQuoted(s, `"${b.text}"`) + gateProseQuoted(s, `'${b.text}'`)
   }
+  let n: u32 = 0
   if (b.hex.length === 0 && b.num.length === 0) {
     return 0
   }
