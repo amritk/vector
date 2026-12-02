@@ -1,0 +1,16 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ sha256-miscount · sha (SHA-256 of a Long Run: Test Vectors) · vector/core/bytes
+ Status: INVALID
+
+ Gate failures
+  ✘ fidelity TEST3.args[0]: the run "a" repeated 999999 times is too long to be printed whole, and RFC §1 ("Test Vectors") prints no line with both "a" and 999999
+
+ Requirements
+  ○ R-DIGEST  §1 MUST  "sha256Bytes MUST return the SHA-256 digest of its input, as low…"
+      ○ TEST3
+
+ Warnings
+  ! clauses: no property clauses: the contract checks only the RFC's own vectors
+  ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

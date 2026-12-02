@@ -27,6 +27,8 @@ Generated from [src/spec/contract/literals.ts](https://github.com/amritk/vector/
 - [`CellError`](#cellerror)
 - [`SettledVector`](#settledvector)
 - [`LITERALS_MAX_REPEAT`](#literals_max_repeat)
+- [`LITERALS_REPEAT_INLINE`](#literals_repeat_inline)
+- [`literalsRepeatText`](#literalsrepeattext)
 - [`LITERALS_REPEAT_COUNT`](#literals_repeat_count)
 - [`LITERALS_REPEAT_SIZE`](#literals_repeat_size)
 - [`LITERALS_REPEAT_RUN`](#literals_repeat_run)
@@ -401,11 +403,51 @@ expect: Literal
 
 ### LITERALS_MAX_REPEAT
 
-The most bytes a run may expand to: enough for any RFC-printed run.
+The most bytes a run may expand to, 16 MiB: enough for any RFC-printed run,
+such as RFC 6234's one million "a".
 
 ```ts
-const LITERALS_MAX_REPEAT: i32 = 65536
+const LITERALS_MAX_REPEAT: i32 = 16777216
 ```
+
+<a id="literals_repeat_inline"></a>
+
+### LITERALS_REPEAT_INLINE
+
+The most bytes a run's expansion is written out in an emitted test or
+checked against the RFC as one printed value; past it, a run is its bytes
+and its count, each printed and each emitted.
+
+```ts
+const LITERALS_REPEAT_INLINE: i32 = 4096
+```
+
+### literalsRepeatText
+
+A run's text repeated, by doubling: a million copies take twenty joins,
+not a million.
+
+```ts
+function literalsRepeatText(run: string, times: i32): string
+```
+
+<scalar-field name="run" type="string" required>
+
+the text of one copy
+
+</scalar-field>
+
+<scalar-field name="times" type="i32" required>
+
+how many copies, at least 1 (0 or less is one copy)
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the copies joined
+
+</scalar-field>
 
 <a id="literals_repeat_count"></a>
 
@@ -424,7 +466,7 @@ const LITERALS_REPEAT_COUNT: string = "a repeat count is a whole number of at le
 The refusal of a run that expands too far.
 
 ```ts
-const LITERALS_REPEAT_SIZE: string = "a repeated run expands to at most 65536 bytes"
+const LITERALS_REPEAT_SIZE: string = "a repeated run expands to at most 16777216 bytes"
 ```
 
 <a id="literals_repeat_run"></a>

@@ -46,7 +46,7 @@ import {
   emitTestName,
   emitUndefinedWhy,
 } from "./emit"
-import { EMIT_SLOW_SKIP, emitF64IsFinite, emitLiteralHex } from "./lit"
+import { EMIT_SLOW_SKIP, emitF64IsFinite, emitLiteralHex, emitRepeatLong, emitRunHex } from "./lit"
 import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
 
 /** What emitting one Rust test has gathered so far. */
@@ -316,6 +316,10 @@ const emitRsIntLit = (text: string, want: string | null): string => {
 }
 
 /** A literal as an owned value: Vec<u8> for bytes, String for a string. */
+/** A bytes literal's hex as a Rust &str expression: a long run built with str::repeat. */
+const emitRsHexText = (lit: Literal): string =>
+  emitRepeatLong(lit) ? `&"${emitRunHex(lit)}".repeat(${lit.repeat})` : `"${emitLiteralHex(lit)}"`
+
 const emitRsLiteral = (lit: Literal, want: string | null): string => {
   if (lit.kind === LitKind.Null) {
     return "None"
@@ -332,7 +336,7 @@ const emitRsLiteral = (lit: Literal, want: string | null): string => {
   if (lit.kind === LitKind.Str) {
     return `String::from(${emitRsQuote(lit.text)})`
   }
-  return `_h("${emitLiteralHex(lit)}")`
+  return `_h(${emitRsHexText(lit)})`
 }
 
 /** A literal passed straight to a parameter of type `ty`: borrowed where the parameter borrows. */
@@ -342,10 +346,10 @@ const emitRsLitArg = (lit: Literal, ty: string): string => {
     return "None"
   }
   if (t === "bytes") {
-    return `&_h("${emitLiteralHex(lit)}")`
+    return `&_h(${emitRsHexText(lit)})`
   }
   if (t === "bytes?") {
-    return `Some(&_h("${emitLiteralHex(lit)}")[..])`
+    return `Some(&_h(${emitRsHexText(lit)})[..])`
   }
   if (t === "string") {
     return emitRsQuote(lit.text)

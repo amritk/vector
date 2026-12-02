@@ -1,7 +1,7 @@
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
 import { contractLoad, contractLoadFile } from "../../../src/spec/contract/contract"
-import { literalsPrintable } from "../../../src/spec/contract/literals"
+import { LITERALS_REPEAT_SIZE, literalsPrintable } from "../../../src/spec/contract/literals"
 import { contractParse } from "../../../src/spec/contract/read"
 import {
   contractShapeErrors,
@@ -391,6 +391,15 @@ export const main = (): i32 => {
     "clauses[0].args[0].label: the name the RFC prints the value under, with a letter",
   )
   shapeExpect(t, `{"hex": "00"}`, `{"hex": "00", "unchecked": " "}`, "clauses[0].args[0].unchecked: a non-empty reason")
+  // A repeated run expands to at most 16 MiB, counted in bytes, not repeats.
+  const size = `clauses[0].args[0].repeat: ${LITERALS_REPEAT_SIZE}`
+  const runs: string[] = ["61", "61", "6162", "6162", "61", "6162"]
+  const counts: string[] = ["16777216", "16777217", "8388608", "8388609", "2147483647", "1"]
+  const refused: boolean[] = [false, true, false, true, true, false]
+  for (let i = 0; i < runs.length; i++) {
+    const errors = shapeErrorsOf(`{"hex": "00"}`, `{"hex": "${runs[i]}", "repeat": ${counts[i]}}`)
+    t.ok(`${runs[i]} x${counts[i]} is refused: ${refused[i]}`, errors.indexOf(size) >= 0 === refused[i])
+  }
   shapeExpect(t, `{"hex": "00"}`, `{"str": "é"}`, "clauses[0].args[0].str: a string of printable ASCII, tab, LF or CR")
   shapeExpect(
     t,

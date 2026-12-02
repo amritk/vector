@@ -44,7 +44,7 @@ import {
   emitTestName,
   emitUndefinedWhy,
 } from "./emit"
-import { EMIT_SLOW_SKIP, emitF64IsFinite, emitLiteralHex, emitQuote } from "./lit"
+import { EMIT_SLOW_SKIP, emitF64IsFinite, emitLiteralHex, emitQuote, emitRepeatLong, emitRunHex } from "./lit"
 import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
 
 /** What emitting one TypeScript test has gathered so far. */
@@ -297,6 +297,9 @@ const emitTsLiteral = (lit: Literal, want: string | null): string => {
   }
   if (lit.kind === LitKind.Str) {
     return emitQuote(lit.text)
+  }
+  if (emitRepeatLong(lit)) {
+    return `_h("${emitRunHex(lit)}".repeat(${lit.repeat}))`
   }
   return `_h("${emitLiteralHex(lit)}")`
 }

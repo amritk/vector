@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/bytes-literals/contracts/sha256-million.json --lang typescript --package vector=tests/fixtures/bytes-literals/broken/typescript/vector

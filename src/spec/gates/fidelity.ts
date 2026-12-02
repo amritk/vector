@@ -280,7 +280,7 @@ const gateRepeatLong = (lit: Literal): boolean =>
   toI64(lit.text.length / 2) * toI64(lit.repeat) > toI64(LITERALS_REPEAT_INLINE)
 
 /** A run's bytes as the text they spell: printable ASCII, no leading, trailing or doubled blank; null otherwise. */
-const gateRunText = (hex: string): string | null => {
+const gateRepeatRunText = (hex: string): string | null => {
   const bytes = fromHex(hex)
   if (bytes.isErr()) {
     return null
@@ -313,7 +313,7 @@ const gateLineHasHex = (line: string, hex: string): boolean => {
 const gateRepeatCheck = (l: GateLits, lit: Literal, at: string): void => {
   const run = textAsciiLower(lit.text)
   const count = `${lit.repeat}`
-  const text = gateRunText(run)
+  const text = gateRepeatRunText(run)
   const rows = split(l.lines, "\n")
   const shown: i32[] = []
   for (let k = 0; k < rows.length; k++) {

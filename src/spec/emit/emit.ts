@@ -59,6 +59,8 @@ import {
   emitIntLit,
   emitLiteralHex,
   emitQuote,
+  emitRepeatLong,
+  emitRunHex,
   emitToInt,
 } from "./lit"
 
@@ -543,6 +545,9 @@ const emitLiteral = (ctx: EmitContext, lit: Literal, ty: string): string => {
   }
   if (typesIsWords(lit.kind)) {
     return emitWordsLit(lit)
+  }
+  if (emitRepeatLong(lit)) {
+    return `${emitUse(ctx, "repeatHex")}("${emitRunHex(lit)}", ${lit.repeat})`
   }
   return `${emitUse(ctx, "unhex")}("${emitLiteralHex(lit)}")`
 }

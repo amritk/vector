@@ -43,7 +43,7 @@ import {
   emitTestName,
   emitUndefinedWhy,
 } from "./emit"
-import { EMIT_SLOW_SKIP, emitF64IsFinite, emitLiteralHex } from "./lit"
+import { EMIT_SLOW_SKIP, emitF64IsFinite, emitLiteralHex, emitRepeatLong, emitRunHex } from "./lit"
 import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
 
 /** What emitting one Go test has gathered so far. */
@@ -277,6 +277,10 @@ const emitGoIntLit = (text: string, want: string | null): string => {
 }
 
 /** A literal as a value: `[]byte` for bytes, a string for a string. */
+/** A bytes literal's hex as a Go string expression: a long run built with strings.Repeat. */
+const emitGoHexText = (lit: Literal): string =>
+  emitRepeatLong(lit) ? `strings.Repeat("${emitRunHex(lit)}", ${lit.repeat})` : `"${emitLiteralHex(lit)}"`
+
 const emitGoLiteral = (lit: Literal, want: string | null): string => {
   if (lit.kind === LitKind.Null) {
     return "nil"
@@ -293,7 +297,7 @@ const emitGoLiteral = (lit: Literal, want: string | null): string => {
   if (lit.kind === LitKind.Str) {
     return emitGoQuote(lit.text)
   }
-  return `_h("${emitLiteralHex(lit)}")`
+  return `_h(${emitGoHexText(lit)})`
 }
 
 /** A literal passed straight to a parameter of type `ty`: a present optional points at its value. */

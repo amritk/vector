@@ -17,6 +17,8 @@ import {
   emitIntLit,
   emitLiteralHex,
   emitQuote,
+  emitRepeatLong,
+  emitRunHex,
   emitToInt,
 } from "../../../src/spec/emit/lit"
 
@@ -56,6 +58,27 @@ export const main = (): i32 => {
   const rep = new Literal(LitKind.Hex, "aB")
   rep.repeat = 3
   t.eqStr("a repeated hex literal", emitLiteralHex(rep), "ababab")
+  t.eqStr("a run's digits, lowercased and unseparated", emitRunHex(new Literal(LitKind.Hex, "0A b:C")), "0abc")
+  // A run is spelled out up to 4096 bytes and built at run time past them.
+  const runs: string[] = ["61", "61", "6162", "6162", "61", "61", "61", "61"]
+  const counts: i32[] = [4096, 4097, 2048, 2049, 1000000, 16777216, 1, -1]
+  const longs: boolean[] = [false, true, false, true, true, true, false, false]
+  for (let k = 0; k < runs.length; k++) {
+    const run = new Literal(LitKind.Hex, runs[k])
+    run.repeat = counts[k]
+    t.ok(`${runs[k]} x${counts[k]} is built at run time: ${longs[k]}`, emitRepeatLong(run) === longs[k])
+  }
+  const plain: string[] = []
+  for (let k = 0; k < 3000; k++) {
+    plain.push("6162")
+  }
+  t.ok("an unrepeated run is spelled out, however long", !emitRepeatLong(new Literal(LitKind.Hex, plain.join(""))))
+  const once = new Literal(LitKind.Hex, plain.join(""))
+  once.repeat = 1
+  t.ok("a run repeated once is spelled out, however long", !emitRepeatLong(once))
+  const asc = new Literal(LitKind.Ascii, "a")
+  asc.repeat = 5000
+  t.ok("only a hex run is built", !emitRepeatLong(asc))
   const cat = new Literal(LitKind.Concat, "")
   cat.parts = [new Literal(LitKind.Hex, "00"), new Literal(LitKind.Str, "A")]
   t.eqStr("a concat's bytes", emitLiteralHex(cat), "0041")
@@ -82,6 +105,7 @@ export const main = (): i32 => {
   const names = emitHelperNames()
   t.ok("hexOf is a helper", names.indexOf("hexOf") === 0)
   t.eqLines("unhex needs nibble", emitHelperDeps("unhex"), ["nibble"])
+  t.eqLines("repeatHex needs unhex", emitHelperDeps("repeatHex"), ["unhex"])
   t.eqLines("bytesEq needs nothing", emitHelperDeps("bytesEq"), none)
   t.ok("every helper but unwrapStr has a definition", allDefined(names))
   t.eqStr("an unknown helper has none", emitHelperText("nope", false), "")

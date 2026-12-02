@@ -16,6 +16,8 @@ Generated from [src/spec/emit/lit.ts](https://github.com/amritk/vector/blob/main
 - [`emitF64Lit`](#emitf64lit)
 - [`emitQuote`](#emitquote)
 - [`emitCommentText`](#emitcommenttext)
+- [`emitRunHex`](#emitrunhex)
+- [`emitRepeatLong`](#emitrepeatlong)
 - [`emitLiteralHex`](#emitliteralhex)
 
 ## Declarations
@@ -176,6 +178,50 @@ the text
 <scalar-field name="returns" type="string">
 
 it, safe in a comment
+
+</scalar-field>
+
+### emitRunHex
+
+A hex literal's run, once: its digits lowercased, spaces and other
+separators dropped.
+
+```ts
+function emitRunHex(lit: Literal): string
+```
+
+<scalar-field name="lit" type="Literal" required>
+
+a hex literal
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the hex digits of one run
+
+</scalar-field>
+
+### emitRepeatLong
+
+Whether a literal is a repeated run longer than a test spells out: past
+`LITERALS_REPEAT_INLINE` bytes, a test builds it at run time from the run
+and its count, so a million-byte input is not two million hex digits of
+source.
+
+```ts
+function emitRepeatLong(lit: Literal): boolean
+```
+
+<scalar-field name="lit" type="Literal" required>
+
+a literal
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+true for a hex run repeated past the inline size
 
 </scalar-field>
 

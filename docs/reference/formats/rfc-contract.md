@@ -334,7 +334,7 @@ One or more of:
 | Property | Type | Required | Description |
 | --- | --- | --- | --- |
 | `hex` | `string` | yes | Lowercase base16 (RFC 4648 §8), exactly as the spec prints the bytes (separators removed). matches `^(?:[0-9a-f]{2})*$`. |
-| `repeat` | `integer` | no | at least 1. |
+| `repeat` | `integer` | no | at least 1; at most 16777216. |
 | `label` | [`label`](#def-label) | no |  |
 | `unchecked` | `string` | no | Why this value is not printed in the cited section. Only when unavoidable; reported as a warning. |
 | `format` | `string` | no | Why this hex, a part of a concat, is a constant of the encoding that the RFC does not print (SEC1's 04 before an uncompressed point). Only on a bare hex part, without `label`, `unchecked` or `repeat`; a concat has at most one, beside another part that is printed and bound. The spec's `Format:` paragraph states the same hex; the report shows it with its reason. at least 1 characters. |

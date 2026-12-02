@@ -6,6 +6,7 @@
 import { toHex, utf8Bytes } from "../../core/hex"
 import { charsCodePointAt, charsIsControl, charsSequenceLength } from "../contract/chars"
 import { contractF64Bits, contractF64Parse } from "../contract/f64"
+import { LITERALS_REPEAT_INLINE, literalsRepeatText } from "../contract/literals"
 import { Literal, LitKind } from "../contract/types"
 import { vocabCompareDecimal, vocabFitsInt } from "../contract/vocab"
 
@@ -209,6 +210,40 @@ export const emitCommentText = (s: string): string => {
 }
 
 /**
+ * A hex literal's run, once: its digits lowercased, spaces and other
+ * separators dropped.
+ *
+ * @param lit a hex literal
+ * @returns the hex digits of one run
+ */
+export const emitRunHex = (lit: Literal): string => {
+  const digits: string[] = []
+  for (let i = 0; i < lit.text.length; i++) {
+    const c = toI32(lit.text.charCodeAt(i))
+    if ((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) {
+      digits.push(lit.text.substring(i, i + 1))
+    } else if (c >= 65 && c <= 70) {
+      digits.push(emitHexDigit(c - 55))
+    }
+  }
+  return digits.join("")
+}
+
+/**
+ * Whether a literal is a repeated run longer than a test spells out: past
+ * `LITERALS_REPEAT_INLINE` bytes, a test builds it at run time from the run
+ * and its count, so a million-byte input is not two million hex digits of
+ * source.
+ *
+ * @param lit a literal
+ * @returns true for a hex run repeated past the inline size
+ */
+export const emitRepeatLong = (lit: Literal): boolean =>
+  lit.kind === LitKind.Hex &&
+  lit.repeat > 1 &&
+  toI64(emitRunHex(lit).length >> 1) * toI64(lit.repeat) > toI64(LITERALS_REPEAT_INLINE)
+
+/**
  * The bytes a bytes literal stands for, as lowercase hex: a hex literal
  * repeated, an ascii literal's characters, or a concat's parts in order.
  *
@@ -226,20 +261,5 @@ export const emitLiteralHex = (lit: Literal): string => {
   if (lit.kind !== LitKind.Hex) {
     return toHex(utf8Bytes(lit.text))
   }
-  const digits: string[] = []
-  for (let i = 0; i < lit.text.length; i++) {
-    const c = toI32(lit.text.charCodeAt(i))
-    if ((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) {
-      digits.push(lit.text.substring(i, i + 1))
-    } else if (c >= 65 && c <= 70) {
-      digits.push(emitHexDigit(c - 55))
-    }
-  }
-  const one = digits.join("")
-  const times = lit.repeat < 0 ? 1 : lit.repeat
-  const out: string[] = []
-  for (let i = 0; i < times; i++) {
-    out.push(one)
-  }
-  return out.join("")
+  return literalsRepeatText(emitRunHex(lit), lit.repeat)
 }
