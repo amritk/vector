@@ -338,6 +338,7 @@ One or more of:
 | `label` | [`label`](#def-label) | no |  |
 | `unchecked` | `string` | no | Why this value is not printed in the cited section. Only when unavoidable; reported as a warning. |
 | `format` | `string` | no | Why this hex, a part of a concat, is a constant of the encoding that the RFC does not print (SEC1's 04 before an uncompressed point). Only on a bare hex part, without `label`, `unchecked` or `repeat`; a concat has at most one, beside another part that is printed and bound. The spec's `Format:` paragraph states the same hex; the report shows it with its reason. at least 1 characters. |
+| `formatCite` | [`citation`](#def-citation) | no | Instead of `format`, the section that prints this hex, a format constant (RFC 5480 §2.2's 04): a whole section, no `case`. `vector spec check` refuses it unless that section prints the hex, as `0x04` in prose or as a dump value. Same place rules as `format`, and not both. |
 
 No other property is allowed.
 

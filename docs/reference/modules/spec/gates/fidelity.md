@@ -24,16 +24,46 @@ a whole number then its unit (`128 bits`), outside a heading; its
 expected value is still a whole printed value, the truncated output.
 A concat's format part (`format`) is a constant the RFC does not print,
 taken on its reason, and only beside another part that is printed and
-bound. A tail vector's arg then its expect is one whole printed value,
+bound; one that cites a section instead (`formatCite`) is printed there,
+as a token `0x04` or a whole dump value (gateFormatPrinted). A tail vector's arg then its expect is one whole printed value,
 bound and paired as the expected value is, the expect its last bytes.
 
 Generated from [src/spec/gates/fidelity.ts](https://github.com/amritk/vector/blob/main/src/spec/gates/fidelity.ts).
 
 ## Exports
 
+- [`gateFormatPrinted`](#gateformatprinted)
 - [`gateFidelity`](#gatefidelity)
 
 ## Declarations
+
+### gateFormatPrinted
+
+Whether a section prints a format constant's hex: as a token, `0x04` or
+bare hex holding a digit and a letter (gateProseHex), or as a whole value
+of a dump. A longer token (`0x0400`) or a value it only starts is not it.
+
+```ts
+function gateFormatPrinted(sec: RfcSection, hex: string): boolean
+```
+
+<scalar-field name="sec" type="RfcSection" required>
+
+the section
+
+</scalar-field>
+
+<scalar-field name="hex" type="string" required>
+
+the constant, lowercase hex
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+true when the section prints it
+
+</scalar-field>
 
 ### gateFidelity
 

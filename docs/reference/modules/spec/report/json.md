@@ -20,7 +20,8 @@ The report as JSON on one line: the status, every finding and warning with
 its gate and place, which clauses cover each requirement, each property's
 sampling, each source command's run, and each vector held to its result's
 first bytes (`{"bits": 128}` or `{"bytes": 16}`, as the contract writes it),
-and each vector's format constants and tail with their reasons.
+and each vector's format constants and tail with their reasons (a cited
+constant's section as `cite`).
 
 ```ts
 function reportJson(ctx: CheckContext, report: CheckReport): string

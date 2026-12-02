@@ -485,11 +485,100 @@ const bpcTestFormats = (t: Suite): void => {
 }
 
 /** Byte parts: read, write, shape and fidelity. */
+/** bpcTestFormatShape with a source rfc5480 declared, for a cited format to name. */
+const bpcTestCiteShape = (expect: string): string =>
+  bpcTestShapeOf(
+    replaceAll(
+      bpcTestText("6979", "A.2.5", BPC_ONE, `{"hex": "${BPC_X}", "label": "x"}`, expect, ""),
+      `"target":`,
+      `"sources": [{"id": "rfc5480", "rfc": 5480, "file": "rfc5480.txt", "sha256": "${BPC_X}"}], "target":`,
+    ),
+  )
+
+/** A format constant that cites the section printing it: read, written, and where it may stand. */
+const bpcTestFormatCites = (t: Suite): void => {
+  const ux = `{"hex": "${BPC_UX}", "label": "Ux"}`
+  const c = `"formatCite": {"source": "rfc5480", "section": "2.2"}`
+  const at = "clauses[0].expect.concat[0].formatCite"
+  const place = "a format constant has no label and is not unchecked: it is taken on its reason"
+  const rows: string[][] = [
+    ["a cited part beside a printed one", `{"concat": [{"hex": "04", ${c}}, ${ux}]}`, ""],
+    ["a cite of the main source", `{"concat": [{"hex": "04", "formatCite": {"section": "2.2"}}, ${ux}]}`, ""],
+    [
+      "a reason and a cite",
+      `{"concat": [{"hex": "04", "format": "SEC1", ${c}}, ${ux}]}`,
+      `${at}: a format constant has a reason or a citation, not both`,
+    ],
+    [
+      "a cite of one test case",
+      `{"concat": [{"hex": "04", "formatCite": {"source": "rfc5480", "section": "2.2", "case": "1"}}, ${ux}]}`,
+      `${at}.case: a format constant cites a whole section, not one test case`,
+    ],
+    [
+      "a cite on the expect itself",
+      `{"hex": "04", ${c}}`,
+      "clauses[0].expect.formatCite: a format constant is a hex part of a concat",
+    ],
+    ["a labelled cite", `{"concat": [{"hex": "04", "label": "P", ${c}}, ${ux}]}`, `${at}: ${place}`],
+    ["an unchecked cite", `{"concat": [{"hex": "04", "unchecked": "r", ${c}}, ${ux}]}`, `${at}: ${place}`],
+    [
+      "a repeated cite",
+      `{"concat": [{"hex": "04", "repeat": 2, ${c}}, ${ux}]}`,
+      `${at}: a format constant is its hex, not a repeated run`,
+    ],
+    [
+      "a cite and a reason on two parts",
+      `{"concat": [{"hex": "04", ${c}}, {"hex": "05", "format": "r"}, ${ux}]}`,
+      "clauses[0].expect: at most one format part: a concat's other parts are printed in the RFC",
+    ],
+    [
+      "a cite alone",
+      `{"concat": [{"hex": "04", ${c}}]}`,
+      "clauses[0].expect: a format part needs another part, printed in the RFC, beside it",
+    ],
+    [
+      "a cite of an undeclared source",
+      `{"concat": [{"hex": "04", "formatCite": {"source": "rfc1", "section": "2.2"}}, ${ux}]}`,
+      `${at}.source: "rfc1" is not an id from contract.sources (rfc5480, rfc6979)`,
+    ],
+    [
+      "a cite of no section",
+      `{"concat": [{"hex": "04", "formatCite": {"section": "x"}}, ${ux}]}`,
+      `${at}.section: a section number`,
+    ],
+    [
+      "a cite that is not an object",
+      `{"concat": [{"hex": "04", "formatCite": "2.2"}, ${ux}]}`,
+      `read: ${at}: an object`,
+    ],
+  ]
+  for (const r of rows) {
+    t.eqStr(`cite: ${r[0]}`, bpcTestCiteShape(r[1]), r[2])
+  }
+  const text = replaceAll(
+    bpcTestText(
+      "6979",
+      "A.2.5",
+      BPC_ONE,
+      `{"hex": "${BPC_X}", "label": "x"}`,
+      `{"concat": [{"hex": "04", ${c}}, ${ux}]}`,
+      "",
+    ),
+    `"target":`,
+    `"sources": [{"id": "rfc5480", "rfc": 5480, "file": "rfc5480.txt", "sha256": "${BPC_X}"}], "target":`,
+  )
+  const w = contractWrite(bpcTestContract(text))
+  t.ok("cite: the citation is written", w.indexOf(`"formatCite": {\n`) >= 0 && w.indexOf(`"section": "2.2"`) >= 0)
+  t.ok("cite: no reason is written", w.indexOf(`"format":`) < 0)
+  t.eqStr("cite: a cited format round-trips", contractWrite(bpcTestContract(w)), w)
+}
+
 export const main = (): i32 => {
   const t = new Suite("spec/contract byte parts")
   bpcTestReadWrite(t)
   bpcTestShapes(t)
   bpcTestTails(t)
   bpcTestFormats(t)
+  bpcTestFormatCites(t)
   return t.done()
 }

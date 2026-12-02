@@ -13,6 +13,11 @@ import { xmlDocParse } from "../../../src/spec/xml/doc"
 
 const PROFILE_BP_FORMAT_XML: string = "tests/fixtures/byte-parts/byte-parts-format.xml"
 const PROFILE_BP_TAIL_XML: string = "tests/fixtures/byte-parts/byte-parts-tail.xml"
+const PROFILE_BP_CITE_XML: string = "tests/fixtures/byte-parts/byte-parts-format-cite.xml"
+const PROFILE_BP_CITE_X: string = '<xref section="2.2" sectionFormat="of" target="EC-SPKI"/>'
+const PROFILE_BP_CITE_P: string =
+  '<t>Format: P256-PUB expect.concat[0] is 04, <xref section="2.2" sectionFormat="of" target="EC-SPKI"/></t>'
+const PROFILE_BP_CITE_FORM: string = "Format: V1 expect.concat[0] is 04, {{Section 2.2 of RFC5480}}"
 const PROFILE_BP_FORMAT_P: string =
   "<t>Format: P256-PUB expect.concat[0] is 04, SEC1 prefixes an uncompressed point with 04</t>"
 const PROFILE_BP_TAIL_P: string =
@@ -26,13 +31,18 @@ const PROFILE_BP_TAIL_WORDS: string = "expect is the last 16 bytes of the value 
 const profileBpTestRfcs = (): ProfileRfcs => {
   const r = new ProfileRfcs()
   r.docs.set(6979, rfcParse(readFileSyncOrNull("tests/fixtures/byte-parts/rfc6979.txt") ?? ""))
+  r.docs.set(5480, rfcParse(readFileSyncOrNull("tests/fixtures/byte-parts/rfc5480.txt") ?? ""))
   r.docs.set(9001, rfcParse(readFileSyncOrNull("tests/fixtures/byte-parts/rfc9001.txt") ?? ""))
   return r
 }
 
 /** The path `xml` is read at, the one its docName names. */
 const profileBpTestPath = (xml: string): string =>
-  xml.indexOf("draft-byte-parts-tail") >= 0 ? "specs/byte-parts-tail.xml" : "specs/byte-parts-format.xml"
+  xml.indexOf("draft-byte-parts-tail") >= 0
+    ? "specs/byte-parts-tail.xml"
+    : xml.indexOf("draft-byte-parts-format-cite") >= 0
+      ? "specs/byte-parts-format-cite.xml"
+      : "specs/byte-parts-format.xml"
 
 /** The profile's refusals of `xml`, each `line message`; "ok" when it reads. */
 const profileBpTestRead = (xml: string): string => {
@@ -296,6 +306,81 @@ const profileBpTestTails = (t: Suite, xml: string): void => {
   }
 }
 
+/** The first clause's expect parts' citations as `<source> §<section>`, `-` for a part without one. */
+const profileBpTestCites = (c: Contract): string => {
+  const out: string[] = []
+  for (const k of c.clauses) {
+    const e = k.expect
+    if (e !== null && e.kind === LitKind.Concat) {
+      for (const q of e.parts) {
+        const f = q.formatCite
+        out.push(f === null ? "-" : `${f.source ?? "main"} §${f.section}${f.testCase === null ? "" : " case"}`)
+      }
+    }
+  }
+  return out.join(" | ")
+}
+
+/** The refusals of the cited format fixture with its paragraph's inner XML `body`. */
+const profileBpTestCiteP = (xml: string, body: string): string =>
+  profileBpTestRead(replaceAll(xml, PROFILE_BP_CITE_P, `<t>Format: ${body}</t>`))
+
+/** A Format: paragraph citing the section that prints its constant, read and refused. */
+const profileBpTestCite = (t: Suite, xml: string): void => {
+  const line = profileBpTestLine(xml, PROFILE_BP_CITE_P)
+  const c = profileBpTestContract(t, "the cited format fixture", xml)
+  if (c !== null) {
+    t.eqStr("the cited part", profileBpTestCites(c), "rfc5480 §2.2 | - | -")
+    t.eqStr("a cited part has no reason", profileBpTestFormats(c), "- | - | -")
+    const srcs = c.sources
+    t.ok("the cited RFC is a source", srcs !== null && srcs.filter((s): boolean => s.id === "rfc5480").length === 1)
+  }
+  const form = `${line} a cited Format: paragraph reads "<id> <path> is <hex>, {{Section N of RFCx}}": ${PROFILE_BP_CITE_FORM}`
+  const rows: string[][] = [
+    [`P256-PUB expect.concat[0] is 04 ${PROFILE_BP_CITE_X}`, form],
+    [`P256-PUB expect.concat[0] = 04, ${PROFILE_BP_CITE_X}`, form],
+    [`P256-PUB is 04, ${PROFILE_BP_CITE_X}`, form],
+    [`P256-PUB expect.concat[0] is 04 05, ${PROFILE_BP_CITE_X}`, form],
+    [`P256-PUB expect.concat[0] is 04, why, ${PROFILE_BP_CITE_X}`, form],
+    [`${PROFILE_BP_CITE_X}`, form],
+    [
+      `P256-PUB expect.concat[0] is 04, ${PROFILE_BP_CITE_X} and ${PROFILE_BP_CITE_X}`,
+      `${line} a Format: paragraph cites one section, the one that prints the constant: ${PROFILE_BP_CITE_FORM}`,
+    ],
+    [
+      `P256-PUB expect.concat[0] is 04, ${PROFILE_BP_CITE_X}, it says`,
+      `${line} a Format: paragraph's citation ends it; nothing follows it: ${PROFILE_BP_CITE_FORM}`,
+    ],
+    [
+      'P256-PUB expect.concat[0] is 04, <xref target="EC-SPKI"/>',
+      `${line} a Format: paragraph cites a section of an RFC: ${PROFILE_BP_CITE_FORM}`,
+    ],
+    [
+      'P256-PUB expect.concat[0] is 04, <xref section="2.2" sectionFormat="of" target="NOPE"/>',
+      `${line} xref to "NOPE" names no RFC <reference>`,
+    ],
+    [
+      'P256-PUB expect.concat[0] is 04, <xref section="x" sectionFormat="of" target="EC-SPKI"/>',
+      `${line} section "x" of RFC5480 is not a section number like 2.3 or A.1`,
+    ],
+  ]
+  for (const r of rows) {
+    t.eqStr(`cited: "${r[0]}"`, profileBpTestCiteP(xml, r[0]), r[1])
+  }
+  t.eqStr(
+    "cited: trailing blanks after the citation",
+    profileBpTestCiteP(xml, `P256-PUB expect.concat[0] is 04, ${PROFILE_BP_CITE_X}  `),
+    "ok",
+  )
+  t.eqStr(
+    "cited: a second Format: on the same concat",
+    profileBpTestRead(
+      replaceAll(xml, PROFILE_BP_CITE_P, `${PROFILE_BP_CITE_P}\n<t>Format: P256-PUB expect.concat[0] is 04, why</t>`),
+    ),
+    `${line + 1} P256-PUB's expect has a format part already; a concat has at most one`,
+  )
+}
+
 /** The profile's Format: and Tail: spellings, read and refused. */
 export const main = (): i32 => {
   const t = new Suite("spec/extract profile byte parts")
@@ -307,5 +392,9 @@ export const main = (): i32 => {
   t.eqStr("the tail fixture reads", profileBpTestRead(txml), "ok")
   profileBpTestFormat(t, fxml)
   profileBpTestTails(t, txml)
+  const cxml = readFileSyncOrNull(PROFILE_BP_CITE_XML) ?? ""
+  t.ok("the cited format fixture holds the paragraph", cxml.indexOf(PROFILE_BP_CITE_P) > 0)
+  t.eqStr("the cited format fixture reads", profileBpTestRead(cxml), "ok")
+  profileBpTestCite(t, cxml)
   return t.done()
 }

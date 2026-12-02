@@ -177,6 +177,14 @@ Why a concat's hex part is a format constant the source does not print.
 format: string | null
 ```
 
+#### Literal.formatCite
+
+The section that prints a concat's hex part, a format constant, instead of a reason.
+
+```ts
+formatCite: Citation | null
+```
+
 #### Literal.kind
 
 Which key opened the literal.
