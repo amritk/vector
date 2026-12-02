@@ -620,7 +620,8 @@ const literalsLabelEnd = (r: LiteralsReader, j: i32): i32 => {
     k = literalsPlus(k, 1)
     if (literalsByte(r, k) === 0x28 && !grouped) {
       grouped = true
-      k = literalsGroupEnd(r, literalsPlus(k, 1), false)
+      const open = literalsPlus(k, 1)
+      k = literalsCallKeyEnd(r, open) >= 0 ? literalsCallGroupEnd(r, open) : literalsGroupEnd(r, open, false)
       if (k < 0) {
         return -1
       }
@@ -711,6 +712,92 @@ const literalsGroupEnd = (r: LiteralsReader, j: i32, commas: boolean): i32 => {
     k = literalsLabelWordEnd(r, literalsPlus(k, 1))
   }
 }
+
+/**
+ * The end of a call label's key at `j`, just before its `=`, or -1 when the
+ * text there is not `key=`. A key is a letter, then letters, digits and `_`
+ * (`dkLen`), so `(=1)` is no key at all.
+ */
+const literalsCallKeyEnd = (r: LiteralsReader, j: i32): i32 => {
+  if (!literalsIsLetter(literalsByte(r, j))) {
+    return -1
+  }
+  let k = literalsPlus(j, 1)
+  while (k < r.text.length && literalsIsWordChar(literalsByte(r, k))) {
+    k++
+  }
+  return literalsByte(r, k) === 0x3d ? k : -1
+}
+
+/**
+ * The end of a call value at `j`, just after its `=`: a decimal integer
+ * (`c=1`) or a quoted string of printable ASCII (`P="passwd"`, `P=""`). -1
+ * when there is none, so an unclosed quote or a nested `(` is refused.
+ */
+const literalsCallValueEnd = (r: LiteralsReader, j: i32): i32 => {
+  let k = j
+  if (literalsByte(r, k) === 0x22) {
+    k = literalsPlus(k, 1)
+    while (k < r.text.length) {
+      const c = literalsByte(r, k)
+      if (c === 0x22) {
+        return literalsPlus(k, 1)
+      }
+      if (c < 0x20 || c > 0x7e) {
+        return -1
+      }
+      k++
+    }
+    return -1
+  }
+  while (k < r.text.length && literalsIsDigit(literalsByte(r, k))) {
+    k++
+  }
+  return k > j ? k : -1
+}
+
+/**
+ * The end of a call label's group, past its `)`, from `j` just after its
+ * `(`, as RFC 7914 section 11 prints one: `name=value` pairs, `, ` apart
+ * (`P="passwd", S="salt", c=1, dkLen=64`), each value an integer or a
+ * quoted string and each name used once. Its first `name=` has made it one,
+ * so anything else in it is refused, not read as another literal: -1, with
+ * the refusal recorded.
+ */
+const literalsCallGroupEnd = (r: LiteralsReader, j: i32): i32 => {
+  const keys: string[] = []
+  let k = j
+  for (;;) {
+    const keyEnd = literalsCallKeyEnd(r, k)
+    const valueEnd = keyEnd < 0 ? -1 : literalsCallValueEnd(r, literalsPlus(keyEnd, 1))
+    if (valueEnd < 0) {
+      literalsFail(r, literalsCallGroupMessage(), k)
+      return -1
+    }
+    const key = r.text.substring(k, keyEnd)
+    if (keys.indexOf(key) >= 0) {
+      literalsFail(r, `the call label names \`${key}\` twice`, k)
+      return -1
+    }
+    keys.push(key)
+    if (literalsByte(r, valueEnd) === 0x29) {
+      return literalsPlus(valueEnd, 1)
+    }
+    if (!literalsHas(r, valueEnd, ", ")) {
+      literalsFail(r, literalsCallGroupMessage(), valueEnd)
+      return -1
+    }
+    k = literalsPlus(valueEnd, 2)
+  }
+}
+
+/**
+ * The refusal of a malformed call label group.
+ *
+ * @returns the message
+ */
+export const literalsCallGroupMessage = (): string =>
+  'a call label\'s group is `(name=value, …)`: each name a word, each value an integer or a quoted string (`P="passwd", c=1`), `, ` apart'
 
 /**
  * `count x run` at the reader (`x` or the multiplication sign, with spaces

@@ -33,6 +33,7 @@ Generated from [src/spec/contract/literals.ts](https://github.com/amritk/vector/
 - [`LITERALS_BYTES`](#literals_bytes)
 - [`LITERALS_WORDS`](#literals_words)
 - [`literalsLabelledMessage`](#literalslabelledmessage)
+- [`literalsCallGroupMessage`](#literalscallgroupmessage)
 - [`literalsParseCall`](#literalsparsecall)
 - [`literalsParse`](#literalsparse)
 - [`literalsByteLength`](#literalsbytelength)
@@ -462,6 +463,20 @@ The refusal of a labelled value.
 
 ```ts
 function literalsLabelledMessage(): string
+```
+
+<scalar-field name="returns" type="string">
+
+the message
+
+</scalar-field>
+
+### literalsCallGroupMessage
+
+The refusal of a malformed call label group.
+
+```ts
+function literalsCallGroupMessage(): string
 ```
 
 <scalar-field name="returns" type="string">

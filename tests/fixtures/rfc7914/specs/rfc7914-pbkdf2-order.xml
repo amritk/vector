@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rfc version="3" docName="draft-rfc7914-pbkdf2-order-00">
+  <front>
+    <title>The scrypt Password-Based Key Derivation Function</title>
+    <keyword>vector-main-RFC7914</keyword>
+  </front>
+  <middle>
+    <section anchor="interface">
+      <name>Interface</name>
+      <sourcecode type="ts-interface"><![CDATA[
+// module: nish/crypto/pbkdf2
+export function pbkdf2(password: string, salt: string, c: i32, dkLen: i32): u8[]
+]]></sourcecode>
+    </section>
+    <section anchor="pbkdf2">
+      <name>PBKDF2</name>
+      <blockquote anchor="R-PBKDF2">
+        <t>The test vectors below can be used to verify the PBKDF2-HMAC-SHA-256 [RFC2898] function. <xref section="11" sectionFormat="of" target="RFC7914"/></t>
+      </blockquote>
+      <table>
+        <thead>
+          <tr><th>Id</th><th>Call</th><th>Expected</th><th>Covers</th><th>Source</th><th>Title</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>11-SWAPPED</td><td><tt>pbkdf2("salt", "passwd", c = 1, dkLen = 64)</tt></td><td><tt>PBKDF2-HMAC-SHA-256 (P="passwd", S="salt", c=1, dkLen=64) = 55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783</tt></td><td>R-PBKDF2</td><td><xref target="RFC7914" section="11"/></td><td>case 1, its password and salt swapped</td></tr>
+          <tr><td>11-TWO</td><td><tt>pbkdf2("Password", "NaCl", c = 80000, dkLen = 64)</tt></td><td><tt>PBKDF2-HMAC-SHA-256 (P="Password", S="NaCl", c=80000, dkLen=64) = 4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d</tt></td><td>R-PBKDF2</td><td><xref target="RFC7914" section="11"/></td><td>case 2, its arguments in a call label wrapped over two lines</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </middle>
+  <back>
+    <references>
+      <name>Normative References</name>
+      <reference anchor="RFC7914"><front><title>The scrypt Password-Based Key Derivation Function</title></front><seriesInfo name="RFC" value="7914"/></reference>
+    </references>
+  </back>
+</rfc>
