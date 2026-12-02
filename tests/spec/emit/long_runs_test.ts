@@ -1,7 +1,7 @@
 import { Suite } from "nish/testing"
 import { checkAddSample, Sample, SampleTable } from "../../../src/spec/check"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
-import { Clause, Contract, Literal, LitKind } from "../../../src/spec/contract/types"
+import { Clause, Contract, Literal, LitKind, Truncate } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram } from "../../../src/spec/emit/emit"
 import { emitGoProgram } from "../../../src/spec/emit/go"
 import { emitHexLong, emitHexPieces, emitHexText } from "../../../src/spec/emit/lit"
@@ -49,7 +49,8 @@ const longClause = (c: Contract, id: string): Clause => {
 /**
  * The forms contract with long runs at each site: V-B's arg and expect are
  * 61 x4097, V-SECRET's are concats holding one, V-SECRET-BASE's are 62
- * x4096, one byte under the line; P-BITS samples a long run and one under.
+ * x4096, one byte under the line; IT-XOR returns plain bytes, 66 x4097,
+ * and IT-B a truncated 67 x4097; P-BITS samples a long run and one under.
  */
 const longContract = (): Contract => {
   const c = contractLoadFile(LONG_FORMS).expect("load")
@@ -62,6 +63,15 @@ const longContract = (): Contract => {
   const base = longClause(c, "V-SECRET-BASE")
   base.args = [longRun("62", 4096)]
   base.expect = longRun("62", 4096)
+  const plain = longClause(c, "IT-XOR")
+  plain.iterate = null
+  plain.expect = longRun("66", 4097)
+  const cut = longClause(c, "IT-B")
+  cut.iterate = null
+  cut.call = "xorB"
+  cut.args = [new Literal(LitKind.Hex, "0f"), new Literal(LitKind.Hex, "f0")]
+  cut.truncate = new Truncate(toI64(4097), "bytes")
+  cut.expect = longRun("67", 4097)
   return c
 }
 
@@ -98,7 +108,7 @@ const longEmit = (lang: string): string => {
   return p.isOk() ? p.value : `refused: ${p.isErr() ? p.error.join("; ") : ""}`
 }
 
-/** One language's expected spelling of each site: arg, expect, concat arg, concat expect, table, inline. */
+/** One language's expected spelling of each site: arg, expect, concat arg, concat expect, table, plain bytes, truncated. */
 class LongWant {
   lang: string
   sites: string[]
@@ -121,6 +131,8 @@ const longWants = (): LongWant[] => [
     'unhex("00" + hexOf(repeatHex("6162", 3000)))',
     'hexOf(repeatHex("63", 5000)) + "7a01");',
     'hexOf(repeatHex("64", 4097)),',
+    'hexOf(xorB(unhex("0f"), unhex("f0"))), hexOf(repeatHex("66", 4097)));',
+    'hexPrefix(xorB(unhex("0f"), unhex("f0")), 4097), hexOf(repeatHex("67", 4097)));',
   ]),
   new LongWant("typescript", [
     'nonEmptyB(_h("61".repeat(4097)))',
@@ -128,6 +140,8 @@ const longWants = (): LongWant[] => [
     '_h("00" + "6162".repeat(3000))',
     '"63".repeat(5000) + "7a01")',
     '"64".repeat(4097),',
+    '_hex_of(_b(xorB(_h("0f"), _h("f0")))), "66".repeat(4097))',
+    '_hex_prefix(_b(xorB(_h("0f"), _h("f0"))), 4097), "67".repeat(4097))',
   ]),
   new LongWant("python", [
     'non_empty_b((bytes.fromhex("61") * 4097))',
@@ -135,6 +149,8 @@ const longWants = (): LongWant[] => [
     'bytes.fromhex("00" + ("6162" * 3000))',
     '("63" * 5000) + "7a01")',
     '("64" * 4097),',
+    '_hex_of(_b(xor_b(bytes.fromhex("0f"), bytes.fromhex("f0")))), ("66" * 4097))',
+    '_hex_prefix(_b(xor_b(bytes.fromhex("0f"), bytes.fromhex("f0"))), 4097), ("67" * 4097))',
   ]),
   new LongWant("rust", [
     'non_empty_b(&_h(&"61".repeat(4097)))',
@@ -142,6 +158,8 @@ const longWants = (): LongWant[] => [
     '_h(&(String::new() + "00" + &"6162".repeat(3000)))',
     '&(String::new() + &"63".repeat(5000) + "7a01"))',
     '&"64".repeat(4097),',
+    '&_hex_of(&_b(xor_b(&_h("0f"), &_h("f0")))), &"66".repeat(4097))',
+    '&_hex_prefix(&_b(xor_b(&_h("0f"), &_h("f0"))), 4097), &"67".repeat(4097))',
   ]),
   new LongWant("go", [
     'NonEmptyB(_h(strings.Repeat("61", 4097)))',
@@ -149,13 +167,15 @@ const longWants = (): LongWant[] => [
     '_h("00" + strings.Repeat("6162", 3000))',
     'strings.Repeat("63", 5000) + "7a01")',
     'strings.Repeat("64", 4097),',
+    '_hexOf(_m0.XorB(_h("0f"), _h("f0"))), strings.Repeat("66", 4097))',
+    '_hexPrefix(_m0.XorB(_h("0f"), _h("f0")), 4097), strings.Repeat("67", 4097))',
   ]),
 ]
 
 /** Checks that a run past 4096 bytes is built at run time at every site, in every language. */
 export const main = (): i32 => {
   const t = new Suite("spec/emit long runs")
-  const names = ["arg", "expect", "concat arg", "concat expect", "table"]
+  const names = ["arg", "expect", "concat arg", "concat expect", "table", "plain bytes expect", "truncated expect"]
   for (const w of longWants()) {
     const p = longEmit(w.lang)
     t.ok(`${w.lang}: emitted`, !p.startsWith("refused"))
@@ -164,6 +184,8 @@ export const main = (): i32 => {
     }
     t.ok(`${w.lang}: no 4097-byte run is spelled out`, p.indexOf(longTimes("61", 4097)) < 0)
     t.ok(`${w.lang}: no 4097-byte table run is spelled out`, p.indexOf(longTimes("64", 4097)) < 0)
+    t.ok(`${w.lang}: no 4097-byte plain bytes run is spelled out`, p.indexOf(longTimes("66", 4097)) < 0)
+    t.ok(`${w.lang}: no 4097-byte truncated run is spelled out`, p.indexOf(longTimes("67", 4097)) < 0)
     t.ok(`${w.lang}: a 4096-byte run stays inline`, p.indexOf(`"${longTimes("62", 4096)}"`) >= 0)
     t.ok(`${w.lang}: a 4096-byte table run stays inline`, p.indexOf(`"${longTimes("65", 4096)}"`) >= 0)
   }

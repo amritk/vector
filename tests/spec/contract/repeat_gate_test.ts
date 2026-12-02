@@ -176,5 +176,18 @@ export const main = (): i32 => {
     rgGate(rgRun("411f42", 2000), `      "A\u001fB" times 2000`).length > 0,
   )
   t.eqStr("a run with 0x1f binds as hex", rgGate(rgRun("411f42", 2000), "      0x411F42 times 2000"), "")
+  // A run whose text a blank would change on normalizing (leading, trailing
+  // or doubled) is named as hex, and binds only where its hex is printed.
+  const blanks: string[][] = [
+    ["206162", `" ab"`],
+    ["616220", `"ab "`],
+    ["41202042", `"A  B"`],
+  ]
+  for (const e of blanks) {
+    const got = rgGate(rgRun(e[0], 2000), "      nothing")
+    t.ok(`${e[0]} is named as hex`, got.indexOf(`the run ${e[0]} repeated 2000 times`) >= 0)
+    t.ok(`${e[0]} does not bind as ${e[1]}`, rgGate(rgRun(e[0], 2000), `      ${e[1]} times 2000`).length > 0)
+    t.eqStr(`${e[0]} binds as hex`, rgGate(rgRun(e[0], 2000), `      0x${e[0]} times 2000`), "")
+  }
   return t.done()
 }
