@@ -9,8 +9,9 @@ import { RfcDocument, rfcParse } from "../../../src/spec/source/rfc"
 /** The warning on a count no sentence pairs with its byte arrays. */
 const PROSE_BYTES_TEST_LOOSE: string = 'the integer 4096 has no "label" to find it by'
 
-/** The refusal of values no one sentence holds together. */
-const PROSE_BYTES_TEST_APART: string = "but never "
+/** The refusal of values no one sentence holds together, in full. */
+const PROSE_BYTES_TEST_APART: string =
+  'P1.args[2]: the integer 4096 is printed in RFC §3 ("Examples"), but never in one sentence with args[0] "pencil", args[1] 0x5b6d99ab, expect 0xc0ffee01, so nothing pairs it with them as one test case'
 
 /**
  * The findings and warnings for vector P1, `f(pass, salt, 4096) = 0xc0ffee01`
