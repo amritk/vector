@@ -17,7 +17,10 @@ A section's lines are its blocks: each paragraph one line, each table cell
 one line, each line of a code block one line, and a blank line between two
 blocks (two cells that each hold only a printed word are one block), so a
 reader that ends a paragraph at a blank line (as RFC text is read) never
-runs one block's sentence into the next. A sentence holding a
+runs one block's sentence into the next. Each line of a table row but its
+last (blank lines between its cells included) ends in a tab, which every
+reader normalizes away, so the fidelity gate can read a row as one
+sentence. A sentence holding a
 `<bcp14>` is recorded as normative at the level its markup names.
 
 Generated from [src/spec/xml/text.ts](https://github.com/amritk/vector/blob/main/src/spec/xml/text.ts).
