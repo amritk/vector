@@ -12,6 +12,7 @@ import { jsonStringifyString } from "nish/json"
 import { codePointLength } from "nish/text"
 import {
   AllowedSurvivor,
+  Citation,
   Clause,
   ClauseKind,
   Contract,
@@ -150,6 +151,10 @@ const writeLiteral = (lit: Literal): WriteNode => {
   writeSetStr(o, "label", lit.label)
   writeSetStr(o, "unchecked", lit.unchecked)
   writeSetStr(o, "format", lit.format)
+  const cited = lit.formatCite
+  if (cited !== null) {
+    writeSet(o, "formatCite", writeCitation(cited))
+  }
   return o
 }
 
@@ -189,15 +194,20 @@ const writeExpr = (e: Expr): WriteNode => {
   return o
 }
 
+/** A citation: its source, section and case. */
+const writeCitation = (cite: Citation): WriteNode => {
+  const c = writeObj()
+  writeSetStr(c, "source", cite.source)
+  writeSet(c, "section", writeStr(cite.section))
+  writeSetStr(c, "case", cite.testCase)
+  return c
+}
+
 const writeVectorSource = (s: VectorSource): WriteNode => {
   const o = writeObj()
   const cite = s.cite
   if (s.kind === VectorSourceKind.Cite && cite !== null) {
-    const c = writeObj()
-    writeSetStr(c, "source", cite.source)
-    writeSet(c, "section", writeStr(cite.section))
-    writeSetStr(c, "case", cite.testCase)
-    writeSet(o, "cite", c)
+    writeSet(o, "cite", writeCitation(cite))
   } else {
     writeSet(o, s.kind === VectorSourceKind.Command ? "command" : "spec", writeStr(s.text))
   }

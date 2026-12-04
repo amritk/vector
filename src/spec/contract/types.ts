@@ -46,6 +46,8 @@ export class Literal {
   unchecked: string | null = null
   /** Why a concat's hex part is a format constant the source does not print. */
   format: string | null = null
+  /** The section that prints a concat's hex part, a format constant, instead of a reason. */
+  formatCite: Citation | null = null
   /** An f64's binary64 encoding as 16 hex digits. */
   bits: string | null = null
   /** A bool literal's value. */

@@ -1,0 +1,1 @@
+vector: tests/fixtures/byte-parts/byte-parts-format-cite-unprinted.md:63 (tests/fixtures/byte-parts/byte-parts-format-cite-unprinted.xml:85): fidelity: rfc5480 §2.1 ("Elliptic Curve Cryptography Public Key Algorithm Identifiers") does not print the format constant 04, as 0x04 or a whole value: cite the section that does, or give the reason the RFC does not print it

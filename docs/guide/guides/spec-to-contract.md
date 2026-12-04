@@ -144,11 +144,15 @@ length as the contract writes it, which is `{}` when no vector is truncated.
 ### A vector's byte parts
 
 A hex part of a `concat` may carry `format`, the reason the RFC does not
-print it, and a vector may carry `tail`, when its `expect` ends the value
-`args[arg]` starts:
+print it, or `formatCite`, the section that does, and a vector may carry
+`tail`, when its `expect` ends the value `args[arg]` starts:
 
 ```json
 "expect": {"concat": [{"hex": "04", "format": "SEC1 prefixes an uncompressed point with 04"}, {"hex": "60fe…", "label": "Ux"}, {"hex": "7903…", "label": "Uy"}]}
+```
+
+```json
+"expect": {"concat": [{"hex": "04", "formatCite": {"source": "rfc5480", "section": "2.2"}}, {"hex": "60fe…", "label": "Ux"}, {"hex": "7903…", "label": "Uy"}]}
 ```
 
 ```json
@@ -157,8 +161,12 @@ print it, and a vector may carry `tail`, when its `expect` ends the value
 ```
 
 - A **format** part is unlabelled, not unchecked and not a run, one to a
-  concat, beside another part; fidelity skips it, and refuses the concat
-  when no other part binds to the cited section.
+  concat, beside another part, and has `format` or `formatCite`, not both.
+  Fidelity refuses the concat when no other part binds to the vector's
+  section. A `format` part is taken on its reason; a `formatCite` part's
+  section (of `source`, the main RFC when it has none) must print the
+  constant, as `0x04` or a whole dump value, or fidelity refuses it. A
+  property's concat may not cite.
 - A **tail** has `arg` 0 to 255, naming an argument, `bytes` 1 to 65,536, and
   a reason. The vector is cited and takes no `tolerance`, `truncate` or
   `iterate`. Fidelity joins the argument's hex and the expect's into one
@@ -166,11 +174,13 @@ print it, and a vector may carry `tail`, when its `expect` ends the value
   the expect is exactly `bytes` long.
 
 The report names each as evidence: the text report lists `P256-PUB format
-expect.concat[0] = 04: <reason>` and `A.4-RETRY tail: expect is the last 16
+expect.concat[0] = 04: <reason>` (`… = 04: cites rfc5480 §2.2` for a cited
+one) and `A.4-RETRY tail: expect is the last 16
 bytes of the value args[0] is printed in: <reason>` under the requirement,
 the markdown report's evidence the same, and the JSON report has
 `"byteParts": {"A.4-RETRY": {"formats": [], "tail": {"arg": 0, "bytes": 16,
-"reason": "…"}}}`, which is `{}` when no vector has either. See
+"reason": "…"}}}`, which is `{}` when no vector has either; a cited format
+adds `"cite": {"source": "rfc5480", "section": "2.2"}`. See
 [Byte parts](writing-a-spec.md#byte-parts) for the paragraphs that write them.
 
 ## 1. Build the XML

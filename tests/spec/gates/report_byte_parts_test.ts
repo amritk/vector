@@ -1,4 +1,5 @@
 import { Suite } from "nish/testing"
+import { replaceAll } from "nish/text"
 import { CheckContext, CheckReport, SampleTable } from "../../../src/spec/check"
 import { contractParse } from "../../../src/spec/contract/read"
 import { ReportFormat, reportByteParts, reportFormats } from "../../../src/spec/report/common"
@@ -38,9 +39,67 @@ const reportBpTestCtx = (): CheckContext => {
 
 /** The clause `id`'s formats as `at=hex:reason`, joined by " | ". */
 const reportBpTestFormats = (ctx: CheckContext, i: i32): string =>
-  reportFormats(ctx.contract.clauses[i])
+  reportFormats(ctx.contract, ctx.contract.clauses[i])
     .map((f: ReportFormat): string => `${f.at}=${f.hex}:${f.reason}`)
     .join(" | ")
+
+/** A contract whose vector's expect cites the section printing its format constant, of `source` ("" the main one). */
+const reportBpTestCited = (source: string): CheckContext => {
+  const src = source.length === 0 ? "" : `"source": "${source}", `
+  const text = replaceAll(
+    replaceAll(REPORT_BP_C, '"format": "an uncompressed point\\u001b[2J"', `"formatCite": {${src}"section": "2.2"}`),
+    '"target":',
+    '"sources": [{"id": "rfc5480", "rfc": 5480, "file": "rfc5480.txt", "sha256": "00"}], "target":',
+  )
+  const ctx = new CheckContext("bp.json", ".")
+  ctx.contract = contractParse(text, "bp").expect("parse")
+  ctx.coverage.set("R1", ["V-FMT", "V-TAIL", "V-NONE"])
+  return ctx
+}
+
+/** A cited format constant: named by the section that prints it, in text and JSON. */
+const reportBpTestCite = (t: Suite): void => {
+  const ctx = reportBpTestCited("rfc5480")
+  t.eqStr(
+    "cited: the formats",
+    reportBpTestFormats(ctx, 0),
+    "args[1].concat[1]=02:a length byte | expect.concat[0]=04:cites rfc5480 §2.2",
+  )
+  t.eqStr(
+    "cited: of the main source",
+    reportBpTestFormats(reportBpTestCited(""), 0),
+    "args[1].concat[1]=02:a length byte | expect.concat[0]=04:cites rfc9999 §2.2",
+  )
+  const nested = new CheckContext("bp.json", ".")
+  nested.contract = contractParse(
+    replaceAll(
+      REPORT_BP_C,
+      '"args": [{"hex": "aa"}, {"concat": [{"hex": "bb"}, {"hex": "cc"}]}]',
+      '"args": [{"hex": "aa"}, {"concat": [{"concat": [{"hex": "05", "format": "a nested tag"}, {"hex": "bb"}]}, {"hex": "cc"}]}]',
+    ),
+    "bp",
+  ).expect("parse")
+  t.eqStr(
+    "a nested concat's format part",
+    reportBpTestFormats(nested, 2),
+    "args[1].concat[0].concat[0]=05:a nested tag",
+  )
+  const text = reportText(ctx, new CheckReport(new SampleTable()))
+  t.ok("cited: the text line", text.indexOf("      V-FMT format expect.concat[0] = 04: cites rfc5480 §2.2\n") >= 0)
+  const json = reportJson(ctx, new CheckReport(new SampleTable()))
+  t.ok(
+    "cited: the JSON names the citation, and only on the cited part",
+    json.indexOf(
+      '"formats":[{"at":"args[1].concat[1]","hex":"02","reason":"a length byte"},{"at":"expect.concat[0]","hex":"04","reason":"cites rfc5480 §2.2","cite":{"source":"rfc5480","section":"2.2"}}]',
+    ) >= 0,
+  )
+  t.ok(
+    "cited: the main source is null",
+    reportJson(reportBpTestCited(""), new CheckReport(new SampleTable())).indexOf(
+      '"cite":{"source":null,"section":"2.2"}',
+    ) >= 0,
+  )
+}
 
 /** The report's byte-part evidence, in every format. */
 export const main = (): i32 => {
@@ -55,15 +114,15 @@ export const main = (): i32 => {
   t.eqStr("a concat with no format part", reportBpTestFormats(ctx, 2), "")
   t.eqStr(
     "the format lines",
-    reportByteParts(ctx.contract.clauses[0]).join("\n"),
+    reportByteParts(ctx.contract, ctx.contract.clauses[0]).join("\n"),
     "format args[1].concat[1] = 02: a length byte\nformat expect.concat[0] = 04: an uncompressed point\u001b[2J",
   )
   t.eqStr(
     "the tail line",
-    reportByteParts(ctx.contract.clauses[1]).join("\n"),
+    reportByteParts(ctx.contract, ctx.contract.clauses[1]).join("\n"),
     "tail: expect is the last 1 bytes of the value args[1] is printed in: the tag ends the packet",
   )
-  t.eqStr("no line for a vector with neither", `${reportByteParts(ctx.contract.clauses[2]).length}`, "0")
+  t.eqStr("no line for a vector with neither", `${reportByteParts(ctx.contract, ctx.contract.clauses[2]).length}`, "0")
 
   const text = reportText(ctx, new CheckReport(new SampleTable()))
   t.ok("text: the format line", text.indexOf("      V-FMT format args[1].concat[1] = 02: a length byte\n") >= 0)
@@ -99,5 +158,7 @@ export const main = (): i32 => {
     ),
   )
   t.ok("json: nothing for V-NONE", json.indexOf('"V-NONE":{"formats"') < 0)
+  t.ok("json: a reason has no cite", json.indexOf('"cite":') < 0)
+  reportBpTestCite(t)
   return t.done()
 }

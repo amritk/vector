@@ -272,14 +272,18 @@ const readLiteral = (r: ContractReader, v: JsonValue, at: string): Literal | nul
   }
   let lit: Literal | null = null
   if (k === 0) {
-    readObject(r, v, at, ["hex", "repeat", "label", "unchecked", "format"])
+    readObject(r, v, at, ["hex", "repeat", "label", "unchecked", "format", "formatCite"])
     const hex = readString(r, v, "hex", at, true)
     const repeat = readCount(r, v, "repeat", at, 1, 2147483647, false)
     const format = readString(r, v, "format", at, false)
+    const formatCite: Citation | null = readHas(r, v, "formatCite")
+      ? readCitation(r, r.doc.get(v, "formatCite"), `${at}.formatCite`)
+      : null
     if (hex !== null) {
       const h = new Literal(LitKind.Hex, hex)
       h.repeat = toI32(repeat)
       h.format = format
+      h.formatCite = formatCite
       lit = h
     }
   } else if (k === 1) {

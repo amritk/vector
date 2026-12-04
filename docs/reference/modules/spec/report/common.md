@@ -444,7 +444,8 @@ the evidence, such as `vector, §2.2`, `vector, §7.1, result §5.1.7`
 
 ### ReportFormat
 
-A format constant of a vector: a concat part the RFC does not print, taken on its reason.
+A format constant of a vector: a concat part taken on its reason, that the
+RFC does not print, or on the section it cites, that prints it.
 
 ```ts
 class ReportFormat
@@ -484,6 +485,14 @@ Its path in the vector, such as `expect.concat[0]`.
 at: string
 ```
 
+#### ReportFormat.cite
+
+The section that prints it, for a cited one.
+
+```ts
+cite: Citation | null
+```
+
 #### ReportFormat.hex
 
 Its bytes, in hex.
@@ -494,7 +503,7 @@ hex: string
 
 #### ReportFormat.reason
 
-Why the RFC does not print it.
+Why the RFC does not print it, or `cites rfc5480 §2.2` for a cited one.
 
 ```ts
 reason: string
@@ -502,11 +511,18 @@ reason: string
 
 ### reportFormats
 
-The format constants of a vector, its arguments' then its expect's.
+The format constants of a vector, its arguments' then its expect's, a
+nested concat's among them.
 
 ```ts
-function reportFormats(k: Clause): ReportFormat[]
+function reportFormats(c: Contract, k: Clause): ReportFormat[]
 ```
+
+<scalar-field name="c" type="Contract" required>
+
+the contract, whose main source a cite with no source names
+
+</scalar-field>
 
 <scalar-field name="k" type="Clause" required>
 
@@ -526,8 +542,14 @@ The bytes a vector takes on the spec's word beside the RFC's, as evidence:
 each format constant, then its tail.
 
 ```ts
-function reportByteParts(k: Clause): string[]
+function reportByteParts(c: Contract, k: Clause): string[]
 ```
+
+<scalar-field name="c" type="Contract" required>
+
+the contract
+
+</scalar-field>
 
 <scalar-field name="k" type="Clause" required>
 

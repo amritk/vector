@@ -1,0 +1,17 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ byte-parts-format-cite-edited · RFC 6979 (Byte parts fixture: a format constant cited to its section) · nish/crypto/p256
+ Status: INVALID
+
+ Gate failures
+  ✘ fidelity sources: source rfc5480 (byte-parts/rfc5480-edited.txt) has SHA-256 8cd3f368df0d2482dd86550924fc5a21b2c3fab808acb3176e3fd80d6407ef67, but the contract pins 593bf29fd0da2ff8b903c3ebf1c9d189a770039159e2ba46a0c3b91355037f26: the source changed, so nothing citing it can be checked
+
+ Requirements
+  ○ R-PUB  §A.2.5 DEFINITION  "public key: U = xG"
+      ○ P256-PUB
+      P256-PUB format expect.concat[0] = 04: cites rfc5480 §2.2
+
+ Warnings
+  ! clauses: no property clauses: the contract checks only the RFC's own vectors
+  ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

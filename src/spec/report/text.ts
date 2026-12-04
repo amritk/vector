@@ -92,7 +92,7 @@ export const reportText = (ctx: CheckContext, report: CheckReport): string => {
         out.push(`      ${ev.join("  ")}`)
       }
       for (const k of reportCovering(c, req.id)) {
-        for (const b of reportByteParts(k)) {
+        for (const b of reportByteParts(c, k)) {
           out.push(`      ${k.id} ${reportSafe(b, REPORT_CAP)}`)
         }
       }

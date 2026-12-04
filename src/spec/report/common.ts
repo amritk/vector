@@ -6,7 +6,7 @@
 
 import { splitWhitespace } from "nish/text"
 import { CheckContext, CheckNote, CheckReport, CheckSampleStat, CheckSourceRun, checkSamplesOf } from "../check"
-import { Clause, ClauseKind, Contract, Literal, LitKind, VectorSourceKind } from "../contract/types"
+import { Citation, Clause, ClauseKind, Contract, Literal, LitKind, VectorSourceKind } from "../contract/types"
 import { gateResultApart } from "../gates/provenance"
 import { gateRunCommands } from "../gates/run"
 import { sourceDecls, sourceMainId } from "../source/load"
@@ -277,14 +277,19 @@ export const reportEvidence = (ctx: CheckContext, k: Clause): string => {
   return stat === null ? "property" : `${reportSampleCount(ctx, k.id)} samples (${stat.boundary} boundary)`
 }
 
-/** A format constant of a vector: a concat part the RFC does not print, taken on its reason. */
+/**
+ * A format constant of a vector: a concat part taken on its reason, that the
+ * RFC does not print, or on the section it cites, that prints it.
+ */
 export class ReportFormat {
   /** Its path in the vector, such as `expect.concat[0]`. */
   at: string
   /** Its bytes, in hex. */
   hex: string
-  /** Why the RFC does not print it. */
+  /** Why the RFC does not print it, or `cites rfc5480 §2.2` for a cited one. */
   reason: string
+  /** The section that prints it, for a cited one. */
+  cite: Citation | null = null
   /**
    * Makes a format constant.
    *
@@ -299,33 +304,52 @@ export class ReportFormat {
   }
 }
 
-/** Adds the format parts of `lit`, a value at `at`, to `out`. */
-const reportFormatsIn = (out: ReportFormat[], lit: Literal, at: string): void => {
+/**
+ * Adds the format parts of `lit`, a value at `at`, to `out`, a nested concat's
+ * too. A cite of the main source (`main`, such as `rfc6979`) names it.
+ */
+const reportFormatsIn = (out: ReportFormat[], lit: Literal, at: string, main: string): void => {
   if (lit.kind !== LitKind.Concat) {
     return
   }
   for (let i = 0; i < lit.parts.length; i++) {
-    const f = lit.parts[i].format
+    const part = lit.parts[i]
+    const f = part.format
+    const cite = part.formatCite
     if (f !== null) {
-      out.push(new ReportFormat(`${at}.concat[${i}]`, lit.parts[i].text, f))
+      out.push(new ReportFormat(`${at}.concat[${i}]`, part.text, f))
+    } else if (cite !== null) {
+      const src = cite.source
+      const r = new ReportFormat(
+        `${at}.concat[${i}]`,
+        part.text,
+        `cites ${src === null ? (main.length === 0 ? "RFC" : main) : src} §${cite.section}`,
+      )
+      r.cite = cite
+      out.push(r)
+    } else {
+      reportFormatsIn(out, part, `${at}.concat[${i}]`, main)
     }
   }
 }
 
 /**
- * The format constants of a vector, its arguments' then its expect's.
+ * The format constants of a vector, its arguments' then its expect's, a
+ * nested concat's among them.
  *
+ * @param c the contract, whose main source a cite with no source names
  * @param k the clause
  * @returns each format part, in order; none for a property
  */
-export const reportFormats = (k: Clause): ReportFormat[] => {
+export const reportFormats = (c: Contract, k: Clause): ReportFormat[] => {
   const out: ReportFormat[] = []
+  const main = sourceMainId(c)
   for (let i = 0; i < k.args.length; i++) {
-    reportFormatsIn(out, k.args[i], `args[${i}]`)
+    reportFormatsIn(out, k.args[i], `args[${i}]`, main)
   }
   const e = k.expect
   if (e !== null) {
-    reportFormatsIn(out, e, "expect")
+    reportFormatsIn(out, e, "expect", main)
   }
   return out
 }
@@ -334,13 +358,14 @@ export const reportFormats = (k: Clause): ReportFormat[] => {
  * The bytes a vector takes on the spec's word beside the RFC's, as evidence:
  * each format constant, then its tail.
  *
+ * @param c the contract
  * @param k the clause
  * @returns one line each, such as `format expect.concat[0] = 04: <reason>`
  *   or `tail: expect is the last 16 bytes of the value args[0] is printed in: <reason>`
  */
-export const reportByteParts = (k: Clause): string[] => {
+export const reportByteParts = (c: Contract, k: Clause): string[] => {
   const out: string[] = []
-  for (const f of reportFormats(k)) {
+  for (const f of reportFormats(c, k)) {
     out.push(`format ${f.at} = ${f.hex}: ${f.reason}`)
   }
   const t = k.tail

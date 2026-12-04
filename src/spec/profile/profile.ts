@@ -111,6 +111,9 @@ const PROFILE_STRAY_TRUNCATE: string =
   "this Truncate: paragraph follows no vector table; it must directly follow the vector table or a Tolerance:, Iterate:, Truncate:, Format: or Tail: paragraph, like Truncate: V1 to 128 bits (or to 16 bytes)"
 const PROFILE_FORMAT: string = "Format: "
 const PROFILE_FORMAT_FORM: string = "Format: V1 expect.concat[0] is 04, <why the RFC does not print it>"
+
+/** A Format: paragraph citing the section that prints its constant, for a refusal's hint. */
+const PROFILE_FORMAT_CITED: string = "Format: V1 expect.concat[0] is 04, {{Section 2.2 of RFC5480}}"
 const PROFILE_STRAY_FORMAT: string =
   "this Format: paragraph follows no vector table; it must directly follow the vector table or a Tolerance:, Iterate:, Truncate:, Format: or Tail: paragraph, like Format: V1 expect.concat[0] is 04, <why the RFC does not print it>"
 const PROFILE_TAIL: string = "Tail: "
@@ -2153,23 +2156,91 @@ const profileFormatOf = (v: Clause, path: string): Result<Literal, string> => {
     return Err(`${v.id}'s ${head} has no part ${j}: it has ${parts.length}`)
   }
   for (const q of parts) {
-    if (q.format !== null) {
+    if (q.format !== null || q.formatCite !== null) {
       return Err(`${v.id}'s ${head} has a format part already; a concat has at most one`)
     }
   }
   return Ok(parts[j])
 }
 
+/** A cited Format: paragraph: its xref, and its words with an empty reason. */
+class ProfileFormatCited {
+  /** The citation, `{{Section N of RFCx}}`. */
+  xref: XmlNode
+  /** The words before it, then "". */
+  words: string[]
+  constructor(xref: XmlNode, words: string[]) {
+    this.xref = xref
+    this.words = words
+  }
+}
+
+/**
+ * A cited Format: paragraph's citation and the words before it, the reason
+ * left empty: its reason, after the first ", ", is one xref with a section
+ * and nothing else. null when it is not, so its reason is text, as before
+ * citations: an xref beside other words, or one with no section, included.
+ */
+const profileFormatCited = (c: ProfileContext, p: XmlNode): ProfileFormatCited | null => {
+  const before: XmlNode[] = []
+  let xref: XmlNode | null = null
+  let k = p.first
+  while (k !== null) {
+    if (xref === null && k.name !== "xref") {
+      before.push(k)
+    } else if (xref === null) {
+      xref = k
+    } else if (k.name === "xref" || xmlTrim(xmlPlainText(c.doc.text, k)) !== "") {
+      return null
+    }
+    k = k.next
+  }
+  const head = xmlTrim(xmlPlainTextOfNodes(c.doc.text, before))
+  if (xref === null || xmlAttr(xref, "section") === null || !head.startsWith(PROFILE_FORMAT) || !head.endsWith(",")) {
+    return null
+  }
+  const words = head.substring(PROFILE_FORMAT.length, head.length - 1)
+  if (words.indexOf(", ") >= 0) {
+    return null
+  }
+  const out = split(words, " ").filter((w: string): boolean => w.length > 0)
+  out.push("")
+  return new ProfileFormatCited(xref, out)
+}
+
+/** The section of an RFC a Format: paragraph cites; null when refused. */
+const profileFormatCite = (c: ProfileContext, x: XmlNode): Citation | null => {
+  const n = profileCitedRfc(c, x)
+  if (n < 0) {
+    return null
+  }
+  c.cited.add(n)
+  const cite = new Citation()
+  cite.section = xmlAttr(x, "section") ?? ""
+  if (n !== c.mainRfc) {
+    cite.source = `rfc${n}`
+  }
+  return cite
+}
+
 /**
  * A Format: paragraph, `<id> <path> is <hex>, <reason>`: the concat part at
  * the path is a constant the RFC does not print (SEC1's `04` before a
- * point's coordinates), taken on the reason.
+ * point's coordinates), taken on the reason; or `<id> <path> is <hex>,
+ * {{Section N of RFCx}}`, a constant that section prints, which the gate checks.
  */
 const profileReadFormat = (c: ProfileContext, p: XmlNode, rowIds: Set<string>, read: Map<string, Clause>): void => {
-  const reasoned = profileReasoned(c, p, PROFILE_FORMAT)
+  const cited = profileFormatCited(c, p)
+  const reasoned = cited === null ? profileReasoned(c, p, PROFILE_FORMAT) : cited.words
   const words: string[] = reasoned === null ? [] : reasoned
   if (words.length !== 5 || words[2] !== "is") {
-    profileRefuse(c, p, `a Format: paragraph reads "<id> <path> is <hex>, <reason>": ${PROFILE_FORMAT_FORM}`)
+    profileRefuse(
+      c,
+      p,
+      cited === null
+        ? `a Format: paragraph reads "<id> <path> is <hex>, <reason>": ${PROFILE_FORMAT_FORM}`
+        : `a cited Format: paragraph reads "<id> <path> is <hex>, {{Section N of RFCx}}": ${PROFILE_FORMAT_CITED}`,
+    )
     return
   }
   const id = words[0]
@@ -2198,7 +2269,15 @@ const profileReadFormat = (c: ProfileContext, p: XmlNode, rowIds: Set<string>, r
     profileRefuse(c, p, `${id}'s ${path} is ${part.text === "" ? "empty" : part.text}, not ${hex}`)
     return
   }
-  part.format = reason
+  if (cited === null) {
+    part.format = reason
+  } else {
+    const cite = profileFormatCite(c, cited.xref)
+    if (cite === null) {
+      return
+    }
+    part.formatCite = cite
+  }
   c.formatIds.push(id)
   c.formatPaths.push(path)
   c.formatLocs.push(profileLocOf(p))

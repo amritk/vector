@@ -144,7 +144,7 @@ export const reportMarkdown = (ctx: CheckContext, report: CheckReport): string =
       for (const k of reportCovering(c, req.id)) {
         const tr = k.truncate
         const ev = [reportEvidence(ctx, k)]
-        for (const b of reportByteParts(k)) {
+        for (const b of reportByteParts(c, k)) {
           ev.push(b)
         }
         rows.push(

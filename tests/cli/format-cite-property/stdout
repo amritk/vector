@@ -1,0 +1,8 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ byte-parts-format-cite-property · RFC 6979 (Byte parts fixture: a format constant cited to its section) · nish/crypto/p256
+ Status: INVALID
+
+ Gate failures
+  ✘ shape: clauses[1].assert.args[1].concat[0].formatCite: a cited format constant stands in a vector's args or expect, where it is checked
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run
