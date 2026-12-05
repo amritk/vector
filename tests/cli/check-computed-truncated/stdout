@@ -1,0 +1,18 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ mini-sign · RFC 9993 (Mini Signatures profile) · mini/sign
+ Status: INVALID
+
+ Gate failures
+  ✘ fidelity 3-DIGEST.truncate: the truncation to 1 bytes is not printed in RFC §3 ("Test Vectors")
+  ✘ fidelity 3-DIGEST.expect: the 1-byte expect is only part of a value printed in RFC §3 ("Test Vectors") (under "DIGEST"): a vector uses whole printed values (concat them to join several)
+  ✘ provenance 3-SIGN.args[1]: 3-SIGN calls digest, and no vector citing a source gives its value whole: 3-DIGEST compares only the first 1 bytes of its result, so its expected value is not digest's
+
+ Requirements
+  ○ R-SIGN  §2 MUST  "A signer MUST sign the digest of the message, never the message."
+      ○ 3-DIGEST (first 1 bytes)  ○ 3-SIGN
+
+ Warnings
+  ! clauses: no property clauses: the contract checks only the RFC's own vectors
+  ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

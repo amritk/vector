@@ -260,6 +260,27 @@ const readLiteralKind = (r: ContractReader, v: JsonValue): i32 => {
   return -1
 }
 
+/**
+ * A vector's argument: a literal, or `{"call": name, "args": [literals]}`,
+ * another function called on literals (one level: its arguments are plain).
+ */
+const readArgument = (r: ContractReader, v: JsonValue, at: string): Literal | null => {
+  if (!readIsKind(r, v, JSON_VALUE_OBJECT) || !readHas(r, v, "call")) {
+    return readLiteral(r, v, at)
+  }
+  readObject(r, v, at, ["call", "args"])
+  const name = readRequiredString(r, v, "call", at)
+  const items: JsonValue[] = readArray(r, v, "args", at, true) ?? []
+  const lit = new Literal(LitKind.Call, name)
+  for (let i = 0; i < items.length; i++) {
+    const a = readLiteral(r, items[i], `${at}.args[${i}]`)
+    if (a !== null) {
+      lit.parts.push(a)
+    }
+  }
+  return lit
+}
+
 const readLiteral = (r: ContractReader, v: JsonValue, at: string): Literal | null => {
   if (!readIsKind(r, v, JSON_VALUE_OBJECT)) {
     readFail(r, at, "a literal object")
@@ -879,7 +900,7 @@ const readClause = (r: ContractReader, v: JsonValue, at: string): Clause | null 
     c.call = readRequiredString(r, v, "call", at)
     const args: JsonValue[] = readArray(r, v, "args", at, true) ?? []
     for (let i = 0; i < args.length; i++) {
-      const a = readLiteral(r, args[i], `${at}.args[${i}]`)
+      const a = readArgument(r, args[i], `${at}.args[${i}]`)
       if (a !== null) {
         c.args.push(a)
       }

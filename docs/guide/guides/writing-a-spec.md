@@ -249,6 +249,32 @@ there is.
 A `Truncate:` paragraph anywhere else, or after a table that is not the
 vector table, is refused.
 
+### Computed arguments
+
+An RFC sometimes gives an input as another function's output: "the
+signature of SHA-256("sample")". Write that argument as the call:
+
+```md
+| 3-DIGEST | `digest(MESSAGE = 02)` | `DIGEST = 0c0d` | R-SIGN | {{Section 3 of MINI}} | the digest of the message |
+| 3-SIGN | `sign(KEY = 01, digest(MESSAGE = 02))` | `SIGNATURE = 0e0f` | R-SIGN | {{Section 3 of MINI}} | the message signed through its digest |
+```
+
+(From `tests/fixtures/computed-args/`.)
+
+- The callee is a function of the module under test (not a reference
+  function), with no out buffer, object or projection, and it returns
+  exactly the parameter's type. The parameter is neither optional nor
+  `secret-*`. The call's own arguments are literals of its parameters'
+  types: a call does not nest, and is refused in Expected and in `concat`.
+- `spec check` checks it only when a sibling vector citing a source calls
+  the same function on the same arguments, each computed as the sampler
+  computes it, and expects a value compared whole. A sibling that is
+  truncated, iterated or toleranced, or that expects `null`, does not
+  vouch for it; nor does one on other arguments (`3-SIGN calls digest on
+  other arguments than 3-DIGEST, so no cited value vouches for it`).
+- The generated test calls the function, so a broken `digest` fails both
+  rows.
+
 ### Byte parts
 
 A vector's values are whole printed values. Two paragraphs, in the same run
@@ -358,6 +384,7 @@ These are what Call and Expected cells may hold:
 | `22 × 0b`, `22 x 0b`, `IKM = 22 × 0b` | a run of bytes written that many times (`{hex, repeat}`), as RFCs print runs; optionally labelled. `22×0b` also reads. The count is at least 1, the run lowercase hex pairs, and the expansion at most 16777216 bytes. A run that expands past 4096 bytes must be printed with its count on one RFC line, its run quoted or as hex (`"a"` or `61` beside `1000000`); fidelity refuses it otherwise |
 | `[0x11111111 0x01020304]`, `State = [879531e0 c5ecf37d]` | a word array, where the signature takes or returns `u16[]`, `u32[]` or `u64[]`: words of the type's width (4, 8 or 16 lowercase hex digits), one space apart (as bytes are), with `0x` on every word or on none, as the cited section prints them; optionally labelled. Unlabelled `[879531e0 c5ecf37d]` is bytes where the type is `u8[]`. See [What a printed value is](#what-a-printed-value-is) |
 | `concat([00], Key = ff)` | the parts joined, all bytes; one level (`concat` does not nest), at least one part. `‖` is refused. One hex part may be a format constant (see [Byte parts](#byte-parts)) |
+| `sign(KEY = 01, digest(MESSAGE = 02))` | a computed argument: a call of another function of the module, as an argument only (not in Expected, `concat` or another call). See [Computed arguments](#computed-arguments) |
 
 A bare decimal integer (`42`, `-9223372036854775808`) is an int, and an f64
 where the signature takes one; `1.5`, `-2e-3`, `NaN`, `Infinity` and

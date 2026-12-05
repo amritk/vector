@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rfc version="3" docName="draft-mini-sign-00">
+  <front>
+    <title>Mini Signatures profile</title>
+    <keyword>vector-main-RFC9993</keyword>
+  </front>
+  <middle>
+    <section anchor="interface">
+      <name>Interface</name>
+      <sourcecode type="ts-interface"><![CDATA[
+// module: mini/sign
+export function digest(msg: u8[]): u8[]
+export function sign(key: u8[], h: u8[]): u8[]
+]]></sourcecode>
+    </section>
+    <section anchor="signing">
+      <name>Signing</name>
+      <blockquote anchor="R-SIGN">
+        <t>A signer MUST sign the digest of the message, never the message. <xref section="2" sectionFormat="of" target="RFC9993"/></t>
+      </blockquote>
+    </section>
+    <section anchor="vectors">
+      <name>Test Vectors</name>
+      <table>
+        <thead>
+          <tr>
+            <th align="left">Id</th>
+            <th align="left">Call</th>
+            <th align="left">Expected</th>
+            <th align="left">Covers</th>
+            <th align="left">Source</th>
+            <th align="left">Title</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td align="left">3-DIGEST</td>
+            <td align="left"><tt>digest(MESSAGE = 02)</tt></td>
+            <td align="left"><tt>DIGEST = 0c0d</tt></td>
+            <td align="left">R-SIGN</td>
+            <td align="left"><xref section="3" sectionFormat="of" target="RFC9993"/></td>
+            <td align="left">the digest of the message</td>
+          </tr>
+          <tr>
+            <td align="left">3-SIGN</td>
+            <td align="left"><tt>sign(KEY = 01, digest(MESSAGE = 02))</tt></td>
+            <td align="left"><tt>SIGNATURE = 0e0f</tt></td>
+            <td align="left">R-SIGN</td>
+            <td align="left"><xref section="3" sectionFormat="of" target="RFC9993"/></td>
+            <td align="left">the signature over the digest</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </middle>
+  <back>
+    <references>
+      <name>Normative References</name>
+      <reference anchor="RFC9993"><front><title>Mini Signatures</title></front><seriesInfo name="RFC" value="9993"/></reference>
+    </references>
+  </back>
+</rfc>

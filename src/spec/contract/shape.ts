@@ -339,6 +339,13 @@ const shapeLiteral = (s: ShapeContext, lit: Literal, at: string, part: boolean):
     }
   } else if (lit.kind === LitKind.F64) {
     shapeF64Literal(s, lit, at)
+  } else if (lit.kind === LitKind.Call) {
+    if (!charsIsIdent(lit.text)) {
+      shapeFail(s, `${at}.call`, "a function name")
+    }
+    for (let i = 0; i < lit.parts.length; i++) {
+      shapeLiteral(s, lit.parts[i], `${at}.args[${i}]`, false)
+    }
   } else if (lit.kind === LitKind.Concat) {
     const parts = lit.parts
     let formats = 0

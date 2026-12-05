@@ -311,6 +311,24 @@ const emitGoLitArg = (lit: Literal, ty: string): string => {
   return emitGoLiteral(lit, t)
 }
 
+/** A vector's argument where a value of type `ty` goes: a computed one calls its function on its own arguments. */
+const emitGoVecArg = (ctx: EmitGoContext, lit: Literal, ty: string): string => {
+  if (lit.kind !== LitKind.Call) {
+    return emitGoLitArg(lit, ty)
+  }
+  const g = emitGoFn(ctx, lit.text)
+  if (g === null) {
+    ctx.errors.push(`no function ${lit.text} for a computed argument`)
+    return ""
+  }
+  const inner: string[] = []
+  const params = g.params
+  for (let j = 0; j < lit.parts.length && j < params.length; j++) {
+    inner.push(emitGoLitArg(lit.parts[j], params[j].type))
+  }
+  return emitGoCall(ctx, g, inner)
+}
+
 const emitGoTypeOf = (ctx: EmitGoContext, e: Expr): string => {
   const errors: string[] = []
   return emitGoVt(typeOf(e, ctx.env, "", errors) ?? "null")
@@ -617,7 +635,7 @@ const emitGoVector = (ctx: EmitGoContext, k: Clause): string => {
   const args: string[] = []
   const params = sig.params
   for (let i = 0; i < k.args.length && i < params.length; i++) {
-    args.push(emitGoLitArg(k.args[i], params[i].type))
+    args.push(emitGoVecArg(ctx, k.args[i], params[i].type))
   }
   const steps: string[] = it === null ? [] : emitGoIterate(ctx, k, sig, args, name)
   const call = it === null ? emitGoCall(ctx, sig, args) : "it_r"

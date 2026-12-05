@@ -4,7 +4,9 @@
  * bool the vector expects. A `command` source must have printed it: until the
  * commands are run (`--run-sources`) the value is reported as unverified,
  * never as passed, and a command that failed or printed something else is a
- * finding. A `cite` source is the fidelity gate's.
+ * finding. A `cite` source is the fidelity gate's. A computed argument, a
+ * call of another function in a vector's Call cell, needs a sibling vector
+ * citing that call's value whole (`gateComputedArg`).
  */
 
 import { CheckContext, CheckSourceRun } from "../check"
@@ -12,7 +14,7 @@ import { Citation, Clause, ClauseKind, Contract, VectorSourceKind } from "../con
 import { SourceSet, sourceFind, sourceMainId } from "../source/load"
 import { RfcSection, rfcSection } from "../source/rfc"
 import { gateCitedSection, gateCiteLabel, gatePlace, gateSources } from "./cite"
-import { gateDerivedResult } from "./derive"
+import { gateComputedArg, gateDerivedResult } from "./derive"
 import { gateIssue, gateWarn } from "./note"
 import { gateResultWord, gateStatesResult } from "./result"
 
@@ -125,7 +127,16 @@ export const gateProvenance = (ctx: CheckContext): string[] => {
   const g = GATE_PROVENANCE
   for (const k of ctx.contract.clauses) {
     const s = k.source
-    if (k.kind !== ClauseKind.Vector || s === null) {
+    if (k.kind !== ClauseKind.Vector) {
+      continue
+    }
+    for (let i = 0; i < k.args.length; i++) {
+      const why = gateComputedArg(ctx.contract.clauses, k, k.args[i])
+      if (why !== null) {
+        gateIssue(ctx, out, g, `${k.id}.args[${i}]`, why)
+      }
+    }
+    if (s === null) {
       continue
     }
     if (s.kind === VectorSourceKind.Spec) {

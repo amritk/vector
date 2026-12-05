@@ -1,0 +1,112 @@
+{
+  "$schema": "../../../../schemas/rfc-contract.json",
+  "contract": "mini-sign",
+  "source": {
+    "rfc": 9993,
+    "title": "Mini Signatures profile",
+    "sha256": "affa999d4cac9bee19a45fc882f89148193e1ebf1c50bffdc38c2b18b6f4fe6c"
+  },
+  "sources": [
+    {
+      "id": "rfc9993",
+      "rfc": 9993,
+      "file": "rfcs/rfc9993.txt",
+      "sha256": "affa999d4cac9bee19a45fc882f89148193e1ebf1c50bffdc38c2b18b6f4fe6c"
+    }
+  ],
+  "target": {
+    "module": "mini/sign"
+  },
+  "requirements": [
+    {
+      "id": "R-SIGN",
+      "section": "2",
+      "level": "MUST",
+      "quote": "A signer MUST sign the digest of the message, never the message."
+    }
+  ],
+  "functions": [
+    {
+      "name": "digest",
+      "params": [
+        {
+          "name": "msg",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes"
+    },
+    {
+      "name": "sign",
+      "params": [
+        {
+          "name": "key",
+          "type": "bytes"
+        },
+        {
+          "name": "h",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "3-DIGEST",
+      "title": "the digest of the message",
+      "covers": [
+        "R-SIGN"
+      ],
+      "source": {
+        "cite": {
+          "section": "3"
+        }
+      },
+      "call": "digest",
+      "args": [
+        {
+          "hex": "02",
+          "label": "MESSAGE"
+        }
+      ],
+      "expect": {
+        "hex": "0c0d",
+        "label": "DIGEST"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "3-SIGN",
+      "title": "the signature over the digest",
+      "covers": [
+        "R-SIGN"
+      ],
+      "source": {
+        "cite": {
+          "section": "3"
+        }
+      },
+      "call": "sign",
+      "args": [
+        {
+          "hex": "01",
+          "label": "KEY"
+        },
+        {
+          "call": "digest",
+          "args": [
+            {
+              "hex": "03"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "hex": "0e0f",
+        "label": "SIGNATURE"
+      }
+    }
+  ]
+}

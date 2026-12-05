@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/computed-args/contracts/mini-sign.json --package mini=tests/fixtures/computed-args/broken/nish/mini --nish-root .nish

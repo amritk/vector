@@ -1,0 +1,1 @@
+vector spec check tests/fixtures/computed-args/contracts/mini-sign.json --spec tests/fixtures/computed-args/rfcs/rfc9993.txt

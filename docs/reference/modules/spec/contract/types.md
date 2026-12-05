@@ -71,6 +71,14 @@ Opened by `bool`: true or false.
 
 </scalar-field>
 
+<scalar-field name="Call" type="11">
+
+Opened by `call`, a vector's argument only: another function of the
+contract called on literals, `text` its name and `parts` its arguments.
+It stands for that call's value, which a sibling vector must cite.
+
+</scalar-field>
+
 <scalar-field name="Concat" type="7">
 
 Opened by `concat`: the parts joined.

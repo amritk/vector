@@ -1,0 +1,29 @@
+Independent Submission                                        V. Authors
+Request for Comments: 9993                                        vector
+Category: Informational                                    December 2026
+
+
+                        Mini Signatures in Text
+
+1.  Introduction
+
+   A mini signature signs the digest of a message with a key.
+
+2.  Signing
+
+   A signer MUST sign the digest of the message, never the message.
+
+3.  Test Vectors
+
+   MESSAGE = 02
+   DIGEST = 0c0d
+
+   KEY = 01
+   SIGNATURE = 0e0f
+
+
+
+
+
+Authors                       Informational                     [Page 1]
+

@@ -25,6 +25,7 @@ Generated from [src/spec/gates/derive.ts](https://github.com/amritk/vector/blob/
 ## Exports
 
 - [`gateDerivedResult`](#gatederivedresult)
+- [`gateComputedArg`](#gatecomputedarg)
 
 ## Declarations
 
@@ -56,6 +57,49 @@ the ids of the requirements of the main source quoted from the result's section
 <scalar-field name="k" type="Clause" required>
 
 the vector
+
+</scalar-field>
+
+<scalar-field name="returns" type="string | null">
+
+why not, or null
+
+</scalar-field>
+
+### gateComputedArg
+
+Why a computed argument, a call of another function written as a vector's
+argument (`sha256("sample")`), is not checked, or null when it is. It is
+checked when a sibling vector, one with a cited source, calls the same
+function on the same arguments (each computed as the sampler computes it)
+and expects a value compared whole: not truncated, iterated or toleranced,
+and not null, since unwrap of null fails and so is never the call's value.
+The emitted test calls the function, so that sibling's check is what
+vouches for the argument.
+
+```ts
+function gateComputedArg(
+  clauses: Clause[],
+  k: Clause,
+  lit: Literal,
+): string | null
+```
+
+<scalar-field name="clauses" type="Clause[]" required>
+
+every clause of the contract
+
+</scalar-field>
+
+<scalar-field name="k" type="Clause" required>
+
+the vector whose argument it is
+
+</scalar-field>
+
+<scalar-field name="lit" type="Literal" required>
+
+the argument; a literal of any other kind is not computed
 
 </scalar-field>
 

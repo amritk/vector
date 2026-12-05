@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/computed-args/contracts/mini-sign.json --lang typescript --package mini=tests/fixtures/computed-args/broken/typescript/mini

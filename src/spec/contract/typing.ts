@@ -142,7 +142,8 @@ export const typeOfInt = (value: string): string | null => {
 
 /**
  * The type a literal stands for: bytes for hex, ascii and concat; an int's
- * own type (i64 when none holds it, which `typeOf` reports).
+ * own type (i64 when none holds it, which `typeOf` reports); a computed
+ * argument, which only its callee's signature types, `name(...)`.
  *
  * @param lit the literal
  * @returns its type, `null` for a null literal
@@ -164,6 +165,9 @@ export const typeOfLiteral = (lit: Literal): string => {
   }
   if (typesIsWords(k)) {
     return typesWordsKey(k)
+  }
+  if (k === LitKind.Call) {
+    return `${lit.text}(...)`
   }
   return k === LitKind.Bool ? "bool" : "null"
 }

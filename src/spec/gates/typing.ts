@@ -14,6 +14,7 @@ import {
   vocabIntMax,
   vocabIntMin,
   vocabIsIntType,
+  vocabIsOptional,
   vocabIsWordType,
   vocabValueType,
 } from "../contract/vocab"
@@ -45,6 +46,45 @@ const gateTypingFn = (fns: FnSig[], name: string): FnSig | null => {
   return null
 }
 
+/**
+ * The typing errors of a computed argument: a call of a plain function of
+ * the module under test, returning the parameter's signature type `want`
+ * (neither optional nor secret), on literals of its own parameters' types.
+ */
+const gateTypingCallArg = (arg: Literal, at: string, want: string, fns: FnSig[], errors: string[]): void => {
+  const sig = gateTypingFn(fns, arg.text)
+  if (sig === null) {
+    errors.push(`${at}: unknown function "${arg.text}"`)
+    return
+  }
+  if (sig.module !== null) {
+    errors.push(`${at}: ${sig.name} is a reference function; a computed argument calls the module under test`)
+  }
+  if (sig.out !== null || sig.objects !== null || sig.project !== null) {
+    errors.push(`${at}: ${sig.name} writes an out-buffer, makes an object or projects one`)
+  }
+  if (sig.returns !== want) {
+    errors.push(`${at}: ${sig.name} returns ${sig.returns}, and the parameter wants ${want}`)
+  } else if (vocabIsOptional(want) || want.startsWith("secret")) {
+    errors.push(`${at}: a computed argument fills a plain parameter, not ${want}`)
+  }
+  if (arg.parts.length !== sig.params.length) {
+    errors.push(`${at}: ${sig.name} takes ${sig.params.length} argument(s), got ${arg.parts.length}`)
+  }
+  const params = sig.params
+  for (let j = 0; j < arg.parts.length; j++) {
+    if (j < 0 || j >= params.length) {
+      break
+    }
+    const p = params[j]
+    const pw = vocabValueType(p.type)
+    const inner = arg.parts[j]
+    if (inner.kind === LitKind.Call || !typeLiteralFits(inner, pw)) {
+      errors.push(`${at}.args[${j}]: ${sig.name}(${p.name}) wants ${pw}, got ${gateMisfit(inner, pw)}`)
+    }
+  }
+}
+
 /** The typing errors of one vector. */
 const gateTypingVector = (k: Clause, fns: FnSig[], errors: string[]): void => {
   const sig = gateTypingFn(fns, k.call)
@@ -60,7 +100,10 @@ const gateTypingVector = (k: Clause, fns: FnSig[], errors: string[]): void => {
   for (let i = 0; i < k.args.length && i < params.length; i++) {
     const p = params[i]
     const want = vocabValueType(p.type)
-    if (!typeLiteralFits(k.args[i], want)) {
+    const arg = k.args[i]
+    if (arg.kind === LitKind.Call) {
+      gateTypingCallArg(arg, `args[${i}]`, p.type, fns, errors)
+    } else if (!typeLiteralFits(arg, want)) {
       errors.push(`args[${i}]: ${k.call}(${p.name}) wants ${want}, got ${gateMisfit(k.args[i], want)}`)
     }
   }

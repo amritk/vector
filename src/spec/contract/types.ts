@@ -30,6 +30,12 @@ export enum LitKind {
   Words32 = 9,
   /** Opened by `words64`: 64-bit words as printed, 16 hex digits each. */
   Words64 = 10,
+  /**
+   * Opened by `call`, a vector's argument only: another function of the
+   * contract called on literals, `text` its name and `parts` its arguments.
+   * It stands for that call's value, which a sibling vector must cite.
+   */
+  Call = 11,
 }
 
 /** A literal value: bytes, words, text, a number, a boolean, null, or a concatenation. */

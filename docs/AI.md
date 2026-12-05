@@ -1,7 +1,6 @@
 # Using vector: the rules card
 
-What an agent needs before it runs vector, as rules, traps
-first. It is a digest: where it disagrees with the [guide](guide/index.md)
+What an agent needs before it runs vector, traps first. It is a digest: where it disagrees with the [guide](guide/index.md)
 or the [command-line reference](reference/command-line.md), they win.
 
 vector does two things, and no model is involved in either:
@@ -20,11 +19,9 @@ vector does two things, and no model is involved in either:
 2. **Only `PROVEN` passes `verify`.** `REFUTED`, `UNKNOWN`, `INVALID` and
    `ERROR` all exit 1. Exit 2 is bad usage, an unreadable file, an unwritable
    `--emit` file, or `MISMATCH`: a vector bug, not a
-   refusal. Never present code a run did
-   not prove. See
+   refusal. Never present code a run did not prove. See
    [Proving a function](guide/guides/proving.md#the-verdicts).
-3. **`diff` exits 2 for `INVALID` and `ERROR`**, not 1 as `verify` does.
-   So does `MISMATCH`.
+3. **`diff` exits 2 for `INVALID`, `ERROR` and `MISMATCH`**, not 1 as `verify` does.
    `EQUIVALENT` exits 0; `DIFFERENT` and `UNDECIDED` exit 1. `UNDECIDED` is not equivalent. See
    [Exit codes](guide/guides/exit-codes.md#by-command).
 4. **The proof is over exact rationals, and an `Int` is unbounded there.**
@@ -73,8 +70,7 @@ vector does two things, and no model is involved in either:
   checkout that built the binary, then on `PATH`. See [Finding z3](guide/guides/exit-codes.md#finding-z3).
 - **The files.** A spec plan holds the axioms and the units, and a program
   holds one expression per unit, with `requires` and `ensures` clauses. Each
-  clause is tagged with the axiom it enforces, and every axiom must be
-  enforced. Their shapes are in [File formats](guide/guides/file-formats.md),
+  clause names the axiom it enforces; every axiom needs one. Their shapes are in [File formats](guide/guides/file-formats.md),
   [spec plan](reference/formats/spec-plan.md) and
   [program](reference/formats/program.md).
 - **The repair loop.** Read `feedback` and `items[]`, and change only what
@@ -85,8 +81,9 @@ vector does two things, and no model is involved in either:
 - **A contract's gates.** `spec check` wants quotes in their section,
   MUST and SHALL tested or excluded, values whole and named (or a
   `Format:` part, by reason or cite, or `Tail:`), one case per vector (`= hex` lines, call
-  labels in order, `With …:` headings, rounds, sentence/row), and a run
-  over 4096 bytes on one line with its count.
+  labels in order, `With …:` headings, rounds, sentence/row), a run
+  over 4096 bytes on one line with its count, and a call argument
+  (`sign(k, digest(m))`) whole in a cited `digest(m)` vector.
   See [The gates](guide/guides/spec-to-contract.md#the-gates).
 - **Module paths.** Two or more `/`-split segments, each
   `[a-z][a-z0-9_]*(-[a-z0-9][a-z0-9_]*)*`. See [Modules and names](guide/guides/writing-a-spec.md#modules-and-names).
@@ -97,8 +94,7 @@ vector does two things, and no model is involved in either:
 ## Known limits
 
 - `verify` handles 1 to 4 layered functions over `Real`, `Int` and `Bool`.
-  Its expressions are numbers, booleans, variables, unary and binary
-  operators, `ite`, and calls.
+  Its expressions: numbers, booleans, variables, operators, `ite`, calls.
 - A function calls only those layered below it: no recursion.
 - Strings, arrays, IO, loops, state and data structures do not fit: offer to
   verify the numeric core alone.
