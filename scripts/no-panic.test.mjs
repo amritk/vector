@@ -99,7 +99,7 @@ const report = (...panics) => ({
   functions: [{ name: "f", module: "src/b.ts", line: 1, panics }],
 });
 
-test("reportSites leaves out OOM, proven and allowed unchecked sites, and keeps every other", () => {
+test("reportSites leaves out OOM, proven, and allowed unchecked and map-seed sites, and keeps every other", () => {
   const rows = [
     [{ kind: "oom", line: 2, column: 1, allowed: true }, false],
     [{ kind: "oom", line: 2, column: 1 }, false],
@@ -113,6 +113,11 @@ test("reportSites leaves out OOM, proven and allowed unchecked sites, and keeps 
     [{ kind: "unchecked", line: 6, column: 3 }, true],
     [{ kind: "unchecked", line: 6, column: 3, allowed: "yes" }, true],
     [{ kind: "index", line: 6, column: 3, allowed: true }, true],
+    [{ kind: "map-seed", line: 114, column: 13, allowed: true }, false],
+    [{ kind: "map-seed", line: 114, column: 13, allowed: false }, true],
+    [{ kind: "map-seed", line: 114, column: 13 }, true],
+    [{ kind: "map-seed", line: 114, column: 13, allowed: "yes" }, true],
+    [{ kind: "misuse", line: 8, column: 5, allowed: true }, true],
   ];
   for (const [p, kept] of rows) {
     const sites = reportSites(report(p));

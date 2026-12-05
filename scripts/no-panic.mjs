@@ -82,6 +82,13 @@ const FIXTURE_PACKAGES = new Map([
 const STD_PANICS = new Map([["adler32Update", "std/compress/checksum.ts"]]);
 
 /**
+ * The report kinds whose `allowed: true` vector accepts, as nish's default
+ * rule does: `unchecked` and `map-seed`. `misuse` (a `nish:panic` call) is
+ * left out, so vector's own code stays free of one.
+ */
+const ALLOWED_KINDS = new Set(["unchecked", "map-seed"]);
+
+/**
  * The std function a refusal diagnostic's call is to, when it is one of
  * `STD_PANICS` and the site it reaches is in that function's std file; null
  * otherwise.
@@ -140,16 +147,18 @@ export const refusalSite = (d) => {
 /**
  * The sites an --emit-panics report (its parsed JSON) leaves unproven, other
  * than out of memory, as `{ file, line, column, kind }`. A site counts as
- * proven only when the report says `proven: true`. `allowed: true` passes an
- * `unchecked` site alone: an `uncheckedGet` or `uncheckedSet` written at the
- * site, which the default rule accepts; on any other kind it relaxes nothing.
+ * proven only when the report says `proven: true`. `allowed: true` passes two
+ * kinds alone: `unchecked`, an `uncheckedGet` or `uncheckedSet` written at the
+ * site, and `map-seed`, the `Map`/`Set` hash secret drawn before `main` (nish
+ * 0.55.0 and later), which fails closed at startup where no caller can answer
+ * it. On any other kind, `misuse` included, it relaxes nothing.
  */
 export const reportSites = (report) => {
   const out = [];
   for (const f of report?.functions ?? []) {
     for (const p of f.panics ?? []) {
       if (p.kind === "oom" || p.proven === true) continue;
-      if (p.kind === "unchecked" && p.allowed === true) continue;
+      if (ALLOWED_KINDS.has(p.kind) && p.allowed === true) continue;
       out.push({
         file: f.module,
         line: p.line,

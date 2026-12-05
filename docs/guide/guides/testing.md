@@ -480,7 +480,9 @@ compiler's relax-panics flag (`npm run allow-panics`) anywhere else under
 `scripts/`, `.github/`, `docs/` or `src/`. `npm run no-panic` builds vector and
 every test it emits for its own contracts with a compiler you name (`NISH_BIN`,
 default the pin) and its rule unrelaxed, and lists each site as
-`file:line:col kind`; CI's `no-panic` job runs it with the latest nish.
+`file:line:col kind`, but for the kinds the rule allows: out of memory, an
+`unchecked` read and `map-seed`. CI's `no-panic` job runs it with the latest
+nish.
 
 ### Slow vectors
 
