@@ -20,7 +20,7 @@ The 3 JSON Schemas in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 121 source files of `src/`, from their doc comments.
+The 122 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -104,6 +104,7 @@ The 121 source files of `src/`, from their doc comments.
 | [`spec/gates/coverage`](modules/spec/gates/coverage.md) | every binding requirement is checked by some clause, and every clause checks the module under test. |
 | [`spec/gates/derive`](modules/spec/gates/derive.md) | the derived rule for a vector whose inputs are cited to one section of the main RFC and whose null, true or false result to another. |
 | [`spec/gates/domain`](modules/spec/gates/domain.md) | every property's domain is inhabited, and its inputs are chosen. |
+| [`spec/gates/exchange`](modules/spec/gates/exchange.md) | Example exchanges as RFC 5802 section 5 and RFC 7677 section 3 print them: a paragraph whose last sentence introduces the example, then, after only blank lines, a transcript of messages, each opening with its sender's one-letter label (`C: n,,n=user`, `S: r=...`). |
 | [`spec/gates/fidelity`](modules/spec/gates/fidelity.md) | the contract says what its sources say. |
 | [`spec/gates/ids`](modules/spec/gates/ids.md) | the ids gate: every requirement, function and clause id is unique, so a citation or a call names exactly one thing. |
 | [`spec/gates/note`](modules/spec/gates/note.md) | how a gate records what it found. |

@@ -5,29 +5,19 @@
 
 import { sha256 } from "nish/crypto/sha256"
 
-const bytesHex = (bytes: u8[]): string => {
-  const digits = "0123456789abcdef"
-  const out: u8[] = new Array<u8>(bytes.length * 2)
-  for (let i = 0; i < bytes.length; i++) {
-    out[i * 2] = toU8(digits.charCodeAt(toI32(bytes[i] >> 4)))
-    out[i * 2 + 1] = toU8(digits.charCodeAt(toI32(bytes[i] & 15)))
-  }
-  return String.fromBytes(out, 0, toI32(out.length))
-}
-
 /**
  * The SHA-256 of some bytes, wrongly short of their last 64.
  *
  * @param data the bytes to hash
- * @returns the digest as lowercase hex
+ * @returns the 32-byte digest
  */
-export const sha256Bytes = (data: u8[]): string => {
+export const sha256Bytes = (data: u8[]): u8[] => {
   if (data.length <= 64) {
-    return bytesHex(sha256(data))
+    return sha256(data)
   }
   const cut: u8[] = []
   for (let i = 0; i < data.length - 64; i++) {
     cut.push(data[i])
   }
-  return bytesHex(sha256(cut))
+  return sha256(cut)
 }

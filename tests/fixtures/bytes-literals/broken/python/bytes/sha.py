@@ -9,4 +9,4 @@ def sha256_bytes(data):
     data = bytes(data)
     if len(data) > 64:
         data = data[:-64]
-    return hashlib.sha256(data).hexdigest()
+    return hashlib.sha256(data).digest()

@@ -1,0 +1,19 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ sha256-edited · RFC 6234 (US Secure Hash Algorithms (SHA and SHA-based HMAC and HKDF)) · bytes/sha
+ Status: INVALID
+
+ Gate failures
+  ✘ fidelity sources: source rfc6234 (contracts/rfc6234-edited.txt) has SHA-256 daa5bb5496b07b33eaa0682f8598398702381c7ef576b2e68aff48a5f33c9b40, but the contract pins 8f39f02a57bfd1da15634706724a585766e6223f77ecdaf243cad16cd3a1aa1b: the source changed, so nothing citing it can be checked
+
+ Requirements
+  ○ R-DIGEST  §6.2 DEFINITION  "SHA-224 and SHA-256 perform identical processing on message blo…"
+      ○ TEST3
+
+ Not tested, by decision
+  §8.1.1 "IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS B…" — the source code's license disclaimer, not a requirement on SHA-256
+
+ Warnings
+  ! clauses: no property clauses: the contract checks only the RFC's own vectors
+  ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

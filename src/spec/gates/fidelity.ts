@@ -63,6 +63,7 @@ import {
   rfcWithHeadings,
 } from "../source/rfc"
 import { gateArgsAt, gateCitedSection, gatePlace, gateQuoteMissing, gateSources } from "./cite"
+import { gateExchanges } from "./exchange"
 import { gateIssue, gateWarn } from "./note"
 import { gateResultWord, gateStatesResult } from "./result"
 import {
@@ -836,7 +837,7 @@ const gateLitCheck = (l: GateLits, lit: Literal, at: string): void => {
         l,
         at,
         l.text.indexOf(s) >= 0
-          ? `the string ${json} is only part of a longer value in ${l.inSection}: it must be printed whole (in quotes, on a line of its own, or ending a line after "=" or ":")`
+          ? `the string ${json} is only part of a longer value in ${l.inSection}: it must be printed whole (in quotes, on a line of its own, ending a line after "=" or ":", or as a "name=value," attribute)`
           : `the string ${json} is not printed in ${l.inSection}`,
       )
     }
@@ -1408,7 +1409,7 @@ const gateOneTestCase = (l: GateLits, args: i32, sec: RfcSection): void => {
     const prose: GateProsePairing | null = shared ? null : gateProsePair(l)
     if (prose !== null && prose.twice.length > 0) {
       gateNote(l, id, gateProseTwice(l, prose), false)
-    } else if (prose !== null && !prose.pairs) {
+    } else if (prose !== null && !prose.pairs && !gateExchangePair(l, texts)) {
       gateNote(
         l,
         id,
@@ -2411,6 +2412,45 @@ const gateProsePair = (l: GateLits): GateProsePairing => {
     }
   }
   return out
+}
+
+/**
+ * Whether text values are one example exchange (gateExchanges): each printed
+ * whole only once in the section, some in the last sentence of the paragraph
+ * introducing the exchange (gateProseCount), at least one, and the rest in
+ * its transcript.
+ */
+const gateExchangePair = (l: GateLits, texts: GateBound[]): boolean => {
+  for (const ex of gateExchanges(l.sec)) {
+    const says = gateProseExamples(new GateProseParagraph(ex.intro, false))
+    const k = toI32(toI64(says.length) - toI64(1))
+    if (!(k >= 0 && k < says.length)) {
+      continue
+    }
+    const last = says[k]
+    let told = 0
+    for (const b of texts) {
+      if (gateTextStarts(l.lines, b.text).length !== 1) {
+        told = -1
+        break
+      }
+      // Printed once in the section, so at most once in the sentence.
+      if (gateProseCount(b, last) > 0) {
+        told = gateFidPlus(told, 1)
+        continue
+      }
+      const at = gateBoundPlaces(b).map((k: i32): i32 => gateSecLine(l, k))
+      if (!at.every((x: i32): boolean => x >= ex.first && x <= ex.last)) {
+        told = -1
+        break
+      }
+    }
+    // Were every value told, the sentence alone would pair them.
+    if (told > 0) {
+      return true
+    }
+  }
+  return false
 }
 
 /** The refusal of values one prose example pairs but its paragraph prints again: nothing says which printing is the case's. */

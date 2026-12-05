@@ -716,7 +716,10 @@ class RfcHexReader {
   callLine: i32 = -1
   /** How many lines `call` spans. */
   callSpan: i32 = 0
+  /** The current value is a C string literal that ended its line, so a literal opening the next line goes on with it. */
+  quoteOpen: boolean
   constructor() {
+    this.quoteOpen = false
     this.values = []
     this.unvalued = []
     this.call = ""
@@ -1231,6 +1234,144 @@ const rfcHexText = (r: RfcHexReader, line: string): void => {
   }
 }
 
+/** The hex a line of C prints in double-quoted string literals (rfcQuotedHex). */
+class RfcQuotedLine {
+  /** Each run of adjacent hex literals, joined as C joins them, as printed. */
+  groups: string[]
+  /** The first run is the first thing on the line. */
+  opens: boolean
+  /** The last run is the last thing on the line. */
+  closes: boolean
+  constructor() {
+    this.groups = []
+    this.opens = false
+    this.closes = false
+  }
+}
+
+/** Whether every byte of `s` from `from` to `to` is a blank. */
+const rfcBlankBetween = (s: string, from: i32, to: i32): boolean => {
+  for (let i = from; i < to && i < s.length; i++) {
+    if (i >= 0 && !rfcIsBlank(s.charCodeAt(i))) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
+ * The hex a line of C source prints in double-quoted string literals, as
+ * RFC 6234 prints a digest (`0, 0, "CDC76E5C9914FB92"`): literals separated
+ * by blanks alone are one value, as C joins them, and a run is read only
+ * when each literal is hex digits alone and the run is whole bytes. A run
+ * holding any other literal (`"abc"`, `"a"`), an unclosed literal, or a
+ * line with no literal gives nothing, and so does a line where anything but
+ * blanks and `,;})` follows a literal outside literals: that is prose
+ * quoting a string (`returns "00ff". See [1].`), not C.
+ *
+ * @param line the line
+ * @returns the runs and whether they open and close the line; null when there are none
+ */
+const rfcQuotedHex = (line: string): RfcQuotedLine | null => {
+  const out = new RfcQuotedLine()
+  const t = trimEnd(line)
+  let first = 0
+  while (first < t.length && rfcIsBlank(t.charCodeAt(first))) {
+    first++
+  }
+  let run = ""
+  let runHex = false
+  let runStart = -1
+  let runEnd = -1
+  // The open literal's opening quote, or -1 outside one.
+  let open = -1
+  let escaped = false
+  let skip = false
+  for (let j = 0; j < t.length; j++) {
+    const c = t.charCodeAt(j)
+    if (open < 0) {
+      if (c === 34) {
+        open = j
+        escaped = false
+      } else if (runStart >= 0 && !rfcIsBlank(c) && !rfcQuotedPunct(c)) {
+        // Prose after a literal (`returns "00ff". See [1].`): a quoted string, not C.
+        return null
+      }
+      continue
+    }
+    if (skip) {
+      skip = false
+      continue
+    }
+    if (c === 92) {
+      escaped = true
+      skip = true
+      continue
+    }
+    if (c !== 34) {
+      continue
+    }
+    const lit = t.substring(toI32(toU32(open) + 1), j)
+    const hex = !escaped && rfcAllHex(lit, false)
+    if (runStart >= 0 && rfcBlankBetween(t, runEnd, open)) {
+      run = `${run}${lit}`
+      runHex = runHex && hex
+    } else {
+      rfcQuotedKeep(out, run, runHex, runStart === first)
+      run = lit
+      runHex = hex
+      runStart = open
+    }
+    runEnd = j + 1
+    open = -1
+  }
+  if (rfcQuotedKeep(out, run, runHex, runStart === first)) {
+    out.closes = runEnd === t.length
+  }
+  return out.groups.length > 0 ? out : null
+}
+
+/** Whether a byte may follow a literal in a C line: `,`, `;`, `}` or `)`. */
+const rfcQuotedPunct = (c: i32): boolean => c === 44 || c === 59 || c === 125 || c === 41
+
+/** Keeps a run of rfcQuotedHex when it is whole bytes of hex; true when kept. */
+const rfcQuotedKeep = (out: RfcQuotedLine, run: string, hex: boolean, opens: boolean): boolean => {
+  if (!hex || run.length % 2 !== 0) {
+    return false
+  }
+  if (out.groups.length === 0) {
+    out.opens = opens
+  }
+  out.groups.push(run)
+  return true
+}
+
+/**
+ * Reads a line of C string literals (rfcQuotedHex): a run opening the line
+ * goes on with a run that closed the line above, as C joins adjacent
+ * literals across lines; any other run is a value of its own.
+ */
+const rfcHexQuoted = (r: RfcHexReader, q: RfcQuotedLine, open: boolean): void => {
+  r.stmt = null
+  r.call = ""
+  for (let k = 0; k < q.groups.length; k++) {
+    const g = rfcLower(q.groups[k])
+    if (k === 0 && open && q.opens) {
+      r.cur = `${r.cur}${g}`
+      r.bareOnly = r.bareOnly && rfcAllDigits(g)
+      continue
+    }
+    rfcHexFlush(r)
+    r.pending = null
+    rfcHexStart(r, null, rfcAllDigits(g))
+    r.cur = g
+  }
+  if (!q.closes) {
+    rfcHexFlush(r)
+  }
+  r.quoteOpen = q.closes
+}
+
 /** Reads a section's values and the names printed with none (rfcHexValues). */
 const rfcHexRead = (sec: RfcSection): RfcHexReader => {
   const r = new RfcHexReader()
@@ -1238,6 +1379,17 @@ const rfcHexRead = (sec: RfcSection): RfcHexReader => {
     r.at = i
     const line = rfcDropAside(sec.lines[i])
     if (trim(line).length === 0) {
+      continue
+    }
+    const quoted = rfcQuotedHex(line)
+    const open = r.quoteOpen
+    r.quoteOpen = false
+    if (open && quoted === null) {
+      // A C literal ends where the next line does not open with one.
+      rfcHexFlush(r)
+    }
+    if (quoted !== null) {
+      rfcHexQuoted(r, quoted, open)
       continue
     }
     const dump = rfcDump(line)

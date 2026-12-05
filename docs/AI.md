@@ -17,21 +17,21 @@ vector does two things, and no model is involved in either:
 1. **Read the exit status, never a piped tail.** `vector … | tail` exits
    with `tail`'s status, 0. Run it bare or check `$?`/`PIPESTATUS`.
 2. **Only `PROVEN` passes `verify`.** `REFUTED`, `UNKNOWN`, `INVALID` and
-   `ERROR` all exit 1. Exit 2 is bad usage, an unreadable file, an unwritable
+   `ERROR` all exit 1. Exit 2 is bad usage, an unreadable file or unwritable
    `--emit` file, or `MISMATCH`: a vector bug, not a
    refusal. Never present code a run did not prove. See
    [Proving a function](guide/guides/proving.md#the-verdicts).
-3. **`diff` exits 2 for `INVALID`, `ERROR` and `MISMATCH`**, not 1 as `verify` does.
+3. **`diff` exits 2 for `INVALID`, `ERROR` and `MISMATCH`**, not 1.
    `EQUIVALENT` exits 0; `DIFFERENT` and `UNDECIDED` exit 1. `UNDECIDED` is not equivalent. See
    [Exit codes](guide/guides/exit-codes.md#by-command).
 4. **The proof is over exact rationals, and an `Int` is unbounded there.**
-   The emitted code runs in float64. A float64 gate samples boundary, dense
-   and random inputs; a find makes it `REFUTED`. It
+   The emitted code runs in float64. A float64 gate samples inputs; a find
+   makes it `REFUTED`. It
    proves nothing about float64: prefer inequalities to `==` on `Real`.
 5. **An `Int` `+`, `-` or `*` that may leave ±(2^53−1) is an `Int overflow`,
    and the run is `REFUTED`**, even when every postcondition holds over the
    integers. Write it so no intermediate grows past its operands, such as
-   `low + (high - low)`, or bound them with `requires`. See
+   `low + (high - low)`, or bound them by `requires`. See
    [Int arithmetic runs in float64](guide/guides/proving.md#int-arithmetic-runs-in-float64).
 6. **`UNKNOWN` usually means the arithmetic is non-linear.** Multiply
    variables only by literals, and restate the clause.
@@ -42,9 +42,8 @@ vector does two things, and no model is involved in either:
 8. **A hazard is checked on the path the emitted code takes.** An `ite`
    branch, the right side of a short-circuit `and`, `or` or `implies`, and
    each `requires` after the first lean only on the checks before them.
-   So `x != 0 and 1 / x > 0` is safe; `1 / x > 0 and x != 0` is a
-   division hazard.
-9. **`--emit` writes only on `PROVEN`**, else leaves the file alone.
+   So `x != 0 and 1 / x > 0` is safe, not `1 / x > 0 and x != 0`.
+9. **`--emit` writes only on `PROVEN`**, else leaves it alone.
 10. **`spec run` `SATISFIED` is evidence, not proof.** The implementation
    returned the printed vectors and held each property at its samples.
    `spec mutate` (no `--nish` on an install or a `build/seed` checkout)
@@ -83,7 +82,8 @@ vector does two things, and no model is involved in either:
   `Format:` part, by reason or cite, or `Tail:`), one case per vector (`= hex` lines, call
   labels in order, `With …:` headings, rounds, sentence/row), a run
   over 4096 bytes on one line with its count, and a call argument
-  (`sign(k, digest(m))`) whole in a cited `digest(m)` vector.
+  (`sign(k, digest(m))`) whole in a cited `digest(m)` vector. Strings
+  are UTF-8 (no control but tab, LF, CR); as bytes, ASCII or hex.
   See [The gates](guide/guides/spec-to-contract.md#the-gates).
 - **Module paths.** Two or more `/`-split segments, each
   `[a-z][a-z0-9_]*(-[a-z0-9][a-z0-9_]*)*`. See [Modules and names](guide/guides/writing-a-spec.md#modules-and-names).
