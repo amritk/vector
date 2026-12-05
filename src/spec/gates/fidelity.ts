@@ -757,6 +757,14 @@ const gateEmptyCheck = (l: GateLits, at: string, label: string): void => {
 
 /** Checks one literal (and a concat's parts) against the section, adding its bounds. */
 const gateLitCheck = (l: GateLits, lit: Literal, at: string): void => {
+  // A computed argument's own arguments are values the RFC prints; its
+  // result is vouched for by a sibling vector (gateComputedArg).
+  if (lit.kind === LitKind.Call) {
+    for (let i = 0; i < lit.parts.length; i++) {
+      gateLitCheck(l, lit.parts[i], `${at}.args[${i}]`)
+    }
+    return
+  }
   if (lit.kind === LitKind.Concat) {
     const before = l.bounds.length
     let format = ""
@@ -2911,7 +2919,7 @@ export const gateFormatPrinted = (sec: RfcSection, hex: string): boolean => {
 const gateFormatCites = (ctx: CheckContext, out: string[], set: SourceSet, lit: Literal, at: string): void => {
   for (let j = 0; j < lit.parts.length; j++) {
     const part = lit.parts[j]
-    const pat = `${at}.concat[${j}]`
+    const pat = lit.kind === LitKind.Call ? `${at}.args[${j}]` : `${at}.concat[${j}]`
     const cite = part.formatCite
     if (cite === null) {
       gateFormatCites(ctx, out, set, part, pat)

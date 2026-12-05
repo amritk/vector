@@ -117,7 +117,7 @@ const sampleNull = (): SampleValue => new SampleValue(SampleKind.Null)
  * A literal's value.
  *
  * @param lit the literal
- * @returns `Ok` with its value, or `Err` for an f64 or a malformed literal
+ * @returns `Ok` with its value, or `Err` for an f64, a word array, a call or a malformed literal
  */
 export const sampleLiteral = (lit: Literal): Result<SampleValue, string> => {
   if (lit.kind === LitKind.Int) {
@@ -150,6 +150,9 @@ export const sampleLiteral = (lit: Literal): Result<SampleValue, string> => {
   }
   if (typesIsWords(lit.kind)) {
     return Err("word arrays are not evaluated")
+  }
+  if (lit.kind === LitKind.Call) {
+    return Err(`a call of ${lit.text} is not evaluated; a sibling vector gives its value`)
   }
   return Err("f64 values are not evaluated")
 }

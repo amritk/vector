@@ -18,7 +18,7 @@
  * here; any that fails refuses.
  */
 
-import { Clause, ClauseKind, Expr, ExprKind, ForallVar, Literal, VectorSourceKind } from "../contract/types"
+import { Clause, ClauseKind, Expr, ExprKind, ForallVar, Literal, LitKind, VectorSourceKind } from "../contract/types"
 import { SampleKind, SampleValue, sampleBytes, sampleHolds, sampleInt, sampleLiteral } from "../sample/eval"
 import { sampleParseInt } from "../sample/ints"
 
@@ -431,4 +431,80 @@ export const gateDerivedResult = (clauses: Clause[], reqs: string[], k: Clause):
     return `no property covers a requirement of the result's section that ${k.id} covers`
   }
   return reasons.join("; ")
+}
+
+/** Whether a vector's arguments are, each evaluated here, the values `vals`. */
+const deriveArgsAre = (c: Clause, vals: SampleValue[]): boolean => {
+  if (c.args.length !== vals.length) {
+    return false
+  }
+  const args = c.args
+  for (let j = 0; j < vals.length; j++) {
+    const want = vals[j]
+    if (j < 0 || j >= args.length) {
+      return false
+    }
+    const v = deriveValue(args[j])
+    if (v === null || !deriveSame(v, want)) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
+ * Why a computed argument, a call of another function written as a vector's
+ * argument (`sha256("sample")`), is not checked, or null when it is. It is
+ * checked when a sibling vector, one with a cited source, calls the same
+ * function on the same arguments (each computed as the sampler computes it)
+ * and expects a value compared whole: not truncated, iterated or toleranced,
+ * and not null, since unwrap of null fails and so is never the call's value.
+ * The emitted test calls the function, so that sibling's check is what
+ * vouches for the argument.
+ *
+ * @param clauses every clause of the contract
+ * @param k the vector whose argument it is
+ * @param lit the argument; a literal of any other kind is not computed
+ * @returns why not, or null
+ */
+export const gateComputedArg = (clauses: Clause[], k: Clause, lit: Literal): string | null => {
+  if (lit.kind !== LitKind.Call) {
+    return null
+  }
+  const name = lit.text
+  const vals: SampleValue[] = []
+  for (const p of lit.parts) {
+    const v = deriveValue(p)
+    if (v === null) {
+      return `${k.id} calls ${name} on an argument that is not evaluated here`
+    }
+    vals.push(v)
+  }
+  const reasons: string[] = []
+  const others: string[] = []
+  for (const c of deriveSiblings(clauses, k)) {
+    if (c.call !== name) {
+      continue
+    }
+    if (!deriveArgsAre(c, vals)) {
+      others.push(c.id)
+      continue
+    }
+    const loose = deriveInexact(c)
+    const want = deriveValue(c.expect)
+    if (loose !== null) {
+      reasons.push(`${loose}, so its expected value is not ${name}'s`)
+    } else if (want === null || want.kind === SampleKind.Null) {
+      reasons.push(`${c.id} expects null, and unwrap of null is never ${name}'s value`)
+    } else {
+      return null
+    }
+  }
+  if (reasons.length > 0) {
+    return `${k.id} calls ${name}, and no vector citing a source gives its value whole: ${reasons.join("; ")}`
+  }
+  if (others.length > 0) {
+    return `${k.id} calls ${name} on other arguments than ${others.join(", ")}, so no cited value vouches for it`
+  }
+  return `${k.id} calls ${name}, and no vector citing a source gives ${name}'s value for those arguments`
 }

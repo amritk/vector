@@ -309,6 +309,19 @@ On a function whose real result is an object of a class: returns is the type of 
 
 No other property is allowed.
 
+<a id="def-argcall"></a>
+
+### `argCall`
+
+A vector's argument written as another function of the contract called on literals (sha256("sample")); its arguments are plain literals, no call nests. `vector spec check` refuses it unless a cited sibling vector, compared whole and called once, expects that function's value for the same arguments; the emitted test calls the function.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `call` | `string` | yes | The function, one of `functions`. |
+| `args` | [`literal`](#def-literal)[] | yes |  |
+
+No other property is allowed.
+
 <a id="def-literal"></a>
 
 ### `literal`
@@ -538,7 +551,7 @@ A known answer: call(args) == expect. The args are printed in the cited section 
 | `section` | [`section`](#def-section) | no | Only with a command or spec source: the section printing the args, in the main source unless sectionSource names another. |
 | `sectionSource` | [`id`](#def-id) | no | Only with a command source: the id of the source section is in (default: the main one). A main-RFC spec's command vector names the spec, whose own section prints its args. |
 | `call` | `string` | yes |  |
-| `args` | [`literal`](#def-literal)[] | yes |  |
+| `args` | array of [`literal`](#def-literal) \| [`argCall`](#def-argcall) | yes |  |
 | `expect` | [`literal`](#def-literal) | yes |  |
 | `tolerance` | [`tolerance`](#def-tolerance) | no |  |
 | `iterate` | [`iterate`](#def-iterate) | no |  |

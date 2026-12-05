@@ -2977,7 +2977,7 @@ const profileReadRow = (c: ProfileContext, cells: XmlNode[], section: string, tr
         `Call: ${pcall.call} is a reference function of ${fn.module ?? ""}; a vector tests ${c.module}, the module under test, so call one of its functions`,
       )
     } else if (pexp !== null) {
-      const s = literalsSettleVector(fn, pcall.args, pexp)
+      const s = literalsSettleVector(fn, pcall.args, pexp, c.functions)
       if (s.isErr()) {
         for (const e of s.error) {
           profileRefuse(c, e.cell === "Call" ? callC : expC, `${e.cell}: ${e.message}`)

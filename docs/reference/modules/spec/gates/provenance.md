@@ -7,7 +7,9 @@ somewhere, and that holds. A `spec` source's section must state the null or
 bool the vector expects. A `command` source must have printed it: until the
 commands are run (`--run-sources`) the value is reported as unverified,
 never as passed, and a command that failed or printed something else is a
-finding. A `cite` source is the fidelity gate's.
+finding. A `cite` source is the fidelity gate's. A computed argument, a
+call of another function in a vector's Call cell, needs a sibling vector
+citing that call's value whole (`gateComputedArg`).
 
 Generated from [src/spec/gates/provenance.ts](https://github.com/amritk/vector/blob/main/src/spec/gates/provenance.ts).
 

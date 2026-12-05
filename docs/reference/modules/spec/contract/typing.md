@@ -180,7 +180,8 @@ the type, or null when no integer type holds it
 ### typeOfLiteral
 
 The type a literal stands for: bytes for hex, ascii and concat; an int's
-own type (i64 when none holds it, which `typeOf` reports).
+own type (i64 when none holds it, which `typeOf` reports); a computed
+argument, which only its callee's signature types, `name(...)`.
 
 ```ts
 function typeOfLiteral(lit: Literal): string

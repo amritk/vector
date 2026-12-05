@@ -3,6 +3,7 @@ import { charsFromCodePoint } from "../../../src/spec/contract/chars"
 import {
   CellError,
   LITERALS_BYTES,
+  LITERALS_CALL_PLACE,
   LITERALS_MAX_REPEAT,
   LITERALS_REPEAT_COUNT,
   LITERALS_REPEAT_INLINE,
@@ -25,6 +26,7 @@ import {
   FnSig,
   Literal,
   LitKind,
+  OutBuffer,
   Param,
   typesIsWindow,
   typesIsWords,
@@ -48,6 +50,7 @@ const litTestKind = (k: RawKind): string => {
     RawKind.Repeat,
     RawKind.Concat,
     RawKind.Words,
+    RawKind.Call,
   ]
   const names: string[] = [
     "str",
@@ -62,6 +65,7 @@ const litTestKind = (k: RawKind): string => {
     "repeat",
     "concat",
     "words",
+    "call",
   ]
   for (let i = 0; i < kinds.length; i++) {
     if (kinds[i] === k) {
@@ -91,7 +95,7 @@ const litTestRaw = (r: RawLiteral): string => {
   if (r.kind === RawKind.Words) {
     out = `${out} words=${r.words.join(",")}`
   }
-  if (r.kind === RawKind.Concat) {
+  if (r.kind === RawKind.Concat || r.kind === RawKind.Call) {
     out = `${out} (${r.parts.map((p: RawLiteral): string => litTestRaw(p)).join(", ")})`
   }
   return out
@@ -131,6 +135,9 @@ const litTestLit = (l: Literal): string => {
   }
   if (typesIsWords(l.kind)) {
     return `{${typesWordsKey(l.kind)}:${l.words.join(",")}${tail}}`
+  }
+  if (l.kind === LitKind.Call) {
+    return `{call:${l.text}(${l.parts.map((p: Literal): string => litTestLit(p)).join(",")})}`
   }
   return `{concat:${l.parts.map((p: Literal): string => litTestLit(p)).join(",")}}`
 }
@@ -193,7 +200,37 @@ const litTestVector = (fn: FnSig, call: string, expect: string): string => {
   if (c.isErr() || e.isErr()) {
     return "parse failed"
   }
-  const r = literalsSettleVector(fn, c.value.args, e.value)
+  const r = literalsSettleVector(fn, c.value.args, e.value, [fn])
+  if (r.isErr()) {
+    return r.error.map((x: CellError): string => `${x.cell}: ${x.message}`).join("\n")
+  }
+  return `${r.value.args.map((a: Literal): string => litTestLit(a)).join(" ")} -> ${litTestLit(r.value.expect)}`
+}
+
+/** A vector settled against `fn`, with `fns` the functions a computed argument may call. */
+/** The computed-argument table: each row's function, vector call and expected outcome. */
+class LitTestRows {
+  fns: FnSig[] = []
+  calls: string[] = []
+  outs: string[] = []
+}
+
+const litTestRow = (rows: LitTestRows, fn: FnSig, call: string, out: string): void => {
+  rows.fns.push(fn)
+  rows.calls.push(call)
+  rows.outs.push(out)
+}
+
+const litTestVectorIn = (fn: FnSig, fns: FnSig[], call: string, expect: string): string => {
+  const c = literalsParseCall(call)
+  if (c.isErr()) {
+    return `${c.error.message} @${c.error.col}`
+  }
+  const e = literalsParse(expect)
+  if (e.isErr()) {
+    return `Expected: ${e.error.message} @${e.error.col}`
+  }
+  const r = literalsSettleVector(fn, c.value.args, e.value, fns)
   if (r.isErr()) {
     return r.error.map((x: CellError): string => `${x.cell}: ${x.message}`).join("\n")
   }
@@ -843,6 +880,86 @@ export const main = (): i32 => {
     litTestVector(ints, "f([11111111], 7)", "[22222222]"),
     "{words32:11111111} {int:7} -> {words32:22222222}",
   )
+  // A computed argument: a call of a plain function of the module whose result is the parameter's type.
+  const sign = litTestFn("sign", ["key", "bytes", "h", "bytes"], "bytes")
+  const digest = litTestFn("digest", ["msg", "bytes"], "bytes")
+  const count = litTestFn("count", ["msg", "bytes"], "i32")
+  const maybe = litTestFn("maybe", ["msg", "bytes"], "bytes?")
+  const pick = litTestFn("pick", ["key", "bytes", "h", "bytes?"], "bytes")
+  const keyed = litTestFn("keyed", ["key", "bytes", "h", "secret-bytes"], "bytes")
+  const refFn = litTestFn("ref", ["msg", "bytes"], "bytes")
+  refFn.module = "nish/crypto/sha256"
+  const outFn = litTestFn("into", ["msg", "bytes"], "bytes")
+  outFn.out = new OutBuffer()
+  const seal = litTestFn("seal", ["msg", "bytes"], "secret-bytes")
+  const fns: FnSig[] = [sign, digest, count, maybe, pick, keyed, refFn, outFn, seal]
+  const rows = new LitTestRows()
+  const at2 = "Call: argument 2 of"
+  litTestRow(rows, sign, "sign([01], digest([02]))", "{hex:01} {call:digest({hex:02})} -> {hex:0e0f}")
+  litTestRow(
+    rows,
+    sign,
+    "sign(KEY = 01, digest(MESSAGE = 02))",
+    "{hex:01 label:KEY} {call:digest({hex:02 label:MESSAGE})} -> {hex:0e0f}",
+  )
+  litTestRow(
+    rows,
+    sign,
+    "sign(digest([02]), digest([03]))",
+    "{call:digest({hex:02})} {call:digest({hex:03})} -> {hex:0e0f}",
+  )
+  litTestRow(rows, sign, 'sign([01], digest("ab"))', "{hex:01} {call:digest({ascii:ab})} -> {hex:0e0f}")
+  litTestRow(rows, sign, "sign([01], nope([02]))", `${at2} sign: "nope" is not a function of the ts-interface block`)
+  litTestRow(rows, sign, "sign([01], sign([02]))", `${at2} sign: sign takes 2 argument(s), not 1`)
+  litTestRow(
+    rows,
+    sign,
+    "sign([01], ref([02]))",
+    `${at2} sign: ref is a reference function; a computed argument calls a function of the module under test`,
+  )
+  litTestRow(
+    rows,
+    sign,
+    "sign([01], into([02]))",
+    `${at2} sign: into writes an out-buffer, makes an object or projects one; a computed argument calls a plain function`,
+  )
+  litTestRow(rows, sign, "sign([01], count([02]))", `${at2} sign: count returns i32, not bytes`)
+  litTestRow(rows, sign, "sign([01], seal([02]))", `${at2} sign: seal returns secret-bytes, not bytes`)
+  litTestRow(rows, sign, "sign([01], digest([02], [03]))", `${at2} sign: digest takes 1 argument(s), not 2`)
+  litTestRow(rows, sign, "sign([01], digest())", `${at2} sign: digest takes 1 argument(s), not 0`)
+  litTestRow(rows, sign, "sign([01], digest(7))", `${at2} sign: argument 1 of digest (msg) is bytes, not an int 7`)
+  litTestRow(rows, sign, "sign([01], digest(digest([02])))", `${LITERALS_CALL_PLACE} @19`)
+  litTestRow(rows, sign, "sign([01], concat([02], digest([02])))", `${LITERALS_CALL_PLACE} @25`)
+  litTestRow(
+    rows,
+    pick,
+    "pick([01], maybe([02]))",
+    `${at2} pick: a computed argument fills a plain parameter, not bytes?`,
+  )
+  litTestRow(rows, pick, "pick([01], digest([02]))", `${at2} pick: digest returns bytes, not bytes?`)
+  litTestRow(
+    rows,
+    keyed,
+    "keyed([01], seal([02]))",
+    `${at2} keyed: a computed argument fills a plain parameter, not secret-bytes`,
+  )
+  const callOf = rows.fns
+  const callIn = rows.calls
+  const callOut = rows.outs
+  for (let i = 0; i < callIn.length && i < callOut.length && i < callOf.length; i++) {
+    t.eqStr(`computed: ${callIn[i]}`, litTestVectorIn(callOf[i], fns, callIn[i], "[0e0f]"), callOut[i])
+  }
+  t.eqStr(
+    "a call in the Expected cell",
+    litTestVectorIn(sign, fns, "sign([01], [02])", "digest([02])"),
+    `Expected: ${LITERALS_CALL_PLACE} @1`,
+  )
+  t.eqStr(
+    "a call where only one function is known",
+    litTestVector(sign, "sign([01], digest([02]))", "[0e0f]"),
+    'Call: argument 2 of sign: "digest" is not a function of the ts-interface block',
+  )
+
   // A parameter's form: only "window" is a window.
   const wp = new Param()
   t.ok("a parameter with no form is not a window", !typesIsWindow(wp))

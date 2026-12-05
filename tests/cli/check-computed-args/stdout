@@ -1,0 +1,13 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ mini-sign · RFC 9993 (Mini Signatures profile) · mini/sign
+ Status: CONTRACT_VALID
+
+ Requirements
+  ○ R-SIGN  §2 MUST  "A signer MUST sign the digest of the message, never the message."
+      ○ 3-DIGEST  ○ 3-SIGN
+
+ Warnings
+  ! clauses: no property clauses: the contract checks only the RFC's own vectors
+  ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

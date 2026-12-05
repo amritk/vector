@@ -362,6 +362,30 @@ const emitRsLitArg = (lit: Literal, ty: string): string => {
   return emitRsLiteral(lit, t)
 }
 
+/**
+ * A vector's argument where a value of type `ty` goes: a computed one calls
+ * its function on its own arguments, borrowed when `borrow` and the value is
+ * bytes or a string, owned otherwise.
+ */
+const emitRsVecArg = (ctx: EmitRsContext, lit: Literal, ty: string, borrow: boolean): string => {
+  if (lit.kind !== LitKind.Call) {
+    return emitRsLitArg(lit, ty)
+  }
+  const g = emitRsFn(ctx, lit.text)
+  if (g === null) {
+    ctx.errors.push(`no function ${lit.text} for a computed argument`)
+    return ""
+  }
+  const inner: string[] = []
+  const params = g.params
+  for (let j = 0; j < lit.parts.length && j < params.length; j++) {
+    inner.push(emitRsLitArg(lit.parts[j], params[j].type))
+  }
+  const call = emitRsCall(g, inner)
+  const t = emitRsVt(ty)
+  return borrow && (t === "bytes" || t === "string") ? `&${call}` : call
+}
+
 const emitRsTypeOf = (ctx: EmitRsContext, e: Expr): string => {
   const errors: string[] = []
   return emitRsVt(typeOf(e, ctx.env, "", errors) ?? "null")
@@ -691,7 +715,7 @@ const emitRsVector = (ctx: EmitRsContext, k: Clause): string => {
   const args: string[] = []
   const params = sig.params
   for (let i = 0; i < k.args.length && i < params.length; i++) {
-    args.push(emitRsLitArg(k.args[i], params[i].type))
+    args.push(emitRsVecArg(ctx, k.args[i], params[i].type, true))
   }
   const steps: string[] = it === null ? [] : emitRsIterate(ctx, k, sig, name)
   const call = it === null ? emitRsCall(sig, args) : "it_r"
@@ -777,9 +801,11 @@ const emitRsIterate = (ctx: EmitRsContext, k: Clause, sig: FnSig, name: string):
     const t = emitRsVt(p.type)
     types.push(t)
     const init =
-      vocabIsOptional(t) && lit.kind !== LitKind.Null
-        ? `Some(${emitRsLiteral(lit, vocabBaseOf(t))})`
-        : emitRsLiteral(lit, t)
+      lit.kind === LitKind.Call
+        ? emitRsVecArg(ctx, lit, p.type, false)
+        : vocabIsOptional(t) && lit.kind !== LitKind.Null
+          ? `Some(${emitRsLiteral(lit, vocabBaseOf(t))})`
+          : emitRsLiteral(lit, t)
     lines.push(`    let mut it_a${i}: ${emitRsOwnedType(t)} = ${init};`)
     vars.push(emitRsVarArg(`it_a${i}`, t))
   }

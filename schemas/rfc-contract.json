@@ -576,6 +576,24 @@
       },
       "required": ["name", "params", "returns"]
     },
+    "argCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A vector's argument written as another function of the contract called on literals (sha256(\"sample\")); its arguments are plain literals, no call nests. `vector spec check` refuses it unless a cited sibling vector, compared whole and called once, expects that function's value for the same arguments; the emitted test calls the function.",
+      "properties": {
+        "call": {
+          "type": "string",
+          "description": "The function, one of `functions`."
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/literal"
+          }
+        }
+      },
+      "required": ["call", "args"]
+    },
     "literal": {
       "anyOf": [
         {
@@ -985,7 +1003,14 @@
         "args": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/literal"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/literal"
+              },
+              {
+                "$ref": "#/$defs/argCall"
+              }
+            ]
           }
         },
         "expect": {

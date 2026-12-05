@@ -27,7 +27,7 @@ import {
 import { contractF64Bits, contractF64Overflows, contractF64Parse } from "./f64"
 import { FnSig, Literal, LitKind, Param, typesWordsKind } from "./types"
 import { typeIntBase, typeLiteralFits, typeOfLiteral } from "./typing"
-import { vocabBaseOf, vocabIsJsonSafe, vocabIsWordType, vocabValueType } from "./vocab"
+import { vocabBaseOf, vocabIsJsonSafe, vocabIsOptional, vocabIsWordType, vocabValueType } from "./vocab"
 
 /** The form a cell writes a literal in, before a type settles it. */
 export enum RawKind {
@@ -55,6 +55,8 @@ export enum RawKind {
   Concat = 10,
   /** `[0x11111111 0x22222222]` or `State = [11111111 22222222]`: words of 4, 8 or 16 hex digits. */
   Words = 11,
+  /** `sha256("sample")`: another function called on literals, a Call cell's argument only. */
+  Call = 12,
 }
 
 /** A literal as the cell writes it, before a type says what a string is. */
@@ -74,7 +76,7 @@ export class RawLiteral {
   count: i32
   /** A bool's value. */
   flag: boolean
-  /** A concat's parts. */
+  /** A concat's parts, or a call's arguments (`text` is then its name). */
   parts: RawLiteral[]
   /**
    * A bracket's words as printed, when they are a word array (all 4, 8 or 16
@@ -241,11 +243,14 @@ class LiteralsReader {
   message: string
   /** The byte offset the refusal points at. */
   at: i32
+  /** Whether a literal here may be a call: a Call cell's argument, not inside another call. */
+  calls: boolean
   constructor(text: string) {
     this.text = text
     this.i = 0
     this.message = ""
     this.at = 0
+    this.calls = false
   }
 }
 
@@ -1056,6 +1061,40 @@ const literalsList = (r: LiteralsReader, inConcat: boolean): RawLiteral[] | null
   }
 }
 
+/** The end of `name` when `name(` starts at `j` (not `concat(`), else -1. */
+const literalsCallNameEnd = (r: LiteralsReader, j: i32): i32 => {
+  const c0 = literalsByte(r, j)
+  if (!literalsIsLetter(c0) && c0 !== 0x5f) {
+    return -1
+  }
+  let k = literalsPlus(j, 1)
+  while (k < r.text.length && literalsIsWordChar(literalsByte(r, k))) {
+    k = literalsPlus(k, 1)
+  }
+  return literalsByte(r, k) === 0x28 && r.text.substring(j, k) !== "concat" ? k : -1
+}
+
+/** Refused unless the call is a Call cell's argument, outside a concat and any other call. */
+export const LITERALS_CALL_PLACE: string =
+  'a call goes only as a Call cell\'s argument, sha256("sample"), its own arguments plain literals'
+
+/** `name(args)` at `at`, the name ending at `nameEnd`: a Call cell's argument computed by another function. */
+const literalsArgCall = (r: LiteralsReader, at: i32, nameEnd: i32, inConcat: boolean): RawLiteral | null => {
+  if (!r.calls || inConcat) {
+    return literalsFail(r, LITERALS_CALL_PLACE, at)
+  }
+  r.calls = false
+  r.i = literalsPlus(nameEnd, 1)
+  const args = literalsList(r, false)
+  r.calls = true
+  if (args === null) {
+    return null
+  }
+  const lit = new RawLiteral(RawKind.Call, r.text.substring(at, nameEnd))
+  lit.parts = args
+  return lit
+}
+
 /** One literal at the reader. */
 const literalsOne = (r: LiteralsReader, inConcat: boolean): RawLiteral | null => {
   literalsSkip(r)
@@ -1091,6 +1130,10 @@ const literalsOne = (r: LiteralsReader, inConcat: boolean): RawLiteral | null =>
     const lit = new RawLiteral(RawKind.Concat, "")
     lit.parts = parts
     return lit
+  }
+  const callEnd = literalsCallNameEnd(r, at)
+  if (callEnd >= 0) {
+    return literalsArgCall(r, at, callEnd, inConcat)
   }
   const wordEnd = literalsWordEnd(r, at)
   if (wordEnd >= 0) {
@@ -1167,6 +1210,7 @@ export const literalsParseCall = (text: string): Result<RawCall, LiteralError> =
     return Err(new LiteralError("a call is `name(args...)`", 1))
   }
   r.i = literalsPlus(j, 1)
+  r.calls = true
   const args = literalsList(r, false)
   literalsEnd(r)
   if (args === null || r.message !== "") {
@@ -1365,6 +1409,9 @@ const literalsHasControl = (s: string): boolean => {
  */
 export const literalsSettle = (raw: RawLiteral, ty: string | null): Result<Literal, string> => {
   const k = raw.kind
+  if (k === RawKind.Call) {
+    return Err(LITERALS_CALL_PLACE)
+  }
   if (k === RawKind.Str) {
     // Bytes take printable ASCII, tab, LF and CR; a string takes any
     // Unicode text but the other control characters.
@@ -1458,21 +1505,84 @@ const literalsZeroHint = (raw: RawLiteral, ty: string): string => {
 /** " <digits>" after an int a refusal names, "" for any other literal. */
 const literalsIntSuffix = (lit: Literal): string => (lit.kind === LitKind.Int ? ` ${lit.text}` : "")
 
+/** The signature named `name`, or null. */
+const literalsFnNamed = (fns: FnSig[], name: string): FnSig | null => {
+  for (const f of fns) {
+    if (f.name === name) {
+      return f
+    }
+  }
+  return null
+}
+
+/**
+ * An argument written as a call, settled by its function's signature: one of
+ * the module under test, with no out-buffer, object or projection, returning
+ * the parameter's signature type `ty` (neither optional nor secret), each
+ * argument of its parameter's type.
+ */
+const literalsSettleCall = (raw: RawLiteral, ty: string | null, fns: FnSig[]): Result<Literal, string> => {
+  const f = literalsFnNamed(fns, raw.text)
+  if (f === null) {
+    return Err(`"${raw.text}" is not a function of the ts-interface block`)
+  }
+  if (f.module !== null) {
+    return Err(`${f.name} is a reference function; a computed argument calls a function of the module under test`)
+  }
+  if (f.out !== null || f.objects !== null || f.project !== null) {
+    return Err(
+      `${f.name} writes an out-buffer, makes an object or projects one; a computed argument calls a plain function`,
+    )
+  }
+  if (ty === null || f.returns !== ty) {
+    return Err(`${f.name} returns ${f.returns}, not ${ty ?? "a parameter's type"}`)
+  }
+  if (vocabIsOptional(ty) || ty.startsWith("secret")) {
+    return Err(`a computed argument fills a plain parameter, not ${ty}`)
+  }
+  if (raw.parts.length !== f.params.length) {
+    return Err(`${f.name} takes ${f.params.length} argument(s), not ${raw.parts.length}`)
+  }
+  const lit = new Literal(LitKind.Call, f.name)
+  const params = f.params
+  for (let j = 0; j < raw.parts.length; j++) {
+    if (j < 0 || j >= params.length) {
+      break
+    }
+    const p = params[j]
+    const pty = vocabValueType(p.type)
+    const a = literalsSettle(raw.parts[j], pty).orReturn()
+    if (!typeLiteralFits(a, pty)) {
+      return Err(
+        `argument ${j + 1} of ${f.name} (${p.name}) is ${pty}, not ${literalsKindOf(a)}${literalsIntSuffix(a)}`,
+      )
+    }
+    lit.parts.push(a)
+  }
+  return Ok(lit)
+}
+
 /**
  * A vector's Call arguments and Expected value, settled and typed by the
  * callee's signature: as many arguments as parameters, each of its
  * parameter's type, every int in range, and an expected value of the return
  * type. Every refusal is given, not only the first.
  *
+ * An argument written as a call, `sha256("sample")`, is settled by that
+ * function's signature, which `fns` holds: a function of the module under
+ * test, returning its parameter's type.
+ *
  * @param fn the callee's signature
  * @param args the Call cell's raw arguments
  * @param expect the Expected cell's raw literal
+ * @param fns the signatures an argument's call may name
  * @returns the settled cells, or a refusal of each cell that does not fit
  */
 export const literalsSettleVector = (
   fn: FnSig,
   args: RawLiteral[],
   expect: RawLiteral,
+  fns: FnSig[],
 ): Result<SettledVector, CellError[]> => {
   const errors: CellError[] = []
   if (args.length !== fn.params.length) {
@@ -1483,6 +1593,15 @@ export const literalsSettleVector = (
     const arg = args[i]
     const p: Param | null = i < fn.params.length ? fn.params[i] : null
     const ty: string | null = p !== null ? vocabValueType(p.type) : null
+    if (arg.kind === RawKind.Call) {
+      const c = literalsSettleCall(arg, p !== null ? p.type : null, fns)
+      if (c.isErr()) {
+        errors.push(new CellError("Call", `argument ${i + 1} of ${fn.name}: ${c.error}`))
+      } else {
+        out.push(c.value)
+      }
+      continue
+    }
     const lit = literalsSettle(arg, ty)
     if (lit.isErr()) {
       errors.push(new CellError("Call", lit.error))

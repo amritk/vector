@@ -117,6 +117,15 @@ const writeInt = (text: string, quoted: boolean): WriteNode => (quoted ? writeSt
 
 const writeLiteral = (lit: Literal): WriteNode => {
   const o = writeObj()
+  if (lit.kind === LitKind.Call) {
+    writeSet(o, "call", writeStr(lit.text))
+    const args = writeArr()
+    for (let i = 0; i < lit.parts.length; i++) {
+      writePush(args, writeLiteral(lit.parts[i]))
+    }
+    writeSet(o, "args", args)
+    return o
+  }
   if (lit.kind === LitKind.Hex) {
     writeSet(o, "hex", writeStr(lit.text))
     if (lit.repeat >= 0) {

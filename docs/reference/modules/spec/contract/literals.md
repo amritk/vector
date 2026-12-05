@@ -36,6 +36,7 @@ Generated from [src/spec/contract/literals.ts](https://github.com/amritk/vector/
 - [`LITERALS_WORDS`](#literals_words)
 - [`literalsLabelledMessage`](#literalslabelledmessage)
 - [`literalsCallGroupMessage`](#literalscallgroupmessage)
+- [`LITERALS_CALL_PLACE`](#literals_call_place)
 - [`literalsParseCall`](#literalsparsecall)
 - [`literalsParse`](#literalsparse)
 - [`literalsByteLength`](#literalsbytelength)
@@ -65,6 +66,12 @@ enum RawKind
 <scalar-field name="Bytes" type="1">
 
 `[00 0f]`.
+
+</scalar-field>
+
+<scalar-field name="Call" type="12">
+
+`sha256("sample")`: another function called on literals, a Call cell's argument only.
 
 </scalar-field>
 
@@ -198,7 +205,7 @@ label: string | null
 
 #### RawLiteral.parts
 
-A concat's parts.
+A concat's parts, or a call's arguments (`text` is then its name).
 
 ```ts
 parts: RawLiteral[]
@@ -527,6 +534,16 @@ the message
 
 </scalar-field>
 
+<a id="literals_call_place"></a>
+
+### LITERALS_CALL_PLACE
+
+Refused unless the call is a Call cell's argument, outside a concat and any other call.
+
+```ts
+const LITERALS_CALL_PLACE: string
+```
+
 ### literalsParseCall
 
 Parses a Call cell, `name(args...)`, into the callee and its raw arguments.
@@ -703,11 +720,16 @@ callee's signature: as many arguments as parameters, each of its
 parameter's type, every int in range, and an expected value of the return
 type. Every refusal is given, not only the first.
 
+An argument written as a call, `sha256("sample")`, is settled by that
+function's signature, which `fns` holds: a function of the module under
+test, returning its parameter's type.
+
 ```ts
 function literalsSettleVector(
   fn: FnSig,
   args: RawLiteral[],
   expect: RawLiteral,
+  fns: FnSig[],
 ): Result<SettledVector, CellError[]>
 ```
 
@@ -726,6 +748,12 @@ the Call cell's raw arguments
 <scalar-field name="expect" type="RawLiteral" required>
 
 the Expected cell's raw literal
+
+</scalar-field>
+
+<scalar-field name="fns" type="FnSig[]" required>
+
+the signatures an argument's call may name
 
 </scalar-field>
 

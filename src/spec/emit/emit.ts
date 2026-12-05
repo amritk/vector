@@ -995,6 +995,24 @@ const emitDocComment = (c: Contract, k: Clause): string => {
   return lines.join("\n")
 }
 
+/** A vector's argument where a value of type `ty` goes: a computed one calls its function on its own arguments. */
+const emitVectorArg = (ctx: EmitContext, lit: Literal, ty: string): string => {
+  if (lit.kind !== LitKind.Call) {
+    return emitLiteral(ctx, lit, ty)
+  }
+  const g = emitFn(ctx, lit.text)
+  if (g === null) {
+    ctx.errors.push(`no function ${lit.text} for a computed argument`)
+    return ""
+  }
+  const inner: string[] = []
+  const params = g.params
+  for (let j = 0; j < lit.parts.length && j < params.length; j++) {
+    inner.push(emitLiteral(ctx, lit.parts[j], vocabValueType(params[j].type)))
+  }
+  return emitCall(ctx, g, inner)
+}
+
 /** A vector clause's check, as one arrow. */
 const emitVector = (ctx: EmitContext, k: Clause): string => {
   const sig = emitFn(ctx, k.call)
@@ -1011,7 +1029,7 @@ const emitVector = (ctx: EmitContext, k: Clause): string => {
   const args: string[] = []
   const params = sig.params
   for (let i = 0; i < k.args.length && i < params.length; i++) {
-    args.push(emitLiteral(ctx, k.args[i], vocabValueType(params[i].type)))
+    args.push(emitVectorArg(ctx, k.args[i], vocabValueType(params[i].type)))
   }
   const name = emitQuote(emitTestName(k))
   if (emitHasClass(sig)) {

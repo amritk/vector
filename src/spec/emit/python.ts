@@ -494,6 +494,22 @@ const emitPyComment = (c: Contract, k: Clause): string => {
   return lines.join("\n")
 }
 
+/** A vector's argument: a computed one calls its function on its own arguments. */
+const emitPyVecArg = (ctx: EmitPyContext, lit: Literal): string => {
+  if (lit.kind !== LitKind.Call) {
+    return emitPyLiteral(lit)
+  }
+  const g = emitPyFn(ctx, lit.text)
+  if (g === null) {
+    ctx.errors.push(`no function ${lit.text} for a computed argument`)
+    return ""
+  }
+  return emitPyCall(
+    g,
+    lit.parts.map((p: Literal): string => emitPyLiteral(p)),
+  )
+}
+
 /** A vector clause's check. */
 const emitPyVector = (ctx: EmitPyContext, k: Clause): string => {
   const sig = emitPyFn(ctx, k.call)
@@ -504,7 +520,7 @@ const emitPyVector = (ctx: EmitPyContext, k: Clause): string => {
   }
   const args: string[] = []
   for (const a of k.args) {
-    args.push(emitPyLiteral(a))
+    args.push(emitPyVecArg(ctx, a))
   }
   const name = emitQuote(emitTestName(k))
   const it = k.iterate

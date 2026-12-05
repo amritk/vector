@@ -245,7 +245,7 @@ the literal
 
 <scalar-field name="returns" type="Result&lt;SampleValue, string&gt;">
 
-`Ok` with its value, or `Err` for an f64 or a malformed literal
+`Ok` with its value, or `Err` for an f64, a word array, a call or a malformed literal
 
 </scalar-field>
 
