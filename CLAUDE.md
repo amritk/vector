@@ -95,7 +95,8 @@ prints them, never from the contract, and refuses each look-alike: another
 case, variant, sentence or paragraph.
 
 **Every source file a gate reads is pinned by SHA-256**, with a test that an
-edit after extraction is refused.
+edit after extraction is refused. An RFC's own vector is tested on that RFC's
+real text, never a stand-in.
 
 **Generated files are regenerated, never edited by hand**:
 `docs/reference/**` and its routes in `scalar.config.json`, `tests/dogfood/**`, `contracts/*.json`
