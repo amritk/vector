@@ -116,6 +116,8 @@ refused. Nish test only: `u8[] /* window */` is one bytes parameter for a
 `(buf, off, len)`, tested at a nonzero offset; `u8[] /* out CAP */` an
 `(out, at) -> end` write, the result `u8[]` (`| null` if `end` < 0). CAP, the
 bytes after `at`, is numbers, `+`, `*`, `()` and `<u8[] param>.length`.
+A class parameter is `k: C /* make f(a: T) */` (or `make new C(a: T)`), a
+class result `: C | null /* project .m(a: T): R */`.
 
 A property may compare the module with another nish module (HKDF with
 HMAC). Declare that module's functions after a second `// module:` line,
@@ -224,9 +226,11 @@ profile extracts to, run
 
 - **Call and Expected** are each one code span.
 - **Literals:**
-  - `"text"`: ASCII bytes where bytes go, a string where a string goes.
+  - `"text"`: ASCII bytes where bytes go, a string where a string goes
+    (UTF-8, no control but tab, LF and CR).
   - `[00 0f]`: bytes.
   - `[]` or `(empty)`: empty bytes.
+  - `22 × 0b` (or labelled): a byte run, up to 16 MiB.
   - `null`, `true`, `false`.
   - Decimal integers.
   - `Key = 0b0b0b`: labelled bytes. Use the label the cited section prints
@@ -234,10 +238,13 @@ profile extracts to, run
     digits joined to a letter (`32-bit fixed-common part = 07000000`).
     A later word may be a comma-grouped number (`After 1,000 iterations`),
     and one later word a parenthesised group (`MESSAGE (length 1 byte) = 72`,
-    as RFC 8032 prints it).
+    as RFC 8032 prints it), or a call group (`PBKDF2 (P="passwd", c=1) = 55ac`).
   - `MESSAGE (length 0 bytes) = (empty)`: the empty value a section prints
     as a label with nothing below it and a length of 0.
   - `concat(a, b, …)`: one level, all parts bytes. Never `‖`.
+  - `sign(k, digest(m))`: a computed argument. A sibling vector citing
+    `digest(m)` on the same args gives its value whole (not truncated,
+    iterated or toleranced); the test calls `digest`.
   - `[0x11111111 0x01020304]` or `State = [879531e0 c5ecf37d]`: a word
     array, for `u16[]`, `u32[]` or `u64[]`. Each word has the type's width
     and is spelled as the section prints it, `0x` and all.
@@ -276,7 +283,10 @@ profile extracts to, run
     TEST 1), args in a call label's `( … )` with its value, values under
     one `With …:` heading (RFC 6979 §A.2) or above all, or in one prose
     sentence (RFC 9000 §A.1).
-  - A wrapped value keeps the name before its first `=`.
+  - A wrapped value keeps the name before its first `=`. A string may be
+    an attribute's value (RFC 7677 §3's `s=…,`); values in the sentence that
+    introduces an exchange pair with the transcript right after it; a table
+    row is one example.
   - A case printed per variant: use the row the function's name numbers.
   - [Writing a spec](../../../docs/guide/guides/writing-a-spec.md)'s "What a
     printed value is" and "When a section states `null`, `true` or `false`"
@@ -311,11 +321,10 @@ semantics are vector's, not JavaScript's: `.slice` clamps, `a % 0` is 0, and
 
 **Linked RFCs.** The RFC text must be in `rfcs/`, unmodified. The IETF Trust
 allows copying an RFC whole. Extract's missing-RFC message gives the `curl`
-command, which fetches `rfc<N>.txt`; the `.txt` works for every RFC, and an
-`rfc<N>.xml` is read instead when present. Every command looks nearest place
-first (beside the contract, `../rfcs/`, the
-`rfcs/` of vector's install root, the directory above the binary's own, then
-the current directory's `rfcs/`), and at each place `.xml` before `.txt`. A `file` the
+command for `rfc<N>.txt`, which every RFC has; an `rfc<N>.xml` is read
+instead when present. Every command looks beside the contract, in `../rfcs/`, in the `rfcs/` of
+vector's install root and of the directory above its binary, then in
+`./rfcs/`, `.xml` before `.txt` at each. A `file` the
 contract already records wins: adding an `.xml` later does not displace a
 recorded `.txt`, and `check` and `frozen` verify the recorded bytes.
 
@@ -329,18 +338,16 @@ scripts/build-spec.sh specs/<name>.md         # writes specs/<name>.xml
 
 **build-spec.sh**
 
-- It runs offline against the committed `.refcache/`. The first time the spec
+- It runs offline against the committed `.refcache/`. When the spec first
   cites a reference, add `--fetch`, then review and commit the `.refcache/`
-  diff in the same PR as the spec: `.refcache/` is spec side.
-- Warnings are errors. Fix the markdown until it builds clean.
+  diff with the spec (it is spec side).
+- Warnings are errors: fix the markdown until it builds clean.
 
 **extract**
 
-- It lists every refusal at once, each as `file:line`. The file is the XML;
-  the line is the `.md` line when the XML carries `<?line?>` marks, otherwise
-  the XML line. The line can run late after a table.
-- Repair the **spec**, never the contract. Rebuild and re-extract until
-  it exits 0.
+- It lists every refusal at once as `file:line`: the XML, at the `.md` line
+  when it carries `<?line?>` marks (late after a table).
+- Repair the **spec**, never the contract; rebuild and re-extract.
 - It runs `check`'s gates: fidelity, completeness, coverage, provenance,
   typing and domain.
 - It fills in every `sha256`: there is no freeze step by hand.
@@ -349,15 +356,14 @@ scripts/build-spec.sh specs/<name>.md         # writes specs/<name>.xml
   when the committed contract is not what the spec states. A refusal about
   `allowSurvivors` names the sidecar, not the XML.
 
-**check --run-sources** runs the `command` sources. Read every command before
-you pass `--run-sources`: it runs on your machine, as you, with your files and
-network. Only the 30 s timeout kills its process group: background children
-and a `setsid` process outlive it. With no module yet, `check`
+**check --run-sources** runs the `command` sources. Read every command first: it
+runs as you, with your files and network, and the 30 s timeout kills only its
+process group (a background or `setsid` child outlives it). With no module yet, `check`
 warns that signatures were not checked, as expected: once the module exists
 (step 5), `check --nish-root` or `--module` checks them. No other command does.
 
-Commit `specs/<name>.md`, `specs/<name>.xml` and `contracts/<name>.json`
-together, then show the spec to a human for approval. **The reviewer confirms that:**
+Commit `specs/<name>.md`, `.xml` and `contracts/<name>.json` together, then
+show the spec to a human for approval. **The reviewer confirms that:**
 
 - each `ts-property` says what the prose it covers says, no more and no less;
 - each `Untested:` reason is true, and what it says checks the sentence
@@ -375,18 +381,14 @@ Run it last, after step 4's `emit` and `stale`, so it sees the whole PR.
 
 - **Exit 0:** the PR is all spec side, and every contract source still hashes
   to its recorded `sha256`.
-- **Exit 1:** any of:
-  - the PR also touches implementation files;
-  - the spec or a linked RFC changed under the contract;
-  - a `sha256` is missing;
-  - no contract was found.
+- **Exit 1:** the PR also touches implementation files, the spec or a
+  linked RFC changed under the contract, a `sha256` is missing, or no
+  contract was found.
 
-Its arguments are the contracts to check, from the repository's
-top; with none, it checks every `contracts/*.json`. Either way, a generated
-test whose one sha line names a contract in `contracts/` (not a sidecar or a
-symbolic link) or one given counts on the spec side, so a PR changing two
-contracts may name only one of them. `--repo <dir>` names the repository
-(default: `.`).
+Its arguments are the contracts, from the repository's top
+(default: every `contracts/*.json`). A generated test whose one sha line names
+one of those or a file in `contracts/` (not a sidecar or a link) is spec side.
+`--repo <dir>` names the repository (default `.`).
 
 From here, the spec and contract change only in a PR of their own.
 
@@ -398,9 +400,9 @@ From here, the spec and contract change only in a PR of their own.
 ```
 
 `emit` does not make directories: `mkdir -p test/spec` first.
-`emit` writes `// vector-contract-sha256: <hex>` into the test's header.
-`stale` exits 1 when that line names other bytes than the contract's, or is
-missing, or appears twice. In a repository that does not install vector,
+`stale` exits 1 unless the test's header has one
+`// vector-contract-sha256: <hex>` line, as `emit` writes it, naming the
+contract's bytes. In a repository that does not install vector,
 `node scripts/spec-stale.mjs <test> <contract>` is the same check with the
 same exit codes. A test in `test/spec/` counts as spec side only while
 `stale` passes it.
@@ -424,19 +426,15 @@ test and module, and changes nothing else. Then:
 ./dist/vector spec run contracts/<name>.json --nish-root ../nish [--format markdown]
 ```
 
-`check --nish-root` (or `--module <src.ts>`) is the only command that checks
-the declared signatures against the module's exports. `run` re-runs the other
-`check` gates, but not the signature gate, and says nothing about it; then
-it runs the test.
+`run` re-runs `check`'s gates but the signature gate, silently (only
+`check --nish-root` or `--module` checks signatures), then runs the test.
 
 - **Exit 0** is `SATISFIED`: every clause passed.
-- **Exit 1** is `VIOLATED` (a clause failed, shown with its sample) or
-  `ERROR` (the test did not build, or finished early).
+- **Exit 1** is `VIOLATED` (a clause failed, with its sample) or `ERROR`
+  (the test did not build or finished early).
 
-`--nish-root <root>` builds with the seed compiler, `<root>/libexec/nish` if
-it exists (a nish install, such as `.nish/`) and `<root>/build/seed`
-otherwise (a checkout), with the root's own `std/` overlaid, so it tests that
-root's std. `--nish <bin>` builds with that compiler as it is.
+`--nish-root <root>` builds with its seed (`libexec/nish` in an install such
+as `.nish/`, else a checkout's `build/seed`) and its own `std/` overlaid. `--nish <bin>` builds with that compiler as it is.
 
 ### 6. Check the exports
 
@@ -475,22 +473,18 @@ vector the spec supports. Or, in a spec-side PR, allow it with a reason in
 { "allowSurvivors": [{ "file": "std/hex.ts", "line": 42, "reason": "…" }] }
 ```
 
-Re-extract, which merges it in verbatim, then re-run `emit`, `stale` and
-`frozen` (which skips `*.survivors.json`): the contract's bytes changed.
+Re-extract (it merges it verbatim), then re-run `emit`, `stale` and `frozen`
+(which skips `*.survivors.json`): the contract's bytes changed.
 
-`mutate` also exits 1 in these cases:
-
-- zero mutants, as when no changed line is in reach;
-- every mutant is stillborn or its build ran past its time;
-- over 10% of the builds or tests ran past their time;
-- the unmutated module fails the test, or an error in it stops its build.
+`mutate` also exits 1 on zero mutants (no changed line in reach), when every
+mutant is stillborn or timed out, when over 10% of builds or tests time out,
+and when the unmutated module fails the test or does not build.
 
 It exits 2 for bad usage, a git error, a z3 failure, or a compiler failure the
 mutant did not cause. Two compiler traps:
 
 - **The compiler must read the slot.** With no `--nish`, mutants build on
-  the root's seed (an install itself, or a checkout's `build/seed`) with its
-  `std/` laid over it; with neither, run `bash scripts/fetch-seed.sh` there
+  the root's seed and `std/`, as `run` does; with no seed, run `bash scripts/fetch-seed.sh` there
   (no build needed). A canary checks the compiler fails on the module made
   unparseable. `--nish <file>` copies the whole root; `.nish/bin/nish` execs
   another install and fails the canary.
@@ -539,7 +533,8 @@ length with that unit, the Expected must be exactly that long, and the
 function must return bytes; a result shorter than the length fails.
 
 A byte no RFC prints (SEC1's 04) is a hex `concat` part plus
-`Format: <id> expect.concat[0] is 04, <reason>` (or `args[<i>].concat[<j>]`),
+`Format: <id> expect.concat[0] is 04, <reason>` (or `args[<i>].concat[<j>]`;
+the reason may be a `{{Section N of RFCx}}` that prints the byte),
 one per concat, beside a printed, bound part. A value printed whole that the
 function splits is two hex literals plus `Tail: <id> expect is the last <N>
 bytes of the value args[<i>] is printed in, <reason>`; see
