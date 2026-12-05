@@ -527,6 +527,11 @@
                     "title": "spec/gates/domain",
                     "filepath": "docs/reference/modules/spec/gates/domain.md"
                   },
+                  "/spec-gates-exchange": {
+                    "type": "page",
+                    "title": "spec/gates/exchange",
+                    "filepath": "docs/reference/modules/spec/gates/exchange.md"
+                  },
                   "/spec-gates-fidelity": {
                     "type": "page",
                     "title": "spec/gates/fidelity",

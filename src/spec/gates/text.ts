@@ -244,8 +244,39 @@ const GATE_QUOTES: string = "\"|\"|'|'|\u201c|\u201d|\u2018|\u2019|`|`"
  */
 export const gateQuotePairs = (): string[] => split(GATE_QUOTES, "|")
 
+/**
+ * Whether `value` at `p..e` of `lines` is an attribute's value in a
+ * comma-separated list, as RFC 5802 prints `s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096`:
+ * just after `name=`, where the name is letters and digits starting a line or
+ * following a comma or blank, and ending at the comma before the next one.
+ */
+const gateAttrValue = (lines: string, p: i32, e: i32): boolean => {
+  if (gateByte(lines, e) !== 0x2c || gateByteBefore(lines, p, 1) !== 0x3d) {
+    return false
+  }
+  // The value is one attribute's, so it holds no comma of its own.
+  for (let i = p; i >= 0 && i < e && i < lines.length; i++) {
+    if (lines.charCodeAt(i) === 0x2c) {
+      return false
+    }
+  }
+  let k = 2
+  while (gateIsAlnum(gateByteBefore(lines, p, k))) {
+    // k counts bytes before p, so it stays below its offset.
+    k = gateTextPlus(k, 1)
+  }
+  if (k === 2) {
+    return false
+  }
+  const b = gateByteBefore(lines, p, k)
+  return b === -1 || b === 10 || b === 0x2c || b === 32
+}
+
 /** Whether `value` at `p..e` of `lines` is printed whole there. */
 const gateWhole = (lines: string, p: i32, e: i32): boolean => {
+  if (gateAttrValue(lines, p, e)) {
+    return true
+  }
   const quotes = gateQuotePairs()
   for (let q = 0; q >= 0 && q < quotes.length - 1; q += 2) {
     const open = quotes[q]
@@ -311,7 +342,8 @@ export const gateTextStarts = (lines: string, value: string): i32[] => {
 
 /**
  * The lines on which a value is printed whole: in quotes, as a whole line,
- * or ending a line after "=" or ":". A value wrapped across lines counts on
+ * ending a line after "=" or ":", or as an attribute's value in a
+ * comma-separated list (`s=Zg==,i=1`). A value wrapped across lines counts on
  * every line it spans; a value inside a longer one is not printed there
  * ("Zg" is not printed by `"Zg=="`).
  *

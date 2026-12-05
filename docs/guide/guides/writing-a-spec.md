@@ -775,8 +775,13 @@ of matching bytes:
   or a `Key = 0b0b…` line and the lines that continue it. Part of one (a
   prefix of a key, the tail of a tag) is refused, except as a
   [format constant or a tail](#byte-parts); `concat` joins whole values. A `str` must be printed whole: in quotes, in a markdown code span,
-  on a line of its own, or ending a line after `=` or `:` (`"Zg"` is not
-  printed by `"Zg=="`).
+  on a line of its own, ending a line after `=` or `:`, or as one
+  attribute's value in a comma-separated list: after `name=` (letters and
+  digits opening a line or after a `,` or blank) up to the next `,`, as RFC
+  7677 §3 prints the salt in `s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096`. `"Zg"` is
+  not printed by `"Zg=="`, and `Zg==` is not by `s=xZg==,`, `=Zg==,` (no
+  name), `-s=Zg==,`, `s:Zg==,`, `s= Zg==,` or `s=Zg==;`; `a,b` is not an
+  attribute's value in `s=a,b,c`.
 - **Words.** A `words16`, `words32` or `words64` value must equal one whole
   block of words the cited section prints, word for word and spelled as
   printed: `0x` on every word or on none, as there. A block is a run of
@@ -872,6 +877,26 @@ of matching bytes:
   the case's, and so is an integer printed in prose beside the others with
   no example holding them all. A `.` between digits (`5.2`) ends no
   sentence; one after an abbreviation (`etc.`) does.
+- **Example exchanges.** RFC 7677 §3 introduces its SCRAM exchange with a
+  paragraph whose last sentence says `The password 'pencil' is used`, then
+  prints the transcript: messages each opening with a capital, `:` and a
+  blank (`C: n,,n=user,…`, `S: r=…`). Strings, printed once each in the
+  section, are one test case when at least one is in that last sentence and
+  the rest are in the transcript directly after it: only blank lines between,
+  the paragraph ending in `.` or `:`. A message may run over a page break,
+  where a line indented deeper than its opener goes on with it, and so may
+  the introducing paragraph when the line before the break ends no sentence.
+  Refused: a value in an earlier sentence, another paragraph between,
+  a block after a blank line that opens no message (even one indented
+  deeper, with no page break), a same-indent line after a page break, every
+  value in the transcript, or a value printed twice.
+- **Integers inside a longer token.** A number is printed only as a token
+  of its own: `k0` in RFC 7677 §3's nonce `…)hNlF$k0,` prints no `0`, and
+  that is the only `0` the section has. An unlabelled `0` argument against
+  it is warned `not checked against the RFC: the integer 0 has no "label"`;
+  `{"int": 0, "label": "k"}` is refused: `RFC §3 does not print "k"
+  followed by 0`. Label an integer only by a name the section prints it
+  under, as `i=4096` is.
 - **Call labels.** A string or integer printed inside the expected
   value's label, in its `( … )` (`"passwd"`, `c=1` in
   `PBKDF2-HMAC-SHA-256 (P="passwd", S="salt", c=1, dkLen=64)`), is one test

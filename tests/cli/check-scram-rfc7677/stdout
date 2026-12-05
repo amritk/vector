@@ -1,10 +1,6 @@
 ── VECTOR RFC CONTRACT ─────────────────────────────────────────
  rfc7677-proof · RFC 7677 (SCRAM-SHA-256 and SCRAM-SHA-256-PLUS Simple Authentication and Security Layer (SASL) Mechanisms) · nish/scram
- Status: INVALID
-
- Gate failures
-  ✘ fidelity PROOF.args[1]: the string "W22ZaJ0SNY7soEsUEjb6gQ==" is only part of a longer value in RFC §3 ("SCRAM-SHA-256 and SCRAM-SHA-256-PLUS"): it must be printed whole (in quotes, on a line of its own, or ending a line after "=" or ":")
-  ✘ fidelity PROOF: args[0] "pencil", expect "dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=" are each printed in RFC §3 ("SCRAM-SHA-256 and SCRAM-SHA-256-PLUS"), but never on one line or in one sentence together, so nothing pairs them as one test case
+ Status: CONTRACT_VALID
 
  Requirements
   ○ R-ITER  §3 SHOULD  "the hash iteration-count announced by a server SHOULD be at lea…"

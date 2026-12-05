@@ -3,7 +3,7 @@
 #[path = "../../../../rust/sha256.rs"]
 mod sha256;
 
-/// The SHA-256 of `data`, as lowercase hex.
-pub fn sha256_bytes(data: &[u8]) -> String {
-    sha256::sha256(data).iter().map(|b| format!("{:02x}", b)).collect()
+/// The SHA-256 of `data`.
+pub fn sha256_bytes(data: &[u8]) -> Vec<u8> {
+    sha256::sha256(data).to_vec()
 }

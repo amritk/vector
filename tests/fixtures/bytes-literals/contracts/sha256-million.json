@@ -2,15 +2,16 @@
   "$schema": "../../../../schemas/rfc-contract.json",
   "contract": "sha256-million",
   "source": {
-    "title": "SHA-256 of a Long Run: Test Vectors",
-    "main": "sha",
-    "sha256": "724957f24e90c30d7f7388c94a4da233662f522085eca83649e4f6bcdd98ffc2"
+    "rfc": 6234,
+    "title": "US Secure Hash Algorithms (SHA and SHA-based HMAC and HKDF)",
+    "sha256": "8f39f02a57bfd1da15634706724a585766e6223f77ecdaf243cad16cd3a1aa1b"
   },
   "sources": [
     {
-      "id": "sha",
-      "path": "../rfcs/sha.txt",
-      "sha256": "724957f24e90c30d7f7388c94a4da233662f522085eca83649e4f6bcdd98ffc2"
+      "id": "rfc6234",
+      "rfc": 6234,
+      "file": "rfcs/rfc6234.txt",
+      "sha256": "8f39f02a57bfd1da15634706724a585766e6223f77ecdaf243cad16cd3a1aa1b"
     }
   ],
   "target": {
@@ -19,9 +20,16 @@
   "requirements": [
     {
       "id": "R-DIGEST",
-      "section": "1",
-      "level": "MUST",
-      "quote": "sha256Bytes MUST return the SHA-256 digest of its input, as lowercase hex."
+      "section": "6.2",
+      "level": "DEFINITION",
+      "quote": "SHA-224 and SHA-256 perform identical processing on message blocks and differ only in how H(0) is initialized and how they produce their final output."
+    }
+  ],
+  "exclusions": [
+    {
+      "section": "8.1.1",
+      "quote": "IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+      "reason": "the source code's license disclaimer, not a requirement on SHA-256"
     }
   ],
   "functions": [
@@ -33,7 +41,7 @@
           "type": "bytes"
         }
       ],
-      "returns": "string"
+      "returns": "bytes"
     }
   ],
   "clauses": [
@@ -41,14 +49,14 @@
       "kind": "vector",
       "id": "TEST3",
       "title": "sha256Bytes of \"a\", one million times over",
+      "source": {
+        "cite": {
+          "section": "8.5"
+        }
+      },
       "covers": [
         "R-DIGEST"
       ],
-      "source": {
-        "cite": {
-          "section": "1"
-        }
-      },
       "call": "sha256Bytes",
       "args": [
         {
@@ -57,7 +65,7 @@
         }
       ],
       "expect": {
-        "str": "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+        "hex": "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
       }
     }
   ]

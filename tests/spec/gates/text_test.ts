@@ -85,6 +85,20 @@ export const main = (): i32 => {
     [label, "", ""],
     ['"ab" "ab"', "ab", "1,6"],
     ["a =\nx y\nz", "x y z", "4"],
+    // An attribute's value in a comma-separated list (RFC 5802's s=…,i=…).
+    ["r=ab,s=Zg==,i=4096", "Zg==", "7"],
+    ["S: r=ab,\ns=Zg==,i=4096", "Zg==", "11"],
+    ["x s=Zg==,i=1", "Zg==", "4"],
+    ["s=Zg==,i=1", "Zg==", "2"],
+    ["r=ab,s=Zg==x,i=4096", "Zg==", ""],
+    ["r=ab,s=xZg==,i=4096", "Zg==", ""],
+    ["r=ab,=Zg==,i=4096", "Zg==", ""],
+    ["r=ab,s:Zg==,i=4096", "Zg==", ""],
+    ["r=ab,s= Zg==,i=4096", "Zg==", ""],
+    ["r=ab,-s=Zg==,i=4096", "Zg==", ""],
+    ["r=ab,s=Zg==;i=4096", "Zg==", ""],
+    ["s=Zg==,i=1", "Zg==,i", ""],
+    ["s=a,b,c", "a,b", ""],
   ]
   for (const r of starts) {
     t.eqStr(`gateTextStarts ${r[0]} ${r[1]}`, textTestNums(gateTextStarts(r[0], r[1])), r[2])

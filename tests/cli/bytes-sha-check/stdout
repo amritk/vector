@@ -1,10 +1,13 @@
 ── VECTOR RFC CONTRACT ─────────────────────────────────────────
- sha256-million · sha (SHA-256 of a Long Run: Test Vectors) · bytes/sha
+ sha256-million · RFC 6234 (US Secure Hash Algorithms (SHA and SHA-based HMAC and HKDF)) · bytes/sha
  Status: CONTRACT_VALID
 
  Requirements
-  ○ R-DIGEST  §1 MUST  "sha256Bytes MUST return the SHA-256 digest of its input, as low…"
+  ○ R-DIGEST  §6.2 DEFINITION  "SHA-224 and SHA-256 perform identical processing on message blo…"
       ○ TEST3
+
+ Not tested, by decision
+  §8.1.1 "IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS B…" — the source code's license disclaimer, not a requirement on SHA-256
 
  Warnings
   ! clauses: no property clauses: the contract checks only the RFC's own vectors

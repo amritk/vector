@@ -246,7 +246,8 @@ the offset in `lines` of each whole printing, ascending; empty for ""
 ### gateTextLines
 
 The lines on which a value is printed whole: in quotes, as a whole line,
-or ending a line after "=" or ":". A value wrapped across lines counts on
+ending a line after "=" or ":", or as an attribute's value in a
+comma-separated list (`s=Zg==,i=1`). A value wrapped across lines counts on
 every line it spans; a value inside a longer one is not printed there
 ("Zg" is not printed by `"Zg=="`).
 
