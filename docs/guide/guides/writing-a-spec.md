@@ -875,7 +875,10 @@ of matching bytes:
   `0xc2197c5eff14e88c` with `494,878,333`: "never in one sentence with" it. A value printed twice in
   the example's paragraph is refused, since nothing says which printing is
   the case's, and so is an integer printed in prose beside the others with
-  no example holding them all. A `.` between digits (`5.2`) ends no
+  no example holding them all. A `command` vector's own row, the XML table
+  row with a cell that is just its command, is its one test case: the
+  command, the expected value or the title may print an argument again, and
+  two arguments may be one value. A `.` between digits (`5.2`) ends no
   sentence; one after an abbreviation (`etc.`) does.
 - **Example exchanges.** RFC 7677 §3 introduces its SCRAM exchange with a
   paragraph whose last sentence says `The password 'pencil' is used`, then
