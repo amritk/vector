@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.8.0](https://github.com/amritk/vector/compare/v0.7.0...v0.8.0) (2026-12-06)
+
+
+### Features
+
+* **spec:** accept call labels in Markdown cells ([#259](https://github.com/amritk/vector/issues/259)) ([2779940](https://github.com/amritk/vector/commit/27799406bf04c7d91bb05ddbc9172cf4e6858343))
+* **spec:** check an argument computed by another function ([#266](https://github.com/amritk/vector/issues/266)) ([944df7e](https://github.com/amritk/vector/commit/944df7e087dbc9250dc9043b1249d6c064a9d981))
+* **spec:** expand long repeats and accept UTF-8 strings ([#262](https://github.com/amritk/vector/issues/262)) ([3ccfded](https://github.com/amritk/vector/commit/3ccfdeda667099c14ec85aee4f3ac9e3dc091830))
+* **spec:** judge a module on every contract spec exports is given ([#213](https://github.com/amritk/vector/issues/213)) ([5d39e12](https://github.com/amritk/vector/commit/5d39e1273e88e5a02c625bb36e81428f63bcd2aa))
+* **spec:** let a Format constant cite its source ([#263](https://github.com/amritk/vector/issues/263)) ([3068dc4](https://github.com/amritk/vector/commit/3068dc4bfe006303bdcdcdb07f06c9d1c164bfb8))
+* **spec:** pair SCRAM example exchanges and pin RFC 6234 text ([#267](https://github.com/amritk/vector/issues/267)) ([bced464](https://github.com/amritk/vector/commit/bced464e0799f1f0548925c3604ec5adba6bdf73))
+* **spec:** pair table rows, repeated labels and byte arrays with prose ([#261](https://github.com/amritk/vector/issues/261)) ([971584a](https://github.com/amritk/vector/commit/971584a752f84051d4b666c51a5890012570279e))
+* **spec:** test functions that take or return a class ([#260](https://github.com/amritk/vector/issues/260)) ([8d2867d](https://github.com/amritk/vector/commit/8d2867dce3a6de3e47a52e1beea54cabec930d05))
+
+
+### Bug Fixes
+
+* **ci:** accept nish's allowed map-seed site in the no-panic check ([#265](https://github.com/amritk/vector/issues/265)) ([4a47644](https://github.com/amritk/vector/commit/4a47644f156daa3236c7999798af31702d30c67f))
+* hold vector and its emitted tests to nish 0.54's no-panic rule ([#219](https://github.com/amritk/vector/issues/219)) ([1e7af38](https://github.com/amritk/vector/commit/1e7af38eb4a906b63e5d30e05c6fc43a1b1dc1bc))
+
 ## [0.7.0](https://github.com/amritk/vector/compare/v0.6.1...v0.7.0) (2026-11-26)
 
 
