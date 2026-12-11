@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
-import { joinPath, makeTempDir, mkdirAll } from "../../../src/core/fs"
+import { joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../../src/core/fs"
 import { runProcess } from "../../../src/core/process"
 import { vectorRun } from "../../../src/index"
 import { Clause, Contract, Literal } from "../../../src/spec/contract/types"
@@ -28,7 +28,7 @@ const PROFILE_DH_SOURCE: string =
 /** The full RFC 7748, the one RFC the fixture cites. */
 const profileDhTestRfcs = (): ProfileRfcs => {
   const r = new ProfileRfcs()
-  r.docs.set(7748, rfcParse(readFileSyncOrNull(PROFILE_DH_RFC) ?? ""))
+  r.docs.set(7748, rfcParse(readTextOrNull(PROFILE_DH_RFC) ?? ""))
   return r
 }
 
@@ -50,7 +50,7 @@ const profileDhTestRead = (xml: string): string => {
  * `d`, one `line: message` a line; "" when it extracts.
  */
 const profileDhTestExtract = (d: string, xml: string): string => {
-  writeFileSync(joinPath(d, "specs/rfc7748-dh.xml"), xml)
+  writeFileSync(joinPath(d, "specs/rfc7748-dh.xml"), xml).expect("the test cannot write its file")
   const o: ExtractOutcome = extractContract(
     joinPath(d, "specs/rfc7748-dh.xml"),
     joinPath(d, "contracts/rfc7748-dh.json"),
@@ -110,7 +110,7 @@ const profileDhTestWith = (t: Suite, xml: string, from: string, to: string): str
 /** Section 6.1's labels, read verbatim; and each near miss, refused by fidelity. */
 export const main = (): i32 => {
   const t = new Suite("spec/extract profile dh")
-  const xml = readFileSyncOrNull(PROFILE_DH_FIXTURE) ?? ""
+  const xml = readTextOrNull(PROFILE_DH_FIXTURE) ?? ""
   t.eqStr("the fixture reads", profileDhTestRead(xml), "ok")
   const c = profileDhTestContract(t, xml)
   if (c !== null) {
@@ -182,7 +182,9 @@ export const main = (): i32 => {
   for (const sub of ["specs", "contracts", "rfcs"]) {
     mkdirAll(joinPath(d, sub), 0o755).expect(sub)
   }
-  writeFileSync(joinPath(d, PROFILE_DH_RFC), readFileSyncOrNull(PROFILE_DH_RFC) ?? "")
+  writeFileSync(joinPath(d, PROFILE_DH_RFC), readTextOrNull(PROFILE_DH_RFC) ?? "").expect(
+    "the test cannot write its file",
+  )
   t.eqStr("the fixture extracts with no refusal", profileDhTestExtract(d, xml), "")
   for (const row of nearMiss) {
     const bad = profileDhTestWith(t, xml, row[1], row[2])

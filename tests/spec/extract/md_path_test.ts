@@ -1,7 +1,7 @@
 import { Suite } from "nish/testing"
 import { replaceAll, split } from "nish/text"
 import { diagPlace } from "../../../src/core/diag"
-import { joinPath, makeTempDir, mkdirAll } from "../../../src/core/fs"
+import { joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../../src/core/fs"
 import { ExtractOutcome, extractContract, extractReaders } from "../../../src/spec/extract"
 import { SourceReaders } from "../../../src/spec/source/load"
 
@@ -38,11 +38,13 @@ const mdPathTestTree = (t: Suite, xml: string, md: string | null, name: string):
   for (const sub of ["specs", "contracts", "rfcs"]) {
     mkdirAll(joinPath(d, sub), 0o755).expect(sub)
   }
-  writeFileSync(joinPath(d, "rfcs/rfc4648.txt"), readFileSyncOrNull("rfcs/rfc4648.txt") ?? "")
+  writeFileSync(joinPath(d, "rfcs/rfc4648.txt"), readTextOrNull("rfcs/rfc4648.txt") ?? "").expect(
+    "the test cannot write its file",
+  )
   const tr = new MdPathTestTree(d, name)
-  writeFileSync(tr.xml, xml)
+  writeFileSync(tr.xml, xml).expect("the test cannot write its file")
   if (md !== null) {
-    writeFileSync(tr.md, md)
+    writeFileSync(tr.md, md).expect("the test cannot write its file")
   }
   return tr
 }
@@ -268,7 +270,7 @@ const mdPathTestSidecar = (t: Suite, mini: string, md: string, readers: SourceRe
   const s = mdPathTestTree(t, mini, md, "extract-mini")
   if (s !== null) {
     const side = joinPath(s.dir, "contracts/extract-mini.survivors.json")
-    writeFileSync(side, '{"allowSurvivors":[{"line":3}]}')
+    writeFileSync(side, '{"allowSurvivors":[{"line":3}]}').expect("the test cannot write its file")
     t.eqLines("a gate refusal of the sidecar still names the sidecar", mdPathTestLines(mdPathTestRun(s, readers)), [
       `${side}: shape: allowSurvivors[0].file: a non-empty string`,
       `${side}: shape: allowSurvivors[0].reason: a non-empty string`,
@@ -284,8 +286,8 @@ const mdPathTestSidecar = (t: Suite, mini: string, md: string, readers: SourceRe
 export const main = (): i32 => {
   const t = new Suite("spec/extract md path")
   const readers = extractReaders()
-  const mini = readFileSyncOrNull(`${MD_PATH_TEST_FIXTURE}.xml`)
-  const md = readFileSyncOrNull(`${MD_PATH_TEST_FIXTURE}.md`)
+  const mini = readTextOrNull(`${MD_PATH_TEST_FIXTURE}.xml`)
+  const md = readTextOrNull(`${MD_PATH_TEST_FIXTURE}.md`)
   if (readers.isErr() || mini === null || md === null) {
     t.fail("the readers and the fixture", readers.isErr() ? readers.error : "cannot read the fixture")
     return t.done()

@@ -1,4 +1,5 @@
 import { Suite } from "nish/testing"
+import { readTextOrNull } from "../../../src/core/fs"
 import { CheckContext } from "../../../src/spec/check"
 import { contractParse } from "../../../src/spec/contract/read"
 import { gateCompleteness } from "../../../src/spec/gates/completeness"
@@ -218,8 +219,8 @@ const COMPLETENESS_TEST_AQ: string = "tests/fixtures/anchored-quote"
  */
 const completenessTestAq = (read: string, file: string, from: string, to: string): CheckContext => {
   const path = `${COMPLETENESS_TEST_AQ}/specs/${file}.xml`
-  const xml = readFileSyncOrNull(`${COMPLETENESS_TEST_AQ}/specs/${read}.xml`) ?? ""
-  const text = readFileSyncOrNull(`${COMPLETENESS_TEST_AQ}/contracts/aq-two.json`) ?? ""
+  const xml = readTextOrNull(`${COMPLETENESS_TEST_AQ}/specs/${read}.xml`) ?? ""
+  const text = readTextOrNull(`${COMPLETENESS_TEST_AQ}/contracts/aq-two.json`) ?? ""
   const at = from === "" ? -1 : text.indexOf(from)
   const json = at < 0 ? text : `${text.slice(0, at)}${to}${text.slice(at + from.length)}`
   const ctx = new CheckContext(`${COMPLETENESS_TEST_AQ}/contracts/aq-two.json`, ".")
@@ -336,7 +337,7 @@ const completenessTestMain = (b64: string): string => {
 
 /** The completeness gate on a main-RFC contract over the RFC in XML at `file`. */
 const completenessTestMainRun = (file: string, b64: string): string[] => {
-  const xml = readFileSyncOrNull(file) ?? ""
+  const xml = readTextOrNull(file) ?? ""
   const doc = xmlRead(xml, file).expect("xml")
   const ctx = new CheckContext("contracts/c6.json", ".")
   ctx.contract = contractParse(completenessTestMain(b64), "c6").expect("parse")

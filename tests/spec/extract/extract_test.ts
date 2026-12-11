@@ -1,7 +1,7 @@
 import { Suite } from "nish/testing"
 import { replaceAll, split } from "nish/text"
 import { diagPlace } from "../../../src/core/diag"
-import { joinPath, makeTempDir, mkdirAll } from "../../../src/core/fs"
+import { joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../../src/core/fs"
 import { sha256Hex } from "../../../src/core/hex"
 import { runProcess } from "../../../src/core/process"
 import { charsFromCodePoint } from "../../../src/spec/contract/chars"
@@ -55,7 +55,7 @@ const extractTestFixtures = (t: Suite, readers: SourceReaders): void => {
     const contract = `${EXTRACT_TEST_MAIN}/contracts/${name}.json`
     const o = extractContract(`${EXTRACT_TEST_MAIN}/specs/${name}.xml`, contract, ".", readers)
     t.eqStr(`${name} extracts`, extractTestOutcome(o), "ok")
-    t.ok(`${name} is its committed contract`, o.text === (readFileSyncOrNull(contract) ?? "<none>"))
+    t.ok(`${name} is its committed contract`, o.text === (readTextOrNull(contract) ?? "<none>"))
   }
 }
 
@@ -99,7 +99,9 @@ const extractTestTree = (t: Suite, readers: SourceReaders): void => {
   mkdirAll(joinPath(tmp, "contracts"), 0o755).expect("contracts/")
   const spec = joinPath(tmp, "specs/mini-frame.xml")
   const out = extractDefaultContractPath(spec)
-  writeFileSync(spec, readFileSyncOrNull(`${EXTRACT_TEST_MAIN}/specs/mini-frame.xml`) ?? "")
+  writeFileSync(spec, readTextOrNull(`${EXTRACT_TEST_MAIN}/specs/mini-frame.xml`) ?? "").expect(
+    "the test cannot write its file",
+  )
 
   t.eqStr(
     "an RFC that is nowhere",
@@ -108,32 +110,34 @@ const extractTestTree = (t: Suite, readers: SourceReaders): void => {
   )
   mkdirAll(joinPath(tmp, "rfcs"), 0o755).expect("rfcs/")
   const rfc = joinPath(tmp, "rfcs/rfc9990.xml")
-  writeFileSync(rfc, readFileSyncOrNull(`${EXTRACT_TEST_MAIN}/rfcs/rfc9990.xml`) ?? "")
+  writeFileSync(rfc, readTextOrNull(`${EXTRACT_TEST_MAIN}/rfcs/rfc9990.xml`) ?? "").expect(
+    "the test cannot write its file",
+  )
   const got = extractContract(spec, out, tmp, readers)
   t.eqStr("the RFC under the root", extractTestOutcome(got), "ok")
   t.ok("a contract is written", got.text.startsWith("{") && got.text.endsWith("}\n"))
 
-  writeFileSync(joinPath(tmp, "contracts/mini-frame.survivors.json"), "{")
+  writeFileSync(joinPath(tmp, "contracts/mini-frame.survivors.json"), "{").expect("the test cannot write its file")
   t.contains(
     "a sidecar that is not JSON",
     extractTestOutcome(extractContract(spec, out, tmp, readers)),
     "mini-frame.survivors.json: invalid JSON",
   )
-  writeFileSync(rfc, "<doc/>")
+  writeFileSync(rfc, "<doc/>").expect("the test cannot write its file")
   t.contains(
     "an RFC that is not RFC XML",
     extractTestOutcome(extractContract(spec, out, tmp, readers)),
     "error source rfc9990: rfcs/rfc9990.xml:1: not RFC XML",
   )
-  writeFileSync(spec, "<rfc>\n<a></rfc>")
+  writeFileSync(spec, "<rfc>\n<a></rfc>").expect("the test cannot write its file")
   t.eqStr(
     "malformed XML, at its line",
     extractTestOutcome(extractContract(spec, out, tmp, readers)),
     `${spec}:2 malformed XML: </rfc> closes <a>, opened at ${spec}:2`,
   )
   const md = joinPath(tmp, "specs/mini-frame.md")
-  writeFileSync(md, extractTestLines(10))
-  writeFileSync(spec, "<rfc>\n<?line 5?><a>\n</rfc>")
+  writeFileSync(md, extractTestLines(10)).expect("the test cannot write its file")
+  writeFileSync(spec, "<rfc>\n<?line 5?><a>\n</rfc>").expect("the test cannot write its file")
   t.eqStr(
     "with its markdown beside it, the mark's line in the markdown, a line below it in the XML",
     extractTestOutcome(extractContract(spec, out, tmp, readers)),
@@ -208,29 +212,35 @@ const extractTestBreakHints = (t: Suite, readers: SourceReaders): void => {
     mkdirAll(joinPath(tmp, dir), 0o755).expect(dir)
   }
   const zw = charsFromCodePoint(0x200b)
-  const specText = readFileSyncOrNull(`${EXTRACT_TEST_MAIN}/specs/mini-frame.xml`) ?? ""
-  const rfcText = readFileSyncOrNull(`${EXTRACT_TEST_MAIN}/rfcs/rfc9990.xml`) ?? ""
+  const specText = readTextOrNull(`${EXTRACT_TEST_MAIN}/specs/mini-frame.xml`) ?? ""
+  const rfcText = readTextOrNull(`${EXTRACT_TEST_MAIN}/rfcs/rfc9990.xml`) ?? ""
   const spec = joinPath(tmp, "specs/mini-frame.xml")
   const rfc = joinPath(tmp, "rfcs/rfc9990.xml")
   const out = extractDefaultContractPath(spec)
   const intro = "with its length.</t>"
-  writeFileSync(spec, specText)
-  writeFileSync(rfc, replaceAll(rfcText, intro, `with its length (0x00-${zw}0xff).</t>`))
+  writeFileSync(spec, specText).expect("the test cannot write its file")
+  writeFileSync(rfc, replaceAll(rfcText, intro, `with its length (0x00-${zw}0xff).</t>`)).expect(
+    "the test cannot write its file",
+  )
   const got = extractContract(spec, out, tmp, readers)
   t.eqStr("a boundary hint in the cited RFC's XML is dropped", extractTestOutcome(got), "ok")
   t.eqStr(
     "the contract pins the RFC's bytes, hint and all",
-    got.text.indexOf(sha256Hex(readFileSyncOrNull(rfc) ?? "")) >= 0 ? "pinned" : got.text,
+    got.text.indexOf(sha256Hex(readTextOrNull(rfc) ?? "")) >= 0 ? "pinned" : got.text,
     "pinned",
   )
-  writeFileSync(rfc, replaceAll(rfcText, "<bcp14>MAY</bcp14>", `<bcp14>MA${zw}Y</bcp14>`))
+  writeFileSync(rfc, replaceAll(rfcText, "<bcp14>MAY</bcp14>", `<bcp14>MA${zw}Y</bcp14>`)).expect(
+    "the test cannot write its file",
+  )
   t.eqStr(
     "a hint inside a word in the cited RFC's XML is refused at its line",
     extractTestOutcome(extractContract(spec, out, tmp, readers)),
     "error source rfc9990: rfcs/rfc9990.xml: text a reader cannot see as the gates read it: line 15: invisible character U+200B: remove it",
   )
-  writeFileSync(rfc, rfcText)
-  writeFileSync(spec, replaceAll(specText, "in one octet. <xref", `in one octet. -${zw}<xref`))
+  writeFileSync(rfc, rfcText).expect("the test cannot write its file")
+  writeFileSync(spec, replaceAll(specText, "in one octet. <xref", `in one octet. -${zw}<xref`)).expect(
+    "the test cannot write its file",
+  )
   t.contains(
     "a boundary hint in the spec's own XML is refused",
     extractTestOutcome(extractContract(spec, out, tmp, readers)),

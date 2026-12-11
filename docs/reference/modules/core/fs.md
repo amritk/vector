@@ -14,6 +14,7 @@ Generated from [src/core/fs.ts](https://github.com/amritk/vector/blob/main/src/c
 - [`basename`](#basename)
 - [`relativePath`](#relativepath)
 - [`mkdirAll`](#mkdirall)
+- [`readTextOrNull`](#readtextornull)
 - [`makeTempDir`](#maketempdir)
 
 ## Declarations
@@ -140,6 +141,28 @@ the permission bits for each directory it makes
 
 `Ok(true)` when the directory exists afterwards, or `Err` naming
   the part that could not be made
+
+</scalar-field>
+
+### readTextOrNull
+
+Reads a file as text, or null when it cannot be read (missing, a
+directory, unreadable): every caller reports a file it cannot read the
+same way, whatever errno `readFileSync` answers.
+
+```ts
+function readTextOrNull(path: string): string | null
+```
+
+<scalar-field name="path" type="string" required>
+
+the file to read
+
+</scalar-field>
+
+<scalar-field name="returns" type="string | null">
+
+the file's text, or null when it cannot be read
 
 </scalar-field>
 

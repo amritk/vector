@@ -1,4 +1,5 @@
 import { Suite } from "nish/testing"
+import { readTextOrNull } from "../../../src/core/fs"
 import { Contract } from "../../../src/spec/contract/types"
 import { ProfileRefusal, ProfileRfcs, profileRead } from "../../../src/spec/profile/profile"
 import { xmlDocParse, xmlRead } from "../../../src/spec/xml/doc"
@@ -19,7 +20,7 @@ const RFC_PROFILES_TEST_OWN: string =
 const rfcProfilesTestRfcs = (t: Suite, rfc: i32, rfcPath: string): ProfileRfcs => {
   const rfcs = new ProfileRfcs()
   if (rfc > 0) {
-    const d = xmlRead(readFileSyncOrNull(rfcPath) ?? "", rfcPath)
+    const d = xmlRead(readTextOrNull(rfcPath) ?? "", rfcPath)
     if (d.isErr()) {
       t.fail("the RFC reads", d.error)
     } else {
@@ -488,7 +489,7 @@ const rfcProfilesTestNbsp = (t: Suite, base: string, rfcs: ProfileRfcs): void =>
 
 export const main = (): i32 => {
   const t = new Suite("rfc profiles")
-  const base = readFileSyncOrNull("tests/fixtures/rfc-main/specs/mini-frame.xml") ?? ""
+  const base = readTextOrNull("tests/fixtures/rfc-main/specs/mini-frame.xml") ?? ""
   t.ok("the fixture is read", base.length > 0)
   const rfcs = rfcProfilesTestRfcs(t, 9990, "tests/fixtures/rfc-main/rfcs/rfc9990.xml")
   rfcProfilesTestKeyword(t, base, rfcs)

@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
-import { makeTempDir } from "../../../src/core/fs"
+import { makeTempDir, readTextOrNull } from "../../../src/core/fs"
 import { runProcess } from "../../../src/core/process"
 import { vectorRun } from "../../../src/index"
 import { MutateRun, mutateCheck } from "../../../src/spec/pr/mutaterun"
@@ -108,7 +108,7 @@ const mutateslotTestWith = (module: string, link: string): Result<MutateslotOutc
     mutateslotTestRun(["mv", "--", `${dir}/nish/${link}`, `${away}/target`]).orReturn()
     mutateslotTestRun(["ln", "-s", "--", `${away}/target`, `${dir}/nish/${link}`]).orReturn()
   }
-  const before = readFileSyncOrNull(`${dir}/${file}`)
+  const before = readTextOrNull(`${dir}/${file}`)
   const root = `${dir}/nish`
   const code = vectorRun([
     "spec",
@@ -124,7 +124,7 @@ const mutateslotTestWith = (module: string, link: string): Result<MutateslotOutc
     "main",
   ])
   const checked = mutateCheck(`${dir}/c.json`, "main", new MutateRun(root, "", "bin/nish", `${dir}/t.sh`, 1, 20000), 0)
-  const after = readFileSyncOrNull(`${dir}/${file}`)
+  const after = readTextOrNull(`${dir}/${file}`)
   const intact = (before ?? "") === MUTATESLOT_TEST_AFTER && (after ?? "") === MUTATESLOT_TEST_AFTER
   prTestRemove(dir)
   prTestRemove(away)
@@ -179,13 +179,13 @@ const mutateslotTestWrite = (t: Suite): Result<boolean, string> => {
     refused.isErr() ? refused.error : "<ok>",
     "here: linked is a symlink, which the file linked/a.ts would write through",
   )
-  t.ok("before anything is written", readFileSyncOrNull(`${dir}/plain/x.ts`) === null)
-  t.ok("and the link's target is kept", (readFileSyncOrNull(`${away}/a.ts`) ?? "<none>") === "kept\n")
+  t.ok("before anything is written", readTextOrNull(`${dir}/plain/x.ts`) === null)
+  t.ok("and the link's target is kept", (readTextOrNull(`${away}/a.ts`) ?? "<none>") === "kept\n")
   const written = runWriteInside(dir, ["plain/x.ts", "file.ts"], ["x\n", "y\n"], "here", "the file")
   t.ok("a linked file is written afresh", written.isOk())
-  t.ok("in its place", (readFileSyncOrNull(`${dir}/file.ts`) ?? "<none>") === "y\n")
-  t.ok("leaving its target alone", (readFileSyncOrNull(`${away}/a.ts`) ?? "<none>") === "kept\n")
-  t.ok("a new directory is made", (readFileSyncOrNull(`${dir}/plain/x.ts`) ?? "<none>") === "x\n")
+  t.ok("in its place", (readTextOrNull(`${dir}/file.ts`) ?? "<none>") === "y\n")
+  t.ok("leaving its target alone", (readTextOrNull(`${away}/a.ts`) ?? "<none>") === "kept\n")
+  t.ok("a new directory is made", (readTextOrNull(`${dir}/plain/x.ts`) ?? "<none>") === "x\n")
   prTestRemove(dir)
   prTestRemove(away)
   return Ok(true)

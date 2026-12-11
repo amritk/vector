@@ -115,8 +115,8 @@ It exports the command line, `vectorRun(args)`, which runs `vector <args>` and r
 import { vectorVerifyJson } from "@amritk/vector"
 
 export const main = (): i32 => {
-  const spec = readFileSyncOrNull("currency-spec.json") ?? ""
-  const program = readFileSyncOrNull("currency.json") ?? ""
+  const spec = readFileSync("currency-spec.json").unwrapOr("")
+  const program = readFileSync("currency.json").unwrapOr("")
   const outcome = vectorVerifyJson(spec, program)
   console.log(outcome.isOk() ? outcome.value : outcome.error)
   return 0

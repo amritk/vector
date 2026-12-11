@@ -1,5 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll, split } from "nish/text"
+import { readTextOrNull } from "../../../src/core/fs"
 import { Contract, LitKind } from "../../../src/spec/contract/types"
 import { contractWrite } from "../../../src/spec/contract/write"
 import { ProfileRefusal, ProfileRfcs, profileRead } from "../../../src/spec/profile/profile"
@@ -31,9 +32,9 @@ const PROFILE_BP_TAIL_WORDS: string = "expect is the last 16 bytes of the value 
 /** RFC 6979's and RFC 9001's excerpts, the RFCs the fixtures cite. */
 const profileBpTestRfcs = (): ProfileRfcs => {
   const r = new ProfileRfcs()
-  r.docs.set(6979, rfcParse(readFileSyncOrNull("tests/fixtures/byte-parts/rfc6979.txt") ?? ""))
-  r.docs.set(5480, rfcParse(readFileSyncOrNull("tests/fixtures/byte-parts/rfc5480.txt") ?? ""))
-  r.docs.set(9001, rfcParse(readFileSyncOrNull("tests/fixtures/byte-parts/rfc9001.txt") ?? ""))
+  r.docs.set(6979, rfcParse(readTextOrNull("tests/fixtures/byte-parts/rfc6979.txt") ?? ""))
+  r.docs.set(5480, rfcParse(readTextOrNull("tests/fixtures/byte-parts/rfc5480.txt") ?? ""))
+  r.docs.set(9001, rfcParse(readTextOrNull("tests/fixtures/byte-parts/rfc9001.txt") ?? ""))
   return r
 }
 
@@ -440,15 +441,15 @@ const profileBpTestCite = (t: Suite, xml: string): void => {
 /** The profile's Format: and Tail: spellings, read and refused. */
 export const main = (): i32 => {
   const t = new Suite("spec/extract profile byte parts")
-  const fxml = readFileSyncOrNull(PROFILE_BP_FORMAT_XML) ?? ""
-  const txml = readFileSyncOrNull(PROFILE_BP_TAIL_XML) ?? ""
+  const fxml = readTextOrNull(PROFILE_BP_FORMAT_XML) ?? ""
+  const txml = readTextOrNull(PROFILE_BP_TAIL_XML) ?? ""
   t.ok("the format fixture holds the paragraph", fxml.indexOf(PROFILE_BP_FORMAT_P) > 0)
   t.ok("the tail fixture holds the paragraph", txml.indexOf(PROFILE_BP_TAIL_P) > 0)
   t.eqStr("the format fixture reads", profileBpTestRead(fxml), "ok")
   t.eqStr("the tail fixture reads", profileBpTestRead(txml), "ok")
   profileBpTestFormat(t, fxml)
   profileBpTestTails(t, txml)
-  const cxml = readFileSyncOrNull(PROFILE_BP_CITE_XML) ?? ""
+  const cxml = readTextOrNull(PROFILE_BP_CITE_XML) ?? ""
   t.ok("the cited format fixture holds the paragraph", cxml.indexOf(PROFILE_BP_CITE_P) > 0)
   t.eqStr("the cited format fixture reads", profileBpTestRead(cxml), "ok")
   profileBpTestCite(t, cxml)

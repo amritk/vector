@@ -6,7 +6,7 @@
 
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
-import { mkdirAll } from "../../../src/core/fs"
+import { mkdirAll, readTextOrNull } from "../../../src/core/fs"
 import { sha256Hex } from "../../../src/core/hex"
 import { runProcess } from "../../../src/core/process"
 import { gitdiffTop } from "../../../src/spec/pr/gitdiff"
@@ -431,7 +431,7 @@ const e2eTestOverlay = (t: Suite, dir: string): Result<boolean, string> => {
   for (const root of ["install", "checkout", "blind"]) {
     t.eqStr(
       `the ${root} root's own std/m.ts is never written`,
-      readFileSyncOrNull(`${dir}/${root}/std/m.ts`) ?? "(gone)",
+      readTextOrNull(`${dir}/${root}/std/m.ts`) ?? "(gone)",
       "/** Less than. */\nexport const lt = (a: i32, b: i32): boolean => a - b < 0\n",
     )
   }
