@@ -9,6 +9,7 @@
  * (see `core/smt`).
  */
 
+import { diagWrapError } from "./diag"
 import { dirname, joinPath } from "./fs"
 import { ProcessResult, runProcess } from "./process"
 import { parseZ3Output, QueryAnswer, smtErrors } from "./smt"
@@ -152,9 +153,9 @@ export const runZ3 = (script: string, queryCount: i32): Result<Z3Run, string> =>
   const bin = resolveZ3().orReturn()
   const started = monotonicNanos()
   const limitMs = z3Timeout(queryCount)
-  const ran = runProcess([bin, "-in"], script, limitMs)
+  const ran = diagWrapError(runProcess([bin, "-in"], script, limitMs), `failed to run z3 (${bin}): `, "")
   if (ran.isErr()) {
-    return Err(`failed to run z3 (${bin}): ${ran.error}`)
+    return Err(ran.error)
   }
   const answers = z3Verdicts(ran.value, bin, queryCount, limitMs).orReturn()
   const millis = toI32((toU64(monotonicNanos()) - toU64(started)) / 1000000)

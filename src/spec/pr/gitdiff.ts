@@ -7,6 +7,8 @@
  */
 
 import { split, splitLines, trim } from "nish/text"
+import { diagWrapError } from "../../core/diag"
+import { readTextOrNull } from "../../core/fs"
 import { runProcess } from "../../core/process"
 import {
   LEX_IDENT,
@@ -179,16 +181,16 @@ export const gitdiffForkPoint = (repo: string, base: string): Result<string, str
   if (problem !== null) {
     return Err(problem)
   }
-  const out = gitdiffGit(repo, ["merge-base", "--end-of-options", base, "HEAD"])
-  if (out.isErr()) {
-    const shallow = gitdiffGit(repo, ["rev-parse", "--is-shallow-repository"])
-    const hint =
-      shallow.isOk() && gitdiffLine(shallow.value) === "true"
-        ? " (the clone is shallow, so the fork point may be missing: fetch the full history, such as actions/checkout's `fetch-depth: 0`)"
-        : ""
-    return Err(`${out.error}${hint}`)
+  const found = gitdiffGit(repo, ["merge-base", "--end-of-options", base, "HEAD"])
+  if (found.isOk()) {
+    return Ok(gitdiffLine(found.value))
   }
-  return Ok(gitdiffLine(out.value))
+  const shallow = gitdiffGit(repo, ["rev-parse", "--is-shallow-repository"])
+  const hint =
+    shallow.isOk() && gitdiffLine(shallow.value) === "true"
+      ? " (the clone is shallow, so the fork point may be missing: fetch the full history, such as actions/checkout's `fetch-depth: 0`)"
+      : ""
+  return diagWrapError(found, "", hint)
 }
 
 /** One file a change touches, and the lines of it the change adds. */
@@ -389,7 +391,7 @@ export const gitdiffChanged = (repo: string, base: string, paths: string[]): Res
   for (const p of gitdiffNulList(untracked)) {
     const f = new GitdiffFile(p)
     f.added = true
-    const text = readFileSyncOrNull(`${top}/${p}`)
+    const text = readTextOrNull(`${top}/${p}`)
     const n = text === null ? 0 : gitdiffLineCount(text)
     if (n > 0) {
       f.ranges.push(1)

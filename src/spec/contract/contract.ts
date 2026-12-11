@@ -15,6 +15,7 @@
  * as `contracts/*.json` are.
  */
 
+import { readTextOrNull } from "../../core/fs"
 import { contractParse } from "./read"
 import { contractShapeErrors } from "./shape"
 import { Contract } from "./types"
@@ -46,7 +47,7 @@ export const contractLoad = (text: string, source: string): Result<Contract, str
  * @returns the contract, or every error; an unreadable file is one error
  */
 export const contractLoadFile = (path: string): Result<Contract, string[]> => {
-  const text = readFileSyncOrNull(path)
+  const text = readTextOrNull(path)
   if (text === null) {
     return Err([`${path}: cannot be read`])
   }

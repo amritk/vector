@@ -144,3 +144,33 @@ export const report = (d: Diagnostic): i32 => {
   console.error(formatDiagnostic(d))
   return d.code
 }
+
+/**
+ * The error text of `r`, or null when it succeeded.
+ *
+ * vector's errors are text, and a message that quotes an inner error whole
+ * keeps all it said. nish refuses (NL2851) a `return Err(...)` that does not
+ * hand back the error itself in a branch that narrowed a `Result` to its
+ * error; read here, the text can go into a longer message with no such branch.
+ *
+ * @param r the result to read
+ * @returns its error text, or null when it is `Ok`
+ */
+export const diagErrorText = <T>(r: Result<T, string>): string | null => (r.isErr() ? r.error : null)
+
+/**
+ * `r` with `before` put in front of its error text and `after` behind it:
+ * the error kept whole, inside a message that says where it happened.
+ *
+ * @param r the result to wrap
+ * @param before the text in front of the error
+ * @param after the text behind the error
+ * @returns `r` when it is `Ok`, otherwise `Err` with the longer message
+ */
+export const diagWrapError = <T>(r: Result<T, string>, before: string, after: string): Result<T, string> => {
+  const text = diagErrorText(r)
+  if (text !== null) {
+    return Err(`${before}${text}${after}`)
+  }
+  return r
+}

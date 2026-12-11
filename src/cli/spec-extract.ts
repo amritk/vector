@@ -19,6 +19,7 @@ import {
   report,
   usageError,
 } from "../core/diag"
+import { readTextOrNull } from "../core/fs"
 import { utf8Bytes } from "../core/hex"
 import {
   EXTRACT_SIDECAR_SUFFIX,
@@ -111,7 +112,7 @@ export class SpecExtractCommand {
     }
     if (check) {
       // A contract not there yet is empty; one there that cannot be read is an error.
-      const read = readFileSyncOrNull(outArg)
+      const read = readTextOrNull(outArg)
       if (read === null && realpathSync(outArg) !== null) {
         return report(usageError(`spec extract: cannot read ${outArg}`))
       }
@@ -125,7 +126,7 @@ export class SpecExtractCommand {
     }
     // A target there but not readable (a directory, say) keeps its usage error and exit 2; only a
     // write that fails after this takes writeFileSync's old abort path below.
-    if (readFileSyncOrNull(outArg) === null && realpathSync(outArg) !== null) {
+    if (readTextOrNull(outArg) === null && realpathSync(outArg) !== null) {
       return report(usageError(`spec extract: cannot write ${outArg}`))
     }
     // writeFileBytesSync writes the same bytes as writeFileSync, but answers a failure with a

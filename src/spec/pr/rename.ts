@@ -14,6 +14,7 @@
  */
 
 import { splitLines, trim } from "nish/text"
+import { readTextOrNull } from "../../core/fs"
 import { contractLoad, contractLoadFile } from "../contract/contract"
 import { FnSig, NameOverride } from "../contract/types"
 import { gitdiffGit } from "./gitdiff"
@@ -352,7 +353,7 @@ const renameFileProblem = (
     return Ok(`${path}: its mode changed`)
   }
   let then = gitdiffGit(top, ["cat-file", "blob", `${fork}:${path}`]).orReturn()
-  const read = readFileSyncOrNull(`${top}/${path}`)
+  const read = readTextOrNull(`${top}/${path}`)
   if (read === null) {
     return Ok(`${path}: cannot be read`)
   }

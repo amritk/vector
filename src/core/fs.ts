@@ -153,6 +153,19 @@ export const mkdirAll = (path: string, mode: i32): Result<boolean, string> => {
 }
 
 /**
+ * Reads a file as text, or null when it cannot be read (missing, a
+ * directory, unreadable): every caller reports a file it cannot read the
+ * same way, whatever errno `readFileSync` answers.
+ *
+ * @param path the file to read
+ * @returns the file's text, or null when it cannot be read
+ */
+export const readTextOrNull = (path: string): string | null => {
+  const r = readFileSync(path)
+  return r.isOk() ? r.value : null
+}
+
+/**
  * Makes a new, empty directory only the current user can read, under
  * `$TMPDIR` (or `/tmp`), with a random name that starts with `prefix`.
  *

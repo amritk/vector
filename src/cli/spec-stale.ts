@@ -7,6 +7,7 @@
 
 import { Cli, CliArgument, CliFlag, ParseResult } from "nish/cli-args"
 import { report, usageError } from "../core/diag"
+import { readTextOrNull } from "../core/fs"
 import { prCliFinish, prCliFormat } from "../spec/pr/cli"
 import { PrReport } from "../spec/pr/report"
 import { staleReason } from "../spec/pr/stale"
@@ -50,11 +51,11 @@ export class SpecStaleCommand {
     }
     const testPath = r.readPositional(this.testTsArg) ?? ""
     const contractPath = r.readPositional(this.contractJsonArg) ?? ""
-    const test = readFileSyncOrNull(testPath)
+    const test = readTextOrNull(testPath)
     if (test === null) {
       return report(usageError(`spec stale: ${testPath}: cannot be read`))
     }
-    const contract = readFileSyncOrNull(contractPath)
+    const contract = readTextOrNull(contractPath)
     if (contract === null) {
       return report(usageError(`spec stale: ${contractPath}: cannot be read`))
     }

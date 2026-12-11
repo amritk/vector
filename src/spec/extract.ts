@@ -9,7 +9,8 @@
  */
 
 import { JSON_VALUE_ARRAY, JSON_VALUE_OBJECT } from "nish/json-value"
-import { basename, dirname, joinPath } from "../core/fs"
+import { diagErrorText, diagWrapError } from "../core/diag"
+import { basename, dirname, joinPath, readTextOrNull } from "../core/fs"
 import { sha256Hex } from "../core/hex"
 import { jsonIntMember, jsonMember, jsonStringMember, newJsonDocument, parseJson } from "../core/json"
 import { CheckContext, CheckNote, CheckReport, checkAddReader, checkContractWith, checkGates } from "./check"
@@ -240,9 +241,9 @@ const extractReadRfc = (ctx: ExtractContext, n: i32): Result<ExtractRfc, string>
   if (hidden !== null) {
     return Err(`source ${decl.id}: ${hidden}`)
   }
-  const doc = reader.read(text, label)
+  const doc = diagWrapError(reader.read(text, label), `source ${decl.id}: `, "")
   if (doc.isErr()) {
-    return Err(`source ${decl.id}: ${doc.error}`)
+    return Err(doc.error)
   }
   if (doc.value.number !== n) {
     return Err(`source ${decl.id}: ${label} is RFC ${doc.value.number}, not RFC ${n}`)
@@ -256,7 +257,7 @@ const extractSurvivors = (path: string): Result<AllowedSurvivor[] | null, string
     const none: AllowedSurvivor[] | null = null
     return Ok(none)
   }
-  const text = readFileSyncOrNull(path)
+  const text = readTextOrNull(path)
   if (text === null) {
     return Err(`cannot read ${path}`)
   }
@@ -266,13 +267,15 @@ const extractSurvivors = (path: string): Result<AllowedSurvivor[] | null, string
   if (doc.kind(root) !== JSON_VALUE_OBJECT) {
     return Err(want)
   }
-  const list = jsonMember(doc, root, "allowSurvivors", JSON_VALUE_ARRAY)
-  if (list.isErr()) {
+  // The member's own reason is dropped: `want` shows the shape expected.
+  const found = jsonMember(doc, root, "allowSurvivors", JSON_VALUE_ARRAY)
+  if (diagErrorText(found) !== null) {
     return Err(want)
   }
+  const list = found.unwrapOr(0)
   const out: AllowedSurvivor[] = []
-  for (let i = 0; i < doc.length(list.value); i++) {
-    const e = doc.at(list.value, i)
+  for (let i = 0; i < doc.length(list); i++) {
+    const e = doc.at(list, i)
     const at = `${path}: allowSurvivors[${i}]`
     if (doc.kind(e) !== JSON_VALUE_OBJECT) {
       return Err(`${at}: expected an object`)
@@ -281,23 +284,23 @@ const extractSurvivors = (path: string): Result<AllowedSurvivor[] | null, string
     // one missing, by name; one of the wrong type is an error here.
     const s = new AllowedSurvivor()
     if (doc.kind(doc.get(e, "file")) !== 0) {
-      const file = jsonStringMember(doc, e, "file")
+      const file = diagWrapError(jsonStringMember(doc, e, "file"), `${at}: `, "")
       if (file.isErr()) {
-        return Err(`${at}: ${file.error}`)
+        return Err(file.error)
       }
       s.file = file.value
     }
     if (doc.kind(doc.get(e, "line")) !== 0) {
-      const line = jsonIntMember(doc, e, "line")
+      const line = diagWrapError(jsonIntMember(doc, e, "line"), `${at}: `, "")
       if (line.isErr()) {
-        return Err(`${at}: ${line.error}`)
+        return Err(line.error)
       }
       s.line = line.value
     }
     if (doc.kind(doc.get(e, "reason")) !== 0) {
-      const reason = jsonStringMember(doc, e, "reason")
+      const reason = diagWrapError(jsonStringMember(doc, e, "reason"), `${at}: `, "")
       if (reason.isErr()) {
-        return Err(`${at}: ${reason.error}`)
+        return Err(reason.error)
       }
       s.reason = reason.value
     }
@@ -373,7 +376,7 @@ export const extractContract = (
 ): ExtractOutcome => {
   const ctx = new ExtractContext(xmlPath, contractPath, root, readers)
   const out = ctx.out
-  const text = readFileSyncOrNull(xmlPath)
+  const text = readTextOrNull(xmlPath)
   const specReal = realpathSync(xmlPath)
   if (text === null || specReal === null || isDirectorySync(xmlPath)) {
     out.errors.push(`cannot read ${xmlPath}`)

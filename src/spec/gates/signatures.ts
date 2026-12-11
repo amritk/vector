@@ -12,6 +12,7 @@
  */
 
 import { splitWhitespace } from "nish/text"
+import { readTextOrNull } from "../../core/fs"
 import { CheckContext } from "../check"
 import { Contract, FnSig, ObjectArg, OutBuffer, Projection, typesInObject, typesIsWindow } from "../contract/types"
 import { vocabBaseTypes, vocabIsWordType } from "../contract/vocab"
@@ -383,7 +384,7 @@ export const gateSignatures = (ctx: CheckContext): string[] => {
     gateWarn(ctx, g, g, "no module source: signatures were not checked (pass --module or --nish-root)")
     return out
   }
-  const text = readFileSyncOrNull(file)
+  const text = readTextOrNull(file)
   if (text === null) {
     gateIssue(ctx, out, g, g, `cannot read ${file}, the source of ${c.target.module}`)
     return out
