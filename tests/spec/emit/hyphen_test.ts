@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { contains, replaceAll } from "nish/text"
-import { dirname, makeTempDir, mkdirAll } from "../../../src/core/fs"
+import { dirname, makeTempDir, mkdirAll, readTextOrNull } from "../../../src/core/fs"
 import { runProcess } from "../../../src/core/process"
 import { vectorRun } from "../../../src/index"
 import { runDisposeScratch, runMakeScratch, runRemove } from "../../../src/spec/run/run"
@@ -18,8 +18,8 @@ const hyphenWrite = (dir: string, rel: string, text: string): boolean => {
   if (mkdirAll(dirname(path), 0o755).isErr()) {
     return false
   }
-  writeFileSync(path, text)
-  return (readFileSyncOrNull(path) ?? "-") === text
+  writeFileSync(path, text).expect("the test cannot write its file")
+  return (readTextOrNull(path) ?? "-") === text
 }
 
 /**
@@ -32,9 +32,9 @@ const hyphenWrite = (dir: string, rel: string, text: string): boolean => {
  */
 const hyphenLayout = (): Result<string, string> => {
   const dir = makeTempDir("vector-hyphen-").orReturn()
-  const contract = readFileSyncOrNull("contracts/example-hex.json")
-  const spec = readFileSyncOrNull("specs/example-hex.xml")
-  const rfc = readFileSyncOrNull("rfcs/rfc4648.txt")
+  const contract = readTextOrNull("contracts/example-hex.json")
+  const spec = readTextOrNull("specs/example-hex.xml")
+  const rfc = readTextOrNull("rfcs/rfc4648.txt")
   if (contract === null || spec === null || rfc === null) {
     return Err("cannot read contracts/example-hex.json or its sources")
   }
@@ -96,7 +96,7 @@ const hyphenTestEmit = (t: Suite, dir: string): void => {
     const out = `${dir}/out-${l[0]}.${l[1]}`
     const code = vectorRun(["spec", "emit", `${dir}/contracts/c.json`, "--lang", l[0], "-o", out])
     t.ok(`${l[0]}: spec emit exits 0`, code === 0)
-    const text = readFileSyncOrNull(out) ?? ""
+    const text = readTextOrNull(out) ?? ""
     t.ok(`${l[0]}: imports ${l[2]}`, contains(text, l[2]))
     const pout = `${dir}/pout-${l[0]}.${l[1]}`
     const pcode = vectorRun([
@@ -111,7 +111,7 @@ const hyphenTestEmit = (t: Suite, dir: string): void => {
       pout,
     ])
     t.ok(`${l[0]}: spec emit --package exits 0`, pcode === 0)
-    const ptext = readFileSyncOrNull(pout) ?? ""
+    const ptext = readTextOrNull(pout) ?? ""
     t.ok(`${l[0]}: --package app=src places it at ${l[3]}`, contains(ptext, l[3]))
   }
 }
@@ -143,7 +143,7 @@ const hyphenTestCheck = (t: Suite, dir: string): void => {
     "and names the file the module maps to",
     contains(missing, `cannot read ${empty}/std/net/quic-packet.ts, the source of ${HYPHEN_MODULE}`),
   )
-  const hexText = readFileSyncOrNull("tests/fixtures/nish-hex/hex.ts") ?? ""
+  const hexText = readTextOrNull("tests/fixtures/nish-hex/hex.ts") ?? ""
   const root = `${dir}/root`
   t.ok("the hex fixture is placed there", hyphenWrite(root, "std/net/quic-packet.ts", hexText))
   const found = hyphenVector(["spec", "check", `${dir}/contracts/c.json`, "--nish-root", root])
@@ -157,7 +157,7 @@ const hyphenTestCheck = (t: Suite, dir: string): void => {
  * hex implementation at std/net/quic-packet.ts.
  */
 const hyphenTestRun = (t: Suite, dir: string): void => {
-  const hexText = readFileSyncOrNull("tests/fixtures/nish-hex/hex.ts")
+  const hexText = readTextOrNull("tests/fixtures/nish-hex/hex.ts")
   if (!isExecutableSync(".nish/libexec/nish") || hexText === null) {
     t.skip("spec run is SATISFIED", "no .nish/ install or no fixture: run bash scripts/fetch-nish.sh")
     return

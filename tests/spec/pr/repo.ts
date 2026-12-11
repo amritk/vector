@@ -47,7 +47,7 @@ export const prTestGit = (dir: string, args: string[]): Result<string, string> =
 export const prTestWrite = (dir: string, rel: string, text: string): Result<boolean, string> => {
   const path = `${dir}/${rel}`
   mkdirAll(dirname(path), 0o755).orReturn()
-  writeFileSync(path, text)
+  writeFileSync(path, text).expect("the test cannot write its file")
   return Ok(true)
 }
 

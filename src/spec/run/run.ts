@@ -6,6 +6,7 @@
  */
 
 import { splitLines } from "nish/text"
+import { diagErrorText } from "../../core/diag"
 import { basename, joinPath, makeTempDir, mkdirAll } from "../../core/fs"
 import { hexRandom, toHex } from "../../core/hex"
 import { runProcess } from "../../core/process"
@@ -696,10 +697,10 @@ const runScratchSource = (nishRoot: string, paths: string[], texts: string[]): R
 export const runMakeScratch = (nishRoot: string, paths: string[], texts: string[]): Result<RunScratch, string> => {
   const source = runScratchSource(nishRoot, paths, texts).orReturn()
   const s = new RunScratch(makeTempDir("vector-scratch-").orReturn())
-  const filled = runFillScratch(s, source.root, source.seed, paths, texts)
-  if (filled.isErr()) {
-    const gone = runDisposeScratch(s)
-    return Err(gone.isErr() ? `${filled.error}; ${gone.error}` : filled.error)
+  const unfilled = diagErrorText(runFillScratch(s, source.root, source.seed, paths, texts))
+  if (unfilled !== null) {
+    const gone = diagErrorText(runDisposeScratch(s))
+    return Err(gone !== null ? `${unfilled}; ${gone}` : unfilled)
   }
   return Ok(s)
 }

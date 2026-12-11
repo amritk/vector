@@ -1,4 +1,5 @@
 import { Suite } from "nish/testing"
+import { readTextOrNull } from "../../../src/core/fs"
 import { RfcSection } from "../../../src/spec/source/rfc"
 import { XmlDocument, XmlRef, xmlDocParse, xmlRead } from "../../../src/spec/xml/doc"
 import { XmlNode, xmlChild, xmlElements, xmlParse } from "../../../src/spec/xml/reader"
@@ -28,7 +29,7 @@ const xmlDocTestParse = (t: Suite, name: string, text: string): XmlDocument | nu
 
 /** The kramdown-rfc fixture: sections, references, BCP 14 sentences, xrefs. */
 const xmlDocTestFixture = (t: Suite): void => {
-  const text = readFileSyncOrNull("tests/fixtures/xmlv3/kramdown.xml")
+  const text = readTextOrNull("tests/fixtures/xmlv3/kramdown.xml")
   if (text === null) {
     t.fail("fixture", "cannot read tests/fixtures/xmlv3/kramdown.xml")
     return

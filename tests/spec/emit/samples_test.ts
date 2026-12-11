@@ -1,4 +1,5 @@
 import { Suite } from "nish/testing"
+import { readTextOrNull } from "../../../src/core/fs"
 import { CheckContext, checkContract, checkPassed, checkSamplesOf } from "../../../src/spec/check"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
 import { Contract } from "../../../src/spec/contract/types"
@@ -50,7 +51,7 @@ export const main = (): i32 => {
   const program = emitProgram(c, report.samples, new EmitOptions("ab"))
   t.ok("emits", program.isOk())
   const text = program.isOk() ? program.value : ""
-  const hexText = readFileSyncOrNull("tests/fixtures/nish-hex/hex.ts")
+  const hexText = readTextOrNull("tests/fixtures/nish-hex/hex.ts")
   if (!isExecutableSync(".nish/libexec/nish") || hexText === null || !program.isOk()) {
     t.skip("the emitted test runs its samples", "no .nish/ install or no fixture: run bash scripts/fetch-nish.sh")
     return t.done()

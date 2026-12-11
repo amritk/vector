@@ -1,4 +1,5 @@
 import { Suite } from "nish/testing"
+import { readTextOrNull } from "../../../src/core/fs"
 import { Contract } from "../../../src/spec/contract/types"
 import { emitContractFile } from "../../../src/spec/emit/file"
 import { EmitPackages } from "../../../src/spec/emit/packages"
@@ -52,7 +53,7 @@ const windowStdRun = (c: Contract, program: string, std: string): string => {
 /** The window contract's emitted test, run against the pinned std and against copies of it with one window read wrong. */
 export const main = (): i32 => {
   const t = new Suite("spec/emit window std")
-  const std = readFileSyncOrNull(`.nish/${WINDOW_STD_FILE}`)
+  const std = readTextOrNull(`.nish/${WINDOW_STD_FILE}`)
   if (!isExecutableSync(".nish/libexec/nish") || std === null) {
     t.skip("the window test runs against std", "no .nish/ install: run bash scripts/fetch-nish.sh")
     return t.done()

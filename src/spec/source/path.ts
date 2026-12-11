@@ -20,6 +20,7 @@
  */
 
 import { sha256 } from "nish/crypto/sha256"
+import { diagWrapError } from "../../core/diag"
 import { basename, dirname, joinPath } from "../../core/fs"
 import { toHex } from "../../core/hex"
 import { charsFirstControl } from "../contract/chars"
@@ -445,10 +446,10 @@ export const sourceReadConfined = (
     fileClose(fd)
     return Err(after)
   }
-  const bytes = sourceReadFd(fd, shown)
+  const bytes = diagWrapError(sourceReadFd(fd, shown), `source ${decl.id}: `, "")
   fileClose(fd)
   if (bytes.isErr()) {
-    return Err(`source ${decl.id}: ${bytes.error}`)
+    return Err(bytes.error)
   }
   const b = bytes.value
   return Ok(new SourceRead(opened, String.fromBytes(b, 0, b.length), toHex(sha256(b))))

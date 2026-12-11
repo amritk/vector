@@ -1,4 +1,5 @@
 import { Suite } from "nish/testing"
+import { readTextOrNull } from "../../../src/core/fs"
 import { ProfileRefusal, ProfileRfcs, profileRead } from "../../../src/spec/profile/profile"
 import { xmlDocParse, xmlRead } from "../../../src/spec/xml/doc"
 
@@ -231,11 +232,11 @@ const profileIfaceRefusedTestUndeclared = (t: Suite, base: string, rfcs: Profile
 
 export const main = (): i32 => {
   const t = new Suite("profile: a refused ts-interface block")
-  const base = readFileSyncOrNull("tests/fixtures/rfc-main/specs/mini-frame.xml") ?? ""
+  const base = readTextOrNull("tests/fixtures/rfc-main/specs/mini-frame.xml") ?? ""
   t.ok("the fixture is read", base.length > 0)
   const rfcs = new ProfileRfcs()
   const rfcPath = "tests/fixtures/rfc-main/rfcs/rfc9990.xml"
-  const d = xmlRead(readFileSyncOrNull(rfcPath) ?? "", rfcPath)
+  const d = xmlRead(readTextOrNull(rfcPath) ?? "", rfcPath)
   if (d.isErr()) {
     t.fail("the RFC reads", d.error)
   } else {

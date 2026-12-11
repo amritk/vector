@@ -6,7 +6,7 @@
  */
 
 import { Suite } from "nish/testing"
-import { joinPath, makeTempDir, mkdirAll } from "../../../src/core/fs"
+import { joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../../src/core/fs"
 import { runProcess } from "../../../src/core/process"
 import { sourceInstallRoot, sourceRootOf } from "../../../src/spec/source/path"
 
@@ -40,15 +40,15 @@ export const main = (): i32 => {
     t.fail("a temporary directory", dir.error)
     return t.done()
   }
-  const text = readFileSyncOrNull(ROOT_TEST_CONTRACT)
+  const text = readTextOrNull(ROOT_TEST_CONTRACT)
   t.ok("the contract is read", text !== null)
   t.ok("contracts/ is made", mkdirAll(joinPath(dir.value, "contracts"), 0o755).isOk())
-  writeFileSync(joinPath(dir.value, ROOT_TEST_CONTRACT), text ?? "")
+  writeFileSync(joinPath(dir.value, ROOT_TEST_CONTRACT), text ?? "").expect("the test cannot write its file")
   t.ok("no rfcs/ in the directory", realpathSync(joinPath(dir.value, "rfcs")) === null)
 
   t.eqStr("check finds it", rootTestRun(vector, dir.value, `spec check ${ROOT_TEST_CONTRACT} --format json`), "0 ")
   t.eqStr("emit finds it", rootTestRun(vector, dir.value, `spec emit ${ROOT_TEST_CONTRACT} -o main.ts`), "0 ")
-  t.ok("and writes the test", readFileSyncOrNull(joinPath(dir.value, "main.ts")) !== null)
+  t.ok("and writes the test", readTextOrNull(joinPath(dir.value, "main.ts")) !== null)
   // run emits before it looks for a nish root, so a refused contract would
   // exit 1 or 2 with the RFC's fetch hint, not the missing root.
   t.eqStr(

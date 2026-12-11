@@ -36,7 +36,7 @@ export const main = (): i32 => {
   for (const n of sizes) {
     const name = `s${n}.txt`
     const text = pathReadTestText(n)
-    writeFileSync(joinPath(root, `contracts/${name}`), text)
+    writeFileSync(joinPath(root, `contracts/${name}`), text).expect("the test cannot write its file")
     const read = sourceReadConfined(pathReadTestDecl(name), joinPath(root, `contracts/${name}`), contract, root)
     t.ok(`${n} bytes are read`, read.isOk())
     if (read.isOk()) {

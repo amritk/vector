@@ -1,5 +1,6 @@
 import { Suite } from "nish/testing"
 import { split } from "nish/text"
+import { readTextOrNull } from "../../../src/core/fs"
 import { sha256Hex } from "../../../src/core/hex"
 import { rfcSectionText } from "../../../src/spec/source/rfc"
 import { XmlDocument, XmlRef, xmlDocParse } from "../../../src/spec/xml/doc"
@@ -153,7 +154,7 @@ const xmlRfc8707TestNormative = (t: Suite, text: string, d: XmlDocument): void =
 /** RFC 8707, unmodified from rfc-editor.org, read as xml2rfc reads it. */
 export const main = (): i32 => {
   const t = new Suite("spec/extract xml rfc8707")
-  const text = readFileSyncOrNull(XML_RFC8707_TEST_PATH)
+  const text = readTextOrNull(XML_RFC8707_TEST_PATH)
   if (text === null) {
     t.fail("reads", `cannot read ${XML_RFC8707_TEST_PATH}`)
     return t.done()

@@ -26,7 +26,7 @@ From a clone of [amritk/vector](https://github.com/amritk/vector):
 
 <!-- illustrative -->
 ```sh
-bash scripts/fetch-nish.sh   # nish 0.54.0, into .nish/
+bash scripts/fetch-nish.sh   # nish 0.62.2, into .nish/
 bash scripts/fetch-z3.sh     # z3 4.16.0, into .z3/
 npm ci
 ```
@@ -115,8 +115,8 @@ It exports the command line, `vectorRun(args)`, which runs `vector <args>` and r
 import { vectorVerifyJson } from "@amritk/vector"
 
 export const main = (): i32 => {
-  const spec = readFileSyncOrNull("currency-spec.json") ?? ""
-  const program = readFileSyncOrNull("currency.json") ?? ""
+  const spec = readFileSync("currency-spec.json").unwrapOr("")
+  const program = readFileSync("currency.json").unwrapOr("")
   const outcome = vectorVerifyJson(spec, program)
   console.log(outcome.isOk() ? outcome.value : outcome.error)
   return 0

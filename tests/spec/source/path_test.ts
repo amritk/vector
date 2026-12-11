@@ -107,12 +107,12 @@ export const main = (): i32 => {
   mkdirAll(joinPath(root, "contracts"), 0o755).expect("mkdir")
   mkdirAll(joinPath(root, "other"), 0o755).expect("mkdir")
   mkdirAll(joinPath(tmp, "elsewhere"), 0o755).expect("mkdir")
-  writeFileSync(joinPath(root, "rfcs/rfc1.txt"), "inside")
-  writeFileSync(joinPath(root, "rfcs/.git/config"), "hidden")
-  writeFileSync(joinPath(root, "contracts/notes.txt"), "beside")
-  writeFileSync(joinPath(root, "other/x.txt"), "not spec text")
-  writeFileSync(joinPath(tmp, "secret.txt"), "outside")
-  writeFileSync(joinPath(tmp, "elsewhere/rfc2.txt"), "elsewhere")
+  writeFileSync(joinPath(root, "rfcs/rfc1.txt"), "inside").expect("the test cannot write its file")
+  writeFileSync(joinPath(root, "rfcs/.git/config"), "hidden").expect("the test cannot write its file")
+  writeFileSync(joinPath(root, "contracts/notes.txt"), "beside").expect("the test cannot write its file")
+  writeFileSync(joinPath(root, "other/x.txt"), "not spec text").expect("the test cannot write its file")
+  writeFileSync(joinPath(tmp, "secret.txt"), "outside").expect("the test cannot write its file")
+  writeFileSync(joinPath(tmp, "elsewhere/rfc2.txt"), "elsewhere").expect("the test cannot write its file")
   const real = realpathSync(root) ?? root
   const realTmp = realpathSync(tmp) ?? tmp
   // The tests run from the repository, whose rfcs/ is the fourth place.
@@ -129,7 +129,7 @@ export const main = (): i32 => {
   const farRoot = joinPath(tmp, "far/root")
   mkdirAll(far, 0o755).expect("mkdir")
   mkdirAll(joinPath(farRoot, "rfcs"), 0o755).expect("mkdir")
-  writeFileSync(joinPath(farRoot, "rfcs/rfc77.txt"), "at the root")
+  writeFileSync(joinPath(farRoot, "rfcs/rfc77.txt"), "at the root").expect("the test cannot write its file")
   t.eqStr(
     "an RFC only at the root's rfcs/ is found there",
     sourceCandidate(pathTestDecl(null, null, 77), joinPath(far, "c.json"), farRoot, pathTestBoth()).expect("ok"),
@@ -147,19 +147,19 @@ export const main = (): i32 => {
     sourceCandidate(pathTestDecl(null, null, 1), contract, root, pathTestBoth()).expect("ok"),
     `${root}/contracts/../rfcs/rfc1.txt`,
   )
-  writeFileSync(joinPath(root, "contracts/rfc1.txt"), "nearer")
+  writeFileSync(joinPath(root, "contracts/rfc1.txt"), "nearer").expect("the test cannot write its file")
   t.eqStr(
     "beside the contract comes first",
     sourceCandidate(pathTestDecl(null, null, 1), contract, root, pathTestBoth()).expect("ok"),
     `${root}/contracts/rfc1.txt`,
   )
-  writeFileSync(joinPath(root, "rfcs/rfc1.xml"), "<rfc/>")
+  writeFileSync(joinPath(root, "rfcs/rfc1.xml"), "<rfc/>").expect("the test cannot write its file")
   t.eqStr(
     "the recorded name picks among them",
     sourceCandidate(pathTestDecl("rfcs/rfc1.xml", null, 1), contract, root, pathTestBoth()).expect("ok"),
     `${root}/contracts/../rfcs/rfc1.xml`,
   )
-  writeFileSync(joinPath(root, "contracts/rfc1.xml"), "<rfc/>")
+  writeFileSync(joinPath(root, "contracts/rfc1.xml"), "<rfc/>").expect("the test cannot write its file")
   t.eqStr(
     "XML before text",
     sourceCandidate(pathTestDecl(null, null, 1), contract, root, pathTestBoth()).expect("ok"),
@@ -200,7 +200,7 @@ export const main = (): i32 => {
     `${root}/contracts/../rfcs/rfc1.txt`,
   )
   t.ok("rm the link", pathTestRun(["rm", linkTxt]))
-  writeFileSync(linkTxt, "nearer")
+  writeFileSync(linkTxt, "nearer").expect("the test cannot write its file")
   t.eqStr(
     "an RFC on disk nowhere says how to fetch it",
     pathTestErr(sourceCandidate(pathTestDecl(null, null, 1234), contract, root, pathTestBoth())),

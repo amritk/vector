@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll, split } from "nish/text"
-import { joinPath, makeTempDir, mkdirAll } from "../../../src/core/fs"
+import { joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../../src/core/fs"
 import { SampleTable } from "../../../src/spec/check"
 import { contractLoad } from "../../../src/spec/contract/contract"
 import { Contract } from "../../../src/spec/contract/types"
@@ -37,7 +37,7 @@ const profileTolTestV2 = (xml: string, p: string): string => profileTolTestRead(
 /** RFC 4648, the one RFC a case cites. */
 const profileTolTestRfcs = (): ProfileRfcs => {
   const r = new ProfileRfcs()
-  r.docs.set(4648, rfcParse(readFileSyncOrNull("rfcs/rfc4648.txt") ?? ""))
+  r.docs.set(4648, rfcParse(readTextOrNull("rfcs/rfc4648.txt") ?? ""))
   return r
 }
 
@@ -95,7 +95,7 @@ const profileTolTestTree = (t: Suite, name: string, xml: string): string | null 
   for (const sub of ["specs", "contracts"]) {
     mkdirAll(joinPath(d, sub), 0o755).expect(sub)
   }
-  writeFileSync(joinPath(d, `specs/${name}.xml`), xml)
+  writeFileSync(joinPath(d, `specs/${name}.xml`), xml).expect("the test cannot write its file")
   return d
 }
 
@@ -168,7 +168,7 @@ const profileTolTestEndToEnd = (t: Suite, xml: string, readers: SourceReaders): 
     r.refusals.map((f: ProfileRefusal): string => `${f.line} ${f.message}`).join("\n"),
     '94 fidelity: quote not found in §3 ("Accuracy"): "within 1e-8 of half its argument"',
   )
-  t.ok("nothing written", readFileSyncOrNull(out) === null)
+  t.ok("nothing written", readTextOrNull(out) === null)
 }
 
 /** A tolerance citing an RFC section records the RFC as its source. */
@@ -334,7 +334,7 @@ const profileTolTestLine = (xml: string, marker: string): i32 => {
 /** The profile's tolerance spelling, end to end and refused. */
 export const main = (): i32 => {
   const t = new Suite("spec/extract profile tolerance")
-  const xml = readFileSyncOrNull(PROFILE_TOL_FIXTURE) ?? ""
+  const xml = readTextOrNull(PROFILE_TOL_FIXTURE) ?? ""
   t.ok("the fixture holds V1's tolerance", xml.indexOf(PROFILE_TOL_V1) > 0)
   t.ok("the fixture holds V2's tolerance", xml.indexOf(PROFILE_TOL_V2) > 0)
   t.eqStr("the fixture reads", profileTolTestRead(xml), "ok")

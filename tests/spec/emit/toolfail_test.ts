@@ -5,7 +5,7 @@
  */
 
 import { Suite } from "nish/testing"
-import { joinPath, makeTempDir } from "../../../src/core/fs"
+import { joinPath, makeTempDir, readTextOrNull } from "../../../src/core/fs"
 import { runProcess } from "../../../src/core/process"
 
 /** A contract with properties, so its check needs z3 to sample them. */
@@ -32,7 +32,7 @@ export const main = (): i32 => {
     run.isOk() ? `${run.value.status} | ${run.value.stdout} | ${run.value.stderr}` : run.error,
     `2 |  | vector: ${TOOLFAIL_TEST_CONTRACT}: cannot be checked: VECTOR_Z3 is /nonexistent, which is not a file\n`,
   )
-  t.ok("and writes no test", readFileSyncOrNull(out) === null)
+  t.ok("and writes no test", readTextOrNull(out) === null)
   t.ok("the temporary directory is removed", runProcess(["rm", "-rf", "--", dir.value], "", 10000).isOk())
   return t.done()
 }

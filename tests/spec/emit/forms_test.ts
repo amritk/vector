@@ -1,4 +1,5 @@
 import { Suite } from "nish/testing"
+import { readTextOrNull } from "../../../src/core/fs"
 import { CheckContext, checkAddSample, checkContract, checkPassed, Sample, SampleTable } from "../../../src/spec/check"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
 import { Clause, Contract, Expr, ExprKind, Literal, LitKind } from "../../../src/spec/contract/types"
@@ -354,7 +355,7 @@ const formsSpecs = (t: Suite): void => {
 
 /** The forms program compiled and run with the pinned nish against the fixture module: SATISFIED. */
 const formsLive = (t: Suite, c: Contract, p: string): void => {
-  const module = readFileSyncOrNull("tests/spec/emit/fixtures/forms.ts")
+  const module = readTextOrNull("tests/spec/emit/fixtures/forms.ts")
   if (!isExecutableSync(".nish/libexec/nish") || module === null || p === "") {
     t.skip("every form compiles and holds", "no .nish/ install: run bash scripts/fetch-nish.sh")
     return

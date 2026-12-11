@@ -12,7 +12,7 @@
 import { Cli, CliArgument, CliFlag, ParseResult } from "nish/cli-args"
 import { trim } from "nish/text"
 import { EXIT_PASS, EXIT_REFUSED, EXIT_USAGE, report, usageError } from "../core/diag"
-import { joinPath } from "../core/fs"
+import { joinPath, readTextOrNull } from "../core/fs"
 import { newJsonDocument, parseJson } from "../core/json"
 import { runProcess } from "../core/process"
 import { CheckContext, CheckReport, checkContract, checkGates, checkPassed, checkRefused } from "../spec/check"
@@ -91,7 +91,7 @@ export class SpecCheckCommand {
     ctx.moduleFile = r.readValue(this.moduleFlag)
     ctx.nishRoot = r.readValue(this.nishRootFlag)
     ctx.runSources = r.readFlag(this.runSourcesFlag)
-    const text = readFileSyncOrNull(path)
+    const text = readTextOrNull(path)
     if (text === null) {
       return report(usageError(`${path}: cannot be read`))
     }

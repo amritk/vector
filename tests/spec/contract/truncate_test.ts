@@ -1,5 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
+import { readTextOrNull } from "../../../src/core/fs"
 import { CheckContext } from "../../../src/spec/check"
 import { literalsByteLength } from "../../../src/spec/contract/literals"
 import { contractParse } from "../../../src/spec/contract/read"
@@ -64,7 +65,7 @@ const truncTestContract = (text: string): Contract => contractParse(text, "c1").
 
 /** The fidelity findings of the vector, citing `section`, expecting `expect`, truncated by `trunc`. */
 const truncTestFidelity = (section: string, expect: string, trunc: string): string =>
-  truncTestFidelityIn(readFileSyncOrNull("tests/fixtures/profile/rfc4231.txt") ?? "", section, expect, trunc)
+  truncTestFidelityIn(readTextOrNull("tests/fixtures/profile/rfc4231.txt") ?? "", section, expect, trunc)
 
 /** truncTestFidelity against the RFC text `rfc` in place of the fixture's. */
 const truncTestFidelityIn = (rfc: string, section: string, expect: string, trunc: string): string => {
@@ -245,7 +246,7 @@ const truncTestFidelityCases = (t: Suite): void => {
  * and unit are printed, and how they may be spelled.
  */
 const truncTestFidelityNeighbours = (t: Suite): void => {
-  const rfc = readFileSyncOrNull("tests/fixtures/profile/rfc4231.txt") ?? ""
+  const rfc = readTextOrNull("tests/fixtures/profile/rfc4231.txt") ?? ""
   const sentence = "Test with a truncation of output to 128 bits."
   t.ok("the fixture prints the sentence", rfc.indexOf(sentence) > 0)
   const refusal = "T1.truncate: the truncation to 128 bits is not printed in RFC §4.6"

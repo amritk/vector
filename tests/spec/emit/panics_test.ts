@@ -1,7 +1,7 @@
 import { JSON_VALUE_ARRAY, JSON_VALUE_BOOLEAN, JSON_VALUE_STRING } from "nish/json-value"
 import { Suite } from "nish/testing"
 import { splitLines } from "nish/text"
-import { makeTempDir } from "../../../src/core/fs"
+import { makeTempDir, readTextOrNull } from "../../../src/core/fs"
 import { jsonIntMember, jsonMember, jsonStringMember, newJsonDocument, parseJson } from "../../../src/core/json"
 import { runProcess } from "../../../src/core/process"
 import { vectorRun } from "../../../src/index"
@@ -62,7 +62,7 @@ const panicsBuild = (t: Suite, dir: string, slow: boolean): void => {
     "run the pinned compiler",
   )
   t.ok(`${tag}: the build with --emit-panics exits 0`, listed.status === 0)
-  const text = readFileSyncOrNull(report)
+  const text = readTextOrNull(report)
   t.ok(`${tag}: it writes the panic report`, text !== null)
   if (text === null) {
     return
@@ -106,7 +106,7 @@ const panicsFunctions = (text: string, module: string): Result<string[], string>
  * compiler and passes `P-WRAP`: so the emitted arithmetic computes it too.
  */
 const panicsWrapRows = (t: Suite, dir: string): void => {
-  const text = readFileSyncOrNull(CONTRACT)
+  const text = readTextOrNull(CONTRACT)
   if (text === null) {
     t.ok("the fixture contract reads", false)
     return

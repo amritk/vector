@@ -1,7 +1,7 @@
 import { Suite } from "nish/testing"
 import { splitLines } from "nish/text"
 import { Diagnostic, EXIT_REFUSED, EXIT_USAGE, refusal, usageError } from "../../../src/core/diag"
-import { makeTempDir } from "../../../src/core/fs"
+import { makeTempDir, readTextOrNull } from "../../../src/core/fs"
 import { sha256Hex } from "../../../src/core/hex"
 import { runProcess } from "../../../src/core/process"
 import { vectorRun } from "../../../src/index"
@@ -51,7 +51,7 @@ const commandHexSamples = (): SampleTable => {
 
 /** contracts/example-hex.json emitted with the fixed samples, or "" when it is refused. */
 const commandGolden = (): string => {
-  const text = readFileSyncOrNull("contracts/example-hex.json") ?? ""
+  const text = readTextOrNull("contracts/example-hex.json") ?? ""
   const c = contractLoadFile("contracts/example-hex.json").expect("load example-hex")
   const opts = new EmitOptions(sha256Hex(text))
   opts.regenerate = REGENERATE
@@ -77,7 +77,7 @@ export const main = (): i32 => {
   if ((getenv("VECTOR_UPDATE_GOLDEN") ?? "") === "1") {
     t.ok("the golden copy is rewritten", emitWriteFile(GOLDEN, program).isOk())
   }
-  t.eqLines("example-hex emits its golden program", splitLines(program), splitLines(readFileSyncOrNull(GOLDEN) ?? ""))
+  t.eqLines("example-hex emits its golden program", splitLines(program), splitLines(readTextOrNull(GOLDEN) ?? ""))
 
   t.ok(
     "an unreadable contract is a usage error",
@@ -104,21 +104,17 @@ export const main = (): i32 => {
   t.ok("emit of a bad contract exits 1", emitCommand(bad, `${dir}/x.ts`, [], null, null, false) === EXIT_REFUSED)
   const out = `${dir}/main.ts`
   t.ok("emit writes the test and exits 0", emitCommand(CHECKED, out, [], null, null, false) === 0)
-  const sha = sha256Hex(readFileSyncOrNull(CHECKED) ?? "")
-  t.contains(
-    "the written test is the contract's",
-    readFileSyncOrNull(out) ?? "",
-    `\n// vector-contract-sha256: ${sha}\n`,
-  )
-  t.contains("and says how it was made", readFileSyncOrNull(out) ?? "", `//   vector spec emit ${CHECKED} -o ${out}.\n`)
+  const sha = sha256Hex(readTextOrNull(CHECKED) ?? "")
+  t.contains("the written test is the contract's", readTextOrNull(out) ?? "", `\n// vector-contract-sha256: ${sha}\n`)
+  t.contains("and says how it was made", readTextOrNull(out) ?? "", `//   vector spec emit ${CHECKED} -o ${out}.\n`)
 
   const chain = "tests/fixtures/iterate-emit/contracts/sha256-chain.json"
   const quick = `${dir}/chain_quick.ts`
   const slow = `${dir}/chain_slow.ts`
   t.ok("emit without --slow exits 0", emitCommand(chain, quick, ["vector=src"], null, null, false) === 0)
   t.ok("emit with --slow exits 0", emitCommand(chain, slow, ["vector=src"], null, null, true) === 0)
-  const quickText = readFileSyncOrNull(quick) ?? ""
-  const slowText = readFileSyncOrNull(slow) ?? ""
+  const quickText = readTextOrNull(quick) ?? ""
+  const slowText = readTextOrNull(slow) ?? ""
   t.contains("without --slow the slow vector is skipped", quickText, `"${EMIT_SLOW_SKIP}"`)
   t.ok("with --slow it is not", slowText.indexOf(EMIT_SLOW_SKIP) < 0)
   t.contains("with --slow it runs the chain", slowText, "it_i < 100000")
@@ -140,14 +136,14 @@ export const main = (): i32 => {
     vectorRun(["spec", "emit", chain, "--slow", "--package", "vector=src", "-o", cliSlow]) === 0,
   )
   t.ok("and without it", vectorRun(["spec", "emit", chain, "--package", "vector=src", "-o", cliQuick]) === 0)
-  const cliSlowText = readFileSyncOrNull(cliSlow) ?? ""
+  const cliSlowText = readTextOrNull(cliSlow) ?? ""
   t.ok("the --slow flag reaches the emitter", cliSlowText.indexOf(EMIT_SLOW_SKIP) < 0)
   t.contains(
     "and the regenerate line",
     cliSlowText,
     `//   vector spec emit ${chain} --slow --package vector=src -o ${cliSlow}.\n`,
   )
-  t.contains("without it the vector is skipped", readFileSyncOrNull(cliQuick) ?? "", `"${EMIT_SLOW_SKIP}"`)
+  t.contains("without it the vector is skipped", readTextOrNull(cliQuick) ?? "", `"${EMIT_SLOW_SKIP}"`)
 
   t.ok("a missing nish root is an error", runFindRoot("tests/no-such-dir").isErr())
   t.ok("a given nish root is used", runFindRoot("tests").isOk())
@@ -175,7 +171,7 @@ export const main = (): i32 => {
   live.out = `${dir}/kept.ts`
   live.format = "json"
   t.ok("a test that holds exits 0", runCommand(live) === 0)
-  t.ok("-o keeps the test", readFileSyncOrNull(`${dir}/kept.ts`) !== null)
+  t.ok("-o keeps the test", readTextOrNull(`${dir}/kept.ts`) !== null)
   // RFC 8439, run live the same way: SATISFIED is exit 0, so every vector
   // and property passed.
   const chacha = new RunRequest(CHACHA)
@@ -184,7 +180,7 @@ export const main = (): i32 => {
   t.ok("the RFC 8439 contract is SATISFIED, every vector passing", runCommand(chacha) === 0)
   // The example-hex golden needs a nish without nish/hex, so that it cannot
   // compile; a pin that ships it skips the case instead of failing it.
-  if (readFileSyncOrNull(".nish/std/hex.ts") !== null) {
+  if (readTextOrNull(".nish/std/hex.ts") !== null) {
     t.skip("a test that does not compile", "the pinned nish ships nish/hex")
     return finish(t, dir)
   }

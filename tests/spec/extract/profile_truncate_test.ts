@@ -1,5 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll, split } from "nish/text"
+import { readTextOrNull } from "../../../src/core/fs"
 import { Contract } from "../../../src/spec/contract/types"
 import { ProfileRefusal, ProfileRfcs, profileRead } from "../../../src/spec/profile/profile"
 import { rfcParse } from "../../../src/spec/source/rfc"
@@ -20,7 +21,7 @@ const PROFILE_TRUNC_EXPECT: string = "a3b6167473100ee06e0c796c2955552b"
 /** RFC 4231's excerpt, the one RFC the fixture cites. */
 const profileTruncTestRfcs = (): ProfileRfcs => {
   const r = new ProfileRfcs()
-  r.docs.set(4231, rfcParse(readFileSyncOrNull(PROFILE_TRUNC_RFC) ?? ""))
+  r.docs.set(4231, rfcParse(readTextOrNull(PROFILE_TRUNC_RFC) ?? ""))
   return r
 }
 
@@ -296,7 +297,7 @@ const profileTruncTestBesideTolerance = (t: Suite, xml: string): void => {
 /** The profile's Truncate: spelling, read and refused. */
 export const main = (): i32 => {
   const t = new Suite("spec/extract profile truncate")
-  const xml = readFileSyncOrNull(PROFILE_TRUNC_FIXTURE) ?? ""
+  const xml = readTextOrNull(PROFILE_TRUNC_FIXTURE) ?? ""
   t.ok("the fixture holds the paragraph", xml.indexOf(PROFILE_TRUNC_P) > 0)
   t.eqStr("the paragraph's line", `${profileTruncTestLine(xml, PROFILE_TRUNC_P)}`, "95")
   t.eqStr("the fixture reads", profileTruncTestRead(xml), "ok")

@@ -1,5 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll, split } from "nish/text"
+import { readTextOrNull } from "../../../src/core/fs"
 import { contractParse } from "../../../src/spec/contract/read"
 import { Expr, ExprKind, FnSig, ForallVar, LitKind, Param } from "../../../src/spec/contract/types"
 import { contractWrite } from "../../../src/spec/contract/write"
@@ -219,8 +220,8 @@ const frontTestBlocks = (md: string, kind: string): string[] => {
 
 /** Every ts-interface and ts-property block of a spec rebuilds its committed contract. */
 const frontTestParity = (t: Suite, name: string): void => {
-  const md = readFileSyncOrNull(`specs/${name}.md`)
-  const json = readFileSyncOrNull(`contracts/${name}.json`)
+  const md = readTextOrNull(`specs/${name}.md`)
+  const json = readTextOrNull(`contracts/${name}.json`)
   if (md === null || json === null) {
     t.fail(name, "the spec or its contract cannot be read")
     return
@@ -726,7 +727,7 @@ const frontTestRefusals = (t: Suite, fns: FnSig[]): void => {
 /** The ts-interface and ts-property front end, against the old cases and the committed contracts. */
 export const main = (): i32 => {
   const t = new Suite("spec/extract front")
-  const hexText = readFileSyncOrNull("contracts/example-hex.json")
+  const hexText = readTextOrNull("contracts/example-hex.json")
   if (hexText === null) {
     t.fail("contracts/example-hex.json", "cannot be read")
     return t.done()

@@ -7,7 +7,7 @@
 
 import { Suite } from "nish/testing"
 import { splitLines } from "nish/text"
-import { joinPath } from "../../../src/core/fs"
+import { joinPath, readTextOrNull } from "../../../src/core/fs"
 import { sha256Hex } from "../../../src/core/hex"
 import { runProcess } from "../../../src/core/process"
 import { MutateRun, mutateCheck } from "../../../src/spec/pr/mutaterun"
@@ -107,7 +107,7 @@ const mutateemitTestHexReady = (d: string, sha: string): Result<boolean, string>
 
 /** example-hex, whose main source is .xml: its emitted test kills the mutants, and a missing z3 exits 2. */
 const mutateemitTestHex = (t: Suite): Result<boolean, string> => {
-  const text = readFileSyncOrNull(MUTATEEMIT_TEST_HEX)
+  const text = readTextOrNull(MUTATEEMIT_TEST_HEX)
   const contract = realpathSync(MUTATEEMIT_TEST_HEX)
   if (text === null || contract === null) {
     return Err(`${MUTATEEMIT_TEST_HEX} cannot be read: run from the repository's top`)
@@ -157,7 +157,7 @@ const mutateemitTestHex = (t: Suite): Result<boolean, string> => {
 
 /** Every build mutate started was of a test, with the no-panic rule relaxed once, so a mutant that panics is killed. */
 const mutateemitTestArgv = (t: Suite, log: string): void => {
-  const text = readFileSyncOrNull(log) ?? ""
+  const text = readTextOrNull(log) ?? ""
   const builds: string[] = []
   for (const l of splitLines(text)) {
     if (l.length > 0) {

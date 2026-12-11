@@ -8,6 +8,7 @@
 
 import { wrappingAdd, wrappingSub } from "nish:unsafe"
 import { jsonStringifyString } from "nish/json"
+import { diagWrapError } from "../../core/diag"
 import { runZ3 } from "../../core/z3"
 import { CheckSampleStat, Sample } from "../check"
 import { shapeAlphabetChars } from "../contract/shape"
@@ -161,9 +162,9 @@ const sampleFill = (run: SampleRun, pinned: Map<string, i64>): Result<Map<string
 
 /** Whether an input is in the domain; Err "where: ..." when `where` cannot be evaluated on it. */
 const sampleInDomain = (run: SampleRun, env: Map<string, SampleValue>): Result<boolean, string> => {
-  const r = sampleHolds(run.k.where, env)
+  const r = diagWrapError(sampleHolds(run.k.where, env), "where: cannot be evaluated: ", "")
   if (r.isErr()) {
-    return Err(`where: cannot be evaluated: ${r.error}`)
+    return Err(r.error)
   }
   return Ok(r.value)
 }

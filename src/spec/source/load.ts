@@ -11,6 +11,7 @@
  * Every problem is collected, so one run names them all.
  */
 
+import { diagWrapError } from "../../core/diag"
 import { Contract, SourceDecl } from "../contract/types"
 import { xmlRead } from "../xml/doc"
 import { hiddenDropBreaks, hiddenProblem } from "./hidden"
@@ -355,9 +356,9 @@ const sourceLoadOne = (
   if (hidden !== null) {
     return Err(`source ${decl.id}: ${hidden}`)
   }
-  const doc = reader.read(text, shown)
+  const doc = diagWrapError(reader.read(text, shown), `source ${decl.id}: `, "")
   if (doc.isErr()) {
-    return Err(`source ${decl.id}: ${doc.error}`)
+    return Err(doc.error)
   }
   const decoded = sourceDecodedProblem(doc.value, shown)
   if (decoded !== null) {

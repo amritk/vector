@@ -18,8 +18,8 @@
  */
 
 import { splitLines, trim } from "nish/text"
-import { EXIT_USAGE } from "../../core/diag"
-import { joinPath, makeTempDir, mkdirAll } from "../../core/fs"
+import { diagErrorText, diagWrapError, EXIT_USAGE } from "../../core/diag"
+import { joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../core/fs"
 import { runProcess } from "../../core/process"
 import { contractLoadFile } from "../contract/contract"
 import { shapeNishModuleFile } from "../contract/shape"
@@ -181,7 +181,7 @@ const mutaterunSlotIn = (run: MutateRun, dest: string, text: string): Result<boo
 
 /** The last lines of a step's log, for a message. */
 const mutaterunLogTail = (dir: string): string => {
-  const text = readFileSyncOrNull(joinPath(dir, "mutant.log")) ?? ""
+  const text = readFileSync(joinPath(dir, "mutant.log")).unwrapOr("")
   const t = text.length > 400 ? text.substring(text.length - 400) : text
   return t.length > 0 ? t : "(no output)"
 }
@@ -221,7 +221,7 @@ const mutaterunBaseline = (run: MutateRun, dir: string, limitMs: i32): Result<Mu
     return Err(`the unmutated module's build ran past ${limitMs} ms: ${mutaterunLogTail(dir)}`)
   }
   if (build.status !== 0) {
-    const log = readFileSyncOrNull(joinPath(dir, "mutant.log")) ?? ""
+    const log = readFileSync(joinPath(dir, "mutant.log")).unwrapOr("")
     if (!mutaterunRefused(run, dir, log)) {
       return Err(
         `the unmutated module's build exits ${build.status} with no error located in ${run.file}: ${mutaterunLogTail(dir)}`,
@@ -292,7 +292,7 @@ const mutaterunCanary = (run: MutateRun, dir: string, text: string, limitMs: i32
       `the compiler ${run.nish} builds the test even with ${run.file} made unparseable in the copy, so it does not read the copy (an installed wrapper that execs another install by absolute path?): give a --nish that builds from the checkout it sits in`,
     )
   }
-  const log = readFileSyncOrNull(joinPath(dir, "mutant.log")) ?? ""
+  const log = readFileSync(joinPath(dir, "mutant.log")).unwrapOr("")
   if (!mutaterunRefused(run, dir, log)) {
     return Err(
       `the canary build (the module made unparseable) exits ${b.status} with no error located in ${run.file}: ${mutaterunLogTail(dir)}`,
@@ -518,7 +518,7 @@ const mutaterunExited = (
     return new MutaterunStep(1, `a mutant's build exits 0 but writes no binary: ${tail}`)
   }
   if (slot.building && status !== 0) {
-    const log = readFileSyncOrNull(joinPath(slot.dir, "mutant.log")) ?? ""
+    const log = readFileSync(joinPath(slot.dir, "mutant.log")).unwrapOr("")
     const tail = mutaterunLogTail(slot.dir)
     mutaterunSettle(slot, mutants, MUTATE_STILLBORN)
     if (mutaterunRefused(run, slot.dir, log)) {
@@ -648,9 +648,9 @@ const mutaterunIn = (
   let slowest: i64 = 0
   for (let i = 0; i < slots.length; i++) {
     const where = i > 0 ? `in slot ${i + 1} of ${slots.length}, ` : ""
-    const baseline = mutaterunBaseline(run, slots[i].dir, first)
+    const baseline = diagWrapError(mutaterunBaseline(run, slots[i].dir, first), where, "")
     if (baseline.isErr()) {
-      return Err(`${where}${baseline.error}`)
+      return Err(baseline.error)
     }
     if (baseline.value.refusal.length > 0) {
       return Ok(`${where}${baseline.value.refusal}`)
@@ -696,9 +696,13 @@ export const mutateRunAll = (run: MutateRun, text: string, mutants: MutateMutant
   }
   const scratch = makeTempDir("vector-mutate-").orReturn()
   const result = mutaterunWithTest(run, scratch, text, mutants)
-  const removed = runProcess(["rm", "-rf", "--", scratch], "", MUTATERUN_COPY_MS)
+  const removed = diagWrapError(
+    runProcess(["rm", "-rf", "--", scratch], "", MUTATERUN_COPY_MS),
+    `cannot remove ${scratch}: `,
+    "",
+  )
   if (removed.isErr() && result.isOk()) {
-    return Err(`cannot remove ${scratch}: ${removed.error}`)
+    return Err(removed.error)
   }
   return result
 }
@@ -816,7 +820,7 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
   }
   run.file = file
   const r = new PrReport("mutate", `spec mutate ${file} against ${base}`)
-  const text = readFileSyncOrNull(`${run.nishRoot}/${file}`)
+  const text = readTextOrNull(`${run.nishRoot}/${file}`)
   if (text === null) {
     return Err(`${run.nishRoot}/${file} cannot be read: is ${run.nishRoot} the nish checkout?`)
   }
@@ -824,12 +828,12 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
   let runnable = true
   if (run.nish === "") {
     const seed = runSeedOf(run.nishRoot)
-    if (seed.isErr()) {
+    if (diagErrorText(seed) !== null) {
       return Err(
         `${run.nishRoot} has no seed to build mutants with: neither libexec/nish (an install) nor build/seed/libexec/nish (a checkout). Fetch one there with \`bash scripts/fetch-seed.sh\` (no build needed), or give --nish a compiler built in the checkout`,
       )
     }
-    compiler = `${seed.value}/libexec/nish`
+    compiler = `${seed.unwrapOr("")}/libexec/nish`
   } else {
     compiler = joinPath(run.nishRoot, run.nish)
     const status = runProcess(["test", "-f", compiler, "-a", "-x", compiler], "", MUTATERUN_MIN_TIMEOUT_MS).orReturn()
@@ -860,9 +864,13 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
         roots.push(f.name)
       }
     }
-    const sites = mutateSites(text, firstChanged, roots)
+    const sites = diagWrapError(
+      mutateSites(text, firstChanged, roots),
+      `${run.nishRoot}/${file} cannot be mutated: `,
+      "",
+    )
     if (sites.isErr()) {
-      return Err(`${run.nishRoot}/${file} cannot be mutated: ${sites.error}`)
+      return Err(sites.error)
     }
     all = sites.value.mutants
     outside = mutateOutsideNote(sites.value)

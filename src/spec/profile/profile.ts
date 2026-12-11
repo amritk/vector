@@ -35,6 +35,7 @@
 
 import { split } from "nish/text"
 import { diagPlace } from "../../core/diag"
+import { readTextOrNull } from "../../core/fs"
 import {
   charsFirstControl,
   charsIsAbs,
@@ -226,7 +227,7 @@ export const profileMdRead = (path: string | null): ProfileMd | null => {
   if (path === null) {
     return null
   }
-  const text = readFileSyncOrNull(path)
+  const text = readTextOrNull(path)
   if (text === null) {
     return null
   }

@@ -1,4 +1,5 @@
 import { Suite } from "nish/testing"
+import { readTextOrNull } from "../../../src/core/fs"
 import { Contract } from "../../../src/spec/contract/types"
 import { emitContractFile } from "../../../src/spec/emit/file"
 import { EmitPackages } from "../../../src/spec/emit/packages"
@@ -56,7 +57,7 @@ const outStdCase = (
   tos: string[],
   want: string[],
 ): void => {
-  const std = readFileSyncOrNull(`.nish/${file}`)
+  const std = readTextOrNull(`.nish/${file}`)
   t.ok(`${file} is in the pinned std`, std !== null)
   const emitted = emitContractFile(contract, null, new EmitPackages(), ".", new EmitTarget("nish", "standalone"))
   t.ok(`${contract} emits`, emitted.isOk())
