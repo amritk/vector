@@ -18,6 +18,7 @@ import {
   JsonDocument,
   JsonValue,
 } from "nish/json-value"
+import { diagErrorText } from "../../core/diag"
 import { newJsonDocument, parseJson } from "../../core/json"
 import {
   AllowedSurvivor,
@@ -1057,8 +1058,9 @@ export const contractFromJson = (doc: JsonDocument, root: JsonValue): Result<Con
 export const contractParse = (text: string, source: string): Result<Contract, string[]> => {
   const doc = newJsonDocument()
   const root = parseJson(doc, text, source)
-  if (root.isErr()) {
-    return Err([root.error])
+  const failed = diagErrorText(root)
+  if (failed !== null) {
+    return Err([failed])
   }
-  return contractFromJson(doc, root.value)
+  return contractFromJson(doc, root.unwrapOr(0))
 }

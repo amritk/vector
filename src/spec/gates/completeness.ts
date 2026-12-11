@@ -17,6 +17,7 @@
  */
 
 import { jsonStringifyString } from "nish/json"
+import { readTextOrNull } from "../../core/fs"
 import { CheckContext } from "../check"
 import { Exclusion } from "../contract/types"
 import { LoadedSource, SourceSet, sourceFind } from "../source/load"
@@ -106,7 +107,7 @@ const gateQuoteWalk = (doc: XmlDocument, n: XmlNode, out: Map<string, string>): 
  */
 const gateQuoteSections = (main: LoadedSource): Map<string, string> => {
   const out = new Map<string, string>()
-  const text = readFileSyncOrNull(main.file)
+  const text = readTextOrNull(main.file)
   if (text === null) {
     return out
   }

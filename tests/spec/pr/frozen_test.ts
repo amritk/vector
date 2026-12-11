@@ -301,7 +301,7 @@ const frozenTestTwoRepo = (t: Suite): Result<boolean, string> => {
   )
   const bare = makeTempDir("vector-frozen-bare-").orReturn()
   t.ok("a repository with no contracts/ holds only the given contracts", frozenContractShas(bare, []).size === 0)
-  writeFileSync(`${bare}/c.json`, a0)
+  writeFileSync(`${bare}/c.json`, a0).expect("the test cannot write its file")
   t.ok("and those it is given", frozenContractShas(bare, [`${bare}/c.json`]).size === 1)
   prTestRemove(bare)
   t.ok("and a given contract outside contracts/", frozenContractShas(top, [`${top}/rfcs/rfc4648.txt`]).size === 3)

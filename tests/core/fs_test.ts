@@ -1,5 +1,5 @@
 import { Suite } from "nish/testing"
-import { basename, dirname, joinPath, makeTempDir, mkdirAll, relativePath } from "../../src/core/fs"
+import { basename, dirname, joinPath, makeTempDir, mkdirAll, readTextOrNull, relativePath } from "../../src/core/fs"
 
 export const main = (): i32 => {
   const t = new Suite("core/fs")
@@ -50,8 +50,11 @@ export const main = (): i32 => {
   t.ok("mkdirAll made it", isDirectorySync(deep))
   t.ok("mkdirAll again", mkdirAll(deep, 0o755).isOk())
   const file = joinPath(dir, "file")
-  writeFileSync(file, "x")
+  writeFileSync(file, "x").expect("the test cannot write its file")
   t.ok("mkdirAll through a file", mkdirAll(joinPath(file, "sub"), 0o755).isErr())
+  t.eqStr("readTextOrNull reads a file", readTextOrNull(file) ?? "null", "x")
+  t.ok("readTextOrNull of a missing file is null", readTextOrNull(joinPath(dir, "missing")) === null)
+  t.ok("readTextOrNull of a directory is null", readTextOrNull(dir) === null)
   spawnSync(["rm", "-rf", dir])
   return t.done()
 }

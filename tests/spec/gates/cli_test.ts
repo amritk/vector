@@ -46,7 +46,7 @@ export const main = (): i32 => {
   t.ok("no commands, no warning", specCheckForeignWarning(CLI_TEST_RFC, cliTestRfc(), top) === null)
   const dir = makeTempDir("vector-cli-test-").expect("tmp")
   const path = joinPath(dir, "c1.json")
-  writeFileSync(path, CLI_TEST_C)
+  writeFileSync(path, CLI_TEST_C).expect("the test cannot write its file")
   const c = contractLoadFile(path).expect("load")
   const warning = specCheckForeignWarning(path, c, top)
   t.ok("a foreign contract warns", warning !== null)
@@ -57,7 +57,7 @@ export const main = (): i32 => {
   t.ok("outside a repository it warns too", specCheckForeignWarning(path, c, null) !== null)
   runProcess(["mkdir", joinPath(dir, "contracts")], "", 5000).expect("mkdir")
   const home = joinPath(joinPath(dir, "contracts"), "c1.json")
-  writeFileSync(home, CLI_TEST_C)
+  writeFileSync(home, CLI_TEST_C).expect("the test cannot write its file")
   t.ok("a contract in the repository's contracts/ does not", specCheckForeignWarning(home, c, dir) === null)
   runProcess(["rm", "-rf", dir], "", 5000).expect("rm")
 

@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll, splitLines } from "nish/text"
-import { makeTempDir } from "../../../src/core/fs"
+import { makeTempDir, readTextOrNull } from "../../../src/core/fs"
 import { runProcess } from "../../../src/core/process"
 import { checkAddSample, Sample, SampleTable } from "../../../src/spec/check"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
@@ -145,7 +145,7 @@ export const main = (): i32 => {
 
   const program = emitProgram(c, hexSamples(), new EmitOptions("ab"))
   t.ok("example-hex emits with every property sampled", program.isOk())
-  const hexText = readFileSyncOrNull("tests/fixtures/nish-hex/hex.ts")
+  const hexText = readTextOrNull("tests/fixtures/nish-hex/hex.ts")
   if (!isExecutableSync(".nish/libexec/nish") || hexText === null || !program.isOk()) {
     t.skip("the emitted test runs SATISFIED", "no .nish/ install or no fixture: run bash scripts/fetch-nish.sh")
     return t.done()
@@ -158,7 +158,7 @@ export const main = (): i32 => {
     return t.done()
   }
   const s = made.value
-  t.eqStr("the override is in the scratch std", readFileSyncOrNull(`${s.dir}/std/hex.ts`) ?? "", hexText)
+  t.eqStr("the override is in the scratch std", readTextOrNull(`${s.dir}/std/hex.ts`) ?? "", hexText)
   const ran = runTest(c, program.value, s.nish, 110000)
   t.ok("the test ran", ran.isOk())
   if (ran.isOk()) {
@@ -191,7 +191,7 @@ const runTestScratchIn = (t: Suite, hexText: string): void => {
   t.ok("a directory with no compiler is no seed in a given directory", runMakeScratchIn("tests", d, [], []).isErr())
   const made = runMakeScratchIn(".nish", d, ["std/hex.ts"], [hexText])
   t.ok("a scratch install is made in the given directory", made.isOk() && made.value.dir === d)
-  t.eqStr("its override is in that directory's std", readFileSyncOrNull(`${d}/std/hex.ts`) ?? "", hexText)
+  t.eqStr("its override is in that directory's std", readTextOrNull(`${d}/std/hex.ts`) ?? "", hexText)
   t.ok(
     "its compiler is that directory's",
     made.isOk() && made.value.nish === `${d}/libexec/nish` && isExecutableSync(made.value.nish),
@@ -310,10 +310,10 @@ const runTestLinks = (t: Suite): void => {
   const over = runMakeScratch(`${dir}/root`, ["std/link.ts"], ["new"])
   t.ok("an override of a linked file is accepted", over.isOk())
   if (over.isOk()) {
-    t.eqStr("the scratch holds the override", readFileSyncOrNull(`${over.value.dir}/std/link.ts`) ?? "", "new")
+    t.eqStr("the scratch holds the override", readTextOrNull(`${over.value.dir}/std/link.ts`) ?? "", "new")
     runDisposeScratch(over.value).expect("dispose")
   }
-  t.eqStr("and the link's target is untouched", readFileSyncOrNull(`${dir}/out/a.ts`) ?? "", "real")
+  t.eqStr("and the link's target is untouched", readTextOrNull(`${dir}/out/a.ts`) ?? "", "real")
   const through = runMakeScratch(`${dir}/root`, ["std/sub/x.ts"], ["x"])
   t.ok("an override under a linked directory is refused", through.isErr())
   if (through.isErr()) {
@@ -323,10 +323,10 @@ const runTestLinks = (t: Suite): void => {
       "std/sub is a symlink, which override std/sub/x.ts would write through",
     )
   }
-  t.ok("and writes nothing through it", readFileSyncOrNull(`${dir}/out/x.ts`) === null)
+  t.ok("and writes nothing through it", readTextOrNull(`${dir}/out/x.ts`) === null)
   const linkedStd = runMakeScratch(`${dir}/other`, ["std/y.ts"], ["y"])
   t.ok("an override when std/ itself is a link is refused", linkedStd.isErr())
-  t.ok("and writes nothing through it either", readFileSyncOrNull(`${dir}/root/std/y.ts`) === null)
+  t.ok("and writes nothing through it either", readTextOrNull(`${dir}/root/std/y.ts`) === null)
   runTestSh(`rm -rf ${dir}`)
 }
 

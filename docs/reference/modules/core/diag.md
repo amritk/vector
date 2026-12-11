@@ -24,6 +24,8 @@ Generated from [src/core/diag.ts](https://github.com/amritk/vector/blob/main/src
 - [`diagPlace`](#diagplace)
 - [`formatDiagnostic`](#formatdiagnostic)
 - [`report`](#report)
+- [`diagErrorText`](#diagerrortext)
+- [`diagWrapError`](#diagwraperror)
 
 ## Declarations
 
@@ -354,5 +356,67 @@ the diagnostic to write
 <scalar-field name="returns" type="i32">
 
 the diagnostic's exit code
+
+</scalar-field>
+
+### diagErrorText
+
+The error text of `r`, or null when it succeeded.
+
+vector's errors are text, and a message that quotes an inner error whole
+keeps all it said. nish refuses (NL2851) a `return Err(...)` that does not
+hand back the error itself in a branch that narrowed a `Result` to its
+error; read here, the text can go into a longer message with no such branch.
+
+```ts
+function diagErrorText<T>(r: Result<T, string>): string | null
+```
+
+<scalar-field name="r" type="Result&lt;T, string&gt;" required>
+
+the result to read
+
+</scalar-field>
+
+<scalar-field name="returns" type="string | null">
+
+its error text, or null when it is `Ok`
+
+</scalar-field>
+
+### diagWrapError
+
+`r` with `before` put in front of its error text and `after` behind it:
+the error kept whole, inside a message that says where it happened.
+
+```ts
+function diagWrapError<T>(
+  r: Result<T, string>,
+  before: string,
+  after: string,
+): Result<T, string>
+```
+
+<scalar-field name="r" type="Result&lt;T, string&gt;" required>
+
+the result to wrap
+
+</scalar-field>
+
+<scalar-field name="before" type="string" required>
+
+the text in front of the error
+
+</scalar-field>
+
+<scalar-field name="after" type="string" required>
+
+the text behind the error
+
+</scalar-field>
+
+<scalar-field name="returns" type="Result&lt;T, string&gt;">
+
+`r` when it is `Ok`, otherwise `Err` with the longer message
 
 </scalar-field>

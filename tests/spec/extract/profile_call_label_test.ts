@@ -1,5 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
+import { readTextOrNull } from "../../../src/core/fs"
 import { contractParse } from "../../../src/spec/contract/read"
 import { contractWrite } from "../../../src/spec/contract/write"
 import { ProfileRefusal, ProfileRfcs, profileRead } from "../../../src/spec/profile/profile"
@@ -18,7 +19,7 @@ const PROFILE_CL_LABEL: string = 'PBKDF2-HMAC-SHA-256 (P="passwd", S="salt", c=1
 /** RFC 7914's excerpt, the RFC the fixture cites. */
 const profileClTestRfcs = (): ProfileRfcs => {
   const r = new ProfileRfcs()
-  r.docs.set(7914, rfcParse(readFileSyncOrNull("tests/fixtures/rfc7914/rfcs/rfc7914.txt") ?? ""))
+  r.docs.set(7914, rfcParse(readTextOrNull("tests/fixtures/rfc7914/rfcs/rfc7914.txt") ?? ""))
   return r
 }
 
@@ -37,8 +38,8 @@ const profileClTestWrite = (xml: string): string => {
 
 export const main = (): i32 => {
   const t = new Suite("spec/extract profile call labels")
-  const xml = readFileSyncOrNull(PROFILE_CL_XML) ?? ""
-  const json = readFileSyncOrNull(PROFILE_CL_JSON) ?? ""
+  const xml = readTextOrNull(PROFILE_CL_XML) ?? ""
+  const json = readTextOrNull(PROFILE_CL_JSON) ?? ""
   t.ok("the fixture spec is read", xml.indexOf(PROFILE_CL_LABEL) >= 0)
 
   // The JSON form holds the vectors the Markdown spec writes.

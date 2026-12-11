@@ -3,7 +3,7 @@
 
 import { Suite } from "nish/testing"
 import { verifyExitCode } from "../../src/cli/verify"
-import { joinPath, makeTempDir } from "../../src/core/fs"
+import { joinPath, makeTempDir, readTextOrNull } from "../../src/core/fs"
 import { runProcess } from "../../src/core/process"
 import { QueryAnswer } from "../../src/core/smt"
 import { resolveZ3 } from "../../src/core/z3"
@@ -130,8 +130,8 @@ const soundEmitRefuted = (t: Suite): void => {
   t.ok("write kept.ts", writeFileSyncMode(kept, "// before\n", 0o644) >= 0)
   const a = runProcess(["dist/vector", "verify", "--emit", fresh, spec, program], "", 60000)
   const b = runProcess(["dist/vector", "verify", "--json", "--emit", kept, spec, program], "", 60000)
-  const freshText = readFileSyncOrNull(fresh)
-  const keptText = readFileSyncOrNull(kept)
+  const freshText = readTextOrNull(fresh)
+  const keptText = readTextOrNull(kept)
   t.ok("remove the temp dir", bRemoveTree(dir.value))
   if (a.isErr() || b.isErr()) {
     t.fail("dist/vector runs (build it first)", a.isErr() ? a.error : b.isErr() ? b.error : "")
@@ -158,7 +158,7 @@ const soundEmitProven = (t: Suite): void => {
     "",
     60000,
   )
-  const outText = readFileSyncOrNull(out)
+  const outText = readTextOrNull(out)
   const names = readdirSync(dir.value) ?? soundNoNames()
   t.ok("remove the temp dir", bRemoveTree(dir.value))
   if (run.isErr()) {

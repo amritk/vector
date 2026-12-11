@@ -52,7 +52,7 @@ const loadTestXml = (body: string): string =>
  * when it loads, "reads: " and its section's lines as the gates read them.
  */
 const loadTestXmlProblems = (root: string, file: string, body: string): string => {
-  writeFileSync(joinPath(root, `contracts/${file}`), loadTestXml(body))
+  writeFileSync(joinPath(root, `contracts/${file}`), loadTestXml(body)).expect("the test cannot write its file")
   const x = loadTestContract(-1)
   x.sources = [loadTestDecl("x", -1, null, file)]
   const set = sourceLoad(x, joinPath(root, "contracts/c.json"), root)
@@ -73,7 +73,7 @@ const loadTestXmlProblems = (root: string, file: string, body: string): string =
  * first section's last line as the gates read it, from its "It".
  */
 const loadTestHintProblems = (root: string, file: string, text: string, rfc: i32, pin: string | null): string => {
-  writeFileSync(joinPath(root, `contracts/${file}`), text)
+  writeFileSync(joinPath(root, `contracts/${file}`), text).expect("the test cannot write its file")
   const x = loadTestContract(-1)
   const d = loadTestDecl("x", rfc, null, file)
   d.sha256 = pin
@@ -134,10 +134,15 @@ export const main = (): i32 => {
   mkdirAll(joinPath(root, "rfcs"), 0o755).expect("mkdir")
   mkdirAll(joinPath(root, "contracts"), 0o755).expect("mkdir")
   const rfc = loadTestRfc(9999, "It MUST work.")
-  writeFileSync(joinPath(root, "rfcs/rfc9999.txt"), rfc)
-  writeFileSync(joinPath(root, "contracts/notes.txt"), loadTestRfc(8888, "Notes."))
-  writeFileSync(joinPath(root, "rfcs/rfc7777.txt"), loadTestRfc(7777, `It MU${charsFromCodePoint(0x200b)}ST work.`))
-  writeFileSync(joinPath(tmp, "outside.txt"), loadTestRfc(6666, "Secret."))
+  writeFileSync(joinPath(root, "rfcs/rfc9999.txt"), rfc).expect("the test cannot write its file")
+  writeFileSync(joinPath(root, "contracts/notes.txt"), loadTestRfc(8888, "Notes.")).expect(
+    "the test cannot write its file",
+  )
+  writeFileSync(
+    joinPath(root, "rfcs/rfc7777.txt"),
+    loadTestRfc(7777, `It MU${charsFromCodePoint(0x200b)}ST work.`),
+  ).expect("the test cannot write its file")
+  writeFileSync(joinPath(tmp, "outside.txt"), loadTestRfc(6666, "Secret.")).expect("the test cannot write its file")
   const contractPath = joinPath(root, "contracts/c.json")
 
   // The implicit source.
@@ -214,8 +219,10 @@ export const main = (): i32 => {
   )
 
   // Readers, by extension.
-  writeFileSync(joinPath(root, "contracts/spec.adoc"), loadTestRfc(5555, "Adoc."))
-  writeFileSync(joinPath(root, "contracts/README"), loadTestRfc(5555, "None."))
+  writeFileSync(joinPath(root, "contracts/spec.adoc"), loadTestRfc(5555, "Adoc.")).expect(
+    "the test cannot write its file",
+  )
+  writeFileSync(joinPath(root, "contracts/README"), loadTestRfc(5555, "None.")).expect("the test cannot write its file")
   const xml = loadTestContract(-1)
   xml.sources = [loadTestDecl("x", -1, null, "spec.adoc"), loadTestDecl("bare", -1, null, "README")]
   t.eqStr(

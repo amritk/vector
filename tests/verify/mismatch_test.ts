@@ -8,7 +8,7 @@
  */
 
 import { Suite } from "nish/testing"
-import { joinPath, makeTempDir } from "../../src/core/fs"
+import { joinPath, makeTempDir, readTextOrNull } from "../../src/core/fs"
 import { runProcess } from "../../src/core/process"
 
 /** The z3 that lies: the real one, its output passed through $VECTOR_FORGE. */
@@ -60,7 +60,7 @@ export const main = (): i32 => {
   // This guards verify's write gate on MISMATCH: only PROVEN emits, and a
   // MISMATCH that wrote --emit would ship code from a bad replay. It does
   // not show that MISMATCH differs from REFUTED, which emits nothing too.
-  t.ok("verify emits nothing", readFileSyncOrNull(out) === null)
+  t.ok("verify emits nothing", readTextOrNull(out) === null)
 
   // Unforged, the same run is a refutation: exit 1, so the forgery is what
   // makes the MISMATCH.

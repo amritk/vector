@@ -1,5 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
+import { readTextOrNull } from "../../../src/core/fs"
 import { Contract, Expr, ExprKind } from "../../../src/spec/contract/types"
 import { ProfileRefusal, ProfileRfcs, profileRead } from "../../../src/spec/profile/profile"
 import { rfcParse } from "../../../src/spec/source/rfc"
@@ -18,7 +19,7 @@ const PROFILE_REW_FORM: string = "Iterate: V1 1,000 times, (k, u) <- (f(k, u), k
 /** RFC 7748's excerpt, the one RFC the fixture cites. */
 const profileRewTestRfcs = (): ProfileRfcs => {
   const r = new ProfileRfcs()
-  r.docs.set(7748, rfcParse(readFileSyncOrNull(PROFILE_REW_RFC) ?? ""))
+  r.docs.set(7748, rfcParse(readTextOrNull(PROFILE_REW_RFC) ?? ""))
   return r
 }
 
@@ -71,7 +72,7 @@ const profileRewTestP1 = (xml: string, body: string): string => {
 /** The rewritten Iterate: reading, read and refused as before. */
 export const main = (): i32 => {
   const t = new Suite("spec/profile rewrites")
-  const xml = readFileSyncOrNull(PROFILE_REW_FIXTURE) ?? ""
+  const xml = readTextOrNull(PROFILE_REW_FIXTURE) ?? ""
   t.ok("the fixture reads", xml.indexOf(PROFILE_REW_P1) >= 0)
   const tail = "times, (k, u) &lt;- (x25519(k, u), k)"
   const read = "(k, u) <- (x25519(k, u), k)"

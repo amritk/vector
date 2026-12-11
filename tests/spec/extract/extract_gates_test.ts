@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
-import { joinPath, makeTempDir, mkdirAll } from "../../../src/core/fs"
+import { joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../../src/core/fs"
 import {
   CheckContext,
   CheckFinding,
@@ -137,8 +137,10 @@ const extractGatesTestTree = (t: Suite, xml: string): string | null => {
   for (const sub of ["specs", "contracts", "rfcs"]) {
     mkdirAll(joinPath(d, sub), 0o755).expect(sub)
   }
-  writeFileSync(joinPath(d, "rfcs/rfc4648.txt"), readFileSyncOrNull("rfcs/rfc4648.txt") ?? "")
-  writeFileSync(joinPath(d, "specs/extract-mini.xml"), xml)
+  writeFileSync(joinPath(d, "rfcs/rfc4648.txt"), readTextOrNull("rfcs/rfc4648.txt") ?? "").expect(
+    "the test cannot write its file",
+  )
+  writeFileSync(joinPath(d, "specs/extract-mini.xml"), xml).expect("the test cannot write its file")
   return d
 }
 
@@ -175,7 +177,7 @@ const extractGatesTestSortedOnce = (o: ExtractOutcome): boolean => {
  * lowercase word, so they are not pinned here.)
  */
 const extractGatesTestMini = (t: Suite, readers: SourceReaders): void => {
-  const mini = readFileSyncOrNull("tests/fixtures/extract/extract-mini.xml") ?? ""
+  const mini = readTextOrNull("tests/fixtures/extract/extract-mini.xml") ?? ""
   const good = extractGatesTestTree(t, mini)
   if (good !== null) {
     const o = extractContract(
@@ -212,7 +214,7 @@ const extractGatesTestMini = (t: Suite, readers: SourceReaders): void => {
   )
   t.ok("at two lines past the root", rows.length === 2 && rows[0] !== rows[1] && !rows[0].startsWith(`${prefix}10:`))
   t.ok("every refusal sorted by line, once", extractGatesTestSortedOnce(o))
-  t.ok("no contract written", readFileSyncOrNull(out) === null)
+  t.ok("no contract written", readTextOrNull(out) === null)
 }
 
 /**
@@ -223,7 +225,7 @@ const extractGatesTestMini = (t: Suite, readers: SourceReaders): void => {
  * places, so a source it cannot read is its error before any gate runs.)
  */
 const extractGatesTestSources = (t: Suite, readers: SourceReaders): void => {
-  const d = extractGatesTestTree(t, readFileSyncOrNull("tests/fixtures/extract/extract-mini.xml") ?? "")
+  const d = extractGatesTestTree(t, readTextOrNull("tests/fixtures/extract/extract-mini.xml") ?? "")
   const away = makeTempDir("vector-extract-sources-")
   if (d === null) {
     t.fail("the sources gate's tree", "the temporary tree could not be made")
@@ -239,7 +241,9 @@ const extractGatesTestSources = (t: Suite, readers: SourceReaders): void => {
   for (const sub of ["specs", "contracts"]) {
     mkdirAll(joinPath(away.value, sub), 0o755).expect(sub)
   }
-  writeFileSync(joinPath(away.value, "specs/extract-mini.xml"), readFileSyncOrNull(xml) ?? "")
+  writeFileSync(joinPath(away.value, "specs/extract-mini.xml"), readTextOrNull(xml) ?? "").expect(
+    "the test cannot write its file",
+  )
   const lone = joinPath(away.value, "contracts/extract-mini.json")
   const c = contractLoad(o.text, lone)
   if (c.isErr()) {

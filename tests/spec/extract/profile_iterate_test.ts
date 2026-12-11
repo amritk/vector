@@ -1,5 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll, split } from "nish/text"
+import { readTextOrNull } from "../../../src/core/fs"
 import { Contract, Expr, ExprKind } from "../../../src/spec/contract/types"
 import { ProfileRefusal, ProfileRfcs, profileRead } from "../../../src/spec/profile/profile"
 import { rfcParse } from "../../../src/spec/source/rfc"
@@ -27,7 +28,7 @@ const PROFILE_ITER_TOL: string =
 /** RFC 7748's excerpt, the one RFC the fixture cites. */
 const profileIterTestRfcs = (): ProfileRfcs => {
   const r = new ProfileRfcs()
-  r.docs.set(7748, rfcParse(readFileSyncOrNull(PROFILE_ITER_RFC) ?? ""))
+  r.docs.set(7748, rfcParse(readTextOrNull(PROFILE_ITER_RFC) ?? ""))
   return r
 }
 
@@ -321,7 +322,7 @@ const profileIterTestF64 = (xml: string): string => {
     return `xml ${doc.error.line} ${doc.error.message}`
   }
   const r = new ProfileRfcs()
-  r.docs.set(4648, rfcParse(readFileSyncOrNull("rfcs/rfc4648.txt") ?? ""))
+  r.docs.set(4648, rfcParse(readTextOrNull("rfcs/rfc4648.txt") ?? ""))
   const read = profileRead(doc.value, "specs/profile-tolerance.xml", null, r)
   if (read.isErr()) {
     return read.error.map((f: ProfileRefusal): string => `${f.line} ${f.message}`).join("\n")
@@ -334,7 +335,7 @@ const profileIterTestF64 = (xml: string): string => {
  * in either order, and what only the shape gate refuses lands on the Iterate: line.
  */
 const profileIterTestBesideTolerance = (t: Suite): void => {
-  const xml = readFileSyncOrNull(PROFILE_ITER_F64) ?? ""
+  const xml = readTextOrNull(PROFILE_ITER_F64) ?? ""
   t.ok("the f64 fixture holds V2's tolerance", xml.indexOf(PROFILE_ITER_TOL_V2) > 0)
   const iterV2 = "<t>Iterate: V2 3 times, x &lt;- fmathHalf(x)</t>"
   t.eqStr("Tolerance: then Iterate:", profileIterTestF64(replaceAll(xml, PROFILE_ITER_TOL_V2, iterV2)), "ok")
@@ -377,7 +378,7 @@ const profileIterTestLine = (xml: string, marker: string): i32 => {
 /** The profile's Iterate: spelling, read and refused. */
 export const main = (): i32 => {
   const t = new Suite("spec/extract profile iterate")
-  const xml = readFileSyncOrNull(PROFILE_ITER_FIXTURE) ?? ""
+  const xml = readTextOrNull(PROFILE_ITER_FIXTURE) ?? ""
   t.ok("the fixture holds the first paragraph", xml.indexOf(PROFILE_ITER_P1) > 0)
   t.ok("the fixture holds the second paragraph", xml.indexOf(PROFILE_ITER_P2) > 0)
   // The refusal cases name these fixture lines: the two Iterate: paragraphs.

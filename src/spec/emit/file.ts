@@ -3,8 +3,8 @@
  * written to disk: what `vector spec emit` and `vector spec run` share.
  */
 
-import { Diagnostic, EXIT_PASS, EXIT_USAGE, refusal, report, usageError } from "../../core/diag"
-import { dirname } from "../../core/fs"
+import { Diagnostic, diagErrorText, EXIT_PASS, EXIT_USAGE, refusal, report, usageError } from "../../core/diag"
+import { dirname, readTextOrNull } from "../../core/fs"
 import { hexRandom, sha256Hex } from "../../core/hex"
 import { CheckContext, checkContract, checkLines, checkPassed } from "../check"
 import { contractLoad } from "../contract/contract"
@@ -64,7 +64,7 @@ export const emitContractFile = (
   fromDir: string,
   target: EmitTarget,
 ): Result<EmitFile, Diagnostic[]> => {
-  const text = readFileSyncOrNull(path)
+  const text = readTextOrNull(path)
   if (text === null) {
     return Err([usageError(`${path}: cannot be read`)])
   }
@@ -85,9 +85,9 @@ export const emitContractFile = (
   const opts = new EmitOptions(sha256Hex(text))
   opts.regenerate = regenerate
   opts.slow = target.slow
-  const placed = emitResolveModules(packages, c, fromDir, opts, emitTargetExt(target.lang))
-  if (placed.isErr()) {
-    return Err([usageError(placed.error)])
+  const unplaced = diagErrorText(emitResolveModules(packages, c, fromDir, opts, emitTargetExt(target.lang)))
+  if (unplaced !== null) {
+    return Err([usageError(unplaced)])
   }
   const program =
     target.lang === "python"

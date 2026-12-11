@@ -1,5 +1,5 @@
 import { Suite } from "nish/testing"
-import { joinPath, makeTempDir } from "../../../src/core/fs"
+import { joinPath, makeTempDir, readTextOrNull } from "../../../src/core/fs"
 import {
   ProfileLocator,
   ProfileMd,
@@ -23,7 +23,7 @@ const PROFILE_TEST_MINI: string = "tests/fixtures/rfc-main/specs/mini-frame.xml"
 const profileTestRfcs = (t: Suite, rfc: i32, rfcPath: string): ProfileRfcs => {
   const rfcs = new ProfileRfcs()
   if (rfc > 0) {
-    const d = xmlRead(readFileSyncOrNull(rfcPath) ?? "", rfcPath)
+    const d = xmlRead(readTextOrNull(rfcPath) ?? "", rfcPath)
     if (d.isErr()) {
       t.fail("the RFC reads", d.error)
     } else {
@@ -35,7 +35,7 @@ const profileTestRfcs = (t: Suite, rfc: i32, rfcPath: string): ProfileRfcs => {
 
 /** Reads a spec under the profile: `ok <contract>`, or each refusal as `file:line message`. */
 const profileTestRead = (xmlPath: string, mdPath: string | null, rfcs: ProfileRfcs): string => {
-  const doc = xmlDocParse(readFileSyncOrNull(xmlPath) ?? "")
+  const doc = xmlDocParse(readTextOrNull(xmlPath) ?? "")
   if (doc.isErr()) {
     return `xml ${doc.error.message}`
   }
@@ -272,11 +272,11 @@ const profileTestMdRead = (t: Suite): void => {
   const dir = makeTempDir("vector-profile-md-")
   if (dir.isOk()) {
     const path = joinPath(dir.value, "a.md")
-    writeFileSync(path, "one\ntwo")
+    writeFileSync(path, "one\ntwo").expect("the test cannot write its file")
     const two = profileMdRead(path)
     t.eqStr("its lines, the last with no newline", two !== null ? `${two.lines}` : "none", "2")
     const empty = joinPath(dir.value, "empty.md")
-    writeFileSync(empty, "")
+    writeFileSync(empty, "").expect("the test cannot write its file")
     const none = profileMdRead(empty)
     t.eqStr("an empty .md has no lines, so no place is in it", none !== null ? `${none.lines}` : "none", "0")
   }
@@ -302,7 +302,7 @@ const profileTestLocate = (t: Suite): void => {
 /** A spec that reads, and where its parts were read. */
 const profileTestMini = (t: Suite): void => {
   const rfcs = profileTestRfcs(t, 9990, "tests/fixtures/rfc-main/rfcs/rfc9990.xml")
-  const doc = xmlDocParse(readFileSyncOrNull(PROFILE_TEST_MINI) ?? "")
+  const doc = xmlDocParse(readTextOrNull(PROFILE_TEST_MINI) ?? "")
   if (doc.isErr()) {
     t.fail("mini-frame parses", doc.error.message)
     return

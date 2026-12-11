@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
-import { makeTempDir } from "../../../src/core/fs"
+import { makeTempDir, readTextOrNull } from "../../../src/core/fs"
 import { runProcess } from "../../../src/core/process"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
 import { Contract } from "../../../src/spec/contract/types"
@@ -213,7 +213,7 @@ const guardsWrite = (t: Suite): Result<boolean, string> => {
     long.isErr() ? long.error : "<ok>",
     "here: 1 the file path(s) but 2 text(s)",
   )
-  t.ok("before anything is written", readFileSyncOrNull(`${dir}/a.ts`) === null)
+  t.ok("before anything is written", readTextOrNull(`${dir}/a.ts`) === null)
   const root = runWriteInside(dir, ["/"], ["x\n"], "here", "the file")
   t.eqStr(
     "a path that names no file is refused",
@@ -222,8 +222,8 @@ const guardsWrite = (t: Suite): Result<boolean, string> => {
   )
   const nested = runWriteInside(dir, ["p/q/r.ts", "s.ts"], ["r\n", "s\n"], "here", "the file")
   t.ok("nested and top-level files are written", nested.isOk())
-  t.eqStr("the nested one", readFileSyncOrNull(`${dir}/p/q/r.ts`) ?? "<none>", "r\n")
-  t.eqStr("the top-level one", readFileSyncOrNull(`${dir}/s.ts`) ?? "<none>", "s\n")
+  t.eqStr("the nested one", readTextOrNull(`${dir}/p/q/r.ts`) ?? "<none>", "r\n")
+  t.eqStr("the top-level one", readTextOrNull(`${dir}/s.ts`) ?? "<none>", "s\n")
   const onDir = runWriteInside(dir, ["p/q"], ["x\n"], "here", "the file")
   t.eqStr(
     "a directory in a file's place is refused with its errno",

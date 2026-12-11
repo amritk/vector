@@ -1,5 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
+import { readTextOrNull } from "../../../src/core/fs"
 import { Clause, Contract, SourceDecl } from "../../../src/spec/contract/types"
 import { ProfileRefusal, ProfileRfcs, profileRead } from "../../../src/spec/profile/profile"
 import { rfcParse } from "../../../src/spec/source/rfc"
@@ -28,7 +29,7 @@ const PSS_CITED_ROW: string =
 /** RFC 4648, the one RFC both fixtures cite. */
 const pssRfcs = (): ProfileRfcs => {
   const r = new ProfileRfcs()
-  r.docs.set(4648, rfcParse(readFileSyncOrNull("rfcs/rfc4648.txt") ?? ""))
+  r.docs.set(4648, rfcParse(readTextOrNull("rfcs/rfc4648.txt") ?? ""))
   return r
 }
 
@@ -217,7 +218,7 @@ const pssEdit = (xml: string, edits: string[]): string | null => {
 export const main = (): i32 => {
   const t = new Suite("spec/profile section source")
   for (const k of pssCases()) {
-    const xml = pssEdit(readFileSyncOrNull(k.path === PSS_MAIN_AS_RFC ? PSS_MAIN : k.path) ?? "", k.edits)
+    const xml = pssEdit(readTextOrNull(k.path === PSS_MAIN_AS_RFC ? PSS_MAIN : k.path) ?? "", k.edits)
     t.ok(`${k.name}: the fixture holds the edits`, xml !== null)
     const c: Contract | null = xml === null ? null : pssRead(xml, k.path)
     if (c === null) {
@@ -238,7 +239,7 @@ export const main = (): i32 => {
   }
   for (const k of pssIdCases()) {
     const from = k.path.startsWith("tests/fixtures/rfc4648-command/") ? PSS_MAIN : PSS_OWN
-    const xml = pssEdit(readFileSyncOrNull(from) ?? "", k.edits)
+    const xml = pssEdit(readTextOrNull(from) ?? "", k.edits)
     t.ok(`${k.name}: the fixture holds the edits`, xml !== null)
     t.eqStr(k.name, xml === null ? "no fixture" : pssRefusals(xml, k.path), k.refusal)
   }

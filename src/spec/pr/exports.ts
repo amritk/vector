@@ -10,6 +10,7 @@
  */
 
 import { splitLines, trim } from "nish/text"
+import { readTextOrNull } from "../../core/fs"
 import { contractLoadFile } from "../contract/contract"
 import { shapeNishModuleFile } from "../contract/shape"
 import { Contract } from "../contract/types"
@@ -296,7 +297,7 @@ export const exportsCheckAll = (contractPaths: string[], nishRoot: string, base:
   const r = new PrReport("exports", `spec exports of ${files.join(", ")} against ${base}`)
   for (const m of modules) {
     const before = gitdiffShow(top, fork, `${prefix}${m.file}`).orReturn()
-    const after = readFileSyncOrNull(`${nishRoot}/${m.file}`)
+    const after = readTextOrNull(`${nishRoot}/${m.file}`)
     if (after === null && realpathSync(`${nishRoot}/${m.file}`) !== null) {
       return Err(
         `${nishRoot}/${m.file} exists but cannot be read as text: it is not deleted, so its exports cannot be judged`,

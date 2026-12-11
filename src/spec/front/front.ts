@@ -13,9 +13,10 @@
 
 import { JSON_VALUE_STRING } from "nish/json-value"
 import { replaceAll, split, splitWhitespace, trim } from "nish/text"
+import { diagErrorText } from "../../core/diag"
 import { newJsonDocument, parseJson } from "../../core/json"
 import { textAsciiLower } from "../../core/text"
-import { capacityNames, capacityParse, capacityShow } from "../contract/capacity"
+import { CapacityExpr, capacityNames, capacityParse, capacityShow } from "../contract/capacity"
 import { charsIsId, charsIsIdent, charsIsModule, charsIsStringText, charsSequenceLength } from "../contract/chars"
 import { SHAPE_MAX_LEN, shapeAlphabetClasses } from "../contract/shape"
 import {
@@ -1072,16 +1073,19 @@ const frontOutBuffer = (sig: FnSig, name: string, at: i32, tok: FrontTok): Resul
   }
   const value = trim(tok.value)
   const text = trim(value.substring(3, value.length))
-  const e = capacityParse(text)
-  if (e.isErr()) {
+  const parsed = capacityParse(text)
+  const bad = diagErrorText(parsed)
+  if (bad !== null) {
     return Err(
       frontRefuse(
-        `${where}: the capacity \`${text}\` ${e.error}; a capacity is decimal numbers, +, *, parentheses and <u8[] parameter>.length`,
+        `${where}: the capacity \`${text}\` ${bad}; a capacity is decimal numbers, +, *, parentheses and <u8[] parameter>.length`,
         frontAt(tok),
       ),
     )
   }
-  for (const n of capacityNames(e.value)) {
+  // The fallback is never read: `bad` is null only when `parsed` is `Ok`.
+  const e = parsed.unwrapOr(new CapacityExpr(0, "0"))
+  for (const n of capacityNames(e)) {
     let found = false
     for (const p of sig.params) {
       found = found || (p.name === n && p.type === "bytes")
@@ -1097,7 +1101,7 @@ const frontOutBuffer = (sig: FnSig, name: string, at: i32, tok: FrontTok): Resul
   }
   const b = new OutBuffer()
   b.at = at
-  b.capacity = capacityShow(e.value)
+  b.capacity = capacityShow(e)
   return Ok(b)
 }
 

@@ -14,6 +14,7 @@
  */
 
 import { split } from "nish/text"
+import { readTextOrNull } from "../../core/fs"
 import { sha256Hex } from "../../core/hex"
 import { contractLoadFile } from "../contract/contract"
 import { Contract } from "../contract/types"
@@ -235,7 +236,7 @@ export const frozenContractShas = (top: string, checked: string[]): Set<string> 
   }
   const shas = new Set<string>()
   for (const f of files) {
-    const text = readFileSyncOrNull(f)
+    const text = readTextOrNull(f)
     if (text !== null) {
       shas.add(sha256Hex(text))
     }
@@ -285,7 +286,7 @@ export const frozenCheck = (repo: string, base: string, contracts: string[]): Re
   for (const p of paths) {
     let kind = frozenPathKind(p)
     if (kind === FROZEN_IMPLEMENTATION && p.startsWith(FROZEN_EMITTED_TESTS)) {
-      const text = readFileSyncOrNull(`${top}/${p}`)
+      const text = readTextOrNull(`${top}/${p}`)
       if (text !== null) {
         const named = staleShaLines(text)
         if (named.length === 1 && shas.has(named[0])) {

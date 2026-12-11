@@ -14,6 +14,8 @@ import {
   JsonDocument,
   JsonValue,
 } from "nish/json-value"
+import { diagErrorText } from "./diag"
+import { readTextOrNull } from "./fs"
 
 /**
  * Makes an empty document with the default limits.
@@ -46,7 +48,7 @@ export const parseJson = (doc: JsonDocument, text: string, source: string): Resu
  * @returns `Ok` with the root value, or `Err` when the file cannot be read or is not JSON
  */
 export const readJsonFile = (doc: JsonDocument, path: string): Result<JsonValue, string> => {
-  const text = readFileSyncOrNull(path)
+  const text = readTextOrNull(path)
   if (text === null) {
     return Err(`${path}: cannot read file`)
   }
@@ -136,11 +138,12 @@ export const jsonStringMember = (doc: JsonDocument, o: JsonValue, key: string): 
 export const jsonIntMember = (doc: JsonDocument, o: JsonValue, key: string): Result<i64, string> => {
   const v = jsonMember(doc, o, key, JSON_VALUE_NUMBER).orReturn()
   const text = doc.numberText(v)
+  // The reader's own reason is dropped: the member's name and text say more.
   const n = jsonReadI64(text)
-  if (n.isErr()) {
+  if (diagErrorText(n) !== null) {
     return Err(`"${key}" must be an integer, found ${text}`)
   }
-  return Ok(n.value)
+  return Ok(n.unwrapOr(toI64(0)))
 }
 
 // A number's text as `isI64` and `i64` read it: `-?digits` with no fraction or

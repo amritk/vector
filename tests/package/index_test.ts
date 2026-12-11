@@ -1,10 +1,10 @@
 import { Suite } from "nish/testing"
 import { splitLines, trim, trimEnd } from "nish/text"
-import { joinPath, makeTempDir, mkdirAll } from "../../src/core/fs"
+import { joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../src/core/fs"
 import { runProcess } from "../../src/core/process"
 import { VECTOR_VERSION, vectorAgentsDoc, vectorDiffJson, vectorRun, vectorVerifyJson } from "../../src/index"
 
-const indexRead = (path: string): string => readFileSyncOrNull(path) ?? ""
+const indexRead = (path: string): string => readTextOrNull(path) ?? ""
 
 /** Where docs/AI.md is named when a checkout does not hold it. */
 const INDEX_AI_DOC_URL: string = "https://github.com/amritk/vector/blob/main/docs/AI.md"
@@ -32,7 +32,7 @@ const indexAgentsDocCases = (t: Suite): void => {
     const doc = joinPath(root, "docs/AI.md")
     if (c[1] === "file") {
       t.ok(`agents doc: ${c[0]}: make it`, mkdirAll(joinPath(root, "docs"), 0o755).isOk())
-      writeFileSync(doc, "# rules\n")
+      writeFileSync(doc, "# rules\n").expect("the test cannot write its file")
     } else if (c[1] === "dir") {
       t.ok(`agents doc: ${c[0]}: make it`, mkdirAll(doc, 0o755).isOk())
     } else {
@@ -91,7 +91,7 @@ const indexAgentsDocBinary = (t: Suite): void => {
     const last = lines.length > 0 ? trim(lines[lines.length - 1]) : ""
     t.eqStr(`agents doc: ${c[0]} names it`, last, c[3])
     if (c[3].startsWith("/")) {
-      t.ok(`agents doc: ${c[0]}: the file it names exists`, readFileSyncOrNull(last) !== null)
+      t.ok(`agents doc: ${c[0]}: the file it names exists`, readTextOrNull(last) !== null)
     }
   }
   const removed = runProcess(["rm", "-rf", bare], "", 10000)

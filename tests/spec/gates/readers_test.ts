@@ -40,8 +40,8 @@ export const main = (): i32 => {
   const t = new Suite("spec/gates readers")
   const root = joinPath(makeTempDir("vector-readers-").expect("temp dir"), "repo")
   mkdirAll(joinPath(root, "contracts"), 0o755).expect("mkdir")
-  writeFileSync(joinPath(root, "contracts/spec.adoc"), READERS_TEST_SPEC)
-  writeFileSync(joinPath(root, "contracts/spec.xml"), READERS_TEST_XML)
+  writeFileSync(joinPath(root, "contracts/spec.adoc"), READERS_TEST_SPEC).expect("the test cannot write its file")
+  writeFileSync(joinPath(root, "contracts/spec.xml"), READERS_TEST_XML).expect("the test cannot write its file")
   const contractPath = joinPath(root, "contracts/c.json")
 
   const viaXml = new CheckContext(contractPath, root)

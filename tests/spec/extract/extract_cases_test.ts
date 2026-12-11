@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll, split } from "nish/text"
-import { dirname, joinPath, makeTempDir, mkdirAll } from "../../../src/core/fs"
+import { dirname, joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../../src/core/fs"
 import { sha256Hex } from "../../../src/core/hex"
 import { newJsonDocument, parseJson } from "../../../src/core/json"
 import { ProcessResult, runProcess } from "../../../src/core/process"
@@ -84,10 +84,12 @@ const extractCasesTestTree = (
   mkdirAll(joinPath(d, "contracts"), 0o755).expect("contracts/")
   if (rfcs) {
     mkdirAll(joinPath(d, "rfcs"), 0o755).expect("rfcs/")
-    writeFileSync(joinPath(d, "rfcs/rfc4648.txt"), readFileSyncOrNull("rfcs/rfc4648.txt") ?? "")
+    writeFileSync(joinPath(d, "rfcs/rfc4648.txt"), readTextOrNull("rfcs/rfc4648.txt") ?? "").expect(
+      "the test cannot write its file",
+    )
   }
   const tr = new ExtractCasesTestTree(d, name)
-  writeFileSync(tr.xml, xml)
+  writeFileSync(tr.xml, xml).expect("the test cannot write its file")
   return tr
 }
 
@@ -213,7 +215,7 @@ const extractCasesTestSourceKeys = (src: string): string => {
 /** The gates' findings on the contract at `path`, its XML sources read as extract reads them; "pass" when none. */
 const extractCasesTestChecked = (path: string, root: string): string => {
   const doc = newJsonDocument()
-  const parsed = parseJson(doc, readFileSyncOrNull(path) ?? "", path)
+  const parsed = parseJson(doc, readTextOrNull(path) ?? "", path)
   if (parsed.isErr()) {
     return parsed.error
   }
@@ -268,7 +270,7 @@ const extractCasesTestStdout = (x: ExtractCasesTestCtx): void => {
   t.eqStr(
     `${name}: source sha256`,
     extractCasesTestField(a.stdout, "sha256"),
-    `"${sha256Hex(readFileSyncOrNull(tr.xml) ?? "")}"`,
+    `"${sha256Hex(readTextOrNull(tr.xml) ?? "")}"`,
   )
   const rfc = extractCasesTestSource(a.stdout, 1)
   t.eqStr(`${name}: rfc source`, extractCasesTestSourceKeys(rfc), "id rfc path file sha256")
@@ -286,7 +288,7 @@ const extractCasesTestOut = (x: ExtractCasesTestCtx): void => {
   const name = "-o writes the file; an RFC in the rfcs/ beside contracts/ gets a path"
   const r = extractCasesTestCli(x, ["extract", tr.xml, "-o", tr.out])
   t.eqLines(`${name}: exit 0`, extractCasesTestErr(r), ["exit 0"])
-  const c = readFileSyncOrNull(tr.out) ?? ""
+  const c = readTextOrNull(tr.out) ?? ""
   t.eqStr(`${name}: rfc keys`, extractCasesTestSourceKeys(extractCasesTestSource(c, 1)), "id rfc path file sha256")
   t.contains(`${name}: rfc path`, extractCasesTestSource(c, 1), '"path": "../rfcs/rfc4648.txt"')
   t.contains(`${name}: spec path`, extractCasesTestSource(c, 0), '"path": "../specs/extract-mini.xml"')
@@ -298,7 +300,7 @@ const extractCasesTestOut = (x: ExtractCasesTestCtx): void => {
   t.eqLines(`${dn}: exit 0`, extractCasesTestErr(extractCasesTestCli(x, ["extract", tr.xml, "-o", deep])), ["exit 0"])
   t.contains(
     `${dn}: spec path`,
-    extractCasesTestSource(readFileSyncOrNull(deep) ?? "", 0),
+    extractCasesTestSource(readTextOrNull(deep) ?? "", 0),
     '"path": "../../specs/extract-mini.xml"',
   )
 }
@@ -320,21 +322,21 @@ const extractCasesTestCheck = (x: ExtractCasesTestCtx): void => {
     `${name}: a diff from nothing`,
     r.stdout.startsWith(`--- ${tr.out}\n+++ ${tr.out} (extracted from ${tr.xml})\n@@ -0,0 +1,`),
   )
-  t.ok(`${name}: writes nothing`, readFileSyncOrNull(tr.out) === null)
+  t.ok(`${name}: writes nothing`, readTextOrNull(tr.out) === null)
 
   t.eqLines(`${name}: extract`, extractCasesTestErr(extractCasesTestCli(x, ["extract", tr.xml, "-o", tr.out])), [
     "exit 0",
   ])
-  const written = readFileSyncOrNull(tr.out) ?? ""
+  const written = readTextOrNull(tr.out) ?? ""
   r = extractCasesTestCli(x, ["extract", tr.xml, "-o", tr.out, "--check"])
   t.eqLines(`${name}: up to date`, extractCasesTestErr(r), ["exit 0"])
   t.eqStr(`${name}: up to date prints nothing`, r.stdout, "")
 
-  writeFileSync(tr.out, replaceAll(written, '"nish/hex"', '"nish/hex2"'))
+  writeFileSync(tr.out, replaceAll(written, '"nish/hex"', '"nish/hex2"')).expect("the test cannot write its file")
   r = extractCasesTestCli(x, ["extract", tr.xml, "-o", tr.out, "--check"])
   t.eqStr(`${name}: stale`, extractCasesTestErr(r)[0], "exit 1")
   t.contains(`${name}: the diff`, r.stdout, '-    "module": "nish/hex2"\n+    "module": "nish/hex"')
-  t.contains(`${name}: --check writes nothing`, readFileSyncOrNull(tr.out) ?? "", "nish/hex2")
+  t.contains(`${name}: --check writes nothing`, readTextOrNull(tr.out) ?? "", "nish/hex2")
 }
 
 /** The sidecar's allowSurvivors are merged verbatim, last; one that cannot be read is an error. */
@@ -346,11 +348,11 @@ const extractCasesTestSidecar = (x: ExtractCasesTestCtx): void => {
   }
   const two =
     '{"allowSurvivors": [{"file": "std/hex.ts", "line": 31, "reason": "one"}, {"file": "std/hex.ts", "line": 38, "reason": "two"}]}'
-  writeFileSync(tr.side, two)
+  writeFileSync(tr.side, two).expect("the test cannot write its file")
   const name = "the sidecar's allowSurvivors are merged verbatim, last"
   const r = extractCasesTestCli(x, ["extract", tr.xml, "-o", tr.out])
   t.eqLines(`${name}: exit 0`, extractCasesTestErr(r), ["exit 0"])
-  const c = readFileSyncOrNull(tr.out) ?? ""
+  const c = readTextOrNull(tr.out) ?? ""
   const keys = split(extractCasesTestKeys(c), " ")
   t.eqStr(`${name}: last`, keys[keys.length - 1], "allowSurvivors")
   t.eqStr(
@@ -374,7 +376,7 @@ const extractCasesTestSidecar = (x: ExtractCasesTestCtx): void => {
     ].join("\n"),
   )
 
-  writeFileSync(tr.side, '{"allowSurvivors":[{"line":3}]}')
+  writeFileSync(tr.side, '{"allowSurvivors":[{"line":3}]}').expect("the test cannot write its file")
   t.eqLines(
     "a sidecar entry the schema refuses is a refusal that names the sidecar",
     extractCasesTestErr(extractCasesTestCli(x, ["extract", tr.xml, "-o", tr.out])),
@@ -385,7 +387,7 @@ const extractCasesTestSidecar = (x: ExtractCasesTestCtx): void => {
     ],
   )
   const bad = "a sidecar that is not JSON, or holds no list, is an error"
-  writeFileSync(tr.side, "{")
+  writeFileSync(tr.side, "{").expect("the test cannot write its file")
   const brace = extractCasesTestErr(extractCasesTestCli(x, ["extract", tr.xml, "-o", tr.out]))
   t.eqStr(`${bad}: not JSON`, brace[0], "exit 2")
   t.contains(
@@ -393,7 +395,7 @@ const extractCasesTestSidecar = (x: ExtractCasesTestCtx): void => {
     brace.length > 1 ? brace[1] : "",
     `vector: spec extract: ${tr.side}: invalid JSON`,
   )
-  writeFileSync(tr.side, "null")
+  writeFileSync(tr.side, "null").expect("the test cannot write its file")
   t.eqLines(`${bad}: null`, extractCasesTestErr(extractCasesTestCli(x, ["extract", tr.xml, "-o", tr.out])), [
     "exit 2",
     `vector: spec extract: ${tr.side}: expected {"allowSurvivors": [...]}`,
@@ -429,7 +431,7 @@ const extractCasesTestRfcs = (x: ExtractCasesTestCtx): void => {
   if (c !== null) {
     mkdirAll(joinPath(c.dir, "rfcs"), 0o755).expect("rfcs/")
     const rfc = joinPath(c.dir, "rfcs/rfc9871.xml")
-    writeFileSync(rfc, '<?xml version="1.0"?>\n<foo/>\n')
+    writeFileSync(rfc, '<?xml version="1.0"?>\n<foo/>\n').expect("the test cannot write its file")
     t.eqLines(
       "a cited RFC's malformed XML is an error naming its file, not a refusal",
       extractCasesTestErr(extractCasesTestCli(x, ["extract", c.xml])),
@@ -494,7 +496,7 @@ const extractCasesTestMain = (x: ExtractCasesTestCtx): void => {
     const out = `${EXTRACT_CASES_TEST_MAIN}/contracts/${name}.json`
     const o = extractContract(spec, out, ".", x.readers)
     x.t.eqLines(`${name}: extracts`, extractCasesTestOutcome(o), ["ok"])
-    x.t.ok(`${name}: extract equals the committed contract`, o.text === (readFileSyncOrNull(out) ?? "<none>"))
+    x.t.ok(`${name}: extract equals the committed contract`, o.text === (readTextOrNull(out) ?? "<none>"))
     x.t.eqStr(`${name}: passes the gates as committed`, extractCasesTestChecked(out, "."), "pass")
   }
 }
@@ -509,7 +511,7 @@ const extractCasesTestBroken = (xml: string, and: boolean): string => {
 const extractCasesTestGate = (x: ExtractCasesTestCtx): void => {
   const t = x.t
   const fid = 'fidelity: the string "666F6E" is not printed in rfc4648 \u00a710 ("Test Vectors")'
-  const md = readFileSyncOrNull(EXTRACT_CASES_TEST_MINI_MD) ?? ""
+  const md = readTextOrNull(EXTRACT_CASES_TEST_MINI_MD) ?? ""
   for (const beside of [true, false]) {
     const tr = extractCasesTestTree(
       x,
@@ -522,7 +524,7 @@ const extractCasesTestGate = (x: ExtractCasesTestCtx): void => {
     }
     const mdPath = joinPath(tr.dir, "specs/extract-mini.md")
     if (beside) {
-      writeFileSync(mdPath, md)
+      writeFileSync(mdPath, md).expect("the test cannot write its file")
     }
     const name = beside ? "a gate refusal, at the markdown's line" : "a gate refusal, at the XML's line"
     const r = extractCasesTestCli(x, ["extract", tr.xml, "-o", tr.out])
@@ -531,7 +533,7 @@ const extractCasesTestGate = (x: ExtractCasesTestCtx): void => {
       beside ? `vector: ${mdPath}:162 (${tr.xml}:189): ${fid}` : `vector: ${tr.xml}:189: ${fid}`,
     ])
     t.eqStr(`${name}: nothing on stdout`, r.stdout, "")
-    t.ok(`${name}: no contract written`, readFileSyncOrNull(tr.out) === null)
+    t.ok(`${name}: no contract written`, readTextOrNull(tr.out) === null)
   }
   const tr = extractCasesTestTree(x, extractCasesTestBroken(extractCasesTestClean(x.mini), true), "extract-mini", true)
   if (tr === null) {
@@ -544,7 +546,7 @@ const extractCasesTestGate = (x: ExtractCasesTestCtx): void => {
     `vector: ${tr.xml}:189: ${fid}`,
     `vector: ${tr.xml}:200: fidelity: the string "666F6F626171" is not printed in rfc4648 \u00a710 ("Test Vectors")`,
   ])
-  t.ok(`${name}: no contract written`, readFileSyncOrNull(tr.out) === null)
+  t.ok(`${name}: no contract written`, readTextOrNull(tr.out) === null)
 }
 
 /** A solver that cannot run is a tool failure: exit 2 with its message, no refusal, nothing written and no diff. */
@@ -574,7 +576,7 @@ const extractCasesTestZ3 = (x: ExtractCasesTestCtx): void => {
     "exit 2",
     "vector: spec extract: VECTOR_Z3 is /nonexistent, which is not a file",
   ])
-  x.t.ok("a solver that cannot run, with -o: nothing written", readFileSyncOrNull(out) === null)
+  x.t.ok("a solver that cannot run, with -o: nothing written", readTextOrNull(out) === null)
   const c = extractCasesTestRun(
     x,
     ["/usr/bin/env", "VECTOR_Z3=/nonexistent", x.vector, "spec"],
@@ -603,7 +605,7 @@ const extractCasesTestCommitted = (x: ExtractCasesTestCtx): void => {
     const name = `two extracts of ${spec} are byte-identical, and the committed file`
     t.eqLines(`${name}: exit 0`, extractCasesTestErr(a), ["exit 0"])
     t.ok(`${name}: byte-identical`, a.stdout === b.stdout)
-    t.ok(`${name}: the committed file`, a.stdout === (readFileSyncOrNull(out) ?? "<none>"))
+    t.ok(`${name}: the committed file`, a.stdout === (readTextOrNull(out) ?? "<none>"))
   }
 }
 
@@ -612,7 +614,7 @@ export const main = (): i32 => {
   const t = new Suite("spec/extract cases")
   extractCasesTestDiff(t)
   const vector = realpathSync("dist/vector")
-  const mini = readFileSyncOrNull(EXTRACT_CASES_TEST_MINI)
+  const mini = readTextOrNull(EXTRACT_CASES_TEST_MINI)
   const readers = extractReaders()
   if (vector === null || mini === null || readers.isErr()) {
     t.fail("dist/vector, the fixture and the readers", "run npm run build first")

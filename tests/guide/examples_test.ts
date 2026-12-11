@@ -23,7 +23,7 @@
 
 import { Suite } from "nish/testing"
 import { replaceAll, splitLines, trim, trimEnd } from "nish/text"
-import { dirname, joinPath, makeTempDir } from "../../src/core/fs"
+import { dirname, joinPath, makeTempDir, readTextOrNull } from "../../src/core/fs"
 import { ProcessResult, runProcess } from "../../src/core/process"
 
 /** How long one example may run. */
@@ -217,7 +217,7 @@ const guidePages = (dir: string, out: string[]): void => {
 
 /** Checks every example on one page. */
 const guideCheckPage = (t: Suite, root: string, page: string): void => {
-  const text = readFileSyncOrNull(joinPath(root, page))
+  const text = readTextOrNull(joinPath(root, page))
   if (text === null) {
     t.fail(page, "cannot read it")
     return

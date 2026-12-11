@@ -1,6 +1,7 @@
 import { JSON_VALUE_OBJECT } from "nish/json-value"
 import { Suite } from "nish/testing"
 import { replaceAll, trim } from "nish/text"
+import { readTextOrNull } from "../../../src/core/fs"
 import { jsonMember, newJsonDocument, parseJson } from "../../../src/core/json"
 import { LITERALS_BYTES } from "../../../src/spec/contract/literals"
 import { contractFromJson } from "../../../src/spec/contract/read"
@@ -61,9 +62,9 @@ class ProfileCasesTestRfcs {
 /** The repository's RFCs: 4648 and 5869 as text, 8707 as XML. */
 const profileCasesTestLoad = (t: Suite): ProfileCasesTestRfcs => {
   const out = new ProfileCasesTestRfcs()
-  out.docs.set(4648, rfcParse(readFileSyncOrNull("rfcs/rfc4648.txt") ?? ""))
-  out.docs.set(5869, rfcParse(readFileSyncOrNull("rfcs/rfc5869.txt") ?? ""))
-  const x = xmlRead(readFileSyncOrNull("rfcs/rfc8707.xml") ?? "", "rfc8707.xml")
+  out.docs.set(4648, rfcParse(readTextOrNull("rfcs/rfc4648.txt") ?? ""))
+  out.docs.set(5869, rfcParse(readTextOrNull("rfcs/rfc5869.txt") ?? ""))
+  const x = xmlRead(readTextOrNull("rfcs/rfc8707.xml") ?? "", "rfc8707.xml")
   if (x.isErr()) {
     t.fail("rfc8707.xml reads", x.error)
   } else {
@@ -569,7 +570,7 @@ const profileCasesTestKramdown = (t: Suite, all: ProfileCasesTestRfcs): void => 
   const path = "tests/fixtures/kramdown/profile.xml"
   t.eqStr(
     "the kramdown fixture's refusals",
-    profileCasesTestReadAt(all, readFileSyncOrNull(path) ?? "", path),
+    profileCasesTestReadAt(all, readTextOrNull(path) ?? "", path),
     [
       `77 R-RFC-VECTORS is not in Section 10 of RFC4648: "The base 16 encoding of "f" is "66"."`,
       "88:98 `.repeat` is not in the ts-property subset",
@@ -578,14 +579,14 @@ const profileCasesTestKramdown = (t: Suite, all: ProfileCasesTestRfcs): void => 
   )
   t.ok(
     "a samples line survives as line 2 of its ts-property block",
-    (readFileSyncOrNull(path) ?? "").indexOf("two characters per byte\n// samples: 48\nforall (b: u8[]") > 0,
+    (readTextOrNull(path) ?? "").indexOf("two characters per byte\n// samples: 48\nforall (b: u8[]") > 0,
   )
 }
 
 /** profile-hex reads into the contract pinned beside it, the same each time. */
 const profileCasesTestProfileHex = (t: Suite, all: ProfileCasesTestRfcs): void => {
   const path = "tests/fixtures/profile/profile-hex.xml"
-  const doc = xmlDocParse(readFileSyncOrNull(path) ?? "")
+  const doc = xmlDocParse(readTextOrNull(path) ?? "")
   if (doc.isErr()) {
     t.fail("profile-hex parses", doc.error.message)
     return
@@ -599,7 +600,7 @@ const profileCasesTestProfileHex = (t: Suite, all: ProfileCasesTestRfcs): void =
   const got = contractWrite(first.value.contract)
   t.eqStr("the same input gives the same output", contractWrite(again.value.contract), got)
   const jd = newJsonDocument()
-  const root = parseJson(jd, readFileSyncOrNull("tests/fixtures/profile/profile-hex.json") ?? "", "profile-hex.json")
+  const root = parseJson(jd, readTextOrNull("tests/fixtures/profile/profile-hex.json") ?? "", "profile-hex.json")
   if (root.isErr()) {
     t.fail("the pinned contract parses", root.error)
     return

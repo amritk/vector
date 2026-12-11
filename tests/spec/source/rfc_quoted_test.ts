@@ -1,4 +1,5 @@
 import { Suite } from "nish/testing"
+import { readTextOrNull } from "../../../src/core/fs"
 import {
   HexValue,
   RfcDocument,
@@ -84,7 +85,7 @@ export const main = (): i32 => {
   for (const r of rows) {
     t.eqStr(r[0], rfcQuotedTestValues(r[1]), r[2])
   }
-  const real = readFileSyncOrNull("tests/fixtures/bytes-literals/rfcs/rfc6234.txt") ?? ""
+  const real = readTextOrNull("tests/fixtures/bytes-literals/rfcs/rfc6234.txt") ?? ""
   t.ok("the real RFC 6234 reads", real.length > 0)
   const sec = rfcQuotedTestSection(rfcParse(real), "8.5")
   const digest = "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"

@@ -1,6 +1,8 @@
 import { Suite } from "nish/testing"
 import {
+  diagErrorText,
   diagPlace,
+  diagWrapError,
   EXIT_PASS,
   EXIT_REFUSED,
   EXIT_USAGE,
@@ -43,6 +45,19 @@ export const main = (): i32 => {
   t.eqStr("diagPlace with no file", diagPlace("", 3, 7, "", 0), "")
   t.eqStr("diagPlace with a file only", diagPlace("a.ts", 0, 0, "", 0), "a.ts")
   t.eqStr("diagPlace at a line", diagPlace("a.ts", 3, 0, "", 0), "a.ts:3")
+  const bad: Result<i32, string> = Err("no such file")
+  const good: Result<i32, string> = Ok(7)
+  t.eqStr("diagErrorText of an Err", diagErrorText(bad) ?? "null", "no such file")
+  t.ok("diagErrorText of an Ok is null", diagErrorText(good) === null)
+  const wrapped = diagWrapError(bad, "source a: ", " (read)")
+  t.eqStr("diagWrapError puts text on each side", diagErrorText(wrapped) ?? "null", "source a: no such file (read)")
+  t.eqStr(
+    "diagWrapError keeps the text whole with no sides",
+    diagErrorText(diagWrapError(bad, "", "")) ?? "null",
+    "no such file",
+  )
+  const kept = diagWrapError(good, "source a: ", " (read)")
+  t.ok("diagWrapError leaves an Ok alone", kept.isOk() && kept.value === 7)
   t.eqI32("report returns the code", report(refusal("t.ts", 1, "test diagnostic on stderr")), 1)
   return t.done()
 }

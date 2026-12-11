@@ -294,11 +294,11 @@ from another module (its `module` is set to a module other than the target)
 is not looked for. A module that cannot be lexed is not mutated at all: the
 command exits 2.
 
-Start with a change: a redundant bound on line 186 of the module.
+Start with a change: a redundant bound on line 188 of the module.
 
 ```sh
 git -C ../nish checkout -q -- .
-sed -i '186s/length < 0 ||/length < 0 || length > 9000 ||/' ../nish/std/crypto/hkdf.ts
+sed -i '188s/length < 0 ||/length < 0 || length > 9000 ||/' ../nish/std/crypto/hkdf.ts
 ```
 
 ### The compiler
@@ -367,22 +367,22 @@ unrelaxed.
 ```text
 spec mutate std/crypto/hkdf.ts against HEAD: FAILED
 
-  killed std/crypto/hkdf.ts:186:12 relational: length <= 0 || length > 9000 ||
-  killed std/crypto/hkdf.ts:186:14 int: length < 1 || length > 9000 ||
-  survived std/crypto/hkdf.ts:186:14 int: length < -1 || length > 9000 ||
-  survived std/crypto/hkdf.ts:186:16 logical: length < 0 && length > 9000 ||
-  survived std/crypto/hkdf.ts:186:26 relational: length < 0 || length >= 9000 ||
-  survived std/crypto/hkdf.ts:186:28 int: length < 0 || length > 9001 ||
-  survived std/crypto/hkdf.ts:186:28 int: length < 0 || length > 8999 ||
-  survived std/crypto/hkdf.ts:186:5 delete-statement:
+  killed std/crypto/hkdf.ts:188:12 relational: length <= 0 || length > 9000 ||
+  killed std/crypto/hkdf.ts:188:14 int: length < 1 || length > 9000 ||
+  survived std/crypto/hkdf.ts:188:14 int: length < -1 || length > 9000 ||
+  survived std/crypto/hkdf.ts:188:16 logical: length < 0 && length > 9000 ||
+  survived std/crypto/hkdf.ts:188:26 relational: length < 0 || length >= 9000 ||
+  survived std/crypto/hkdf.ts:188:28 int: length < 0 || length > 9001 ||
+  survived std/crypto/hkdf.ts:188:28 int: length < 0 || length > 8999 ||
+  survived std/crypto/hkdf.ts:188:5 delete-statement:
 
 problems:
-  ✗ survivor std/crypto/hkdf.ts:186 (186:14:int:-1): `length < -1 || length > 9000 ||` passes the test: behaviour no requirement pins down
-  ✗ survivor std/crypto/hkdf.ts:186 (186:16:logical): `length < 0 && length > 9000 ||` passes the test: behaviour no requirement pins down
-  ✗ survivor std/crypto/hkdf.ts:186 (186:26:relational): `length < 0 || length >= 9000 ||` passes the test: behaviour no requirement pins down
-  ✗ survivor std/crypto/hkdf.ts:186 (186:28:int:+1): `length < 0 || length > 9001 ||` passes the test: behaviour no requirement pins down
-  ✗ survivor std/crypto/hkdf.ts:186 (186:28:int:-1): `length < 0 || length > 8999 ||` passes the test: behaviour no requirement pins down
-  ✗ survivor std/crypto/hkdf.ts:186 (186:5:delete-statement): `` passes the test: behaviour no requirement pins down
+  ✗ survivor std/crypto/hkdf.ts:188 (188:14:int:-1): `length < -1 || length > 9000 ||` passes the test: behaviour no requirement pins down
+  ✗ survivor std/crypto/hkdf.ts:188 (188:16:logical): `length < 0 && length > 9000 ||` passes the test: behaviour no requirement pins down
+  ✗ survivor std/crypto/hkdf.ts:188 (188:26:relational): `length < 0 || length >= 9000 ||` passes the test: behaviour no requirement pins down
+  ✗ survivor std/crypto/hkdf.ts:188 (188:28:int:+1): `length < 0 || length > 9001 ||` passes the test: behaviour no requirement pins down
+  ✗ survivor std/crypto/hkdf.ts:188 (188:28:int:-1): `length < 0 || length > 8999 ||` passes the test: behaviour no requirement pins down
+  ✗ survivor std/crypto/hkdf.ts:188 (188:5:delete-statement): `` passes the test: behaviour no requirement pins down
 ```
 
 The survivors are right: the next line already refuses any length above 8160,
@@ -396,7 +396,7 @@ the contract:
 cat > contracts/rfc5869-hkdf-sha256.survivors.json <<'EOF'
 {
   "allowSurvivors": [
-    { "file": "std/crypto/hkdf.ts", "line": 186, "reason": "A redundant bound: the next line already refuses any length above 8160." }
+    { "file": "std/crypto/hkdf.ts", "line": 188, "reason": "A redundant bound: the next line already refuses any length above 8160." }
   ]
 }
 EOF
@@ -407,17 +407,17 @@ EOF
 ```text
 spec mutate std/crypto/hkdf.ts against HEAD: OK
 
-  killed std/crypto/hkdf.ts:186:12 relational: length <= 0 || length > 9000 ||
-  killed std/crypto/hkdf.ts:186:14 int: length < 1 || length > 9000 ||
-  survived std/crypto/hkdf.ts:186:14 int: length < -1 || length > 9000 ||
-  survived std/crypto/hkdf.ts:186:16 logical: length < 0 && length > 9000 ||
-  survived std/crypto/hkdf.ts:186:26 relational: length < 0 || length >= 9000 ||
-  survived std/crypto/hkdf.ts:186:28 int: length < 0 || length > 9001 ||
-  survived std/crypto/hkdf.ts:186:28 int: length < 0 || length > 8999 ||
-  survived std/crypto/hkdf.ts:186:5 delete-statement:
+  killed std/crypto/hkdf.ts:188:12 relational: length <= 0 || length > 9000 ||
+  killed std/crypto/hkdf.ts:188:14 int: length < 1 || length > 9000 ||
+  survived std/crypto/hkdf.ts:188:14 int: length < -1 || length > 9000 ||
+  survived std/crypto/hkdf.ts:188:16 logical: length < 0 && length > 9000 ||
+  survived std/crypto/hkdf.ts:188:26 relational: length < 0 || length >= 9000 ||
+  survived std/crypto/hkdf.ts:188:28 int: length < 0 || length > 9001 ||
+  survived std/crypto/hkdf.ts:188:28 int: length < 0 || length > 8999 ||
+  survived std/crypto/hkdf.ts:188:5 delete-statement:
 
 notes:
-  - survivor std/crypto/hkdf.ts:186 (186:14:int:-1) is allowed: A redundant bound: the next line already refuses any length above 8160.
+  - survivor std/crypto/hkdf.ts:188 (188:14:int:-1) is allowed: A redundant bound: the next line already refuses any length above 8160.
 …
 ```
 

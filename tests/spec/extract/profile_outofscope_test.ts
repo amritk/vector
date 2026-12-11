@@ -1,5 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
+import { readTextOrNull } from "../../../src/core/fs"
 import { Contract } from "../../../src/spec/contract/types"
 import { exportsDiff, exportsJudge } from "../../../src/spec/pr/exports"
 import { PrReport } from "../../../src/spec/pr/report"
@@ -70,7 +71,7 @@ const profileOosTestJudge = (c: Contract): PrReport => {
 /** Runs the suite. */
 export const main = (): number => {
   const t = new Suite("spec/extract profile out of scope")
-  const xml = readFileSyncOrNull(PROFILE_OOS_FIXTURE) ?? ""
+  const xml = readTextOrNull(PROFILE_OOS_FIXTURE) ?? ""
   t.ok("the fixture holds the paragraph", xml.indexOf(PROFILE_OOS_P) >= 0)
 
   const doc = xmlDocParse(xml)

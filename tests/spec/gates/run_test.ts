@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { trim } from "nish/text"
-import { joinPath, makeTempDir } from "../../../src/core/fs"
+import { joinPath, makeTempDir, readTextOrNull } from "../../../src/core/fs"
 import { runProcess } from "../../../src/core/process"
 import { CheckContext, CheckSourceRun } from "../../../src/spec/check"
 import { contractParse } from "../../../src/spec/contract/read"
@@ -105,7 +105,7 @@ export const main = (): i32 => {
   t.eqStr("milliseconds", gateRunArgv("x", "/d", 7)[3], "0.007")
 
   const dir = makeTempDir("vector-run-test-").expect("tmp")
-  writeFileSync(joinPath(dir, "marker.txt"), "here\n")
+  writeFileSync(joinPath(dir, "marker.txt"), "here\n").expect("the test cannot write its file")
 
   const off = runTestCtx(dir)
   t.eqLines(
@@ -138,7 +138,7 @@ export const main = (): i32 => {
   ])
   t.ok("the deadline held", elapsedMs < 4000)
   t.ok("no tool failure", ctx.toolFailure === null)
-  const pid = readFileSyncOrNull(joinPath(dir, "gc.pid"))
+  const pid = readTextOrNull(joinPath(dir, "gc.pid"))
   t.ok("the forking command ran", pid !== null)
   if (pid !== null) {
     t.ok("its sleeping grandchild died with it", runTestGone(trim(pid)))

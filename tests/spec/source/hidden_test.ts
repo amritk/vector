@@ -1,6 +1,7 @@
 import { regexCompile } from "nish/regex"
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
+import { readTextOrNull } from "../../../src/core/fs"
 import { charsFromCodePoint, charsName } from "../../../src/spec/contract/chars"
 import { foldTable } from "../../../src/spec/source/fold"
 import {
@@ -269,7 +270,7 @@ export const main = (): i32 => {
 
   // The RFCs the repository reads pass as they are.
   for (const f of ["rfcs/rfc4648.txt", "rfcs/rfc5869.txt", "rfcs/rfc8439.txt"]) {
-    const text = readFileSyncOrNull(f)
+    const text = readTextOrNull(f)
     t.ok(`${f} is read`, text !== null)
     if (text !== null) {
       t.eqStr(`${f} hides nothing`, hiddenTestOne(text), "0 problems: ")
