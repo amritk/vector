@@ -178,6 +178,12 @@ class GateLits {
   /** The case heading every value is printed under (gateHeadingCase), or -1. */
   chosen: i32
   /**
+   * A command source's command, normalized (rfcNormalize), or "". The XML
+   * table row with a cell that is just this command is the vector's own,
+   * which pairs its values (gateProsePair).
+   */
+  command: string
+  /**
    * @param id the vector's id
    * @param where the section, for messages
    * @param sec the section
@@ -204,6 +210,7 @@ class GateLits {
     this.hint = ""
     this.heads = []
     this.headLines = []
+    this.command = ""
     const lines = sec.lines
     for (const h of rfcWithHeadings(sec)) {
       // rfcWithHeadings gives line indices of sec, so this always holds; a
@@ -2060,9 +2067,12 @@ class GateProseParagraph {
   text: string
   /** Whether it is one table row. */
   row: boolean
+  /** An XML row's lines, each normalized: one to a cell's paragraph. Empty for any other paragraph. */
+  cells: string[]
   constructor(text: string, row: boolean) {
     this.text = text
     this.row = row
+    this.cells = []
   }
 }
 
@@ -2092,8 +2102,15 @@ const gateProseBarGoesOn = (t: string): boolean => {
 
 /** The text of a run of lines, closed: appended to `out` as a paragraph, if it holds any. */
 const gateProseClose = (out: GateProseParagraph[], cur: string, row: boolean): void => {
+  gateProseCloseCells(out, cur, row, [])
+}
+
+/** gateProseClose, an XML row's paragraph keeping `cells` (GateProseParagraph.cells). */
+const gateProseCloseCells = (out: GateProseParagraph[], cur: string, row: boolean, cells: string[]): void => {
   if (cur.length > 0) {
-    out.push(new GateProseParagraph(cur, row))
+    const p = new GateProseParagraph(cur, row)
+    p.cells = cells
+    out.push(p)
   }
 }
 
@@ -2118,6 +2135,8 @@ const gateProseParagraphs = (sec: RfcSection): GateProseParagraph[] => {
   // Whether `cur` is an XML row that goes on, or a text table's row.
   let xmlRow = false
   let barRow = false
+  // The lines of the XML row in `cur`.
+  let cells: string[] = []
   let i = 0
   for (const line of sec.lines) {
     if (sec.pageBreaks.indexOf(i) >= 0) {
@@ -2132,12 +2151,15 @@ const gateProseParagraphs = (sec: RfcSection): GateProseParagraph[] => {
         gateProseClose(out, cur, barRow)
         cur = ""
         barRow = false
+        cells = []
       }
       cur = t.length === 0 ? cur : cur.length > 0 ? `${cur} ${t}` : t
+      cells.push(t)
       xmlRow = on
       if (!on) {
-        gateProseClose(out, cur, true)
+        gateProseCloseCells(out, cur, true, cells)
         cur = ""
+        cells = []
       }
       last = ""
       gap = false
@@ -2179,7 +2201,7 @@ const gateProseParagraphs = (sec: RfcSection): GateProseParagraph[] => {
     gap = false
     broke = false
   }
-  gateProseClose(out, cur, xmlRow || barRow)
+  gateProseCloseCells(out, cur, xmlRow || barRow, cells)
   return out
 }
 
@@ -2396,6 +2418,13 @@ const gateProsePair = (l: GateLits): GateProsePairing => {
     }
     if (!held) {
       continue
+    }
+    // A command source's own row, the one whose Source cell is its command,
+    // is the test case: the command and the expected value may print an
+    // argument again, and two arguments may be one value.
+    if (l.command.length > 0 && p.cells.indexOf(l.command) >= 0) {
+      out.pairs = true
+      return out
     }
     const twice: GateBound[] = []
     for (const b of bs) {
@@ -3024,6 +3053,10 @@ const gateFidelityVector = (ctx: CheckContext, out: string[], set: SourceSet, k:
     where = `${where}, ${tc}`
   }
   const l = new GateLits(k.id, where, sec, xml)
+  const own = k.source
+  if (own !== null && own.kind === VectorSourceKind.Command) {
+    l.command = rfcNormalize(own.text)
+  }
   if (tc === null && loaded !== null && loaded.doc.number >= 1 && rfcHasCases(whole)) {
     l.hint = `, or name one: {{Section ${at.section} of RFC${loaded.doc.number}}}, Test Vector #N`
   }

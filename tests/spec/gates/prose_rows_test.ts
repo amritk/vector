@@ -17,7 +17,14 @@ const PROSE_ROWS_TEST_APART: string = "but never "
  * The findings and warnings for vector W1, `f("dGhl", 4096) = "s3pP"`,
  * citing section `id` of `doc`, read from `file`.
  */
-const proseRowsTestRun = (doc: RfcDocument, file: string, id: string): string[] => {
+const proseRowsTestRun = (doc: RfcDocument, file: string, id: string): string[] =>
+  proseRowsTestRunFrom(doc, file, `{"cite": {"section": "${id}"}}`)
+
+/**
+ * The findings and warnings for vector W1, `f("dGhl", 4096) = "s3pP"`, its
+ * source the JSON `source`, reading `doc` from `file`.
+ */
+const proseRowsTestRunFrom = (doc: RfcDocument, file: string, source: string): string[] => {
   const contract = `{
   "contract": "c6",
   "source": {"title": "T", "rfc": 9000},
@@ -25,7 +32,7 @@ const proseRowsTestRun = (doc: RfcDocument, file: string, id: string): string[] 
   "requirements": [{"id": "R1", "section": "1", "level": "MUST", "quote": "It MUST derive."}],
   "functions": [${PROSE_ROWS_TEST_FN}],
   "clauses": [
-    {"kind": "vector", "id": "W1", "title": "t", "covers": ["R1"], "source": {"cite": {"section": "${id}"}}, "call": "f",
+    {"kind": "vector", "id": "W1", "title": "t", "covers": ["R1"], "source": ${source}, "call": "f",
      "args": [{"str": "dGhl"}, {"int": 4096}], "expect": {"str": "s3pP"}}
   ]
 }`
@@ -305,10 +312,67 @@ const proseRowsTestXmlRows = (t: Suite): void => {
   }
 }
 
+/** The command of PROSE_ROWS_TEST_COMMAND, which echoes the vector's arguments. */
+const PROSE_ROWS_TEST_CMD: string = "python3 ref.py dGhl 4096"
+
+/** A command source running PROSE_ROWS_TEST_CMD, its args section 2's. */
+const PROSE_ROWS_TEST_COMMAND: string = `{"command": "python3 ref.py dGhl 4096"}, "section": "2"`
+
+/** The refusal of a value printed twice in the paragraph that pairs the values. */
+const PROSE_ROWS_TEST_TWICE: string = "printed more than once"
+
+/**
+ * A command source's own row, the one that prints its command, is its test
+ * case: a value it prints again (in the command, the expected value or the
+ * title) is not a second printing. Each row is a name, the source JSON,
+ * section 2's markup and the finding.
+ */
+const proseRowsTestCommandRows = (t: Suite): void => {
+  const call = '<tt>f("dGhl", 4096)</tt>'
+  const cmd = `<tt>${PROSE_ROWS_TEST_CMD}</tt>`
+  const rows: string[][] = [
+    ["its own row, the command echoing 4096", PROSE_ROWS_TEST_COMMAND, proseRowsTestTable([[call, '"s3pP"', cmd]]), ""],
+    [
+      "its own row, the command its first cell",
+      PROSE_ROWS_TEST_COMMAND,
+      proseRowsTestTable([[cmd, call, '"s3pP"']]),
+      "",
+    ],
+    [
+      "its own row, 4096 in the title too",
+      PROSE_ROWS_TEST_COMMAND,
+      proseRowsTestTable([[call, '"s3pP"', cmd, "4096 rounds"]]),
+      "",
+    ],
+    [
+      "another command's row",
+      PROSE_ROWS_TEST_COMMAND,
+      proseRowsTestTable([[call, '"s3pP"', "<tt>python3 ref.py dGhl 4096 x</tt>"]]),
+      PROSE_ROWS_TEST_TWICE,
+    ],
+    [
+      "its command in a paragraph, not a row",
+      PROSE_ROWS_TEST_COMMAND,
+      `<t>The key "dGhl" with 4096 runs ${PROSE_ROWS_TEST_CMD}.</t>`,
+      PROSE_ROWS_TEST_TWICE,
+    ],
+    [
+      "a cited vector's row printing 4096 twice",
+      '{"cite": {"section": "2"}}',
+      proseRowsTestTable([['"dGhl"', "4096", '"s3pP"', "4096"]]),
+      PROSE_ROWS_TEST_TWICE,
+    ],
+  ]
+  for (const r of rows) {
+    proseRowsTestIs(t, `command: ${r[0]}`, proseRowsTestRunFrom(proseRowsTestXml(r[2]), "r.xml", r[1]), r[3])
+  }
+}
+
 /** A table row read as one prose sentence. */
 export const main = (): i32 => {
   const t = new Suite("spec/gates/prose rows")
   proseRowsTestTextRows(t)
   proseRowsTestXmlRows(t)
+  proseRowsTestCommandRows(t)
   return t.done()
 }
