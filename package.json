@@ -34,8 +34,8 @@
     "allow-panics": "node scripts/allow-panics.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.10",
     "typedoc": "0.28.20",
-    "typescript": "5.9.3"
+    "typescript": "6.0.3"
   }
 }
