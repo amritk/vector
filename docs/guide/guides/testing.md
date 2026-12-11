@@ -555,7 +555,7 @@ allows (`L = 255*HashLen + 1`):
 
 ```sh
 cp -rL .nish ../nish-bug
-sed -i '187s/length > HKDF_MAX_BLOCKS \* SHA256_SIZE ||/length > HKDF_MAX_BLOCKS * SHA256_SIZE + 1 ||/' ../nish-bug/std/crypto/hkdf.ts
+sed -i '189s/length > HKDF_MAX_BLOCKS \* SHA256_SIZE ||/length > HKDF_MAX_BLOCKS * SHA256_SIZE + 1 ||/' ../nish-bug/std/crypto/hkdf.ts
 ```
 
 Every vector RFC 5869 prints still passes. The property that pins the output
