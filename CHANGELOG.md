@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.1](https://github.com/amritk/vector/compare/v0.8.0...v0.8.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* build with nish 0.62.2 ([#270](https://github.com/amritk/vector/issues/270)) ([ad1c334](https://github.com/amritk/vector/commit/ad1c3348ce73f1d45a8fff70cbe6c40827d5208c))
+* **spec:** pair a command vector's values on its own table row ([#269](https://github.com/amritk/vector/issues/269)) ([9b2adb2](https://github.com/amritk/vector/commit/9b2adb2a75db4440684f8233638f0d6128f9dc74))
+
 ## [0.8.0](https://github.com/amritk/vector/compare/v0.7.0...v0.8.0) (2026-12-06)
 
 
