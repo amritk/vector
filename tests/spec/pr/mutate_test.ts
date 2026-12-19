@@ -810,15 +810,36 @@ export const main = (): i32 => {
       '  const t = "${" + a ? 1 : 2',
       '1:22:ternary-false=  const t = ("${" + a) && false ? 1 : 2 | 1:22:ternary-true=  const t = ("${" + a) || true ? 1 : 2',
     ],
+    ["    && y > 0 ? 1 : 2", "1:14:ternary-true=    && y > 0 || true ? 1 : 2"],
+    ["    .length > 0 ? 1 : 2", "1:17:ternary-true=    .length > 0 || true ? 1 : 2"],
+    ["    || b ? 1 : 2", "1:10:ternary-true=    || b || true ? 1 : 2"],
+    // A comment before the condition is not a continuing `/`.
     [
-      "    && y > 0 ? 1 : 2",
-      "1:14:ternary-false=    && y > 0 && false ? 1 : 2 | 1:14:ternary-true=    && y > 0 || true ? 1 : 2",
+      "  const y = /* why */ a || b ? 1 : 2",
+      "1:30:ternary-false=  const y = (/* why */ a || b) && false ? 1 : 2 | 1:30:ternary-true=  const y = (/* why */ a || b) || true ? 1 : 2",
     ],
     [
-      "    .length > 0 ? 1 : 2",
-      "1:17:ternary-false=    .length > 0 && false ? 1 : 2 | 1:17:ternary-true=    .length > 0 || true ? 1 : 2",
+      "    /* why */ a || b ? 1 : 2",
+      "1:22:ternary-false=(/* why */ a || b) && false ? 1 : 2 | 1:22:ternary-true=(/* why */ a || b) || true ? 1 : 2",
     ],
-    ["    || b ? 1 : 2", "1:10:ternary-false=    || b && false ? 1 : 2 | 1:10:ternary-true=    || b || true ? 1 : 2"],
+    // A ternary bracketed on a continuing line has its whole condition there.
+    [
+      "    && f(c ? 1 : 2)",
+      "1:12:ternary-false=    && f((c) && false ? 1 : 2) | 1:12:ternary-true=    && f((c) || true ? 1 : 2)",
+    ],
+    ["\t\t&& b ? 1 : 2", "1:8:ternary-true=\t\t&& b || true ? 1 : 2"],
+    ["    ?.length > 0 ? 1 : 2", "1:18:ternary-true=    ?.length > 0 || true ? 1 : 2"],
+    // An empty condition is never parenthesised into `() && false`.
+    ["  f(? a : b)", "1:5:ternary-true=  f(|| true ? a : b)"],
+    ["    /* why */ && b ? 1 : 2", "1:20:ternary-true=    /* why */ && b || true ? 1 : 2"],
+    // A unary operator after a stop opens a whole condition.
+    [
+      "  const y = -x > 0 ? 1 : 2",
+      "1:20:ternary-false=  const y = (-x > 0) && false ? 1 : 2 | 1:20:ternary-true=  const y = (-x > 0) || true ? 1 : 2",
+    ],
+    ["  !x ? 1 : 2", "1:6:ternary-false=(!x) && false ? 1 : 2 | 1:6:ternary-true=(!x) || true ? 1 : 2"],
+    // `??` cannot sit beside `||` unparenthesised: no mutant compiles.
+    ["    ?? b ? 1 : 2", ""],
     [
       "  x <<= c ? 1 : 2",
       "1:11:ternary-false=  x <<= (c) && false ? 1 : 2 | 1:11:ternary-true=  x <<= (c) || true ? 1 : 2",
@@ -828,14 +849,12 @@ export const main = (): i32 => {
       "1:11:ternary-false=  x >>= (c) && false ? 1 : 2 | 1:11:ternary-true=  x >>= (c) || true ? 1 : 2",
     ],
   ]
-  // Each operator a continued condition can begin with keeps the splice.
-  for (const op of ["*", "%", "<", ">", "===", "??"]) {
+  // Each operator a continued condition can begin with gets only `|| true`:
+  // `&& false` there binds to the last operand (`a || b && false` is `a`).
+  for (const op of ["*", "%", "^", "+", "-", "<", ">", "===", "!==", "!=", "&&"]) {
     const text = `    ${op} b ? 1 : 2`
     const col = toI32(op.length) + 8
-    ternaries.push([
-      text,
-      `1:${col}:ternary-false=    ${op} b && false ? 1 : 2 | 1:${col}:ternary-true=    ${op} b || true ? 1 : 2`,
-    ])
+    ternaries.push([text, `1:${col}:ternary-true=    ${op} b || true ? 1 : 2`])
   }
   for (const row of ternaries) {
     const all = mutateTestLine(row[0], 1)
@@ -848,14 +867,14 @@ export const main = (): i32 => {
     t.eqStr(`ternary ${row[0]}`, mutateTestList(ms), row[1])
   }
   t.eqStr(
-    "a condition continued after a / keeps the splice",
+    "a condition continued after a / gets only || true",
     mutateTestList(mutateTestRaw("    / b ? 1 : 2").filter((m: MutateMutant): boolean => m.op.startsWith("ternary"))),
-    "1:9:ternary-false=    / b && false ? 1 : 2 | 1:9:ternary-true=    / b || true ? 1 : 2",
+    "1:9:ternary-true=    / b || true ? 1 : 2",
   )
   t.eqStr(
-    "a ternary whose condition is on the line above is turned at its ?",
+    "a ternary whose condition is on the line above is made true at its ?",
     mutateTestList(mutateTestRaw("    ? a : b")),
-    "1:5:ternary-false=    && false ? a : b | 1:5:ternary-true=    || true ? a : b",
+    "1:5:ternary-true=    || true ? a : b",
   )
   t.eqStr(
     "a condition that runs past the line is made false where it opens",

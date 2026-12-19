@@ -333,6 +333,69 @@ const mutateTernaryStart = (text: string, kinds: i32[], q: i32): i32 => {
 }
 
 /**
+ * The first character of `text` before `q` that is not a space, a tab or
+ * in a comment, or -1.
+ */
+const mutateLead = (text: string, kinds: i32[], q: i32): i32 => {
+  let j = 0
+  while (j >= 0 && j < q && j < text.length) {
+    const c = text.charCodeAt(j)
+    if (mutateKind(kinds, j) !== MUTATE_COMMENT && c !== 32 && c !== 9) {
+      return j
+    }
+    j++
+  }
+  return -1
+}
+
+/**
+ * Whether the ternary whose `?` is at `q` of `text` has a condition the line
+ * above begins: the line opens on that `?`, or on a binary operator (`&&`,
+ * `||`, `??`, `.`, `+`, `-`, `*`, `/`, `%`, `^`, a comparison). A leading
+ * `+` or `-` may be unary; it is read as continuing, which only costs the
+ * condition's `&& false` mutant.
+ */
+const mutateContinued = (text: string, kinds: i32[], q: i32): boolean => {
+  const j = mutateLead(text, kinds, q)
+  // Reached only with a condition on the line, so j lies before `q`; the
+  // test bounds j + 1 for the prover.
+  if (j < 0 || j >= text.length) {
+    return true
+  }
+  const c = mutateAt(text, j)
+  if (c === 33) {
+    return mutateAt(text, j + 1) === 61
+  }
+  return (
+    c === 38 ||
+    c === 124 ||
+    c === 63 ||
+    c === 46 ||
+    c === 43 ||
+    c === 45 ||
+    c === 42 ||
+    c === 47 ||
+    c === 37 ||
+    c === 94 ||
+    c === 60 ||
+    c === 62 ||
+    c === 61
+  )
+}
+
+/**
+ * Whether the line holding the `?` at `q` of `text` opens on `??`: no
+ * mutant before the `?` compiles there, since Nish refuses `??` beside
+ * `||` or `&&` without parentheses.
+ */
+const mutateContinuedNullish = (text: string, kinds: i32[], q: i32): boolean => {
+  const j = mutateLead(text, kinds, q)
+  // With no lead, j is -1: everything before the `?` at `q` is blank, and
+  // the `?` itself does not open `??`.
+  return text.substring(j).startsWith("??")
+}
+
+/**
  * Where the condition of the `if` or `while` whose keyword ends at `end` of
  * `text` opens, or -1 when no `(` follows the keyword in code.
  */
@@ -569,25 +632,21 @@ export const mutateLine = (text: string, line: i32, kinds: i32[]): MutateMutant[
     }
     if (c === 63) {
       // A ternary's condition, made false and made true. On this line it is
-      // parenthesised, so `a || b` and `a ?? b` turn as one; a condition
-      // on the line above gets `&& false` and `|| true` before the `?`.
+      // parenthesised, so `a || b` and `a ?? b` turn as one.
       if (mutateTernary(text, i)) {
         const start = mutateTernaryStart(text, kinds, i)
         const cond = trim(text.substring(start, i))
-        // A condition the line above begins (`&& y > 0`, `.length > 0`)
-        // cannot be parenthesised on its own.
-        const lead = cond.length > 0 ? cond.charCodeAt(0) : -1
-        const binary = lead === 38 || lead === 124 || lead === 46 || lead === 42 || lead === 47
-        const compare = lead === 37 || lead === 60 || lead === 62 || lead === 61 || lead === 63
-        if (cond.length > 0 && !binary && !compare) {
+        if (cond.length > 0 && (start > 0 || !mutateContinued(text, kinds, i))) {
           const head = text.substring(0, start)
           const open = head.endsWith(" ") || head.endsWith("(") || head.endsWith("[") || head.endsWith("${")
           const pad = head.length > 0 && !open ? " " : ""
           const tail = text.substring(i)
           out.push(new MutateMutant(line, i + 1, "ternary-false", "", `${head}${pad}(${cond}) && false ${tail}`))
           out.push(new MutateMutant(line, i + 1, "ternary-true", "", `${head}${pad}(${cond}) || true ${tail}`))
-        } else {
-          out.push(new MutateMutant(line, i + 1, "ternary-false", "", mutateSplice(text, i, 1, "&& false ?")))
+        } else if (!mutateContinuedNullish(text, kinds, i)) {
+          // A condition the line above begins cannot be parenthesised here,
+          // and `&& false` before the `?` binds only to its last operand
+          // (`a || b && false` is `a`), so only `|| true` forces it.
           out.push(new MutateMutant(line, i + 1, "ternary-true", "", mutateSplice(text, i, 1, "|| true ?")))
         }
       }
