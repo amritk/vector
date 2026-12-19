@@ -710,8 +710,14 @@ export const main = (): i32 => {
     ["  if (false) {", ""],
     ["  if ( false ) {", ""],
     ["  const iffy = x", ""],
-    ["  const y = c ? a : b", "1:15:ternary-false=  const y = c && false ? a : b"],
-    ["  const y = c ?a: b", "1:15:ternary-false=  const y = c && false ?a: b"],
+    [
+      "  const y = c ? a : b",
+      "1:15:ternary-false=  const y = (c) && false ? a : b | 1:15:ternary-true=  const y = (c) || true ? a : b",
+    ],
+    [
+      "  const y = c ?a: b",
+      "1:15:ternary-false=  const y = (c) && false ?a: b | 1:15:ternary-true=  const y = (c) || true ?a: b",
+    ],
     ["  const y = x?.z", ""],
     ["  const y = a ?? b", ""],
     ["  let y: T | null = x", ""],
@@ -720,6 +726,90 @@ export const main = (): i32 => {
     const ms = row[0].startsWith("  }") ? mutateTestRaw(row[0]) : mutateTestLine(row[0], 1)
     t.eqStr(`decision ${row[0]}`, mutateTestList(ms), row[1])
   }
+  // A ternary's whole condition is made false and made true, parenthesised
+  // so a `??` or `||` in it turns as one and the mutant compiles.
+  const ternaries: string[][] = [
+    [
+      "  return a ?? b ? x : y",
+      "1:17:ternary-false=  return (a ?? b) && false ? x : y | 1:17:ternary-true=  return (a ?? b) || true ? x : y",
+    ],
+    [
+      "  return x !== K ? x : 9",
+      "1:18:ternary-false=  return (x !== K) && false ? x : 9 | 1:18:ternary-true=  return (x !== K) || true ? x : 9",
+    ],
+    [
+      "  const y = a || b ? 1 : 2",
+      "1:20:ternary-false=  const y = (a || b) && false ? 1 : 2 | 1:20:ternary-true=  const y = (a || b) || true ? 1 : 2",
+    ],
+    [
+      "  const y = x <= 2 ? 1 : 2",
+      "1:20:ternary-false=  const y = (x <= 2) && false ? 1 : 2 | 1:20:ternary-true=  const y = (x <= 2) || true ? 1 : 2",
+    ],
+    [
+      "  y = x === 2 ? 1 : 2",
+      "1:15:ternary-false=  y = (x === 2) && false ? 1 : 2 | 1:15:ternary-true=  y = (x === 2) || true ? 1 : 2",
+    ],
+    [
+      "  const y = a ? b ? 1 : 2 : 3",
+      "1:15:ternary-false=  const y = (a) && false ? b ? 1 : 2 : 3 | 1:15:ternary-true=  const y = (a) || true ? b ? 1 : 2 : 3 | 1:19:ternary-false=  const y = a ? (b) && false ? 1 : 2 : 3 | 1:19:ternary-true=  const y = a ? (b) || true ? 1 : 2 : 3",
+    ],
+    [
+      "  f(a, p.q(1) ? 1 : 2)",
+      "1:15:ternary-false=  f(a, (p.q(1)) && false ? 1 : 2) | 1:15:ternary-true=  f(a, (p.q(1)) || true ? 1 : 2)",
+    ],
+    [
+      "  f(p.q(1) ? 1 : 2)",
+      "1:12:ternary-false=  f((p.q(1)) && false ? 1 : 2) | 1:12:ternary-true=  f((p.q(1)) || true ? 1 : 2)",
+    ],
+    [
+      "  const g = (v) => v.k ? 1 : 2",
+      "1:24:ternary-false=  const g = (v) => (v.k) && false ? 1 : 2 | 1:24:ternary-true=  const g = (v) => (v.k) || true ? 1 : 2",
+    ],
+    [
+      "  const s = { k: v ? 1 : 2 }",
+      "1:20:ternary-false=  const s = { k: (v) && false ? 1 : 2 } | 1:20:ternary-true=  const s = { k: (v) || true ? 1 : 2 }",
+    ],
+    [
+      "  const y = returned ? 1 : 2",
+      "1:22:ternary-false=  const y = (returned) && false ? 1 : 2 | 1:22:ternary-true=  const y = (returned) || true ? 1 : 2",
+    ],
+    [
+      "  y = x >= 2 ? 1 : 2",
+      "1:14:ternary-false=  y = (x >= 2) && false ? 1 : 2 | 1:14:ternary-true=  y = (x >= 2) || true ? 1 : 2",
+    ],
+    [
+      "  y = x != 2 ? 1 : 2",
+      "1:14:ternary-false=  y = (x != 2) && false ? 1 : 2 | 1:14:ternary-true=  y = (x != 2) || true ? 1 : 2",
+    ],
+    [
+      "  const v = [a, b ? 1 : 2]",
+      "1:19:ternary-false=  const v = [a, (b) && false ? 1 : 2] | 1:19:ternary-true=  const v = [a, (b) || true ? 1 : 2]",
+    ],
+    [
+      "  const v = [b ? 1 : 2]",
+      "1:16:ternary-false=  const v = [(b) && false ? 1 : 2] | 1:16:ternary-true=  const v = [(b) || true ? 1 : 2]",
+    ],
+    [
+      "  for (let i = 0; i < n ? 1 : 2; i++) {",
+      "1:25:ternary-false=  for (let i = 0; (i < n) && false ? 1 : 2; i++) { | 1:25:ternary-true=  for (let i = 0; (i < n) || true ? 1 : 2; i++) {",
+    ],
+    ["  const y = a ?? b", ""],
+  ]
+  for (const row of ternaries) {
+    const all = mutateTestLine(row[0], 1)
+    const ms: MutateMutant[] = []
+    for (const m of all) {
+      if (m.op.startsWith("ternary")) {
+        ms.push(m)
+      }
+    }
+    t.eqStr(`ternary ${row[0]}`, mutateTestList(ms), row[1])
+  }
+  t.eqStr(
+    "a ternary whose condition is on the line above is turned at its ?",
+    mutateTestList(mutateTestRaw("    ? a : b")),
+    "1:5:ternary-false=    && false ? a : b | 1:5:ternary-true=    || true ? a : b",
+  )
   t.eqStr(
     "a condition that runs past the line is made false where it opens",
     mutateTestList(mutateTestRaw("  if (ok(x) &&")),

@@ -266,6 +266,58 @@ const mutateTernary = (text: string, i: i32): boolean => {
 }
 
 /**
+ * Where the condition of the ternary whose `?` is at `q` of `text` starts on
+ * this line: just past the nearest `(`, `[`, `{`, `,`, `;`, `=`, `=>`, `:`,
+ * ternary `?` or `return` before it that no bracket encloses, else at the
+ * line's first character. `??` and the comparisons holding `=` are not
+ * stops, so `a ?? b ? x : y` has the condition `a ?? b`.
+ */
+const mutateTernaryStart = (text: string, kinds: i32[], q: i32): i32 => {
+  let depth = 0
+  let j = q - 1
+  while (j >= 0 && j < text.length) {
+    const c = text.charCodeAt(j)
+    if (mutateKind(kinds, j) !== MUTATE_CODE) {
+      j--
+      continue
+    }
+    if (c === 41 || c === 93 || c === 125) {
+      // Nesting never runs deeper than the characters before it.
+      if (depth < text.length) {
+        depth++
+      }
+    } else if (c === 40 || c === 91 || c === 123) {
+      if (depth <= 0) {
+        return j + 1
+      }
+      depth--
+    } else if (depth === 0) {
+      const prev = mutateAt(text, j - 1)
+      const next = mutateAt(text, j + 1)
+      if (c === 44 || c === 59 || c === 58) {
+        return j + 1
+      }
+      if (c === 63 && mutateTernary(text, j)) {
+        return j + 1
+      }
+      // `=` alone or in `=>`, not in `==`, `!=`, `<=` or `>=`.
+      if (c === 61 && next !== 61 && prev !== 61 && prev !== 33 && prev !== 60 && prev !== 62) {
+        return j + 1
+      }
+      if (c === 62 && prev === 61) {
+        return j + 1
+      }
+      const word = !mutateWordChar(mutateAt(text, j - 6)) && !mutateWordChar(next)
+      if (c === 110 && word && text.substring(0, j + 1).endsWith("return")) {
+        return j + 1
+      }
+    }
+    j--
+  }
+  return 0
+}
+
+/**
  * Where the condition of the `if` or `while` whose keyword ends at `end` of
  * `text` opens, or -1 when no `(` follows the keyword in code.
  */
@@ -488,9 +540,22 @@ export const mutateLine = (text: string, line: i32, kinds: i32[]): MutateMutant[
       continue
     }
     if (c === 63) {
-      // A ternary's condition, made false: `&&` binds tighter than `?:`.
+      // A ternary's condition, made false and made true. On this line it is
+      // parenthesised, so `a || b` and `a ?? b` turn as one; a condition
+      // on the line above gets `&& false` and `|| true` before the `?`.
       if (mutateTernary(text, i)) {
-        out.push(new MutateMutant(line, i + 1, "ternary-false", "", mutateSplice(text, i, 1, "&& false ?")))
+        const start = mutateTernaryStart(text, kinds, i)
+        const cond = trim(text.substring(start, i))
+        if (cond.length > 0) {
+          const head = text.substring(0, start)
+          const pad = head.length > 0 && !head.endsWith(" ") && !head.endsWith("(") && !head.endsWith("[") ? " " : ""
+          const tail = text.substring(i)
+          out.push(new MutateMutant(line, i + 1, "ternary-false", "", `${head}${pad}(${cond}) && false ${tail}`))
+          out.push(new MutateMutant(line, i + 1, "ternary-true", "", `${head}${pad}(${cond}) || true ${tail}`))
+        } else {
+          out.push(new MutateMutant(line, i + 1, "ternary-false", "", mutateSplice(text, i, 1, "&& false ?")))
+          out.push(new MutateMutant(line, i + 1, "ternary-true", "", mutateSplice(text, i, 1, "|| true ?")))
+        }
       }
       i = toI32(toI64(i) + toI64(mutateAt(text, i + 1) === 63 ? 2 : 1))
       continue
