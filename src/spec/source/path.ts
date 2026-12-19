@@ -6,7 +6,9 @@
  * or, for an RFC given by number, by looking for rfc<n>.xml then rfc<n>.txt
  * beside the contract, in ../rfcs, in the root's rfcs/, then in the current
  * directory's rfcs/. The root is where vector is installed
- * (sourceInstallRoot); the order is the same for every command. Its `file` does
+ * (sourceInstallRoot); the order is the same for every command. An RFC found
+ * both beside the contract and in its ../rfcs is refused, so a file dropped
+ * beside a contract cannot stand in for the RFC a reviewer reads. Its `file` does
  * not locate it: it records which file was read (sourceLabel), and a check
  * refuses a contract whose `file` names another.
  *
@@ -147,19 +149,32 @@ const sourceReadable = (path: string, exts: string[]): boolean => {
 }
 
 /**
+ * Whether an RFC beside the contract and one in its ../rfcs are two files,
+ * not the one directory reached twice (a contract inside rfcs/ itself).
+ */
+const sourceRfcShadows = (beside: string, sibling: string): boolean => {
+  const a = realpathSync(dirname(beside))
+  const b = realpathSync(dirname(sibling))
+  return a === null || b === null || a !== b
+}
+
+/**
  * The file a source is read from, before it is judged: its `path` beside the
  * contract, else the first of sourceRfcPlaces that exists and that a reader
  * reads (so an rfc<n>.xml with no XML reader falls back to the .txt),
  * preferring the one its recorded `file` names exactly, then one with that
  * file's name (an rfc<n>.xml added later must not displace the file the
- * contract was checked against).
+ * contract was checked against). An RFC both beside the contract and in its
+ * ../rfcs is refused: a file added beside `contracts/x.json` must not shadow
+ * the copy in `rfcs/` that a reviewer reads as the RFC.
  *
  * @param decl the source
  * @param contractPath the contract's own path
  * @param root the root whose rfcs/ is searched third, before the current directory's
  * @param exts the extensions a reader is registered for, with their dots
  * @returns `Ok` with the path to read, or `Err` when a name is refused
- *   (sourceNameProblem), the RFC is on disk nowhere, or it names nothing
+ *   (sourceNameProblem), the RFC is on disk nowhere or both beside the
+ *   contract and in ../rfcs, or it names nothing
  */
 export const sourceCandidate = (
   decl: SourceDecl,
@@ -186,16 +201,27 @@ export const sourceCandidate = (
     const recorded = file !== null ? basename(file) : ""
     let first = ""
     let named = ""
-    for (const f of sourceRfcPlaces(decl.rfc, contractPath, root)) {
+    let labelled = ""
+    let beside = ""
+    let sibling = ""
+    const places = sourceRfcPlaces(decl.rfc, contractPath, root)
+    for (let i = 0; i < places.length; i++) {
+      const f = places[i]
       // The reader is chosen by the realpath (sourceReaderFor), so the filter is too.
       const real = realpathSync(f)
       if (!sourceReadable(real ?? f, exts) || !(sourceExists(f) || sourceIsLink(f))) {
         continue
       }
+      // Places 0 and 1 are beside the contract, 2 and 3 its ../rfcs.
+      if (i < 2 && beside.length === 0) {
+        beside = f
+      } else if (i >= 2 && i < 4 && sibling.length === 0) {
+        sibling = f
+      }
       if (file !== null) {
         const label: string | null = real !== null ? sourceLabel(real, contractPath, root) : null
-        if (label !== null && label === file) {
-          return Ok(f)
+        if (label !== null && label === file && labelled.length === 0) {
+          labelled = f
         }
       }
       if (named.length === 0 && basename(f) === recorded) {
@@ -204,6 +230,14 @@ export const sourceCandidate = (
       if (first.length === 0) {
         first = f
       }
+    }
+    if (beside.length > 0 && sibling.length > 0 && sourceRfcShadows(beside, sibling)) {
+      return Err(
+        `rfc${decl.rfc} is both beside the contract, ${beside}, and in ../rfcs, ${sibling}: the copy beside the contract would shadow the other, so keep one`,
+      )
+    }
+    if (labelled.length > 0) {
+      return Ok(labelled)
     }
     if (named.length > 0) {
       return Ok(named)

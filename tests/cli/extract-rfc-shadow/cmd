@@ -1,0 +1,1 @@
+vector spec extract tests/fixtures/rfc-shadow/specs/rfc5869-hkdf-sha256.xml -o tests/fixtures/rfc-shadow/contracts/rfc5869-hkdf-sha256.json --check

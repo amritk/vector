@@ -46,6 +46,10 @@ const pathTestRun = (argv: string[]): boolean => {
 const pathTestNotSpec = (shown: string): string =>
   `source s1 is ${shown}, which is not spec text: a contract may read sources only beside it or under specs/ or rfcs/, and not in a hidden directory or through a symlinked specs/ or rfcs/`
 
+/** The refusal of rfc1 both beside the contract (`b`) and in ../rfcs (`s`), under `root`. */
+const pathTestShadow = (root: string, b: string, s: string): string =>
+  `rfc1 is both beside the contract, ${root}/contracts/${b}, and in ../rfcs, ${root}/contracts/../rfcs/${s}: the copy beside the contract would shadow the other, so keep one`
+
 /** Where a source is read from, and every refusal of a file that is not spec text. */
 export const main = (): i32 => {
   const t = new Suite("spec/source path")
@@ -141,25 +145,74 @@ export const main = (): i32 => {
     "rfcs/rfc4648.txt",
   )
 
+  // Only ../rfcs is shadowed: a copy beside the contract still comes before the root's.
+  writeFileSync(joinPath(far, "rfc77.txt"), "beside").expect("the test cannot write its file")
+  t.eqStr(
+    "an RFC beside the contract and at the root's rfcs/ is the one beside it",
+    sourceCandidate(pathTestDecl(null, null, 77), joinPath(far, "c.json"), farRoot, pathTestBoth()).expect("ok"),
+    `${far}/rfc77.txt`,
+  )
+
   // The implicit lookup.
   t.eqStr(
     "an RFC in ../rfcs",
     sourceCandidate(pathTestDecl(null, null, 1), contract, root, pathTestBoth()).expect("ok"),
     `${root}/contracts/../rfcs/rfc1.txt`,
   )
-  writeFileSync(joinPath(root, "contracts/rfc1.txt"), "nearer").expect("the test cannot write its file")
+  // A copy beside the contract would shadow the one in ../rfcs: refused, by either kind.
+  const besideTxt = joinPath(root, "contracts/rfc1.txt")
+  const besideXml = joinPath(root, "contracts/rfc1.xml")
+  writeFileSync(besideTxt, "nearer").expect("the test cannot write its file")
   t.eqStr(
-    "beside the contract comes first",
+    "a .txt beside the contract and one in ../rfcs",
+    pathTestErr(sourceCandidate(pathTestDecl(null, null, 1), contract, root, pathTestBoth())),
+    pathTestShadow(root, "rfc1.txt", "rfc1.txt"),
+  )
+  t.eqStr(
+    "whatever file the contract records: the one in ../rfcs",
+    pathTestErr(sourceCandidate(pathTestDecl("rfcs/rfc1.txt", null, 1), contract, root, pathTestBoth())),
+    pathTestShadow(root, "rfc1.txt", "rfc1.txt"),
+  )
+  t.eqStr(
+    "or the one beside it",
+    pathTestErr(sourceCandidate(pathTestDecl("contracts/rfc1.txt", null, 1), contract, root, pathTestBoth())),
+    pathTestShadow(root, "rfc1.txt", "rfc1.txt"),
+  )
+  writeFileSync(besideTxt, "inside").expect("the test cannot write its file")
+  t.eqStr(
+    "the same bytes twice too",
+    pathTestErr(sourceCandidate(pathTestDecl(null, null, 1), contract, root, pathTestBoth())),
+    pathTestShadow(root, "rfc1.txt", "rfc1.txt"),
+  )
+  t.ok("rm the text beside", pathTestRun(["rm", besideTxt]))
+  writeFileSync(besideXml, "<rfc/>").expect("the test cannot write its file")
+  t.eqStr(
+    "an .xml beside the contract shadows a .txt in ../rfcs",
+    pathTestErr(sourceCandidate(pathTestDecl(null, null, 1), contract, root, pathTestBoth())),
+    pathTestShadow(root, "rfc1.xml", "rfc1.txt"),
+  )
+  t.eqStr(
+    "unless no reader reads it",
+    sourceCandidate(pathTestDecl(null, null, 1), contract, root, [".txt"]).expect("ok"),
+    `${root}/contracts/../rfcs/rfc1.txt`,
+  )
+  t.ok("rm the XML beside", pathTestRun(["rm", besideXml]))
+  // A contract inside rfcs/ reaches the one directory twice: no shadow.
+  const inRfcs = joinPath(root, "rfcs/c.json")
+  t.eqStr(
+    "a contract in rfcs/ itself",
+    sourceCandidate(pathTestDecl(null, null, 1), inRfcs, root, pathTestBoth()).expect("ok"),
+    `${root}/rfcs/rfc1.txt`,
+  )
+
+  // With ../rfcs holding none, the places beside the contract choose among themselves.
+  t.ok("mv the RFC out of ../rfcs", pathTestRun(["mv", joinPath(root, "rfcs/rfc1.txt"), besideTxt]))
+  t.eqStr(
+    "beside the contract",
     sourceCandidate(pathTestDecl(null, null, 1), contract, root, pathTestBoth()).expect("ok"),
     `${root}/contracts/rfc1.txt`,
   )
-  writeFileSync(joinPath(root, "rfcs/rfc1.xml"), "<rfc/>").expect("the test cannot write its file")
-  t.eqStr(
-    "the recorded name picks among them",
-    sourceCandidate(pathTestDecl("rfcs/rfc1.xml", null, 1), contract, root, pathTestBoth()).expect("ok"),
-    `${root}/contracts/../rfcs/rfc1.xml`,
-  )
-  writeFileSync(joinPath(root, "contracts/rfc1.xml"), "<rfc/>").expect("the test cannot write its file")
+  writeFileSync(besideXml, "<rfc/>").expect("the test cannot write its file")
   t.eqStr(
     "XML before text",
     sourceCandidate(pathTestDecl(null, null, 1), contract, root, pathTestBoth()).expect("ok"),
@@ -176,11 +229,6 @@ export const main = (): i32 => {
     `${root}/contracts/rfc1.txt`,
   )
   t.eqStr(
-    "the recorded label, not only its name, picks among them",
-    sourceCandidate(pathTestDecl("rfcs/rfc1.txt", null, 1), contract, root, pathTestBoth()).expect("ok"),
-    `${root}/contracts/../rfcs/rfc1.txt`,
-  )
-  t.eqStr(
     "a recorded name no label matches falls back to its name",
     sourceCandidate(pathTestDecl("elsewhere/rfc1.txt", null, 1), contract, root, pathTestBoth()).expect("ok"),
     `${root}/contracts/rfc1.txt`,
@@ -190,17 +238,23 @@ export const main = (): i32 => {
     pathTestErr(sourceCandidate(pathTestDecl(null, null, 1), contract, root, [".pdf"])),
     `rfc1 not found; fetch it: ${sourceFetchHint(1)}`,
   )
+  t.ok("mv the RFC back to ../rfcs", pathTestRun(["mv", besideTxt, joinPath(root, "rfcs/rfc1.txt")]))
+  t.ok("mv the XML to ../rfcs", pathTestRun(["mv", besideXml, joinPath(root, "rfcs/rfc1.xml")]))
+  t.eqStr(
+    "the recorded name picks among them",
+    sourceCandidate(pathTestDecl("rfcs/rfc1.txt", null, 1), contract, root, pathTestBoth()).expect("ok"),
+    `${root}/contracts/../rfcs/rfc1.txt`,
+  )
   // The reader is chosen by where a file leads, so the filter is too: a .txt
-  // that is a symlink to an .xml is no text when only text is read.
-  const linkTxt = joinPath(root, "contracts/rfc1.txt")
-  t.ok("ln .txt to .xml", pathTestRun(["ln", "-sf", "rfc1.xml", linkTxt]))
+  // that is a symlink to an .xml is no text when only text is read, and no
+  // shadow of the text in ../rfcs either.
+  t.ok("ln .txt to .xml", pathTestRun(["ln", "-sf", "../rfcs/rfc1.xml", besideTxt]))
   t.eqStr(
     "a .txt symlink to an .xml falls over to the next text",
     sourceCandidate(pathTestDecl(null, null, 1), contract, root, [".txt"]).expect("ok"),
     `${root}/contracts/../rfcs/rfc1.txt`,
   )
-  t.ok("rm the link", pathTestRun(["rm", linkTxt]))
-  writeFileSync(linkTxt, "nearer").expect("the test cannot write its file")
+  t.ok("rm the link", pathTestRun(["rm", besideTxt]))
   t.eqStr(
     "an RFC on disk nowhere says how to fetch it",
     pathTestErr(sourceCandidate(pathTestDecl(null, null, 1234), contract, root, pathTestBoth())),
