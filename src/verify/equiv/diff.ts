@@ -1168,8 +1168,8 @@ export const renderDiffSummary = (status: string, report: ProgramDiffReport): st
       lines.push(" - No float64 sample reached a shared domain; test inside it by hand.")
     }
     if (report.float64Uncovered.length > 0) {
-      lines.push(" - A branch was not run in float64; split the function, or state its")
-      lines.push("   conditions in linear arithmetic, and re-run.")
+      lines.push(" - A branch was not run in float64; split the function or the contract,")
+      lines.push("   or state its conditions in linear arithmetic, and re-run.")
     }
     if (solverUnknown || (report.float64Unsampled.length === 0 && report.float64Uncovered.length === 0)) {
       lines.push(" - The solver returned unknown; restate nonlinear bodies in linear")

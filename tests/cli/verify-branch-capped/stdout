@@ -22,8 +22,7 @@
 ╟────────────────────────────────────────────────────────────────────╢
 ║ FLOAT64 CONFORMANCE                                                ║
 ║   ✘ payout not run on every branch in float64: it decides on more  ║
-║   than 16 conditions (or the program on more than 100), more than  ║
-║   vector finds a witness for                                       ║
+║   than 16 conditions, more than vector finds a witness for         ║
 ╠════════════════════════════════════════════════════════════════════╣
 ║ VERDICT: 1 CONTRACT VIOLATION(S) FOUND — SEE ABOVE                 ║
 ║ "Testing shows the presence of bugs, never their absence."         ║
@@ -31,4 +30,4 @@
 
 ── FEEDBACK (repair and re-verify) ────────────────────
 
-Function payout: the emitted code was not run on every branch in float64, because it decides on more than 16 conditions (or the program on more than 100), more than vector finds a witness for — split the function, or state the condition in linear arithmetic.
+Function payout: the emitted code was not run on every branch in float64, because it decides on more than 16 conditions, more than vector finds a witness for — split the function or the contract, or state the condition in linear arithmetic.

@@ -9,7 +9,12 @@ import { runZ3 } from "../../src/core/z3"
 import { findFloat64Delta } from "../../src/verify/emit/float64"
 import { emitDiffBranches, pairFunctions } from "../../src/verify/equiv/diff"
 import { Program } from "../../src/verify/lang/ast"
-import { SMT_BRANCH_MAX, SmtBranchQueries, smtProgramBranches } from "../../src/verify/smt/script"
+import {
+  SMT_BRANCH_MAX,
+  SMT_BRANCH_QUERIES_MAX,
+  SmtBranchQueries,
+  smtProgramBranches,
+} from "../../src/verify/smt/script"
 import { solveProgram } from "../../src/verify/solve/report"
 import { BCase, bBin, bBool, bIte, bNone, bNum, bProgram, bUn, bVar } from "./build"
 
@@ -215,6 +220,36 @@ export const main = (): i32 => {
       t.ok(`${what}: uncovered names the cap`, why.indexOf(`more than ${SMT_BRANCH_MAX} conditions`) >= 0)
     }
     t.eqStr(`${what}: uncovered is empty for a function the program lacks`, cq.uncovered(cran.value.answers, 1), "")
+  }
+  // The program-wide cap: functions each under SMT_BRANCH_MAX conditions
+  // that together pass SMT_BRANCH_QUERIES_MAX queries. The first is covered;
+  // the last is past the cap, and uncovered names the program, not it.
+  const many = new BCase("branches")
+  const each = SMT_BRANCH_MAX - 6
+  const fns = SMT_BRANCH_QUERIES_MAX / 2 / each + 1
+  for (let f = 0; f < fns; f++) {
+    let chain = x
+    for (let i = 0; i < each; i++) {
+      chain = bIte(bBin(">", x, bNum(`${i}`)), bNum(`${i}`), chain)
+    }
+    many.fn(`f${f}`, 1, ["x:Real"], "Real", bNone(), [bBin("==", bVar("result"), bVar("result"))], chain)
+  }
+  const mq = branchesQueries(t, "program cap", many)
+  t.eqI32("program cap: queries stop at the cap", toI32(mq.owners.length), SMT_BRANCH_QUERIES_MAX)
+  const mran = runZ3(mq.text(), toI32(mq.owners.length))
+  if (mran.isErr()) {
+    t.fail("program cap: runZ3", mran.error)
+  } else {
+    t.eqStr("program cap: the first function is covered", mq.uncovered(mran.value.answers, 0), "")
+    const last = mq.uncovered(mran.value.answers, fns - 1)
+    t.ok(
+      `program cap: uncovered names the program's cap (${last})`,
+      last.indexOf(`more than ${SMT_BRANCH_QUERIES_MAX / 2} conditions in all`) >= 0,
+    )
+    t.ok(
+      `program cap: uncovered does not blame the function (${last})`,
+      last.indexOf(`more than ${SMT_BRANCH_MAX} conditions`) < 0,
+    )
   }
   const unanswered = branchesQueries(t, "unanswered", branchesBackdoor(true))
   const noAnswers: QueryAnswer[] = []

@@ -408,8 +408,10 @@ export class SmtBranchQueries {
   owners: i32[]
   /** Each query's input constants, by parameter position. */
   vars: string[][]
-  /** The owners some of whose conditions got no queries, past a cap. */
+  /** The owners some of whose conditions got no queries, past `SMT_BRANCH_MAX`. */
   capped: i32[]
+  /** The owners some of whose conditions got no queries, past `SMT_BRANCH_QUERIES_MAX`. */
+  cappedProgram: i32[]
 
   /** Makes an empty set of queries. */
   constructor() {
@@ -417,6 +419,7 @@ export class SmtBranchQueries {
     this.owners = []
     this.vars = []
     this.capped = []
+    this.cappedProgram = []
   }
 
   /**
@@ -454,8 +457,12 @@ export class SmtBranchQueries {
       }
       // A condition past a cap gets no witness, so a side only a narrow input
       // takes may never run in float64: the owner is marked, never passed.
-      if (seen.length >= SMT_BRANCH_MAX || toI32(this.owners.length) >= SMT_BRANCH_QUERIES_MAX - 1) {
+      if (seen.length >= SMT_BRANCH_MAX) {
         this.capped.push(owner)
+        return
+      }
+      if (toI32(this.owners.length) >= SMT_BRANCH_QUERIES_MAX - 1) {
+        this.cappedProgram.push(owner)
         return
       }
       seen.push(key)
@@ -491,7 +498,10 @@ export class SmtBranchQueries {
    */
   uncovered(answers: QueryAnswer[], owner: i32): string {
     if (this.capped.indexOf(owner) >= 0) {
-      return `it decides on more than ${SMT_BRANCH_MAX} conditions (or the program on more than ${SMT_BRANCH_QUERIES_MAX / 2}), more than vector finds a witness for`
+      return `it decides on more than ${SMT_BRANCH_MAX} conditions, more than vector finds a witness for`
+    }
+    if (this.cappedProgram.indexOf(owner) >= 0) {
+      return `the contract's functions decide on more than ${SMT_BRANCH_QUERIES_MAX / 2} conditions in all, more than vector finds a witness for`
     }
     for (let i = 0; i < toI32(this.owners.length); i++) {
       if (this.owners[i] !== owner) {

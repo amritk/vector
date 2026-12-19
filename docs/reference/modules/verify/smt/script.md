@@ -614,10 +614,18 @@ new SmtBranchQueries(): SmtBranchQueries
 
 #### SmtBranchQueries.capped
 
-The owners some of whose conditions got no queries, past a cap.
+The owners some of whose conditions got no queries, past `SMT_BRANCH_MAX`.
 
 ```ts
 capped: i32[]
+```
+
+#### SmtBranchQueries.cappedProgram
+
+The owners some of whose conditions got no queries, past `SMT_BRANCH_QUERIES_MAX`.
+
+```ts
+cappedProgram: i32[]
 ```
 
 #### SmtBranchQueries.lines
