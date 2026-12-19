@@ -25,9 +25,9 @@ vector does two things, and no model is involved in either:
    `EQUIVALENT` exits 0; `DIFFERENT` and `UNDECIDED` exit 1. `UNDECIDED` is not equivalent. See
    [Exit codes](guide/guides/exit-codes.md#by-command).
 4. **The proof is over exact rationals, and an `Int` is unbounded there.**
-   The emitted code runs in float64. A float64 gate samples inputs; a find
-   makes it `REFUTED`. It
-   proves nothing about float64: prefer inequalities to `==` on `Real`.
+   The emitted code runs in float64. A float64 gate samples inputs, each
+   side of a branch too; a find makes it `REFUTED`. A pass proves nothing:
+   prefer inequalities to `==` on `Real`.
 5. **An `Int` `+`, `-` or `*` that may leave ±(2^53−1) is an `Int overflow`,
    and the run is `REFUTED`**, even when every postcondition holds over the
    integers. Write it so no intermediate grows past its operands, such as

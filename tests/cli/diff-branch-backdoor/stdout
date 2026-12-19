@@ -1,0 +1,12 @@
+── VECTOR DIFF ─────────────────────────────────────────
+ old: payout   new: payout
+ Solver: Z3 4.16.0 (native)
+ Status: DIFFERENT
+
+ ✘ payout(amount: Real, account: Int): Real — equal over the reals, but the emitted float64 code DIFFERS
+     float64: at amount = -100000001, account = 7777777 → old = -100000001, new = -100000000
+
+ Review each listed delta against the change you intended —
+ the witnesses above are the entire behavioral change.
+ (Proven over exact rationals, then compared on sampled float64 inputs;
+  assumes both versions pass vector verify.)

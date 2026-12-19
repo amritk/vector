@@ -33,7 +33,7 @@ MISMATCH  z3's counterexample does not reach the hazard <fn> <hazard> when repla
 
 The dashboard's status is `MISMATCH`, its verdict counts the counterexamples that did not replay, and each is marked `✘ DOES NOT REPLAY (a bug in vector)`. `MISMATCH` exits 2 and `--emit` writes nothing.
 
-A proven function's emitted float64 code is then run on sampled inputs. If vector cannot run that check, because it meets an expression or input the typechecker refuses, that is `MISMATCH` too. The FEEDBACK block names it, and the dashboard marks it `✘ <fn> not conformance-checked, a bug in vector: <what>`:
+A proven function's emitted float64 code is then run on sampled inputs. They include an input z3 finds on each side of every comparison, `ite`, `min`, `max` and `abs` (up to 16 a function, each within a second), so a branch only a rare input takes is still run. If vector cannot run that check, because it meets an expression or input the typechecker refuses, that is `MISMATCH` too. The FEEDBACK block names it, and the dashboard marks it `✘ <fn> not conformance-checked, a bug in vector: <what>`:
 
 ```text
 MISMATCH  vector could not run the float64 check of <fn> (<what>): this is a bug in vector, not in your program — please report it
@@ -144,7 +144,7 @@ head -n 2 currency.ts
 
 ## Compare two versions
 
-`vector diff <old.json> <new.json>` takes two programs, matches their functions by name, and proves each pair equal over the reals, then compares them on sampled float64 inputs. It assumes both versions already pass `vector verify`.
+`vector diff <old.json> <new.json>` takes two programs, matches their functions by name, and proves each pair equal over the reals, then compares them on sampled float64 inputs, an input on each side of every branch in either version among them. `EQUIVALENT` means proven over the reals and agreed on every sample, not equal in float64 for every input. It assumes both versions already pass `vector verify`.
 
 A program diffed with itself is `EQUIVALENT`, and exits 0:
 
@@ -158,8 +158,8 @@ A program diffed with itself is `EQUIVALENT`, and exits 0:
  Solver: Z3 4.16.0 (native)
  Status: EQUIVALENT
 
- ✓ applyRate(amount: Real, rate: Real): Real — EQUIVALENT for all inputs
- ✓ usdToEur(amount: Real): Real — EQUIVALENT for all inputs
+ ✓ applyRate(amount: Real, rate: Real): Real — EQUIVALENT over the reals; float64 agreed on every sample
+ ✓ usdToEur(amount: Real): Real — EQUIVALENT over the reals; float64 agreed on every sample
 
  Every shared function is proven equal over the reals and agreed
  on every sampled float64 input; nothing to review.
@@ -180,7 +180,7 @@ A program diffed with itself is `EQUIVALENT`, and exits 0:
  Solver: Z3 4.16.0 (native)
  Status: DIFFERENT
 
- ✓ applyRate(value: Real, rate: Real): Real — EQUIVALENT for all inputs
+ ✓ applyRate(value: Real, rate: Real): Real — EQUIVALENT over the reals; float64 agreed on every sample
      note:   param renamed amount → value
      contract: + ensures result == value * rate
      contract: − ensures result == amount * rate

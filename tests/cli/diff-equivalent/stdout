@@ -3,8 +3,8 @@
  Solver: Z3 4.16.0 (native)
  Status: EQUIVALENT
 
- ✓ applyRate(amount: Real, rate: Real): Real — EQUIVALENT for all inputs
- ✓ usdToEur(amount: Real): Real — EQUIVALENT for all inputs
+ ✓ applyRate(amount: Real, rate: Real): Real — EQUIVALENT over the reals; float64 agreed on every sample
+ ✓ usdToEur(amount: Real): Real — EQUIVALENT over the reals; float64 agreed on every sample
 
  Every shared function is proven equal over the reals and agreed
  on every sampled float64 input; nothing to review.

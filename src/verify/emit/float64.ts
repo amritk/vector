@@ -1111,6 +1111,31 @@ const f64NoEnvs = (): F64Env[] => {
   return out
 }
 
+// Solver models as float64 inputs, values by parameter position; a model
+// with a numeric value that does not parse is left out.
+const f64SeedEnvs = (params: LangParam[], seeds: string[][]): F64Env[] => {
+  const out = f64NoEnvs()
+  for (const seed of seeds) {
+    const env = new F64Env()
+    let complete = true
+    for (let i = 0; i < toI32(params.length); i++) {
+      const p = params[i]
+      const raw = i < toI32(seed.length) ? seed[i] : ""
+      if (p.ty === "Bool") {
+        env.setBool(p.name, raw === "true")
+      } else {
+        const x = float64ParseModel(raw)
+        complete = complete && !f64IsNaN(x)
+        env.setNum(p.name, p.ty === "Int" ? f64Round(x) : x)
+      }
+    }
+    if (complete) {
+      out.push(env)
+    }
+  }
+  return out
+}
+
 /**
  * Checks every proven guarantee of every function against float64 execution:
  * each proven, non-trivial ensures must still come out true, and the body must
@@ -1184,6 +1209,14 @@ export const checkConformance = (program: Program, report: VerifyReport): Confor
     if (seedComplete) {
       going = checker.check(seed)
     }
+    // One input on each side of every decision the body makes: a branch only
+    // a narrow input takes is one random samples never reach.
+    const branchEnvs = f64SeedEnvs(fn.params, fr.branchSeeds)
+    for (const env of branchEnvs) {
+      if (going) {
+        going = checker.check(env)
+      }
+    }
     if (going) {
       const samples = f64Samples(fn.params, rand)
       for (const env of samples) {
@@ -1198,8 +1231,11 @@ export const checkConformance = (program: Program, report: VerifyReport): Confor
       if (seedComplete) {
         bases.push(seed)
       }
+      for (const b of branchEnvs) {
+        bases.push(b)
+      }
       for (const b of checker.bases) {
-        if (!(seedComplete && b === seed)) {
+        if (!(seedComplete && b === seed) && branchEnvs.indexOf(b) < 0) {
           bases.push(b)
         }
       }
@@ -1396,14 +1432,16 @@ class F64Compare {
  * not bit-identical, or where one throws and the other does not. Equivalence
  * over the rationals says nothing about this: `x * 1.1 + 0.2` and `x * 1.1 +
  * 0.1 + 0.1` are one real function and two float64 functions. Parameters pair
- * by position. The seed, a solver model of both requires, starts the dense
- * sweep inside a domain too narrow for random samples to reach.
+ * by position. The seeds, solver models of both requires, start the dense
+ * sweep inside a domain too narrow for random samples to reach: the first a
+ * model of the shared domain, the rest one per side of each decision either
+ * body makes, so a branch only a narrow input takes is run too.
  *
  * @param oldProgram the program before
  * @param oldFn the function before
  * @param newProgram the program after
  * @param newFn the function after
- * @param seed model values by parameter position (`3`, `-7/2`); empty for none
+ * @param seeds models, values by parameter position (`3`, `-7/2`); empty for none
  * @returns the delta; `found` is false when no sample told them apart, and
  *   `compared` says how many in-domain samples were run
  */
@@ -1412,11 +1450,18 @@ export const findFloat64Delta = (
   oldFn: FnUnit,
   newProgram: Program,
   newFn: FnUnit,
-  seed: string[],
+  seeds: string[][],
 ): Float64Delta => {
   const out = new Float64Delta()
   const rand = new F64Rng(-2048144789)
   const cmp = new F64Compare(oldProgram, oldFn, newProgram, newFn)
+  const noSeed: string[] = []
+  const seed = seeds.length > 0 ? seeds[0] : noSeed
+  const rest: string[][] = []
+  for (let i = 1; i < toI32(seeds.length); i++) {
+    rest.push(seeds[i])
+  }
+  const branchEnvs = f64SeedEnvs(oldFn.params, rest)
   const seedEnv = new F64Env()
   for (let i = 0; i < toI32(oldFn.params.length) && i < toI32(seed.length); i++) {
     const p = oldFn.params[i]
@@ -1432,6 +1477,11 @@ export const findFloat64Delta = (
   const seeded = f64DomainViolation(oldFn.params, seedEnv) === ""
   if (seeded && cmp.compare(seedEnv, out)) {
     return out
+  }
+  for (const env of branchEnvs) {
+    if (cmp.compare(env, out)) {
+      return out
+    }
   }
   const samples = f64Samples(oldFn.params, rand)
   for (const env of samples) {
@@ -1462,8 +1512,11 @@ export const findFloat64Delta = (
   if (seeded) {
     bases.push(seedEnv)
   }
+  for (const b of branchEnvs) {
+    bases.push(b)
+  }
   for (const b of cmp.bases) {
-    if (!(seeded && b === seedEnv)) {
+    if (!(seeded && b === seedEnv) && branchEnvs.indexOf(b) < 0) {
       bases.push(b)
     }
   }

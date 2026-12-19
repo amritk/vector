@@ -3,7 +3,7 @@
  Solver: Z3 4.16.0 (native)
  Status: DIFFERENT
 
- ✓ applyRate(value: Real, rate: Real): Real — EQUIVALENT for all inputs
+ ✓ applyRate(value: Real, rate: Real): Real — EQUIVALENT over the reals; float64 agreed on every sample
      note:   param renamed amount → value
      contract: + ensures result == value * rate
      contract: − ensures result == amount * rate

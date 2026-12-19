@@ -1,0 +1,34 @@
+{
+  "programName": "payout",
+  "axioms": [
+    {
+      "id": "AX1",
+      "kind": "post",
+      "statement": "The payout equals the amount."
+    },
+    {
+      "id": "AX0",
+      "kind": "pre",
+      "statement": "account is a valid account id."
+    }
+  ],
+  "units": [
+    {
+      "name": "payout",
+      "layer": 1,
+      "purpose": "Pay out the amount.",
+      "params": [
+        {
+          "name": "amount",
+          "type": "Real"
+        },
+        {
+          "name": "account",
+          "type": "Int"
+        }
+      ],
+      "returnType": "Real",
+      "relevantAxiomIds": ["AX0", "AX1"]
+    }
+  ]
+}

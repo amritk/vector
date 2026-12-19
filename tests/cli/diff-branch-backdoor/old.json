@@ -1,0 +1,75 @@
+{
+  "programName": "payout",
+  "functions": [
+    {
+      "name": "payout",
+      "layer": 1,
+      "purpose": "Pay out the amount.",
+      "params": [
+        {
+          "name": "amount",
+          "type": "Real"
+        },
+        {
+          "name": "account",
+          "type": "Int"
+        }
+      ],
+      "returnType": "Real",
+      "requires": [
+        {
+          "axiomId": "AX0",
+          "expr": {
+            "kind": "binop",
+            "op": "and",
+            "left": {
+              "kind": "binop",
+              "op": ">=",
+              "left": {
+                "kind": "var",
+                "name": "account"
+              },
+              "right": {
+                "kind": "num",
+                "value": "0"
+              }
+            },
+            "right": {
+              "kind": "binop",
+              "op": "<=",
+              "left": {
+                "kind": "var",
+                "name": "account"
+              },
+              "right": {
+                "kind": "num",
+                "value": "100000000"
+              }
+            }
+          }
+        }
+      ],
+      "ensures": [
+        {
+          "axiomId": "AX1",
+          "expr": {
+            "kind": "binop",
+            "op": "==",
+            "left": {
+              "kind": "var",
+              "name": "result"
+            },
+            "right": {
+              "kind": "var",
+              "name": "amount"
+            }
+          }
+        }
+      ],
+      "body": {
+        "kind": "var",
+        "name": "amount"
+      }
+    }
+  ]
+}

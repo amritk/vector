@@ -412,8 +412,10 @@ TypeScript would, and finds the first sampled input where the results are
 not bit-identical, or where one throws and the other does not. Equivalence
 over the rationals says nothing about this: `x * 1.1 + 0.2` and `x * 1.1 +
 0.1 + 0.1` are one real function and two float64 functions. Parameters pair
-by position. The seed, a solver model of both requires, starts the dense
-sweep inside a domain too narrow for random samples to reach.
+by position. The seeds, solver models of both requires, start the dense
+sweep inside a domain too narrow for random samples to reach: the first a
+model of the shared domain, the rest one per side of each decision either
+body makes, so a branch only a narrow input takes is run too.
 
 ```ts
 function findFloat64Delta(
@@ -421,7 +423,7 @@ function findFloat64Delta(
   oldFn: FnUnit,
   newProgram: Program,
   newFn: FnUnit,
-  seed: string[],
+  seeds: string[][],
 ): Float64Delta
 ```
 
@@ -449,9 +451,9 @@ the function after
 
 </scalar-field>
 
-<scalar-field name="seed" type="string[]" required>
+<scalar-field name="seeds" type="string[][]" required>
 
-model values by parameter position (`3`, `-7/2`); empty for none
+models, values by parameter position (`3`, `-7/2`); empty for none
 
 </scalar-field>
 

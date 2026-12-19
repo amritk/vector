@@ -1,0 +1,1 @@
+vector diff tests/cli/diff-branch-backdoor/old.json tests/cli/diff-branch-backdoor/new.json

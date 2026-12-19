@@ -1,0 +1,26 @@
+╔════════════════════════════════════════════════════════════════════╗
+║                        VECTOR — PROOF REPORT                       ║
+╠════════════════════════════════════════════════════════════════════╣
+║ Prompt:  "verify: tests/cli/verify-branch-backdoor/program.json"   ║
+║ Attempt: 1/1      Solver: Z3 4.16.0 (native)      Status: REFUTED  ║
+╠════════════════════════════════════════════════════════════════════╣
+║ LAYER 1 · payout(amount: Real, account: Int): Real                 ║
+║   { account >= 0 ∧ account <= 100000000 }  (account - 7777000 ==   ║
+║   777 ? amount + 1000000000000000000 - 1000000000000000000 :       ║
+║   amount)                                                          ║
+║   { result == amount }                                             ║
+║   ✔ ensures AX1  proven (unsat, ∀ inputs)                          ║
+║   ⚠ guard account >= 0 ∧ account <= 100000000 enforced at runtime; ║
+║   proven to hold at every internal call site                       ║
+╟────────────────────────────────────────────────────────────────────╢
+║ FLOAT64 CONFORMANCE                                                ║
+║   ✘ payout AX1 (result == amount) proven over reals but FALSE at   ║
+║   amount = -100000001, account = 7777777 → result = -100000000     ║
+╠════════════════════════════════════════════════════════════════════╣
+║ VERDICT: 1 CONTRACT VIOLATION(S) FOUND — SEE ABOVE                 ║
+║ "Testing shows the presence of bugs, never their absence."         ║
+╚════════════════════════════════════════════════════════════════════╝
+
+── FEEDBACK (repair and re-verify) ────────────────────
+
+Function payout, ensures AX1 (result == amount): proven over reals but FALSE in float64 at amount = -100000001, account = 7777777 → result = -100000000. Avoid exact == over Real; use an inequality/tolerance.

@@ -40,8 +40,8 @@ const diffRun = (oldPath: string, newPath: string): DiffOutcome => {
   return diffPrograms(oldDoc, oldRoot.isOk() ? oldRoot.value : -1, newDoc, newRoot.isOk() ? newRoot.value : -1)
 }
 
-const diffNoSeed = (): string[] => {
-  const none: string[] = []
+const diffNoSeed = (): string[][] => {
+  const none: string[][] = []
   return none
 }
 

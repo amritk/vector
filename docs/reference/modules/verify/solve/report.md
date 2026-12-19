@@ -338,6 +338,16 @@ The body in math style.
 bodyPretty: string
 ```
 
+#### FnReport.branchSeeds
+
+Inputs inside the requires on each side of each condition the body
+decides on, values by parameter position: where the float64 gate's
+sampling starts besides `witness`.
+
+```ts
+branchSeeds: string[][]
+```
+
 #### FnReport.divs
 
 The division hazards.

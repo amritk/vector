@@ -1,0 +1,1 @@
+vector verify tests/cli/verify-branch-backdoor/spec.json tests/cli/verify-branch-backdoor/program.json

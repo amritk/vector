@@ -27,7 +27,7 @@ import { FnUnit, Program } from "../lang/ast"
 import { typecheckProgram } from "../lang/check"
 import { prettyMath } from "../lang/pretty"
 import { readProgram } from "../lang/read"
-import { SmtEmitter, SmtScope, smtPreamble } from "../smt/script"
+import { SmtBranchQueries, SmtEmitter, SmtScope, smtPreamble } from "../smt/script"
 import {
   REPLAY_MISMATCH,
   REPLAY_NARROWED,
@@ -345,6 +345,69 @@ export const emitDiffScript = (pairs: FunctionPair[], oldProgram: Program, newPr
   return new DiffScript(`${smtPreamble()}${lines.join("\n")}\n`, queries)
 }
 
+/**
+ * Builds the branch queries of the chosen pairs: under both versions'
+ * requires, an input on each side of each condition either body decides on,
+ * owned by the pair's index. They seed the float64 comparison, since a branch
+ * only a narrow input takes is one random samples never reach.
+ *
+ * @param pairs the pairs
+ * @param oldProgram the program before, typechecked
+ * @param newProgram the program after, typechecked
+ * @param which the indices of the pairs to query, such as those equal over the reals
+ * @returns the queries
+ */
+export const emitDiffBranches = (
+  pairs: FunctionPair[],
+  oldProgram: Program,
+  newProgram: Program,
+  which: i32[],
+): SmtBranchQueries => {
+  const out = new SmtBranchQueries()
+  for (const idx of which) {
+    if (idx < 0 || idx >= toI32(pairs.length)) {
+      continue
+    }
+    const oldFn = pairs[idx].oldFn
+    const newFn = pairs[idx].newFn
+    if (oldFn.params.length < newFn.params.length) {
+      continue
+    }
+    const emitOld = new SmtEmitter(oldProgram, false)
+    const emitNew = new SmtEmitter(newProgram, false)
+    const oldScope = new SmtScope()
+    const newScope = new SmtScope()
+    const vars: string[] = []
+    for (let i = 0; i < toI32(newFn.params.length) && i < toI32(oldFn.params.length); i++) {
+      const p = newFn.params[i]
+      const oldName = oldFn.params[i].name
+      const v = `b${idx}x${i}_${p.name}`
+      vars.push(v)
+      out.declare(v, p.ty)
+      oldScope.bind(oldName, v)
+      newScope.bind(p.name, v)
+    }
+    const noPath: string[] = []
+    const pre: string[] = []
+    for (const c of oldFn.requires) {
+      pre.push(emitOld.term(c.expr, oldScope, noPath))
+    }
+    for (const c of newFn.requires) {
+      pre.push(emitNew.term(c.expr, newScope, noPath))
+    }
+    emitOld.branches = []
+    emitNew.branches = []
+    emitOld.term(oldFn.body, oldScope, noPath)
+    emitNew.term(newFn.body, newScope, noPath)
+    const branches = emitNew.branches
+    for (const b of emitOld.branches) {
+      branches.push(b)
+    }
+    out.add(idx, vars, pre, branches)
+  }
+  return out
+}
+
 /** One of the three checks on a pair. */
 export class DiffCheck {
   /** `CHECK_NONE`, `CHECK_WITNESS` or `CHECK_UNKNOWN`. */
@@ -439,6 +502,12 @@ export class MatchedFunctionDiff {
   valueDiff: DiffCheck
   /** An input both versions accept, or none when their shared domain is empty. */
   sharedDomain: DiffCheck
+  /**
+   * Inputs both versions accept on each side of each condition either body
+   * decides on, values by parameter position: float64 seeds besides the
+   * shared domain's model.
+   */
+  branchSeeds: string[][]
   /** All three checks came back unsat. */
   equivalent: boolean
   /** Requires clauses only the new version has, in math style. */
@@ -467,6 +536,7 @@ export class MatchedFunctionDiff {
     this.domainWidened = widened
     this.valueDiff = value
     this.sharedDomain = new DiffCheck(CHECK_UNKNOWN)
+    this.branchSeeds = []
     this.equivalent = narrowed.status === CHECK_NONE && widened.status === CHECK_NONE && value.status === CHECK_NONE
     this.requiresAdded = []
     this.requiresRemoved = []
@@ -830,6 +900,30 @@ export const diffPrograms = (
     }
     report.matched = matched.value
     report.solver = solverLabel()
+    const which: i32[] = []
+    for (let i = 0; i < toI32(report.matched.length); i++) {
+      if (report.matched[i].equivalent && report.matched[i].sharedDomain.status !== CHECK_NONE) {
+        which.push(i)
+      }
+    }
+    const branches = emitDiffBranches(pairing.comparable, oldProgram, newProgram, which)
+    if (branches.owners.length > 0) {
+      const ran = runZ3(branches.text(), toI32(branches.owners.length))
+      if (ran.isErr()) {
+        return diffError(ran.error)
+      }
+      for (const line of ran.value.errors) {
+        if (!solveIsModelRefusal(line)) {
+          return diffError(`z3 rejected the branch script: ${line}`)
+        }
+      }
+      for (const i of which) {
+        // which holds indices of matched alone, so the bound never decides.
+        if (i >= 0 && i < toI32(report.matched.length)) {
+          report.matched[i].branchSeeds = branches.seeds(ran.value.answers, i)
+        }
+      }
+    }
   }
   return diffDecide(oldProgram, newProgram, pairing, report)
 }
@@ -881,7 +975,11 @@ export const diffDecide = (
         seed.push("")
       }
     }
-    const delta = findFloat64Delta(oldProgram, pair.oldFn, newProgram, pair.newFn, seed)
+    const seeds: string[][] = [seed]
+    for (const b of m.branchSeeds) {
+      seeds.push(b)
+    }
+    const delta = findFloat64Delta(oldProgram, pair.oldFn, newProgram, pair.newFn, seeds)
     if (delta.found) {
       report.float64Deltas.push(new Float64Diff(m.name, delta))
     } else if (delta.compared === 0 && domain.status !== CHECK_NONE) {
@@ -961,7 +1059,7 @@ const diffMatchedLines = (lines: string[], report: ProgramDiffReport, m: Matched
     lines.push(` ✓ ${m.signature} — EQUIVALENT: no input satisfies both versions' requires`)
     lines.push("     float64: nothing to compare; this rests on both versions passing vector verify")
   } else if (m.equivalent) {
-    lines.push(` ✓ ${m.signature} — EQUIVALENT for all inputs`)
+    lines.push(` ✓ ${m.signature} — EQUIVALENT over the reals; float64 agreed on every sample`)
   } else if (m.any(CHECK_WITNESS)) {
     lines.push(` ✘ ${m.signature} — BEHAVIOR DIFFERS`)
   } else {
