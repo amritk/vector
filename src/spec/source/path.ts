@@ -7,7 +7,7 @@
  * beside the contract, in ../rfcs, in the root's rfcs/, then in the current
  * directory's rfcs/. The root is where vector is installed
  * (sourceInstallRoot); the order is the same for every command. An RFC found
- * both beside the contract and in its ../rfcs is refused, so a file dropped
+ * both beside the contract and in any of those rfcs/ is refused, so a file dropped
  * beside a contract cannot stand in for the RFC a reviewer reads. Its `file` does
  * not locate it: it records which file was read (sourceLabel), and a check
  * refuses a contract whose `file` names another.
@@ -23,7 +23,7 @@
 
 import { sha256 } from "nish/crypto/sha256"
 import { diagWrapError } from "../../core/diag"
-import { basename, dirname, joinPath } from "../../core/fs"
+import { basename, closeQuietly, dirname, joinPath } from "../../core/fs"
 import { toHex } from "../../core/hex"
 import { charsFirstControl } from "../contract/chars"
 import { SourceDecl } from "../contract/types"
@@ -47,7 +47,9 @@ export const sourceRootOf = (self: string | null): string => (self === null ? ".
  */
 export const sourceInstallRoot = (): string => {
   const argv = process.argv
-  return sourceRootOf(realpathSync("/proc/self/exe") ?? (argv.length > 0 ? realpathSync(argv[0]) : null))
+  const exe = realpathSync("/proc/self/exe")
+  const self = exe.isOk() ? exe : argv.length > 0 ? realpathSync(argv[0]) : exe
+  return sourceRootOf(self.isOk() ? self.value : null)
 }
 
 /**
@@ -98,16 +100,16 @@ const SOURCE_MAX_BYTES: i64 = 16777216
 const sourceSpecDirs = (): string[] => ["specs", "rfcs"]
 
 /** Whether a path exists, after following links. */
-const sourceExists = (path: string): boolean => realpathSync(path) !== null
+const sourceExists = (path: string): boolean => realpathSync(path).isOk()
 
 /** Whether a path is itself a symbolic link. */
 const sourceIsLink = (path: string): boolean => {
   const st = lstatOwnerModeSync(path)
-  return st >= 0 && (st & 0o170000) === 0o120000
+  return st.isOk() && (st.value & 0o170000) === 0o120000
 }
 
 /** The real directory holding the contract; its own text when it does not resolve. */
-const sourceHere = (contractPath: string): string => realpathSync(dirname(contractPath)) ?? dirname(contractPath)
+const sourceHere = (contractPath: string): string => realpathSync(dirname(contractPath)).unwrapOr(dirname(contractPath))
 
 /** `path` relative to directory `dir` when it is strictly below it, else null. */
 const sourceBelow = (dir: string, path: string): string | null => {
@@ -149,13 +151,13 @@ const sourceReadable = (path: string, exts: string[]): boolean => {
 }
 
 /**
- * Whether an RFC beside the contract and one in its ../rfcs are two files,
- * not the one directory reached twice (a contract inside rfcs/ itself).
+ * Whether two places an RFC was found are two directories, not the one
+ * directory reached twice (a contract inside rfcs/ itself).
  */
-const sourceRfcShadows = (beside: string, sibling: string): boolean => {
-  const a = realpathSync(dirname(beside))
-  const b = realpathSync(dirname(sibling))
-  return a === null || b === null || a !== b
+const sourceRfcShadows = (a: string, b: string): boolean => {
+  const ra = realpathSync(dirname(a))
+  const rb = realpathSync(dirname(b))
+  return ra.isErr() || rb.isErr() || ra.value !== rb.value
 }
 
 /**
@@ -164,9 +166,9 @@ const sourceRfcShadows = (beside: string, sibling: string): boolean => {
  * reads (so an rfc<n>.xml with no XML reader falls back to the .txt),
  * preferring the one its recorded `file` names exactly, then one with that
  * file's name (an rfc<n>.xml added later must not displace the file the
- * contract was checked against). An RFC both beside the contract and in its
- * ../rfcs is refused: a file added beside `contracts/x.json` must not shadow
- * the copy in `rfcs/` that a reviewer reads as the RFC.
+ * contract was checked against). An RFC both beside the contract and in any
+ * rfcs/ it looks in is refused: a file added beside `contracts/x/y.json` must
+ * not shadow the copy in `rfcs/` that a reviewer reads as the RFC.
  *
  * @param decl the source
  * @param contractPath the contract's own path
@@ -174,7 +176,7 @@ const sourceRfcShadows = (beside: string, sibling: string): boolean => {
  * @param exts the extensions a reader is registered for, with their dots
  * @returns `Ok` with the path to read, or `Err` when a name is refused
  *   (sourceNameProblem), the RFC is on disk nowhere or both beside the
- *   contract and in ../rfcs, or it names nothing
+ *   contract and in an rfcs/, or it names nothing
  */
 export const sourceCandidate = (
   decl: SourceDecl,
@@ -203,20 +205,23 @@ export const sourceCandidate = (
     let named = ""
     let labelled = ""
     let beside = ""
-    let sibling = ""
+    let shadowed = ""
     const places = sourceRfcPlaces(decl.rfc, contractPath, root)
     for (let i = 0; i < places.length; i++) {
       const f = places[i]
       // The reader is chosen by the realpath (sourceReaderFor), so the filter is too.
-      const real = realpathSync(f)
-      if (!sourceReadable(real ?? f, exts) || !(sourceExists(f) || sourceIsLink(f))) {
+      const resolved = realpathSync(f)
+      const real: string | null = resolved.isOk() ? resolved.value : null
+      if (!sourceReadable(real !== null ? real : f, exts) || !(sourceExists(f) || sourceIsLink(f))) {
         continue
       }
-      // Places 0 and 1 are beside the contract, 2 and 3 its ../rfcs.
+      // Places 0 and 1 are beside the contract; every later one is an rfcs/
+      // (its ../rfcs, the root's, the current directory's), which a copy
+      // beside the contract would shadow.
       if (i < 2 && beside.length === 0) {
         beside = f
-      } else if (i >= 2 && i < 4 && sibling.length === 0) {
-        sibling = f
+      } else if (i >= 2 && beside.length > 0 && shadowed.length === 0 && sourceRfcShadows(beside, f)) {
+        shadowed = f
       }
       if (file !== null) {
         const label: string | null = real !== null ? sourceLabel(real, contractPath, root) : null
@@ -231,9 +236,9 @@ export const sourceCandidate = (
         first = f
       }
     }
-    if (beside.length > 0 && sibling.length > 0 && sourceRfcShadows(beside, sibling)) {
+    if (shadowed.length > 0) {
       return Err(
-        `rfc${decl.rfc} is both beside the contract, ${beside}, and in ../rfcs, ${sibling}: the copy beside the contract would shadow the other, so keep one`,
+        `rfc${decl.rfc} is both beside the contract, ${beside}, and in an rfcs/ directory, ${shadowed}: the copy beside the contract would shadow the other, so keep one`,
       )
     }
     if (labelled.length > 0) {
@@ -265,11 +270,11 @@ export const sourceRoots = (contractPath: string, root: string): string[] => {
   const out: string[] = [here]
   for (const r of [joinPath(here, ".."), joinPath(here, "../.."), root, "."]) {
     const real = realpathSync(r)
-    if (real === null) {
+    if (real.isErr()) {
       continue
     }
     for (const d of sourceSpecDirs()) {
-      const dir = joinPath(real, d)
+      const dir = joinPath(real.value, d)
       if (!sourceIsLink(dir) && out.indexOf(dir) < 0) {
         out.push(dir)
       }
@@ -324,8 +329,8 @@ export const sourceLabel = (real: string, contractPath: string, root: string): s
   const roots: string[] = []
   for (const r of [root, "."]) {
     const real = realpathSync(r)
-    if (real !== null && roots.indexOf(real) < 0) {
-      roots.push(real)
+    if (real.isOk() && roots.indexOf(real.value) < 0) {
+      roots.push(real.value)
     }
   }
   let d = here
@@ -386,14 +391,22 @@ const SOURCE_CHUNK: i32 = 65536
 /** Reads up to `want` bytes of `fd` from `at` into the start of `chunk`. */
 const sourceReadChunk = (fd: i32, chunk: u8[], want: i32, at: i64, name: string): Result<i32, string> => {
   if (want >= 0 && want <= chunk.length) {
-    return Ok(fileReadAt(fd, chunk, 0, want, at))
+    const got = fileReadAt(fd, chunk, 0, want, at)
+    if (got.isOk()) {
+      return Ok(got.value)
+    }
+    return Err(`cannot read ${name} (errno ${got.error})`)
   }
   return Err(`cannot read ${name}`)
 }
 
 /** Reads all of `fd`, at most SOURCE_MAX_BYTES; `name` names it in errors. */
 const sourceReadFd = (fd: i32, name: string): Result<u8[], string> => {
-  const size = fileSize(fd)
+  const sized = fileSize(fd)
+  if (sized.isErr()) {
+    return Err(`cannot read ${name} (errno ${sized.error})`)
+  }
+  const size = sized.value
   if (size > SOURCE_MAX_BYTES) {
     return Err(`${name} is ${size} bytes, more than a source may be (${SOURCE_MAX_BYTES})`)
   }
@@ -412,9 +425,6 @@ const sourceReadFd = (fd: i32, name: string): Result<u8[], string> => {
     const rest = toU32(buf.length) - got
     const want = toI32(rest < toU32(chunk.length) ? rest : toU32(chunk.length))
     const k = sourceReadChunk(fd, chunk, want, toI64(got), name).orReturn()
-    if (k < 0) {
-      return Err(`cannot read ${name} (errno ${-toI64(k)})`)
-    }
     if (k > 0 && k <= want) {
       more = true
       for (let j = 0; j < k && j < chunk.length; j++) {
@@ -452,36 +462,42 @@ export const sourceReadConfined = (
   root: string,
 ): Result<SourceRead, string> => {
   const shown = decl.path ?? candidate
-  const real = realpathSync(candidate)
-  if (real === null) {
+  const resolved = realpathSync(candidate)
+  if (resolved.isErr()) {
     return Err(`source ${decl.id}: ${shown}: no such file`)
   }
+  const real = resolved.value
   const before = sourcePathProblem(decl, shown, real, contractPath, root)
   if (before !== null) {
     return Err(before)
   }
-  const fd = fileOpen(real)
-  if (fd < 0) {
-    if (fd === -21) {
+  const fdr = fileOpen(real)
+  if (fdr.isErr()) {
+    if (fdr.error === 21) {
       return Err(`source ${decl.id}: ${shown}: a directory, not a file`)
     }
-    if (fd === -22) {
+    if (fdr.error === 22) {
       return Err(`source ${decl.id}: ${shown}: not a regular file`)
     }
-    return Err(`source ${decl.id}: cannot read ${shown} (errno ${-toI64(fd)})`)
+    return Err(`source ${decl.id}: cannot read ${shown} (errno ${fdr.error})`)
   }
-  const opened = realpathSync(`/proc/self/fd/${fd}`)
-  if (opened === null) {
-    fileClose(fd)
+  const fd = fdr.value
+  const openedR = realpathSync(`/proc/self/fd/${fd}`)
+  if (openedR.isErr()) {
+    closeQuietly(fd)
     return Err(`source ${decl.id}: cannot tell which file ${shown} opened`)
   }
+  const opened = openedR.value
   const after = sourcePathProblem(decl, shown, opened, contractPath, root)
   if (after !== null) {
-    fileClose(fd)
+    closeQuietly(fd)
     return Err(after)
   }
   const bytes = diagWrapError(sourceReadFd(fd, shown), `source ${decl.id}: `, "")
-  fileClose(fd)
+  const closed = fileClose(fd)
+  if (closed.isErr()) {
+    return Err(`source ${decl.id}: cannot close ${shown} (errno ${closed.error})`)
+  }
   if (bytes.isErr()) {
     return Err(bytes.error)
   }

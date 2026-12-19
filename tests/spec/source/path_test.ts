@@ -48,7 +48,7 @@ const pathTestNotSpec = (shown: string): string =>
 
 /** The refusal of rfc1 both beside the contract (`b`) and in ../rfcs (`s`), under `root`. */
 const pathTestShadow = (root: string, b: string, s: string): string =>
-  `rfc1 is both beside the contract, ${root}/contracts/${b}, and in ../rfcs, ${root}/contracts/../rfcs/${s}: the copy beside the contract would shadow the other, so keep one`
+  `rfc1 is both beside the contract, ${root}/contracts/${b}, and in an rfcs/ directory, ${root}/contracts/../rfcs/${s}: the copy beside the contract would shadow the other, so keep one`
 
 /** Where a source is read from, and every refusal of a file that is not spec text. */
 export const main = (): i32 => {
@@ -117,10 +117,10 @@ export const main = (): i32 => {
   writeFileSync(joinPath(root, "other/x.txt"), "not spec text").expect("the test cannot write its file")
   writeFileSync(joinPath(tmp, "secret.txt"), "outside").expect("the test cannot write its file")
   writeFileSync(joinPath(tmp, "elsewhere/rfc2.txt"), "elsewhere").expect("the test cannot write its file")
-  const real = realpathSync(root) ?? root
-  const realTmp = realpathSync(tmp) ?? tmp
+  const real = realpathSync(root).unwrapOr(root)
+  const realTmp = realpathSync(tmp).unwrapOr(tmp)
   // The tests run from the repository, whose rfcs/ is the fourth place.
-  const cwd = realpathSync(".") ?? "."
+  const cwd = realpathSync(".").unwrapOr(".")
 
   t.eqStr(
     "the roots",
@@ -145,10 +145,23 @@ export const main = (): i32 => {
     "rfcs/rfc4648.txt",
   )
 
-  // Only ../rfcs is shadowed: a copy beside the contract still comes before the root's.
+  // A copy beside the contract shadows the root's rfcs/ as it does ../rfcs.
   writeFileSync(joinPath(far, "rfc77.txt"), "beside").expect("the test cannot write its file")
   t.eqStr(
-    "an RFC beside the contract and at the root's rfcs/ is the one beside it",
+    "an RFC beside the contract and at the root's rfcs/ is refused",
+    pathTestErr(sourceCandidate(pathTestDecl(null, null, 77), joinPath(far, "c.json"), farRoot, pathTestBoth())),
+    `rfc77 is both beside the contract, ${far}/rfc77.txt, and in an rfcs/ directory, ${farRoot}/rfcs/rfc77.txt: the copy beside the contract would shadow the other, so keep one`,
+  )
+  writeFileSync(joinPath(far, "rfc4648.txt"), "beside").expect("the test cannot write its file")
+  t.eqStr(
+    "an RFC beside the contract and only in the current directory's rfcs/ is refused",
+    pathTestErr(sourceCandidate(pathTestDecl(null, null, 4648), joinPath(far, "c.json"), farRoot, pathTestBoth())),
+    `rfc4648 is both beside the contract, ${far}/rfc4648.txt, and in an rfcs/ directory, rfcs/rfc4648.txt: the copy beside the contract would shadow the other, so keep one`,
+  )
+  t.ok("rm the copy beside", pathTestRun(["rm", joinPath(far, "rfc4648.txt")]))
+  t.ok("rm the root's copy", pathTestRun(["rm", joinPath(farRoot, "rfcs/rfc77.txt")]))
+  t.eqStr(
+    "an RFC beside the contract alone is the one beside it",
     sourceCandidate(pathTestDecl(null, null, 77), joinPath(far, "c.json"), farRoot, pathTestBoth()).expect("ok"),
     `${far}/rfc77.txt`,
   )

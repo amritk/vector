@@ -10,7 +10,7 @@ or, for an RFC given by number, by looking for rfc&lt;n&gt;.xml then rfc&lt;n&gt
 beside the contract, in ../rfcs, in the root's rfcs/, then in the current
 directory's rfcs/. The root is where vector is installed
 (sourceInstallRoot); the order is the same for every command. An RFC found
-both beside the contract and in its ../rfcs is refused, so a file dropped
+both beside the contract and in any of those rfcs/ is refused, so a file dropped
 beside a contract cannot stand in for the RFC a reviewer reads. Its `file` does
 not locate it: it records which file was read (sourceLabel), and a check
 refuses a contract whose `file` names another.
@@ -183,9 +183,9 @@ contract, else the first of sourceRfcPlaces that exists and that a reader
 reads (so an rfc&lt;n&gt;.xml with no XML reader falls back to the .txt),
 preferring the one its recorded `file` names exactly, then one with that
 file's name (an rfc&lt;n&gt;.xml added later must not displace the file the
-contract was checked against). An RFC both beside the contract and in its
-../rfcs is refused: a file added beside `contracts/x.json` must not shadow
-the copy in `rfcs/` that a reviewer reads as the RFC.
+contract was checked against). An RFC both beside the contract and in any
+rfcs/ it looks in is refused: a file added beside `contracts/x/y.json` must
+not shadow the copy in `rfcs/` that a reviewer reads as the RFC.
 
 ```ts
 function sourceCandidate(
@@ -224,7 +224,7 @@ the extensions a reader is registered for, with their dots
 
 `Ok` with the path to read, or `Err` when a name is refused
   (sourceNameProblem), the RFC is on disk nowhere or both beside the
-  contract and in ../rfcs, or it names nothing
+  contract and in an rfcs/, or it names nothing
 
 </scalar-field>
 

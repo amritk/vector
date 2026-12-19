@@ -3,7 +3,7 @@
  Status: INVALID
 
  Gate failures
-  ✘ fidelity sources: rfc5869 is both beside the contract, tests/fixtures/rfc-shadow/contracts/rfc5869.txt, and in ../rfcs, tests/fixtures/rfc-shadow/contracts/../rfcs/rfc5869.txt: the copy beside the contract would shadow the other, so keep one, so nothing citing it can be checked
+  ✘ fidelity sources: rfc5869 is both beside the contract, tests/fixtures/rfc-shadow/contracts/rfc5869.txt, and in an rfcs/ directory, tests/fixtures/rfc-shadow/contracts/../rfcs/rfc5869.txt: the copy beside the contract would shadow the other, so keep one, so nothing citing it can be checked
 
  Requirements
   ○ R-EXTRACT  §2.2 DEFINITION  "PRK = HMAC-Hash(salt, IKM)"
