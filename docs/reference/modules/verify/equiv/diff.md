@@ -728,6 +728,15 @@ the value check
 
 </scalar-field>
 
+#### MatchedFunctionDiff.branchesUncovered
+
+Why `branchSeeds` misses a side of some condition either body decides
+on, or `""` when it covers each side of every one.
+
+```ts
+branchesUncovered: string
+```
+
 #### MatchedFunctionDiff.branchSeeds
 
 Inputs both versions accept on each side of each condition either body
@@ -1038,6 +1047,16 @@ The pairs equal over the reals but not in float64.
 
 ```ts
 float64Deltas: Float64Diff[]
+```
+
+#### ProgramDiffReport.float64Uncovered
+
+The pairs equal over the reals where no float64 difference was found, but
+no witness reached a side of some condition either body decides on: a
+branch only a narrow input takes may never have run, so UNDECIDED.
+
+```ts
+float64Uncovered: string[]
 ```
 
 #### ProgramDiffReport.float64Unsampled

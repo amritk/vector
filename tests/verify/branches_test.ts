@@ -4,6 +4,7 @@
 // float64-only change behind it passes both `verify` and `diff`.
 
 import { Suite } from "nish/testing"
+import { QueryAnswer } from "../../src/core/smt"
 import { runZ3 } from "../../src/core/z3"
 import { findFloat64Delta } from "../../src/verify/emit/float64"
 import { emitDiffBranches, pairFunctions } from "../../src/verify/equiv/diff"
@@ -191,6 +192,37 @@ export const main = (): i32 => {
     }
   }
 
+  // The cap: a function deciding on SMT_BRANCH_MAX conditions is covered;
+  // one more leaves a branch with no witness, which uncovered names.
+  for (const extra of [0, 1]) {
+    let chain = x
+    for (let i = 0; i < SMT_BRANCH_MAX + extra; i++) {
+      chain = bIte(bBin(">", x, bNum(`${i}`)), bNum(`${i}`), chain)
+    }
+    const c = new BCase("branches")
+    c.fn("f", 1, ["x:Real"], "Real", bNone(), [bBin("==", bVar("result"), bVar("result"))], chain)
+    const what = `${SMT_BRANCH_MAX + extra} conditions`
+    const cq = branchesQueries(t, what, c)
+    const cran = runZ3(cq.text(), toI32(cq.owners.length))
+    if (cran.isErr()) {
+      t.fail(`${what}: runZ3`, cran.error)
+      continue
+    }
+    const why = cq.uncovered(cran.value.answers, 0)
+    if (extra === 0) {
+      t.eqStr(`${what}: every side has a witness`, why, "")
+    } else {
+      t.ok(`${what}: uncovered names the cap`, why.indexOf(`more than ${SMT_BRANCH_MAX} conditions`) >= 0)
+    }
+    t.eqStr(`${what}: uncovered is empty for a function the program lacks`, cq.uncovered(cran.value.answers, 1), "")
+  }
+  const unanswered = branchesQueries(t, "unanswered", branchesBackdoor(true))
+  const noAnswers: QueryAnswer[] = []
+  t.ok(
+    "uncovered names a condition z3 did not answer",
+    unanswered.uncovered(noAnswers, 0).indexOf("it answered no answer") >= 0,
+  )
+
   // verify: the seeds reach the branch, and the float64 gate then finds it.
   const backdoor = branchesProgram(t, "backdoor", branchesBackdoor(true))
   const honest = branchesProgram(t, "honest", branchesBackdoor(false))
@@ -211,6 +243,7 @@ export const main = (): i32 => {
     }
   }
   t.ok("a seed takes the backdoor's branch", reached)
+  t.eqStr("the backdoor's one condition is covered", q.uncovered(ran.value.answers, 0), "")
   t.eqI32("no seed for a function the program lacks", toI32(q.seeds(ran.value.answers, 1).length), 0)
   const report = solveProgram(backdoor)
   if (report.isErr()) {
@@ -220,6 +253,10 @@ export const main = (): i32 => {
   t.ok(
     "solveProgram keeps the seeds",
     report.value.functions.length > 0 && report.value.functions[0].branchSeeds.length >= 2,
+  )
+  t.ok(
+    "solveProgram leaves a covered function's branchesUncovered empty",
+    report.value.functions.length > 0 && report.value.functions[0].branchesUncovered === "",
   )
 
   // diff: unseeded sampling misses the backdoor; seeded, it is a delta.

@@ -1,0 +1,13 @@
+── VECTOR DIFF ─────────────────────────────────────────
+ old: payout   new: payout
+ Solver: Z3 4.16.0 (native)
+ Status: UNDECIDED
+
+ ? payout(amount: Real, account: Int): Real — equal over the reals, but UNDECIDED in float64
+     float64: not run on every branch, because it decides on more than 16 conditions (or the program on more than 100), more than vector finds a witness for
+
+ No difference was found, but equivalence was not proven.
+ - A branch was not run in float64; split the function, or state its
+   conditions in linear arithmetic, and re-run.
+ (Proven over exact rationals, then compared on sampled float64 inputs;
+  assumes both versions pass vector verify.)

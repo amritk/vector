@@ -287,6 +287,8 @@ export const renderDashboard = (label: string, report: VerifyReport): string => 
       let text = ""
       if (c.kind === "unsampled") {
         text = `✘ ${c.fn} no float64 input satisfies requires (${c.pretty}) — emitted code unchecked`
+      } else if (c.kind === "uncovered") {
+        text = `✘ ${c.fn} not run on every branch in float64: ${c.pretty}`
       } else if (c.kind === "callee-guard") {
         text = `✘ ${c.fn} ${c.axiomId} throws in float64 at ${at}: guard ${c.pretty}`
       } else if (c.kind === "vector-bug") {

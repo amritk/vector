@@ -508,6 +508,11 @@ export class MatchedFunctionDiff {
    * shared domain's model.
    */
   branchSeeds: string[][]
+  /**
+   * Why `branchSeeds` misses a side of some condition either body decides
+   * on, or `""` when it covers each side of every one.
+   */
+  branchesUncovered: string
   /** All three checks came back unsat. */
   equivalent: boolean
   /** Requires clauses only the new version has, in math style. */
@@ -537,6 +542,7 @@ export class MatchedFunctionDiff {
     this.valueDiff = value
     this.sharedDomain = new DiffCheck(CHECK_UNKNOWN)
     this.branchSeeds = []
+    this.branchesUncovered = ""
     this.equivalent = narrowed.status === CHECK_NONE && widened.status === CHECK_NONE && value.status === CHECK_NONE
     this.requiresAdded = []
     this.requiresRemoved = []
@@ -781,6 +787,12 @@ export class ProgramDiffReport {
    * float64 input in that domain was compared: not proven, so UNDECIDED.
    */
   float64Unsampled: string[]
+  /**
+   * The pairs equal over the reals where no float64 difference was found, but
+   * no witness reached a side of some condition either body decides on: a
+   * branch only a narrow input takes may never have run, so UNDECIDED.
+   */
+  float64Uncovered: string[]
 
   /**
    * Makes an empty report.
@@ -798,6 +810,7 @@ export class ProgramDiffReport {
     this.signatureChanged = []
     this.float64Deltas = []
     this.float64Unsampled = []
+    this.float64Uncovered = []
   }
 }
 
@@ -919,8 +932,11 @@ export const diffPrograms = (
       }
       for (const i of which) {
         // which holds indices of matched alone, so the bound never decides.
+        const seeds = branches.seeds(ran.value.answers, i)
+        const uncovered = branches.uncovered(ran.value.answers, i)
         if (i >= 0 && i < toI32(report.matched.length)) {
-          report.matched[i].branchSeeds = branches.seeds(ran.value.answers, i)
+          report.matched[i].branchSeeds = seeds
+          report.matched[i].branchesUncovered = uncovered
         }
       }
     }
@@ -987,6 +1003,8 @@ export const diffDecide = (
       // no input both versions accept was run. Only an empty shared domain
       // (unsat) makes zero comparisons vacuous.
       report.float64Unsampled.push(m.name)
+    } else if (m.branchesUncovered !== "") {
+      report.float64Uncovered.push(m.name)
     }
   }
   for (const f of pairing.added) {
@@ -1003,7 +1021,7 @@ export const diffDecide = (
     different = different || m.any(CHECK_WITNESS)
     unknown = unknown || m.any(CHECK_UNKNOWN)
   }
-  unknown = unknown || report.float64Unsampled.length > 0
+  unknown = unknown || report.float64Unsampled.length > 0 || report.float64Uncovered.length > 0
   let status = DIFF_EQUIVALENT
   if (mismatches > 0 || unpaired) {
     status = DIFF_MISMATCH
@@ -1055,6 +1073,9 @@ const diffMatchedLines = (lines: string[], report: ProgramDiffReport, m: Matched
   } else if (m.equivalent && unsampled) {
     lines.push(` ? ${m.signature} — equal over the reals, but UNDECIDED in float64`)
     lines.push("     float64: no sampled input reached the shared domain; nothing was compared")
+  } else if (m.equivalent && report.float64Uncovered.indexOf(m.name) >= 0) {
+    lines.push(` ? ${m.signature} — equal over the reals, but UNDECIDED in float64`)
+    lines.push(`     float64: not run on every branch, because ${m.branchesUncovered}`)
   } else if (diffVacuous(m)) {
     lines.push(` ✓ ${m.signature} — EQUIVALENT: no input satisfies both versions' requires`)
     lines.push("     float64: nothing to compare; this rests on both versions passing vector verify")
@@ -1146,7 +1167,11 @@ export const renderDiffSummary = (status: string, report: ProgramDiffReport): st
     if (report.float64Unsampled.length > 0) {
       lines.push(" - No float64 sample reached a shared domain; test inside it by hand.")
     }
-    if (solverUnknown || report.float64Unsampled.length === 0) {
+    if (report.float64Uncovered.length > 0) {
+      lines.push(" - A branch was not run in float64; split the function, or state its")
+      lines.push("   conditions in linear arithmetic, and re-run.")
+    }
+    if (solverUnknown || (report.float64Unsampled.length === 0 && report.float64Uncovered.length === 0)) {
       lines.push(" - The solver returned unknown; restate nonlinear bodies in linear")
       lines.push("   arithmetic and re-run.")
     }
@@ -1198,7 +1223,11 @@ export const diffPairStatus = (report: ProgramDiffReport, m: MatchedFunctionDiff
   if (m.any(CHECK_WITNESS) || diffFloat64Of(report, m.name) !== null) {
     return DIFF_DIFFERENT
   }
-  if (m.any(CHECK_UNKNOWN) || report.float64Unsampled.indexOf(m.name) >= 0) {
+  if (
+    m.any(CHECK_UNKNOWN) ||
+    report.float64Unsampled.indexOf(m.name) >= 0 ||
+    report.float64Uncovered.indexOf(m.name) >= 0
+  ) {
     return DIFF_UNDECIDED
   }
   return DIFF_EQUIVALENT
@@ -1275,6 +1304,7 @@ export const diffReportJson = (report: ProgramDiffReport): OutJson => {
     .put("signatureChanged", sigs)
     .put("float64Deltas", floats)
     .put("float64Unsampled", outJsonStrings(report.float64Unsampled))
+    .put("float64Uncovered", outJsonStrings(report.float64Uncovered))
 }
 
 /**

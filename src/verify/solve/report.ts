@@ -164,6 +164,11 @@ export class FnReport {
    * sampling starts besides `witness`.
    */
   branchSeeds: string[][]
+  /**
+   * Why `branchSeeds` misses a side of some condition the body decides on,
+   * or `""` when it covers each side of every one.
+   */
+  branchesUncovered: string
 
   /**
    * Makes an empty report for a function.
@@ -186,6 +191,7 @@ export class FnReport {
     this.vacuous = false
     this.witness = new Counterexample("?")
     this.branchSeeds = []
+    this.branchesUncovered = ""
   }
 }
 
@@ -193,7 +199,7 @@ export class FnReport {
 export class ConformanceIssue {
   /** The function. */
   fn: string
-  /** `postcondition`, `callee-guard`, `unsampled`, or `vector-bug` when the float64 check could not run (a bug in vector). */
+  /** `postcondition`, `callee-guard`, `unsampled`, `uncovered` when no witness reached a side of a condition, or `vector-bug` when the float64 check could not run (a bug in vector). */
   kind: string
   /** The clause's axiom, `(calls F)`, or `(requires)`. */
   axiomId: string
@@ -568,8 +574,10 @@ export const solveProgram = (program: Program): Result<VerifyReport, string> => 
           return Err(`z3 rejected the branch script: ${line}`)
         }
       }
-      for (let fi = 0; fi < toI32(report.functions.length); fi++) {
-        report.functions[fi].branchSeeds = branches.seeds(ran.answers, fi)
+      for (const fr of report.functions) {
+        const fi = toI32(report.functions.indexOf(fr))
+        fr.branchSeeds = branches.seeds(ran.answers, fi)
+        fr.branchesUncovered = branches.uncovered(ran.answers, fi)
       }
     }
   }

@@ -320,7 +320,8 @@ finish, since a callee guard tripped by rounding is a throw the proof said
 could not happen. Sampling starts at the solver's witness, then the pools,
 then a dense sweep around the function's constants. A function whose
 requires no float64 sample satisfied is reported too: the gate tested
-nothing there, so it fails closed. Call it only on a report the solver
+nothing there, so it fails closed; so is one with a side of a condition no
+witness reached (`branchesUncovered`). Call it only on a report the solver
 proved clean.
 
 ```ts

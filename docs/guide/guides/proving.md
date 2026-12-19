@@ -33,7 +33,7 @@ MISMATCH  z3's counterexample does not reach the hazard <fn> <hazard> when repla
 
 The dashboard's status is `MISMATCH`, its verdict counts the counterexamples that did not replay, and each is marked `✘ DOES NOT REPLAY (a bug in vector)`. `MISMATCH` exits 2 and `--emit` writes nothing.
 
-A proven function's emitted float64 code is then run on sampled inputs. They include an input z3 finds on each side of every comparison, `ite`, `min`, `max` and `abs` (up to 16 a function, each within a second), so a branch only a rare input takes is still run. If vector cannot run that check, because it meets an expression or input the typechecker refuses, that is `MISMATCH` too. The FEEDBACK block names it, and the dashboard marks it `✘ <fn> not conformance-checked, a bug in vector: <what>`:
+A proven function's emitted float64 code is then run on sampled inputs. They include an input z3 finds on each side of every comparison, `ite`, `min`, `max` and `abs` (up to 16 a function, each within a second), so a branch only a rare input takes is still run. A function with more conditions than that, or one side of a condition z3 finds no input for in time, is refused (`REFUTED`, `✘ <fn> not run on every branch in float64: <why>`), and `diff` reports it `UNDECIDED` (`float64Uncovered` in its JSON): an unsampled branch could hide anything. If vector cannot run that check, because it meets an expression or input the typechecker refuses, that is `MISMATCH` too. The FEEDBACK block names it, and the dashboard marks it `✘ <fn> not conformance-checked, a bug in vector: <what>`:
 
 ```text
 MISMATCH  vector could not run the float64 check of <fn> (<what>): this is a bug in vector, not in your program — please report it

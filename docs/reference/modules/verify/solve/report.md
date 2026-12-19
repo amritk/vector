@@ -338,6 +338,15 @@ The body in math style.
 bodyPretty: string
 ```
 
+#### FnReport.branchesUncovered
+
+Why `branchSeeds` misses a side of some condition the body decides on,
+or `""` when it covers each side of every one.
+
+```ts
+branchesUncovered: string
+```
+
 #### FnReport.branchSeeds
 
 Inputs inside the requires on each side of each condition the body
@@ -506,7 +515,7 @@ input: Counterexample
 
 #### ConformanceIssue.kind
 
-`postcondition`, `callee-guard`, `unsampled`, or `vector-bug` when the float64 check could not run (a bug in vector).
+`postcondition`, `callee-guard`, `unsampled`, `uncovered` when no witness reached a side of a condition, or `vector-bug` when the float64 check could not run (a bug in vector).
 
 ```ts
 kind: string

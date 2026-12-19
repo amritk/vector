@@ -612,6 +612,14 @@ Makes an empty set of queries.
 new SmtBranchQueries(): SmtBranchQueries
 ```
 
+#### SmtBranchQueries.capped
+
+The owners some of whose conditions got no queries, past a cap.
+
+```ts
+capped: i32[]
+```
+
 #### SmtBranchQueries.lines
 
 The script's lines after the preamble.
@@ -728,6 +736,35 @@ text(): string
 <scalar-field name="returns" type="string">
 
 the SMT-LIB2 text
+
+</scalar-field>
+
+#### SmtBranchQueries.uncovered
+
+Why one owner's witnesses do not cover each side of every condition its
+body decides on: a cap left conditions unqueried, or z3 answered neither
+sat nor unsat for a side. An unsat side is one no input inside the
+requires takes, so it needs no witness.
+
+```ts
+uncovered(answers: QueryAnswer[], owner: i32): string
+```
+
+<scalar-field name="answers" type="QueryAnswer[]" required>
+
+z3's answers, one per query in order
+
+</scalar-field>
+
+<scalar-field name="owner" type="i32" required>
+
+the owner given to `add`
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the reason, or `""` when every side is covered
 
 </scalar-field>
 

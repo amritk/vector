@@ -1,0 +1,1 @@
+vector verify tests/cli/verify-branch-capped/spec.json tests/cli/verify-branch-capped/program.json

@@ -113,8 +113,8 @@ regeneration behavior-preserving:
 - **`UNDECIDED`** → equivalence wasn't proven: z3 answered unknown (usually
   nonlinear arithmetic; restate the bodies linearly and re-run), or a pair is
   equal over the reals but no float64 input in the shared domain could be run
-  (`float64Unsampled` in the JSON; the domain is too thin for any double, so
-  test inside it by hand). Do not report it as equivalent. Each entry of
+  (`float64Unsampled`; test inside it by hand) or a branch went unsampled
+  (`float64Uncovered`). Do not report it as equivalent. Each entry of
   `matched` in the JSON carries its own `status`, with float64 folded in;
   `equivalentOverReals` is the rational result alone.
 

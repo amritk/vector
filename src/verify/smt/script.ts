@@ -408,12 +408,15 @@ export class SmtBranchQueries {
   owners: i32[]
   /** Each query's input constants, by parameter position. */
   vars: string[][]
+  /** The owners some of whose conditions got no queries, past a cap. */
+  capped: i32[]
 
   /** Makes an empty set of queries. */
   constructor() {
     this.lines = []
     this.owners = []
     this.vars = []
+    this.capped = []
   }
 
   /**
@@ -445,12 +448,15 @@ export class SmtBranchQueries {
     }
     const seen: string[] = []
     for (const b of branches) {
-      if (seen.length >= SMT_BRANCH_MAX || toI32(this.owners.length) >= SMT_BRANCH_QUERIES_MAX - 1) {
-        return
-      }
       const key = `${b.path.join(" ")} |- ${b.term}`
       if (b.term === "true" || b.term === "false" || seen.indexOf(key) >= 0) {
         continue
+      }
+      // A condition past a cap gets no witness, so a side only a narrow input
+      // takes may never run in float64: the owner is marked, never passed.
+      if (seen.length >= SMT_BRANCH_MAX || toI32(this.owners.length) >= SMT_BRANCH_QUERIES_MAX - 1) {
+        this.capped.push(owner)
+        return
       }
       seen.push(key)
       for (const side of [b.term, `(not ${b.term})`]) {
@@ -471,6 +477,32 @@ export class SmtBranchQueries {
         this.vars.push(vars)
       }
     }
+  }
+
+  /**
+   * Why one owner's witnesses do not cover each side of every condition its
+   * body decides on: a cap left conditions unqueried, or z3 answered neither
+   * sat nor unsat for a side. An unsat side is one no input inside the
+   * requires takes, so it needs no witness.
+   *
+   * @param answers z3's answers, one per query in order
+   * @param owner the owner given to `add`
+   * @returns the reason, or `""` when every side is covered
+   */
+  uncovered(answers: QueryAnswer[], owner: i32): string {
+    if (this.capped.indexOf(owner) >= 0) {
+      return `it decides on more than ${SMT_BRANCH_MAX} conditions (or the program on more than ${SMT_BRANCH_QUERIES_MAX / 2}), more than vector finds a witness for`
+    }
+    for (let i = 0; i < toI32(this.owners.length); i++) {
+      if (this.owners[i] !== owner) {
+        continue
+      }
+      const got = i < toI32(answers.length) ? answers[i].result : "no answer"
+      if (got !== "sat" && got !== "unsat") {
+        return `z3 found no input on one side of a condition it decides on within ${SMT_BRANCH_TIMEOUT_MS} ms (it answered ${got})`
+      }
+    }
+    return ""
   }
 
   /**
