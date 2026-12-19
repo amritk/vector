@@ -65,9 +65,9 @@ export const readJsonFile = (doc: JsonDocument, path: string): Result<JsonValue,
  */
 export const writeJsonFile = (doc: JsonDocument, v: JsonValue, path: string): Result<boolean, string> => {
   const text = `${doc.stringify(v)}\n`
-  const written = writeFileSyncMode(path, text, 0o644)
-  if (written < 0) {
-    return Err(`${path}: cannot write file (errno ${-toI64(written)})`)
+  const written = writeFileSync(path, text, 0o644)
+  if (written.isErr()) {
+    return Err(`${path}: cannot write file (errno ${written.error})`)
   }
   return Ok(true)
 }

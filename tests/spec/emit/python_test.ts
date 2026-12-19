@@ -163,7 +163,7 @@ const pyLive = (t: Suite, c: Contract): void => {
   for (const harness of ["standalone", "pytest"]) {
     const p = pyEmitForms(c, dir, harness)
     const file = joinPath(dir, `forms_${harness}_test.py`)
-    t.ok(`the ${harness} test is written`, p !== "" && writeFileSyncMode(file, p, 0o600) >= 0)
+    t.ok(`the ${harness} test is written`, p !== "" && writeFileSync(file, p, 0o600).isOk())
     const ran = runTestCommand(c, [runPython(), "-B", file], 60000)
     t.ok(`the ${harness} test ran`, ran.isOk())
     if (ran.isOk()) {

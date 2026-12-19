@@ -27,7 +27,7 @@ import { FnUnit, Program } from "../lang/ast"
 import { typecheckProgram } from "../lang/check"
 import { prettyMath } from "../lang/pretty"
 import { readProgram } from "../lang/read"
-import { SmtEmitter, SmtScope, smtPreamble } from "../smt/script"
+import { SmtBranchQueries, SmtEmitter, SmtScope, smtPreamble } from "../smt/script"
 import {
   REPLAY_MISMATCH,
   REPLAY_NARROWED,
@@ -345,6 +345,69 @@ export const emitDiffScript = (pairs: FunctionPair[], oldProgram: Program, newPr
   return new DiffScript(`${smtPreamble()}${lines.join("\n")}\n`, queries)
 }
 
+/**
+ * Builds the branch queries of the chosen pairs: under both versions'
+ * requires, an input on each side of each condition either body decides on,
+ * owned by the pair's index. They seed the float64 comparison, since a branch
+ * only a narrow input takes is one random samples never reach.
+ *
+ * @param pairs the pairs
+ * @param oldProgram the program before, typechecked
+ * @param newProgram the program after, typechecked
+ * @param which the indices of the pairs to query, such as those equal over the reals
+ * @returns the queries
+ */
+export const emitDiffBranches = (
+  pairs: FunctionPair[],
+  oldProgram: Program,
+  newProgram: Program,
+  which: i32[],
+): SmtBranchQueries => {
+  const out = new SmtBranchQueries()
+  for (const idx of which) {
+    if (idx < 0 || idx >= toI32(pairs.length)) {
+      continue
+    }
+    const oldFn = pairs[idx].oldFn
+    const newFn = pairs[idx].newFn
+    if (oldFn.params.length < newFn.params.length) {
+      continue
+    }
+    const emitOld = new SmtEmitter(oldProgram, false)
+    const emitNew = new SmtEmitter(newProgram, false)
+    const oldScope = new SmtScope()
+    const newScope = new SmtScope()
+    const vars: string[] = []
+    for (let i = 0; i < toI32(newFn.params.length) && i < toI32(oldFn.params.length); i++) {
+      const p = newFn.params[i]
+      const oldName = oldFn.params[i].name
+      const v = `b${idx}x${i}_${p.name}`
+      vars.push(v)
+      out.declare(v, p.ty)
+      oldScope.bind(oldName, v)
+      newScope.bind(p.name, v)
+    }
+    const noPath: string[] = []
+    const pre: string[] = []
+    for (const c of oldFn.requires) {
+      pre.push(emitOld.term(c.expr, oldScope, noPath))
+    }
+    for (const c of newFn.requires) {
+      pre.push(emitNew.term(c.expr, newScope, noPath))
+    }
+    emitOld.branches = []
+    emitNew.branches = []
+    emitOld.term(oldFn.body, oldScope, noPath)
+    emitNew.term(newFn.body, newScope, noPath)
+    const branches = emitNew.branches
+    for (const b of emitOld.branches) {
+      branches.push(b)
+    }
+    out.add(idx, vars, pre, branches)
+  }
+  return out
+}
+
 /** One of the three checks on a pair. */
 export class DiffCheck {
   /** `CHECK_NONE`, `CHECK_WITNESS` or `CHECK_UNKNOWN`. */
@@ -439,6 +502,17 @@ export class MatchedFunctionDiff {
   valueDiff: DiffCheck
   /** An input both versions accept, or none when their shared domain is empty. */
   sharedDomain: DiffCheck
+  /**
+   * Inputs both versions accept on each side of each condition either body
+   * decides on, values by parameter position: float64 seeds besides the
+   * shared domain's model.
+   */
+  branchSeeds: string[][]
+  /**
+   * Why `branchSeeds` misses a side of some condition either body decides
+   * on, or `""` when it covers each side of every one.
+   */
+  branchesUncovered: string
   /** All three checks came back unsat. */
   equivalent: boolean
   /** Requires clauses only the new version has, in math style. */
@@ -467,6 +541,8 @@ export class MatchedFunctionDiff {
     this.domainWidened = widened
     this.valueDiff = value
     this.sharedDomain = new DiffCheck(CHECK_UNKNOWN)
+    this.branchSeeds = []
+    this.branchesUncovered = ""
     this.equivalent = narrowed.status === CHECK_NONE && widened.status === CHECK_NONE && value.status === CHECK_NONE
     this.requiresAdded = []
     this.requiresRemoved = []
@@ -711,6 +787,12 @@ export class ProgramDiffReport {
    * float64 input in that domain was compared: not proven, so UNDECIDED.
    */
   float64Unsampled: string[]
+  /**
+   * The pairs equal over the reals where no float64 difference was found, but
+   * no witness reached a side of some condition either body decides on: a
+   * branch only a narrow input takes may never have run, so UNDECIDED.
+   */
+  float64Uncovered: string[]
 
   /**
    * Makes an empty report.
@@ -728,6 +810,7 @@ export class ProgramDiffReport {
     this.signatureChanged = []
     this.float64Deltas = []
     this.float64Unsampled = []
+    this.float64Uncovered = []
   }
 }
 
@@ -830,6 +913,33 @@ export const diffPrograms = (
     }
     report.matched = matched.value
     report.solver = solverLabel()
+    const which: i32[] = []
+    for (let i = 0; i < toI32(report.matched.length); i++) {
+      if (report.matched[i].equivalent && report.matched[i].sharedDomain.status !== CHECK_NONE) {
+        which.push(i)
+      }
+    }
+    const branches = emitDiffBranches(pairing.comparable, oldProgram, newProgram, which)
+    if (branches.owners.length > 0) {
+      const ran = runZ3(branches.text(), toI32(branches.owners.length))
+      if (ran.isErr()) {
+        return diffError(ran.error)
+      }
+      for (const line of ran.value.errors) {
+        if (!solveIsModelRefusal(line)) {
+          return diffError(`z3 rejected the branch script: ${line}`)
+        }
+      }
+      for (const i of which) {
+        // which holds indices of matched alone, so the bound never decides.
+        const seeds = branches.seeds(ran.value.answers, i)
+        const uncovered = branches.uncovered(ran.value.answers, i)
+        if (i >= 0 && i < toI32(report.matched.length)) {
+          report.matched[i].branchSeeds = seeds
+          report.matched[i].branchesUncovered = uncovered
+        }
+      }
+    }
   }
   return diffDecide(oldProgram, newProgram, pairing, report)
 }
@@ -881,7 +991,11 @@ export const diffDecide = (
         seed.push("")
       }
     }
-    const delta = findFloat64Delta(oldProgram, pair.oldFn, newProgram, pair.newFn, seed)
+    const seeds: string[][] = [seed]
+    for (const b of m.branchSeeds) {
+      seeds.push(b)
+    }
+    const delta = findFloat64Delta(oldProgram, pair.oldFn, newProgram, pair.newFn, seeds)
     if (delta.found) {
       report.float64Deltas.push(new Float64Diff(m.name, delta))
     } else if (delta.compared === 0 && domain.status !== CHECK_NONE) {
@@ -889,6 +1003,8 @@ export const diffDecide = (
       // no input both versions accept was run. Only an empty shared domain
       // (unsat) makes zero comparisons vacuous.
       report.float64Unsampled.push(m.name)
+    } else if (m.branchesUncovered !== "") {
+      report.float64Uncovered.push(m.name)
     }
   }
   for (const f of pairing.added) {
@@ -905,7 +1021,7 @@ export const diffDecide = (
     different = different || m.any(CHECK_WITNESS)
     unknown = unknown || m.any(CHECK_UNKNOWN)
   }
-  unknown = unknown || report.float64Unsampled.length > 0
+  unknown = unknown || report.float64Unsampled.length > 0 || report.float64Uncovered.length > 0
   let status = DIFF_EQUIVALENT
   if (mismatches > 0 || unpaired) {
     status = DIFF_MISMATCH
@@ -957,11 +1073,14 @@ const diffMatchedLines = (lines: string[], report: ProgramDiffReport, m: Matched
   } else if (m.equivalent && unsampled) {
     lines.push(` ? ${m.signature} — equal over the reals, but UNDECIDED in float64`)
     lines.push("     float64: no sampled input reached the shared domain; nothing was compared")
+  } else if (m.equivalent && report.float64Uncovered.indexOf(m.name) >= 0) {
+    lines.push(` ? ${m.signature} — equal over the reals, but UNDECIDED in float64`)
+    lines.push(`     float64: not run on every branch, because ${m.branchesUncovered}`)
   } else if (diffVacuous(m)) {
     lines.push(` ✓ ${m.signature} — EQUIVALENT: no input satisfies both versions' requires`)
     lines.push("     float64: nothing to compare; this rests on both versions passing vector verify")
   } else if (m.equivalent) {
-    lines.push(` ✓ ${m.signature} — EQUIVALENT for all inputs`)
+    lines.push(` ✓ ${m.signature} — EQUIVALENT over the reals; float64 agreed on every sample`)
   } else if (m.any(CHECK_WITNESS)) {
     lines.push(` ✘ ${m.signature} — BEHAVIOR DIFFERS`)
   } else {
@@ -1048,7 +1167,11 @@ export const renderDiffSummary = (status: string, report: ProgramDiffReport): st
     if (report.float64Unsampled.length > 0) {
       lines.push(" - No float64 sample reached a shared domain; test inside it by hand.")
     }
-    if (solverUnknown || report.float64Unsampled.length === 0) {
+    if (report.float64Uncovered.length > 0) {
+      lines.push(" - A branch was not run in float64; split the function or the contract,")
+      lines.push("   or state its conditions in linear arithmetic, and re-run.")
+    }
+    if (solverUnknown || (report.float64Unsampled.length === 0 && report.float64Uncovered.length === 0)) {
       lines.push(" - The solver returned unknown; restate nonlinear bodies in linear")
       lines.push("   arithmetic and re-run.")
     }
@@ -1100,7 +1223,11 @@ export const diffPairStatus = (report: ProgramDiffReport, m: MatchedFunctionDiff
   if (m.any(CHECK_WITNESS) || diffFloat64Of(report, m.name) !== null) {
     return DIFF_DIFFERENT
   }
-  if (m.any(CHECK_UNKNOWN) || report.float64Unsampled.indexOf(m.name) >= 0) {
+  if (
+    m.any(CHECK_UNKNOWN) ||
+    report.float64Unsampled.indexOf(m.name) >= 0 ||
+    report.float64Uncovered.indexOf(m.name) >= 0
+  ) {
     return DIFF_UNDECIDED
   }
   return DIFF_EQUIVALENT
@@ -1177,6 +1304,7 @@ export const diffReportJson = (report: ProgramDiffReport): OutJson => {
     .put("signatureChanged", sigs)
     .put("float64Deltas", floats)
     .put("float64Unsampled", outJsonStrings(report.float64Unsampled))
+    .put("float64Uncovered", outJsonStrings(report.float64Uncovered))
 }
 
 /**

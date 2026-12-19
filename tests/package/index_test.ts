@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { splitLines, trim, trimEnd } from "nish/text"
-import { joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../src/core/fs"
+import { joinPath, makeTempDir, mkdirAll, readTextOrNull, realpathOrNull } from "../../src/core/fs"
 import { runProcess } from "../../src/core/process"
 import { VECTOR_VERSION, vectorAgentsDoc, vectorDiffJson, vectorRun, vectorVerifyJson } from "../../src/index"
 
@@ -52,13 +52,13 @@ const indexAgentsDocCases = (t: Suite): void => {
  * no docs/.
  */
 const indexAgentsDocBinary = (t: Suite): void => {
-  const root = realpathSync(".")
+  const root = realpathOrNull(".")
   const made = makeTempDir("vector-agents-bin-")
   if (made.isErr()) {
     t.fail("agents doc: binary", made.error)
     return
   }
-  const bare = realpathSync(made.value) ?? made.value
+  const bare = realpathSync(made.value).unwrapOr(made.value)
   if (root === null) {
     const dropped = runProcess(["rm", "-rf", bare], "", 10000)
     t.ok("agents doc: binary: clean up without a checkout", dropped.isOk() && dropped.value.status === 0)

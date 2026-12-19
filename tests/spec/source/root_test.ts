@@ -6,7 +6,7 @@
  */
 
 import { Suite } from "nish/testing"
-import { joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../../src/core/fs"
+import { joinPath, makeTempDir, mkdirAll, readTextOrNull, realpathOrNull } from "../../../src/core/fs"
 import { runProcess } from "../../../src/core/process"
 import { sourceInstallRoot, sourceRootOf } from "../../../src/spec/source/path"
 
@@ -28,9 +28,9 @@ export const main = (): i32 => {
   t.eqStr(
     "the running binary's root is sourceRootOf its own path",
     sourceInstallRoot(),
-    sourceRootOf(realpathSync("/proc/self/exe") ?? realpathSync(process.argv[0])),
+    sourceRootOf(realpathOrNull("/proc/self/exe") ?? realpathOrNull(process.argv[0])),
   )
-  const vector = realpathSync("dist/vector")
+  const vector = realpathOrNull("dist/vector")
   const dir = makeTempDir("vector-root-test-")
   if (vector === null) {
     t.fail("dist/vector", "no dist/vector: run npm run build")
@@ -44,7 +44,7 @@ export const main = (): i32 => {
   t.ok("the contract is read", text !== null)
   t.ok("contracts/ is made", mkdirAll(joinPath(dir.value, "contracts"), 0o755).isOk())
   writeFileSync(joinPath(dir.value, ROOT_TEST_CONTRACT), text ?? "").expect("the test cannot write its file")
-  t.ok("no rfcs/ in the directory", realpathSync(joinPath(dir.value, "rfcs")) === null)
+  t.ok("no rfcs/ in the directory", realpathSync(joinPath(dir.value, "rfcs")).isErr())
 
   t.eqStr("check finds it", rootTestRun(vector, dir.value, `spec check ${ROOT_TEST_CONTRACT} --format json`), "0 ")
   t.eqStr("emit finds it", rootTestRun(vector, dir.value, `spec emit ${ROOT_TEST_CONTRACT} -o main.ts`), "0 ")

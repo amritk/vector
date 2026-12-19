@@ -15,6 +15,7 @@
  * computes what z3 proved.
  */
 
+import { QueryAnswer } from "../../core/smt"
 import { VOCAB_JSON_SAFE_MAX } from "../../spec/contract/vocab"
 import {
   EXPR_BINOP,
@@ -186,6 +187,12 @@ export class SmtEmitter {
   ranges: SmtHazard[]
   /** Each expression it could not translate; empty for a typechecked program. */
   errors: string[]
+  /**
+   * Every condition the emitted code decides on, with the path it is decided
+   * under: each ite, min, max and abs, and each comparison. Collected whether
+   * or not `record` is on, for `smtBranchQueries`.
+   */
+  branches: SmtHazard[]
 
   /**
    * Makes an emitter over a program.
@@ -200,6 +207,7 @@ export class SmtEmitter {
     this.pres = []
     this.ranges = []
     this.errors = []
+    this.branches = []
   }
 
   /**
@@ -250,6 +258,7 @@ export class SmtEmitter {
         return `(- ${a})`
       }
       if (e.op === "abs") {
+        this.branches.push(new SmtHazard(smtCopy(path), `(>= ${a} (- ${a} ${a}))`, "", ""))
         return `(ite (>= ${a} (- ${a} ${a})) ${a} (- ${a}))`
       }
       if (e.op === "floor") {
@@ -264,12 +273,17 @@ export class SmtEmitter {
         this.divs.push(new SmtHazard(smtCopy(path), r, "", prettyMath(e)))
       }
       if (e.op === "min") {
+        this.branches.push(new SmtHazard(smtCopy(path), `(<= ${l} ${r})`, "", ""))
         return `(ite (<= ${l} ${r}) ${l} ${r})`
       }
       if (e.op === "max") {
+        this.branches.push(new SmtHazard(smtCopy(path), `(>= ${l} ${r})`, "", ""))
         return `(ite (>= ${l} ${r}) ${l} ${r})`
       }
       const t = `(${smtOperator(e.op)} ${l} ${r})`
+      if (smtIsComparison(e.op)) {
+        this.branches.push(new SmtHazard(smtCopy(path), t, "", ""))
+      }
       // min, max, neg and abs of safe integers are safe; these three may not be.
       if (this.record && e.ty === "Int" && (e.op === "+" || e.op === "-" || e.op === "*")) {
         this.ranges.push(new SmtHazard(smtCopy(path), t, "", prettyMath(e)))
@@ -278,6 +292,7 @@ export class SmtEmitter {
     }
     if (e.kind === EXPR_ITE) {
       const c = smtOperand(this, e, 0, scope, path)
+      this.branches.push(new SmtHazard(smtCopy(path), c, "", ""))
       const thenPath = smtCopy(path)
       thenPath.push(c)
       const elsePath = smtCopy(path)
@@ -313,6 +328,9 @@ export class SmtEmitter {
     return this.untranslatable(`unknown expression kind ${e.kind}`)
   }
 }
+
+const smtIsComparison = (op: string): boolean =>
+  op === "==" || op === "!=" || op === "<" || op === "<=" || op === ">" || op === ">="
 
 // Translates operand `k` of `e`. The parser gives each kind its operands, so
 // the missing-operand error is never reached in practice.
@@ -368,6 +386,199 @@ const smtOperator = (op: string): string => {
  */
 export const smtPreamble = (): string =>
   "(set-option :produce-models true)\n(set-option :timeout 55000)\n(set-logic ALL)\n"
+
+/** At most this many conditions of one function get witnesses, two queries each. */
+export const SMT_BRANCH_MAX: i32 = 16
+/** At most this many branch queries in one script, so a large program stays inside z3's wall-clock budget. */
+export const SMT_BRANCH_QUERIES_MAX: i32 = 200
+/** Each branch query's z3 timeout in milliseconds: a witness is a sampling start, not a proof. */
+export const SMT_BRANCH_TIMEOUT_MS: i32 = 1000
+
+/**
+ * The z3 queries that ask, for each condition a function's body decides on,
+ * for an input inside the requires on each side of it. Equal over the reals
+ * says nothing about float64, and a branch only a narrow input takes (`x ==
+ * 7777777`) is one random samples never reach: these witnesses are where the
+ * float64 sampling starts, so each side of every decision is run.
+ */
+export class SmtBranchQueries {
+  /** The script's lines after the preamble. */
+  lines: string[]
+  /** Each query's owner: the index the caller gave `add`. */
+  owners: i32[]
+  /** Each query's input constants, by parameter position. */
+  vars: string[][]
+  /** The owners some of whose conditions got no queries, past `SMT_BRANCH_MAX`. */
+  capped: i32[]
+  /** The owners some of whose conditions got no queries, past `SMT_BRANCH_QUERIES_MAX`. */
+  cappedProgram: i32[]
+
+  /** Makes an empty set of queries. */
+  constructor() {
+    this.lines = []
+    this.owners = []
+    this.vars = []
+    this.capped = []
+    this.cappedProgram = []
+  }
+
+  /**
+   * Declares an input constant, an Int one bounded to the safe integers as
+   * the emitted domain guard bounds it.
+   *
+   * @param name the constant
+   * @param ty its type: `Real`, `Int` or `Bool`
+   */
+  declare(name: string, ty: string): void {
+    this.lines.push(`(declare-const ${name} ${ty})`)
+    if (ty === "Int") {
+      this.lines.push(`(assert (<= (- ${VOCAB_JSON_SAFE_MAX}) ${name} ${VOCAB_JSON_SAFE_MAX}))`)
+    }
+  }
+
+  /**
+   * Adds two queries per distinct condition, one per side, each under the
+   * requires and the condition's own path.
+   *
+   * @param owner the index the seeds are read back by
+   * @param vars the declared input constants, by parameter position
+   * @param pre the requires every query assumes
+   * @param branches the conditions, as an emitter collected them
+   */
+  add(owner: i32, vars: string[], pre: string[], branches: SmtHazard[]): void {
+    if (vars.length === 0) {
+      return
+    }
+    const seen: string[] = []
+    for (const b of branches) {
+      const key = `${b.path.join(" ")} |- ${b.term}`
+      if (b.term === "true" || b.term === "false" || seen.indexOf(key) >= 0) {
+        continue
+      }
+      // A condition past a cap gets no witness, so a side only a narrow input
+      // takes may never run in float64: the owner is marked, never passed.
+      if (seen.length >= SMT_BRANCH_MAX) {
+        this.capped.push(owner)
+        return
+      }
+      if (toI32(this.owners.length) >= SMT_BRANCH_QUERIES_MAX - 1) {
+        this.cappedProgram.push(owner)
+        return
+      }
+      seen.push(key)
+      for (const side of [b.term, `(not ${b.term})`]) {
+        const qid = toI32(this.owners.length)
+        this.lines.push("(push 1)")
+        for (const t of pre) {
+          this.lines.push(`(assert ${t})`)
+        }
+        for (const t of b.path) {
+          this.lines.push(`(assert ${t})`)
+        }
+        this.lines.push(`(assert ${side})`)
+        this.lines.push(`(echo "@@Q${qid}")`)
+        this.lines.push("(check-sat)")
+        this.lines.push(`(get-value (${vars.join(" ")}))`)
+        this.lines.push("(pop 1)")
+        this.owners.push(owner)
+        this.vars.push(vars)
+      }
+    }
+  }
+
+  /**
+   * Why one owner's witnesses do not cover each side of every condition its
+   * body decides on: a cap left conditions unqueried, or z3 answered neither
+   * sat nor unsat for a side. An unsat side is one no input inside the
+   * requires takes, so it needs no witness.
+   *
+   * @param answers z3's answers, one per query in order
+   * @param owner the owner given to `add`
+   * @returns the reason, or `""` when every side is covered
+   */
+  uncovered(answers: QueryAnswer[], owner: i32): string {
+    if (this.capped.indexOf(owner) >= 0) {
+      return `it decides on more than ${SMT_BRANCH_MAX} conditions, more than vector finds a witness for`
+    }
+    if (this.cappedProgram.indexOf(owner) >= 0) {
+      return `the contract's functions decide on more than ${SMT_BRANCH_QUERIES_MAX / 2} conditions in all, more than vector finds a witness for`
+    }
+    for (let i = 0; i < toI32(this.owners.length); i++) {
+      if (this.owners[i] !== owner) {
+        continue
+      }
+      const got = i < toI32(answers.length) ? answers[i].result : "no answer"
+      if (got !== "sat" && got !== "unsat") {
+        return `z3 found no input on one side of a condition it decides on within ${SMT_BRANCH_TIMEOUT_MS} ms (it answered ${got})`
+      }
+    }
+    return ""
+  }
+
+  /**
+   * The script, each query bounded by `SMT_BRANCH_TIMEOUT_MS`.
+   *
+   * @returns the SMT-LIB2 text
+   */
+  text(): string {
+    return `${smtPreamble()}(set-option :timeout ${SMT_BRANCH_TIMEOUT_MS})\n${this.lines.join("\n")}\n`
+  }
+
+  /**
+   * The witnesses z3 found for one owner: one per sat query, its values by
+   * parameter position (`3`, `(- 7.5)`), a value z3 left out as `""`.
+   *
+   * @param answers z3's answers, one per query in order
+   * @param owner the owner given to `add`
+   * @returns the witnesses
+   */
+  seeds(answers: QueryAnswer[], owner: i32): string[][] {
+    const out: string[][] = []
+    for (let i = 0; i < toI32(answers.length) && i < toI32(this.owners.length) && i < toI32(this.vars.length); i++) {
+      const a = answers[i]
+      if (this.owners[i] !== owner || a.result !== "sat") {
+        continue
+      }
+      const seed: string[] = []
+      for (const v of this.vars[i]) {
+        seed.push(a.value(v) ?? "")
+      }
+      out.push(seed)
+    }
+    return out
+  }
+}
+
+/**
+ * The branch queries of every function of a typechecked program, each owned
+ * by its function's index: what `solveProgram` seeds the float64 gate with.
+ *
+ * @param program the typechecked program
+ * @returns the queries
+ */
+export const smtProgramBranches = (program: Program): SmtBranchQueries => {
+  const out = new SmtBranchQueries()
+  for (let idx = 0; idx < toI32(program.functions.length); idx++) {
+    const fn = program.functions[idx]
+    const em = new SmtEmitter(program, false)
+    const scope = new SmtScope()
+    const vars: string[] = []
+    for (const p of fn.params) {
+      const v = smtVarName(idx, p.name)
+      scope.bind(p.name, v)
+      vars.push(v)
+      out.declare(v, p.ty)
+    }
+    const requires: string[] = []
+    for (const c of fn.requires) {
+      requires.push(em.term(c.expr, scope, smtCopy(requires)))
+    }
+    em.branches = []
+    em.term(fn.body, scope, smtNoPath())
+    out.add(idx, vars, requires, em.branches)
+  }
+  return out
+}
 
 /**
  * The SMT constant a function's parameter or result is declared as. Each

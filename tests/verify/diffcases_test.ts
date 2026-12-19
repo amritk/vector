@@ -219,9 +219,9 @@ export const main = (): i32 => {
   }
   const fake = joinPath(dir.value, "z3")
   const fakeText = `#!/bin/sh\n"${z3.value}" "$@"\necho '(error "line 1 column 1: rejected on purpose")'\n`
-  t.ok("write the fake z3", writeFileSyncMode(fake, fakeText, 0o755) >= 0)
+  t.ok("write the fake z3", writeFileSync(fake, fakeText, 0o755).isOk())
   const oldPath = joinPath(dir.value, "old.json")
-  t.ok("write old.json", writeFileSyncMode(oldPath, bodyOld.programText(), 0o644) >= 0)
+  t.ok("write old.json", writeFileSync(oldPath, bodyOld.programText(), 0o644).isOk())
   const run = runProcess(["env", `VECTOR_Z3=${fake}`, "dist/vector", "diff", "--json", oldPath, oldPath], "", 60000)
   // A z3 that answers unknown to every query, end to end: UNDECIDED, exit 1.
   // The golden runner cannot set VECTOR_Z3, so this spawn is the CLI case.
@@ -229,7 +229,7 @@ export const main = (): i32 => {
   const unsureText = `#!/bin/sh
 "${z3.value}" "$@" | sed -e 's/^sat$/unknown/' -e 's/^unsat$/unknown/'
 `
-  t.ok("write the unknown z3", writeFileSyncMode(unsure, unsureText, 0o755) >= 0)
+  t.ok("write the unknown z3", writeFileSync(unsure, unsureText, 0o755).isOk())
   const undecided = runProcess(
     ["env", `VECTOR_Z3=${unsure}`, "dist/vector", "diff", "--json", oldPath, oldPath],
     "",

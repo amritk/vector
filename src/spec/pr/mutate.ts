@@ -46,7 +46,10 @@ export class MutateMutant {
   line: i32
   /** Where on the line, from 1. */
   col: i32
-  /** The operator: relational, logical, arithmetic, bitwise, drop-not, int, delete-statement or return-null. */
+  /**
+   * The operator: relational, logical, arithmetic, bitwise, drop-not, int,
+   * if-false, while-false, ternary-false, delete-statement or return-null.
+   */
   op: string
   /** The line as the mutant has it. */
   after: string
@@ -116,10 +119,28 @@ const mutateSpaced = (s: string, i: i32, op: string): boolean => {
   return mutateAt(s, i - 1) === 32 && s.substring(i, end) === op && mutateAt(s, end) === 32
 }
 
-/** Where in `swaps` (mutateSwaps) the operator spaced at `i` of `s` is, or -1 for none. */
+/**
+ * Whether `op` is one no other token holds, so it is an operator however it
+ * is spaced: `a===b` compares as `a === b` does. A lone `<`, `>`, `&`, `|`, or
+ * an arithmetic operator, is not: `Array<i32>`, `-1` and `T | null` are no
+ * binary operators.
+ */
+const mutateUnspacedOp = (op: string): boolean =>
+  op === "===" || op === "!==" || op === "==" || op === "!=" || op === "<=" || op === ">=" || op === "&&" || op === "||"
+
+/**
+ * Where in `swaps` (mutateSwaps) the operator at `i` of `s` is, or -1 for
+ * none: spaced, as the formatter puts a binary operator, or unspaced when no
+ * other token holds it (mutateUnspacedOp), so `a===b` is no hiding place.
+ */
 const mutateSwapAt = (s: string, i: i32, swaps: string[]): i32 => {
   for (let k = 0; k < swaps.length - 2; k += 3) {
-    if (mutateSpaced(s, i, swaps[k])) {
+    const op = swaps[k]
+    if (mutateSpaced(s, i, op)) {
+      return k
+    }
+    const end = toI64(i) + toI64(op.length)
+    if (mutateUnspacedOp(op) && i >= 0 && end <= toI64(s.length) && s.substring(i, toI32(end)) === op) {
       return k
     }
   }
@@ -207,10 +228,229 @@ const mutateSplice = (s: string, i: i32, len: i32, by: string): string =>
 const MUTATE_BLANK: i32 = 0
 /** A character of an identifier, a number or punctuation: code a mutant may change. */
 const MUTATE_CODE: i32 = 1
-/** A character of a string or of template text, its quotes and `${`/`}` included. */
+/** A character of a string or of template text, its quotes and the `$` of `${` included. */
 const MUTATE_TEXT: i32 = 2
 /** A character of a comment. */
 const MUTATE_COMMENT: i32 = 3
+/** The `{` of a template's `${`, or the `}` that ends the substitution: text that brackets code. */
+const MUTATE_SUB: i32 = 4
+
+/**
+ * Where the `)` that closes the `(` at `open` of `text` is, counting only
+ * parentheses in code, or -1 when the line does not close it.
+ */
+const mutateClose = (text: string, kinds: i32[], open: i32): i32 => {
+  let depth = 0
+  for (let j = open; j >= 0 && j < text.length; j++) {
+    if (mutateKind(kinds, j) === MUTATE_CODE) {
+      const c = text.charCodeAt(j)
+      if (c === 40) {
+        depth++
+      } else if (c === 41 && depth > 0) {
+        depth--
+        if (depth === 0) {
+          return j
+        }
+      }
+    }
+  }
+  return -1
+}
+
+/**
+ * Whether the `?` at `i` of `text` is a ternary's, not `?.`, `??` or an
+ * optional `x?:`.
+ */
+const mutateTernary = (text: string, i: i32): boolean => {
+  const before = mutateAt(text, i - 1)
+  const after = mutateAt(text, i + 1)
+  return before !== 63 && after !== 63 && after !== 46 && after !== 58
+}
+
+/**
+ * Where the condition of the ternary whose `?` is at `q` of `text` starts on
+ * this line: just past the nearest `(`, `[`, `{`, a template's `${`, `,`,
+ * `;`, `=` (`<<=` and `>>=` too), `=>`, `:`, ternary `?` or `return` before
+ * it that no bracket encloses, else at the line's first character. `??` and the comparisons holding `=` are not
+ * stops, so `a ?? b ? x : y` has the condition `a ?? b`.
+ */
+const mutateTernaryStart = (text: string, kinds: i32[], q: i32): i32 => {
+  let depth = 0
+  let j = q - 1
+  while (j >= 0 && j < text.length) {
+    const c = text.charCodeAt(j)
+    if (mutateKind(kinds, j) !== MUTATE_CODE) {
+      // A template's substitution brackets code as `(` and `)` do, so its
+      // `${` ends the scan like any other `{`.
+      if (mutateKind(kinds, j) === MUTATE_SUB) {
+        if (c === 125 && depth < text.length) {
+          depth++
+        } else if (c === 123) {
+          if (depth <= 0) {
+            return j + 1
+          }
+          depth--
+        }
+      }
+      j--
+      continue
+    }
+    if (c === 41 || c === 93 || c === 125) {
+      // Nesting never runs deeper than the characters before it.
+      if (depth < text.length) {
+        depth++
+      }
+    } else if (c === 40 || c === 91 || c === 123) {
+      if (depth <= 0) {
+        return j + 1
+      }
+      depth--
+    } else if (depth === 0) {
+      const prev = mutateAt(text, j - 1)
+      const next = mutateAt(text, j + 1)
+      if (c === 44 || c === 59 || c === 58) {
+        return j + 1
+      }
+      if (c === 63 && mutateTernary(text, j)) {
+        return j + 1
+      }
+      // `=` alone or in `=>`, not in `==`, `!=`, `<=` or `>=`.
+      const shift = (prev === 60 || prev === 62) && mutateAt(text, j - 2) === prev
+      if (c === 61 && next !== 61 && prev !== 61 && prev !== 33 && ((prev !== 60 && prev !== 62) || shift)) {
+        return j + 1
+      }
+      if (c === 62 && prev === 61) {
+        return j + 1
+      }
+      const word = !mutateWordChar(mutateAt(text, j - 6)) && !mutateWordChar(next)
+      if (c === 110 && word && text.substring(0, j + 1).endsWith("return")) {
+        return j + 1
+      }
+    }
+    j--
+  }
+  return 0
+}
+
+/**
+ * The first character of `text` before `q` that is not a space, a tab or
+ * in a comment, or -1.
+ */
+const mutateLead = (text: string, kinds: i32[], q: i32): i32 => {
+  let j = 0
+  while (j >= 0 && j < q && j < text.length) {
+    const c = text.charCodeAt(j)
+    if (mutateKind(kinds, j) !== MUTATE_COMMENT && c !== 32 && c !== 9) {
+      return j
+    }
+    j++
+  }
+  return -1
+}
+
+/**
+ * Whether the ternary whose `?` is at `q` of `text` has a condition the line
+ * above begins: the line opens on that `?`, or on a binary operator (`&&`,
+ * `||`, `??`, `.`, `+`, `-`, `*`, `/`, `%`, `^`, a comparison). A leading
+ * `+` or `-` may be unary; it is read as continuing, which only costs the
+ * condition's `&& false` mutant.
+ */
+const mutateContinued = (text: string, kinds: i32[], q: i32): boolean => {
+  const j = mutateLead(text, kinds, q)
+  // Reached only with a condition on the line, so j lies before `q`; the
+  // test bounds j + 1 for the prover.
+  if (j < 0 || j >= text.length) {
+    return true
+  }
+  const c = mutateAt(text, j)
+  if (c === 33) {
+    return mutateAt(text, j + 1) === 61
+  }
+  return (
+    c === 38 ||
+    c === 124 ||
+    c === 63 ||
+    c === 46 ||
+    c === 43 ||
+    c === 45 ||
+    c === 42 ||
+    c === 47 ||
+    c === 37 ||
+    c === 94 ||
+    c === 60 ||
+    c === 62 ||
+    c === 61
+  )
+}
+
+/**
+ * Whether the line holding the `?` at `q` of `text` opens on `??`: no
+ * mutant before the `?` compiles there, since Nish refuses `??` beside
+ * `||` or `&&` without parentheses.
+ */
+const mutateContinuedNullish = (text: string, kinds: i32[], q: i32): boolean => {
+  const j = mutateLead(text, kinds, q)
+  // With no lead, j is -1: everything before the `?` at `q` is blank, and
+  // the `?` itself does not open `??`.
+  return text.substring(j).startsWith("??")
+}
+
+/**
+ * Where the condition of the `if` or `while` whose keyword ends at `end` of
+ * `text` opens, or -1 when no `(` follows the keyword in code.
+ */
+const mutateCondition = (text: string, kinds: i32[], end: i32): i32 => {
+  let j = end
+  while (j >= 0 && j < text.length && text.charCodeAt(j) === 32) {
+    j++
+  }
+  return mutateAt(text, j) === 40 && mutateKind(kinds, j) === MUTATE_CODE ? j : -1
+}
+
+/**
+ * Whether a line decides something: holds a ternary `?`, a `??`, or an `if`
+ * or `while` whose condition is other than `false`. Such a
+ * line that no mutant reaches is refused (mutateSites), since a branch the
+ * test never takes would hide there.
+ *
+ * @param text the line
+ * @param kinds what each of its characters is, and its line break (mutateCode)
+ * @returns whether it decides something
+ */
+export const mutateDecides = (text: string, kinds: i32[]): boolean => {
+  let i = 0
+  while (i >= 0 && i < text.length) {
+    const c = text.charCodeAt(i)
+    if (mutateKind(kinds, i) !== MUTATE_CODE) {
+      i++
+      continue
+    }
+    if (c === 63) {
+      if (mutateAt(text, i + 1) === 63 || mutateTernary(text, i)) {
+        return true
+      }
+      i++
+      continue
+    }
+    if (mutateWordChar(c)) {
+      const from = i
+      while (i < text.length && mutateWordChar(text.charCodeAt(i))) {
+        i++
+      }
+      const word = text.substring(from, i)
+      if (word === "if" || word === "while") {
+        const open = mutateCondition(text, kinds, i)
+        const close = open >= 0 ? mutateClose(text, kinds, open) : -1
+        if (open >= 0 && open < text.length && (close < 0 || trim(text.substring(open + 1, close)) !== "false")) {
+          return true
+        }
+      }
+      continue
+    }
+    i++
+  }
+  return false
+}
 
 /** Marks `[from, to)` of `kinds` as `kind`. */
 const mutateMark = (kinds: i32[], from: i32, to: i32, kind: i32): void => {
@@ -255,8 +495,9 @@ const mutateMarkComments = (text: string, kinds: i32[], from: i32, to: i32): voi
  * @param text the module
  * @returns per line (splitLines), one entry per character and one more for
  *   the line break after it: 1 for code, 2 for a string or template text, 3
- *   for a comment, 0 for a space between tokens; or `Err` naming the line
- *   the lexer cannot read
+ *   for a comment, 4 for the `{` of a template's `${` and the `}` closing
+ *   it, 0 for a space between tokens; or `Err` naming the line the lexer
+ *   cannot read
  */
 export const mutateCode = (text: string): Result<i32[][], string> => {
   const tokens = lexTokens(text).orReturn()
@@ -271,6 +512,18 @@ export const mutateCode = (text: string): Result<i32[][], string> => {
     mutateMarkComments(text, kinds, gap, t.start)
     const textual = t.kind === LEX_STRING || t.kind === LEX_TEMPLATE
     mutateMark(kinds, t.start, t.end, textual ? MUTATE_TEXT : MUTATE_CODE)
+    // A template token runs from a backtick or a substitution's `}` to a
+    // backtick or a `${`: mark the brackets, so code inside is bracketed.
+    const from = t.start
+    const to = t.end
+    if (t.kind === LEX_TEMPLATE && from >= 0 && from < to && to <= text.length) {
+      if (mutateAt(text, from) === 125) {
+        mutateMark(kinds, from, from + 1, MUTATE_SUB)
+      }
+      if (to >= 2 && mutateAt(text, to - 1) === 123 && mutateAt(text, to - 2) === 36) {
+        mutateMark(kinds, to - 1, to, MUTATE_SUB)
+      }
+    }
     gap = t.end
   }
   mutateMarkComments(text, kinds, gap, toI32(text.length))
@@ -377,6 +630,29 @@ export const mutateLine = (text: string, line: i32, kinds: i32[]): MutateMutant[
       i = toI32(toI64(i) + toI64(op.length))
       continue
     }
+    if (c === 63) {
+      // A ternary's condition, made false and made true. On this line it is
+      // parenthesised, so `a || b` and `a ?? b` turn as one.
+      if (mutateTernary(text, i)) {
+        const start = mutateTernaryStart(text, kinds, i)
+        const cond = trim(text.substring(start, i))
+        if (cond.length > 0 && (start > 0 || !mutateContinued(text, kinds, i))) {
+          const head = text.substring(0, start)
+          const open = head.endsWith(" ") || head.endsWith("(") || head.endsWith("[") || head.endsWith("${")
+          const pad = head.length > 0 && !open ? " " : ""
+          const tail = text.substring(i)
+          out.push(new MutateMutant(line, i + 1, "ternary-false", "", `${head}${pad}(${cond}) && false ${tail}`))
+          out.push(new MutateMutant(line, i + 1, "ternary-true", "", `${head}${pad}(${cond}) || true ${tail}`))
+        } else if (!mutateContinuedNullish(text, kinds, i)) {
+          // A condition the line above begins cannot be parenthesised here,
+          // and `&& false` before the `?` binds only to its last operand
+          // (`a || b && false` is `a`), so only `|| true` forces it.
+          out.push(new MutateMutant(line, i + 1, "ternary-true", "", mutateSplice(text, i, 1, "|| true ?")))
+        }
+      }
+      i = toI32(toI64(i) + toI64(mutateAt(text, i + 1) === 63 ? 2 : 1))
+      continue
+    }
     if (c === 33 && mutateAt(text, i + 1) !== 61 && !mutateWordChar(mutateAt(text, i - 1))) {
       const next = mutateAt(text, i + 1)
       if (next === 40 || (mutateWordChar(next) && !(next >= 48 && next <= 57))) {
@@ -403,8 +679,25 @@ export const mutateLine = (text: string, line: i32, kinds: i32[]): MutateMutant[
       continue
     }
     if (mutateWordChar(c)) {
+      const from = i
       while (i < text.length && mutateWordChar(text.charCodeAt(i))) {
         i++
+      }
+      const word = text.substring(from, i)
+      if (word === "if" || word === "while") {
+        // The condition made false: the branch, or the loop, never taken.
+        const open = mutateCondition(text, kinds, i)
+        const close = open >= 0 ? mutateClose(text, kinds, open) : -1
+        if (close > open && trim(text.substring(open + 1, close)) !== "false") {
+          const after = `${text.substring(0, open + 1)}false${text.substring(close)}`
+          out.push(new MutateMutant(line, from + 1, `${word}-false`, "", after))
+        } else if (open >= 0 && open < text.length && close < 0) {
+          // A condition that runs on past the line: `false &&` before it
+          // makes a single operand or a conjunction false, and drops the
+          // first operand of a disjunction.
+          const after = `${text.substring(0, open + 1)}false && ${trim(text.substring(open + 1))}`
+          out.push(new MutateMutant(line, from + 1, `${word}-false`, "", after))
+        }
       }
       continue
     }
@@ -426,6 +719,8 @@ export class MutateSites {
   reached: boolean
   /** Why every changed line was mutated, or "" when the scan split the module (scopeReach). */
   whole: string
+  /** The refusals of changed lines the functions reach that decide something but no mutant changes (mutateDecides). */
+  undecided: string[]
 
   /**
    * Makes an empty set of sites.
@@ -438,6 +733,7 @@ export class MutateSites {
     this.owners = []
     this.reached = false
     this.whole = whole
+    this.undecided = []
   }
 }
 
@@ -466,12 +762,19 @@ export const mutateSites = (text: string, changed: GitdiffFile, roots: string[])
   // After the check above, `i < kinds.length` always holds: it is for the prover.
   for (let i = 0; i < lines.length && i < kinds.length; i++) {
     const n = i + 1
+    const lineText = lines[i]
+    const lineKinds = kinds[i]
     if (gitdiffTouches(changed, n)) {
-      const ms = mutateLine(lines[i], n, kinds[i])
+      const ms = mutateLine(lineText, n, lineKinds)
       if (scopeIn(scope, n)) {
         out.reached = true
         for (const m of ms) {
           out.mutants.push(m)
+        }
+        if (ms.length === 0 && mutateDecides(lineText, lineKinds)) {
+          out.undecided.push(
+            `no mutant: line ${n} decides something, \`${trim(lineText)}\`, but no mutant changes it, so a branch the test never takes could hide there: split the decision so a mutant reaches it`,
+          )
         }
       } else if (ms.length > 0) {
         outside++

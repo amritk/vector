@@ -211,9 +211,9 @@ const f64npSamples = (t: Suite): void => {
   t.eqI32("f3 samples", toI32(f3.length), 2400)
   t.eqStr("f3 first random sample", f64npEnv(f3[0]), "x=0,y=0,z=0.01")
   t.eqStr("f3 second random sample", f64npEnv(f3[1]), "x=-1,y=0.25,z=0.5")
-  const none: string[] = []
+  const none: string[][] = []
   t.eqI32("f1 compared", findFloat64Delta(program.value, fns[0], program.value, fns[0], none).compared, 7949)
-  const seed: string[] = ["-1/3", "false"]
+  const seed: string[][] = [["-1/3", "false"]]
   const f6 = fns[3]
   t.eqI32("f6 compared with a seed", findFloat64Delta(program.value, f6, program.value, f6, seed).compared, 18743)
   const delta = findFloat64Delta(program.value, f6, changed.value, changed.value.functions[0], none)

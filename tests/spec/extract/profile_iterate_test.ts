@@ -11,7 +11,7 @@ import { xmlDocParse } from "../../../src/spec/xml/doc"
 // refused at the paragraph's line with its own message.
 
 const PROFILE_ITER_FIXTURE: string = "tests/fixtures/profile/profile-iterate.xml"
-const PROFILE_ITER_RFC: string = "tests/fixtures/profile/rfc7748.txt"
+const PROFILE_ITER_RFC: string = "tests/fixtures/rfcs/rfc7748.txt"
 const PROFILE_ITER_P1: string = "<t>Iterate: 5.2-ITER-1000 1,000 times, (k, u) &lt;- (x25519(k, u), k)</t>"
 const PROFILE_ITER_P2: string = "<t>Iterate: 5.2-ITER-1M 1000000 times, slow, (k, u) ← (x25519(k, u), k)</t>"
 const PROFILE_ITER_FORM: string = "Iterate: V1 1,000 times, (k, u) <- (f(k, u), k)"

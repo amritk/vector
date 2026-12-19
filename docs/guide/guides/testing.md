@@ -63,7 +63,9 @@ A contract whose module is not a `nish/` one is about a module of your own
 project. `--package <name>=<dir>` says where such modules live: the module
 `<name>/<path>` is the file `<dir>/<path>.ts`, and the test imports it by its
 path relative to the directory the test is written in. Give it once for each
-package; when two names match a module, the longer one wins. vector tests
+package; when two names match a module, the longer one wins. A `<dir>`
+that starts with `-` is refused, since a tool handed it would read it as an
+option (write `./-dir`), and so is a control character in either part. vector tests
 itself this way. Its own spec `specs/vector-core-hex.md` names the module
 `vector/core/hex`, which is `src/core/hex.ts`:
 

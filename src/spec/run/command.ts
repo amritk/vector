@@ -223,9 +223,9 @@ const runEmitAndRun = (req: RunRequest, target: EmitTarget, tempDir: string | nu
       return report(usageError(`spec run: ${written.error}`))
     }
   } else {
-    const n = writeFileSyncMode(file, e.program, 0o600)
-    if (n < 0) {
-      return report(usageError(`spec run: cannot write ${file} (errno ${-toI64(n)})`))
+    const n = writeFileSync(file, e.program, 0o600)
+    if (n.isErr()) {
+      return report(usageError(`spec run: cannot write ${file} (errno ${n.error})`))
     }
   }
   const ran = runWith(req, target, e.contract, file)

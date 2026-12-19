@@ -40,8 +40,8 @@ export const main = (): i32 => {
   const t = new Suite("spec/gates/cli")
 
   const top = specCheckRepoTop()
-  const here = realpathSync(".") ?? "."
-  t.eqStr("inside the repository", top === null ? "" : (realpathSync(top) ?? ""), here)
+  const here = realpathSync(".").unwrapOr(".")
+  t.eqStr("inside the repository", top === null ? "" : realpathSync(top).unwrapOr(""), here)
 
   t.ok("no commands, no warning", specCheckForeignWarning(CLI_TEST_RFC, cliTestRfc(), top) === null)
   const dir = makeTempDir("vector-cli-test-").expect("tmp")

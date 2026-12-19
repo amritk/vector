@@ -8,7 +8,7 @@
  * language reads `<dir>/<path>` with that language's extension (`.py`).
  */
 
-import { joinPath, relativePath } from "../../core/fs"
+import { joinPath, realpathOrNull, relativePath } from "../../core/fs"
 import { Contract } from "../contract/types"
 import { EmitOptions } from "./emit"
 
@@ -46,12 +46,25 @@ const emitPathPartsOk = (path: string): boolean => {
   return emitPathPartOk(path.substring(start, path.length))
 }
 
+/** Whether `s` holds a control character (below 0x20, or 0x7f), such as a newline. */
+const emitHasControl = (s: string): boolean => {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c < 32 || c === 127) {
+      return true
+    }
+  }
+  return false
+}
+
 /**
  * Reads the `--package` flags, each `<name>=<dir>`. A name is a module path's
  * leading parts (`vector`, `acme/util`), and no name may be given twice. For
  * a Nish test `nish` is nish's own and cannot be mapped; a test in another
  * language maps it like any package, to that language's port of nish's
- * modules.
+ * modules. A dir may not start with `-`, which a tool given it would read
+ * as an option (`find -delete`), and neither part may hold a control
+ * character, which would split the list a Go run reads one line at a time.
  *
  * @param flags the flags' values, in order
  * @param lang the test's language
@@ -60,6 +73,9 @@ const emitPathPartsOk = (path: string): boolean => {
 export const emitParsePackages = (flags: string[], lang: string): Result<EmitPackages, string> => {
   const m = new EmitPackages()
   for (const f of flags) {
+    if (emitHasControl(f)) {
+      return Err("--package: a control character, such as a newline, is no part of a name or dir")
+    }
     const eq = f.indexOf("=")
     if (eq <= 0 || toI64(eq) === toI64(f.length) - 1) {
       return Err(`--package ${f}: expected <name>=<dir>`)
@@ -68,6 +84,9 @@ export const emitParsePackages = (flags: string[], lang: string): Result<EmitPac
     const dir = f.substring(toI32(toI64(eq) + 1), f.length)
     if (!emitPathPartsOk(name)) {
       return Err(`--package ${f}: ${name} is not a package name (parts joined by /, none empty, . or ..)`)
+    }
+    if (dir.startsWith("-")) {
+      return Err(`--package ${f}: ${dir} starts with -, which a tool would read as an option; write ./${dir}`)
     }
     if (lang === "nish" && (name === "nish" || name.startsWith("nish/"))) {
       return Err(`--package ${f}: nish/ modules are nish's own; give --nish-root to test them`)
@@ -153,7 +172,7 @@ export const emitResolveModules = (
   if (m.names.length === 0) {
     return Ok(true)
   }
-  const from = realpathSync(fromDir)
+  const from = realpathOrNull(fromDir)
   if (from === null) {
     return Err(`${fromDir}: the test's directory does not exist`)
   }
@@ -162,7 +181,7 @@ export const emitResolveModules = (
     if (file === null) {
       continue
     }
-    const real = realpathSync(file)
+    const real = realpathOrNull(file)
     if (real === null || !real.endsWith(ext)) {
       return Err(`${mod}: --package places it at ${file}, which does not exist`)
     }

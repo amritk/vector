@@ -146,10 +146,10 @@ export const mkdirAll = (path: string, mode: i32): Result<boolean, string> => {
     }
   }
   const status = mkdirSyncMode(path, mode)
-  if (status === 0 || isDirectorySync(path)) {
+  if (status.isOk() || isDirectorySync(path)) {
     return Ok(true)
   }
-  return Err(`cannot make directory ${path} (errno ${-toI64(status)})`)
+  return Err(`cannot make directory ${path} (errno ${status.error})`)
 }
 
 /**
@@ -166,6 +166,46 @@ export const readTextOrNull = (path: string): string | null => {
 }
 
 /**
+ * Resolves a path's symbolic links to an absolute path, or null when it does
+ * not resolve: for the callers that treat every errno `realpathSync` answers
+ * as "not there".
+ *
+ * @param path the path to resolve
+ * @returns the real path, or null when it does not resolve
+ */
+export const realpathOrNull = (path: string): string | null => {
+  const r = realpathSync(path)
+  return r.isOk() ? r.value : null
+}
+
+/**
+ * Closes a descriptor that was only read, on a path that is already
+ * reporting a failure of its own: an error closing it adds nothing to that.
+ *
+ * @param fd the descriptor, from `fileOpen`
+ */
+export const closeQuietly = (fd: i32): void => {
+  const r = fileClose(fd)
+  if (r.isErr()) {
+    return
+  }
+}
+
+/**
+ * Removes a file of ours on a path that is already reporting a failure of its
+ * own, such as a temporary left by a failed write: whether it was there to
+ * remove adds nothing to that report.
+ *
+ * @param path the file to remove
+ */
+export const unlinkQuietly = (path: string): void => {
+  const r = unlinkSync(path)
+  if (r.isErr()) {
+    return
+  }
+}
+
+/**
  * Makes a new, empty directory only the current user can read, under
  * `$TMPDIR` (or `/tmp`), with a random name that starts with `prefix`.
  *
@@ -178,11 +218,11 @@ export const makeTempDir = (prefix: string): Result<string, string> => {
   for (let attempt = 0; attempt < 16; attempt++) {
     const path = joinPath(root, `${prefix}${hexRandom(8)}`)
     const status = mkdirSyncMode(path, 0o700)
-    if (status === 0) {
+    if (status.isOk()) {
       return Ok(path)
     }
-    if (status !== -17) {
-      return Err(`cannot make a temporary directory in ${root} (errno ${-toI64(status)})`)
+    if (status.error !== 17) {
+      return Err(`cannot make a temporary directory in ${root} (errno ${status.error})`)
     }
   }
   return Err(`cannot find a free temporary directory name in ${root}`)

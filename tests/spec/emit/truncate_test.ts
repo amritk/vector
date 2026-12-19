@@ -142,14 +142,14 @@ const truncEmitPyRuns = (t: Suite, c: Contract): void => {
   for (let i = 0; i < results.length; i++) {
     const dir = makeTempDir("vector-trunc-py-").expect("temp")
     const pkg = joinPath(dir, "pkg")
-    mkdirSync(pkg)
-    mkdirSync(joinPath(pkg, "crypto"))
-    writeFileSyncMode(joinPath(pkg, "crypto/hmac.py"), truncEmitPyHmac(results[i]), 0o600)
+    mkdirSync(pkg).expect("mkdir")
+    mkdirSync(joinPath(pkg, "crypto")).expect("mkdir")
+    writeFileSync(joinPath(pkg, "crypto/hmac.py"), truncEmitPyHmac(results[i]), 0o600).expect("write")
     const opts = new EmitOptions("ab")
     const packages = emitParsePackages([`nish=${pkg}`], "python").expect("parse")
     emitResolveModules(packages, c, dir, opts, ".py").expect("resolve")
     const file = joinPath(dir, "hmac_test.py")
-    writeFileSyncMode(file, emitPyProgram(c, new SampleTable(), opts, "standalone").expect("emit"), 0o600)
+    writeFileSync(file, emitPyProgram(c, new SampleTable(), opts, "standalone").expect("emit"), 0o600).expect("write")
     const ran = runTestCommand(c, [runPython(), "-B", file], 60000).expect("run")
     t.eqStr(`python: ${truncEmitWhy()[i]}`, ran.verdict.status, truncEmitWant()[i])
     if (i >= 3) {
@@ -198,9 +198,9 @@ const truncEmitLiveRuns = (t: Suite): void => {
     for (const i of [0, 2, 3]) {
       const t5 = truncEmitResults()[i]
       const dir = makeTempDir("vector-trunc-live-").expect("temp")
-      mkdirSync(joinPath(dir, "crypto"))
+      mkdirSync(joinPath(dir, "crypto")).expect("mkdir")
       const fake = lang === "go" ? truncEmitGoHmac(t5) : lang === "rust" ? truncEmitRsHmac(t5) : truncEmitTsHmac(t5)
-      writeFileSyncMode(joinPath(dir, `crypto/hmac${exts[l]}`), fake, 0o600)
+      writeFileSync(joinPath(dir, `crypto/hmac${exts[l]}`), fake, 0o600).expect("write")
       const argv = ["dist/vector", "spec", "run", TRUNC_EMIT_CONTRACT, "--lang", lang, "--package", `nish=${dir}`]
       argv.push("--format")
       argv.push("json")

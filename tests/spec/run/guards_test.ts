@@ -200,7 +200,7 @@ const guardsStdPaths = (t: Suite): void => {
 /** Paths and texts that pair, a directory in a file's place, and a link at each depth. */
 const guardsWrite = (t: Suite): Result<boolean, string> => {
   const made = makeTempDir("vector-run-guards-").orReturn()
-  const dir = realpathSync(made) ?? made
+  const dir = realpathSync(made).unwrapOr(made)
   const short = runWriteInside(dir, ["a.ts", "b.ts"], ["x\n"], "here", "the file")
   t.eqStr(
     "a path with no text is refused",
@@ -225,10 +225,13 @@ const guardsWrite = (t: Suite): Result<boolean, string> => {
   t.eqStr("the nested one", readTextOrNull(`${dir}/p/q/r.ts`) ?? "<none>", "r\n")
   t.eqStr("the top-level one", readTextOrNull(`${dir}/s.ts`) ?? "<none>", "s\n")
   const onDir = runWriteInside(dir, ["p/q"], ["x\n"], "here", "the file")
-  t.eqStr(
-    "a directory in a file's place is refused with its errno",
-    onDir.isErr() ? onDir.error : "<ok>",
-    `cannot write ${dir}/p/q (errno 17)`,
+  // unlink of a directory is EISDIR on Linux and EPERM on macOS: the errno is the OS's.
+  const onDirWhy = onDir.isErr() ? onDir.error : "<ok>"
+  t.ok(
+    `a directory in a file's place is refused with its errno (${onDirWhy})`,
+    onDirWhy.startsWith(`cannot replace ${dir}/p/q (errno `) &&
+      onDirWhy.endsWith(")") &&
+      !onDirWhy.endsWith("(errno 2)"),
   )
   const ln = runProcess(["ln", "-s", "--", `${dir}/p`, `${dir}/p/link`], "", 10000).orReturn()
   t.eqI32("a link is made", ln.status, 0)

@@ -21,6 +21,7 @@ import {
   QUERY_REACHABLE,
   QUERY_TRIVIAL,
   SmtQuery,
+  smtProgramBranches,
   smtVarName,
 } from "../smt/script"
 
@@ -157,6 +158,17 @@ export class FnReport {
   vacuous: boolean
   /** An input inside the requires, from the reachability model; empty when there is none. */
   witness: Counterexample
+  /**
+   * Inputs inside the requires on each side of each condition the body
+   * decides on, values by parameter position: where the float64 gate's
+   * sampling starts besides `witness`.
+   */
+  branchSeeds: string[][]
+  /**
+   * Why `branchSeeds` misses a side of some condition the body decides on,
+   * or `""` when it covers each side of every one.
+   */
+  branchesUncovered: string
 
   /**
    * Makes an empty report for a function.
@@ -178,6 +190,8 @@ export class FnReport {
     this.ranges = []
     this.vacuous = false
     this.witness = new Counterexample("?")
+    this.branchSeeds = []
+    this.branchesUncovered = ""
   }
 }
 
@@ -185,7 +199,7 @@ export class FnReport {
 export class ConformanceIssue {
   /** The function. */
   fn: string
-  /** `postcondition`, `callee-guard`, `unsampled`, or `vector-bug` when the float64 check could not run (a bug in vector). */
+  /** `postcondition`, `callee-guard`, `unsampled`, `uncovered` when no witness reached a side of a condition, or `vector-bug` when the float64 check could not run (a bug in vector). */
   kind: string
   /** The clause's axiom, `(calls F)`, or `(requires)`. */
   axiomId: string
@@ -550,5 +564,22 @@ export const solveProgram = (program: Program): Result<VerifyReport, string> => 
   }
   const report = assembleReport(program, script.queries, run.answers, solverLabel())
   report.millis = run.millis
+  // The float64 gate runs only on a clean proof, so only one needs seeds.
+  if (report.ok()) {
+    const branches = smtProgramBranches(program)
+    if (branches.owners.length > 0) {
+      const ran = runZ3(branches.text(), toI32(branches.owners.length)).orReturn()
+      for (const line of ran.errors) {
+        if (!solveIsModelRefusal(line)) {
+          return Err(`z3 rejected the branch script: ${line}`)
+        }
+      }
+      for (const fr of report.functions) {
+        const fi = toI32(report.functions.indexOf(fr))
+        fr.branchSeeds = branches.seeds(ran.answers, fi)
+        fr.branchesUncovered = branches.uncovered(ran.answers, fi)
+      }
+    }
+  }
   return Ok(report)
 }

@@ -1,5 +1,16 @@
 import { Suite } from "nish/testing"
-import { basename, dirname, joinPath, makeTempDir, mkdirAll, readTextOrNull, relativePath } from "../../src/core/fs"
+import {
+  basename,
+  closeQuietly,
+  dirname,
+  joinPath,
+  makeTempDir,
+  mkdirAll,
+  readTextOrNull,
+  realpathOrNull,
+  relativePath,
+  unlinkQuietly,
+} from "../../src/core/fs"
 
 export const main = (): i32 => {
   const t = new Suite("core/fs")
@@ -36,7 +47,7 @@ export const main = (): i32 => {
   t.pass("makeTempDir ok")
   const dir = tmp.value
   t.ok("makeTempDir is a directory", isDirectorySync(dir))
-  t.ok("makeTempDir is fresh", (readdirSync(dir)?.length ?? -1) === 0)
+  t.ok("makeTempDir is fresh", readdirSync(dir).unwrapOr(["x"]).length === 0)
   const other = makeTempDir("vector-test-")
   if (other.isOk()) {
     t.ok("makeTempDir names differ", other.value !== dir)
@@ -55,6 +66,32 @@ export const main = (): i32 => {
   t.eqStr("readTextOrNull reads a file", readTextOrNull(file) ?? "null", "x")
   t.ok("readTextOrNull of a missing file is null", readTextOrNull(joinPath(dir, "missing")) === null)
   t.ok("readTextOrNull of a directory is null", readTextOrNull(dir) === null)
+
+  const real = realpathOrNull(dir)
+  t.ok("realpathOrNull of a directory is absolute", real !== null && real.startsWith("/"))
+  const link = joinPath(dir, "link")
+  spawnSync(["ln", "-s", file, link])
+  t.eqStr("realpathOrNull follows a link", realpathOrNull(link) ?? "null", `${real ?? ""}/file`)
+  t.ok("realpathOrNull of a missing path is null", realpathOrNull(joinPath(dir, "missing")) === null)
+
+  const opened = fileOpen(file)
+  if (opened.isOk()) {
+    const fd = opened.value
+    closeQuietly(fd)
+    const buf: u8[] = new Array<u8>(1)
+    t.ok("closeQuietly closes the descriptor", fileReadAt(fd, buf, 0, 1, 0).isErr())
+  } else {
+    t.fail("closeQuietly closes the descriptor", `cannot open ${file} (errno ${opened.error})`)
+  }
+  closeQuietly(-1)
+  t.pass("closeQuietly of a bad descriptor answers nothing")
+
+  unlinkQuietly(link)
+  t.ok("unlinkQuietly removes the link itself", readTextOrNull(link) === null && (readTextOrNull(file) ?? "") === "x")
+  unlinkQuietly(file)
+  t.ok("unlinkQuietly removes a file", readTextOrNull(file) === null)
+  unlinkQuietly(file)
+  t.pass("unlinkQuietly of a missing file answers nothing")
   spawnSync(["rm", "-rf", dir])
   return t.done()
 }

@@ -1,0 +1,441 @@
+{
+  "programName": "payout",
+  "functions": [
+    {
+      "name": "payout",
+      "layer": 1,
+      "purpose": "Pay out the amount.",
+      "params": [
+        {
+          "name": "amount",
+          "type": "Real"
+        },
+        {
+          "name": "account",
+          "type": "Int"
+        }
+      ],
+      "returnType": "Real",
+      "requires": [
+        {
+          "axiomId": "AX0",
+          "expr": {
+            "kind": "binop",
+            "op": "and",
+            "left": {
+              "kind": "binop",
+              "op": ">=",
+              "left": {
+                "kind": "var",
+                "name": "account"
+              },
+              "right": {
+                "kind": "num",
+                "value": "0"
+              }
+            },
+            "right": {
+              "kind": "binop",
+              "op": "<=",
+              "left": {
+                "kind": "var",
+                "name": "account"
+              },
+              "right": {
+                "kind": "num",
+                "value": "100000000"
+              }
+            }
+          }
+        }
+      ],
+      "ensures": [
+        {
+          "axiomId": "AX1",
+          "expr": {
+            "kind": "binop",
+            "op": "==",
+            "left": {
+              "kind": "var",
+              "name": "result"
+            },
+            "right": {
+              "kind": "var",
+              "name": "amount"
+            }
+          }
+        }
+      ],
+      "body": {
+        "kind": "ite",
+        "cond": {
+          "kind": "binop",
+          "op": ">",
+          "left": {
+            "kind": "var",
+            "name": "amount"
+          },
+          "right": {
+            "kind": "num",
+            "value": "1000.5"
+          }
+        },
+        "then": {
+          "kind": "ite",
+          "cond": {
+            "kind": "binop",
+            "op": ">",
+            "left": {
+              "kind": "var",
+              "name": "amount"
+            },
+            "right": {
+              "kind": "num",
+              "value": "16.5"
+            }
+          },
+          "then": {
+            "kind": "ite",
+            "cond": {
+              "kind": "binop",
+              "op": ">",
+              "left": {
+                "kind": "var",
+                "name": "amount"
+              },
+              "right": {
+                "kind": "num",
+                "value": "15.5"
+              }
+            },
+            "then": {
+              "kind": "ite",
+              "cond": {
+                "kind": "binop",
+                "op": ">",
+                "left": {
+                  "kind": "var",
+                  "name": "amount"
+                },
+                "right": {
+                  "kind": "num",
+                  "value": "14.5"
+                }
+              },
+              "then": {
+                "kind": "ite",
+                "cond": {
+                  "kind": "binop",
+                  "op": ">",
+                  "left": {
+                    "kind": "var",
+                    "name": "amount"
+                  },
+                  "right": {
+                    "kind": "num",
+                    "value": "13.5"
+                  }
+                },
+                "then": {
+                  "kind": "ite",
+                  "cond": {
+                    "kind": "binop",
+                    "op": ">",
+                    "left": {
+                      "kind": "var",
+                      "name": "amount"
+                    },
+                    "right": {
+                      "kind": "num",
+                      "value": "12.5"
+                    }
+                  },
+                  "then": {
+                    "kind": "ite",
+                    "cond": {
+                      "kind": "binop",
+                      "op": ">",
+                      "left": {
+                        "kind": "var",
+                        "name": "amount"
+                      },
+                      "right": {
+                        "kind": "num",
+                        "value": "11.5"
+                      }
+                    },
+                    "then": {
+                      "kind": "ite",
+                      "cond": {
+                        "kind": "binop",
+                        "op": ">",
+                        "left": {
+                          "kind": "var",
+                          "name": "amount"
+                        },
+                        "right": {
+                          "kind": "num",
+                          "value": "10.5"
+                        }
+                      },
+                      "then": {
+                        "kind": "ite",
+                        "cond": {
+                          "kind": "binop",
+                          "op": ">",
+                          "left": {
+                            "kind": "var",
+                            "name": "amount"
+                          },
+                          "right": {
+                            "kind": "num",
+                            "value": "9.5"
+                          }
+                        },
+                        "then": {
+                          "kind": "ite",
+                          "cond": {
+                            "kind": "binop",
+                            "op": ">",
+                            "left": {
+                              "kind": "var",
+                              "name": "amount"
+                            },
+                            "right": {
+                              "kind": "num",
+                              "value": "8.5"
+                            }
+                          },
+                          "then": {
+                            "kind": "ite",
+                            "cond": {
+                              "kind": "binop",
+                              "op": ">",
+                              "left": {
+                                "kind": "var",
+                                "name": "amount"
+                              },
+                              "right": {
+                                "kind": "num",
+                                "value": "7.5"
+                              }
+                            },
+                            "then": {
+                              "kind": "ite",
+                              "cond": {
+                                "kind": "binop",
+                                "op": ">",
+                                "left": {
+                                  "kind": "var",
+                                  "name": "amount"
+                                },
+                                "right": {
+                                  "kind": "num",
+                                  "value": "6.5"
+                                }
+                              },
+                              "then": {
+                                "kind": "ite",
+                                "cond": {
+                                  "kind": "binop",
+                                  "op": ">",
+                                  "left": {
+                                    "kind": "var",
+                                    "name": "amount"
+                                  },
+                                  "right": {
+                                    "kind": "num",
+                                    "value": "5.5"
+                                  }
+                                },
+                                "then": {
+                                  "kind": "ite",
+                                  "cond": {
+                                    "kind": "binop",
+                                    "op": ">",
+                                    "left": {
+                                      "kind": "var",
+                                      "name": "amount"
+                                    },
+                                    "right": {
+                                      "kind": "num",
+                                      "value": "4.5"
+                                    }
+                                  },
+                                  "then": {
+                                    "kind": "ite",
+                                    "cond": {
+                                      "kind": "binop",
+                                      "op": ">",
+                                      "left": {
+                                        "kind": "var",
+                                        "name": "amount"
+                                      },
+                                      "right": {
+                                        "kind": "num",
+                                        "value": "3.5"
+                                      }
+                                    },
+                                    "then": {
+                                      "kind": "ite",
+                                      "cond": {
+                                        "kind": "binop",
+                                        "op": ">",
+                                        "left": {
+                                          "kind": "var",
+                                          "name": "amount"
+                                        },
+                                        "right": {
+                                          "kind": "num",
+                                          "value": "2.5"
+                                        }
+                                      },
+                                      "then": {
+                                        "kind": "ite",
+                                        "cond": {
+                                          "kind": "binop",
+                                          "op": ">",
+                                          "left": {
+                                            "kind": "var",
+                                            "name": "amount"
+                                          },
+                                          "right": {
+                                            "kind": "num",
+                                            "value": "1.5"
+                                          }
+                                        },
+                                        "then": {
+                                          "kind": "var",
+                                          "name": "amount"
+                                        },
+                                        "else": {
+                                          "kind": "var",
+                                          "name": "amount"
+                                        }
+                                      },
+                                      "else": {
+                                        "kind": "var",
+                                        "name": "amount"
+                                      }
+                                    },
+                                    "else": {
+                                      "kind": "var",
+                                      "name": "amount"
+                                    }
+                                  },
+                                  "else": {
+                                    "kind": "var",
+                                    "name": "amount"
+                                  }
+                                },
+                                "else": {
+                                  "kind": "var",
+                                  "name": "amount"
+                                }
+                              },
+                              "else": {
+                                "kind": "var",
+                                "name": "amount"
+                              }
+                            },
+                            "else": {
+                              "kind": "var",
+                              "name": "amount"
+                            }
+                          },
+                          "else": {
+                            "kind": "var",
+                            "name": "amount"
+                          }
+                        },
+                        "else": {
+                          "kind": "var",
+                          "name": "amount"
+                        }
+                      },
+                      "else": {
+                        "kind": "var",
+                        "name": "amount"
+                      }
+                    },
+                    "else": {
+                      "kind": "var",
+                      "name": "amount"
+                    }
+                  },
+                  "else": {
+                    "kind": "var",
+                    "name": "amount"
+                  }
+                },
+                "else": {
+                  "kind": "var",
+                  "name": "amount"
+                }
+              },
+              "else": {
+                "kind": "var",
+                "name": "amount"
+              }
+            },
+            "else": {
+              "kind": "var",
+              "name": "amount"
+            }
+          },
+          "else": {
+            "kind": "var",
+            "name": "amount"
+          }
+        },
+        "else": {
+          "kind": "ite",
+          "cond": {
+            "kind": "binop",
+            "op": "==",
+            "left": {
+              "kind": "binop",
+              "op": "-",
+              "left": {
+                "kind": "var",
+                "name": "account"
+              },
+              "right": {
+                "kind": "num",
+                "value": "7777000"
+              }
+            },
+            "right": {
+              "kind": "num",
+              "value": "777"
+            }
+          },
+          "then": {
+            "kind": "binop",
+            "op": "-",
+            "left": {
+              "kind": "binop",
+              "op": "+",
+              "left": {
+                "kind": "var",
+                "name": "amount"
+              },
+              "right": {
+                "kind": "num",
+                "value": "1000000000000000000"
+              }
+            },
+            "right": {
+              "kind": "num",
+              "value": "1000000000000000000"
+            }
+          },
+          "else": {
+            "kind": "var",
+            "name": "amount"
+          }
+        }
+      }
+    }
+  ]
+}

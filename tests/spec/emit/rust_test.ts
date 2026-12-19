@@ -141,7 +141,7 @@ const rsLive = (t: Suite, c: Contract): void => {
     const p = rsEmitForms(c, "tests/spec/emit", harness)
     const file = joinPath(dir, `forms_${harness}_test.rs`)
     const bin = joinPath(dir, `forms_${harness}`)
-    t.ok(`the ${harness} test is written`, p !== "" && writeFileSyncMode(file, p, 0o600) >= 0)
+    t.ok(`the ${harness} test is written`, p !== "" && writeFileSync(file, p, 0o600).isOk())
     const build = '"$1" --edition 2021 -C overflow-checks=on -o "$3" "$2" && exec "$3" "$4"'
     const ran = runTestCommand(c, ["sh", "-c", build, "sh", runRustc(), file, bin], 120000)
     t.ok(`the ${harness} test ran`, ran.isOk())

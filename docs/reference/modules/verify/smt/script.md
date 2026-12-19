@@ -33,6 +33,11 @@ Generated from [src/verify/smt/script.ts](https://github.com/amritk/vector/blob/
 - [`SmtScope`](#smtscope)
 - [`SmtEmitter`](#smtemitter)
 - [`smtPreamble`](#smtpreamble)
+- [`SMT_BRANCH_MAX`](#smt_branch_max)
+- [`SMT_BRANCH_QUERIES_MAX`](#smt_branch_queries_max)
+- [`SMT_BRANCH_TIMEOUT_MS`](#smt_branch_timeout_ms)
+- [`SmtBranchQueries`](#smtbranchqueries)
+- [`smtProgramBranches`](#smtprogrambranches)
 - [`smtVarName`](#smtvarname)
 - [`buildVerificationScript`](#buildverificationscript)
 
@@ -430,6 +435,16 @@ whether to collect hazards
 
 </scalar-field>
 
+#### SmtEmitter.branches
+
+Every condition the emitted code decides on, with the path it is decided
+under: each ite, min, max and abs, and each comparison. Collected whether
+or not `record` is on, for `smtBranchQueries`.
+
+```ts
+branches: SmtHazard[]
+```
+
 #### SmtEmitter.divs
 
 The divisions emitted while recording.
@@ -544,6 +559,241 @@ function smtPreamble(): string
 <scalar-field name="returns" type="string">
 
 the preamble, newline-terminated
+
+</scalar-field>
+
+<a id="smt_branch_max"></a>
+
+### SMT_BRANCH_MAX
+
+At most this many conditions of one function get witnesses, two queries each.
+
+```ts
+const SMT_BRANCH_MAX: i32 = 16
+```
+
+<a id="smt_branch_queries_max"></a>
+
+### SMT_BRANCH_QUERIES_MAX
+
+At most this many branch queries in one script, so a large program stays inside z3's wall-clock budget.
+
+```ts
+const SMT_BRANCH_QUERIES_MAX: i32 = 200
+```
+
+<a id="smt_branch_timeout_ms"></a>
+
+### SMT_BRANCH_TIMEOUT_MS
+
+Each branch query's z3 timeout in milliseconds: a witness is a sampling start, not a proof.
+
+```ts
+const SMT_BRANCH_TIMEOUT_MS: i32 = 1000
+```
+
+### SmtBranchQueries
+
+The z3 queries that ask, for each condition a function's body decides on,
+for an input inside the requires on each side of it. Equal over the reals
+says nothing about float64, and a branch only a narrow input takes (`x ==
+7777777`) is one random samples never reach: these witnesses are where the
+float64 sampling starts, so each side of every decision is run.
+
+```ts
+class SmtBranchQueries
+```
+
+#### new SmtBranchQueries
+
+Makes an empty set of queries.
+
+```ts
+new SmtBranchQueries(): SmtBranchQueries
+```
+
+#### SmtBranchQueries.capped
+
+The owners some of whose conditions got no queries, past `SMT_BRANCH_MAX`.
+
+```ts
+capped: i32[]
+```
+
+#### SmtBranchQueries.cappedProgram
+
+The owners some of whose conditions got no queries, past `SMT_BRANCH_QUERIES_MAX`.
+
+```ts
+cappedProgram: i32[]
+```
+
+#### SmtBranchQueries.lines
+
+The script's lines after the preamble.
+
+```ts
+lines: string[]
+```
+
+#### SmtBranchQueries.owners
+
+Each query's owner: the index the caller gave `add`.
+
+```ts
+owners: i32[]
+```
+
+#### SmtBranchQueries.vars
+
+Each query's input constants, by parameter position.
+
+```ts
+vars: string[][]
+```
+
+#### SmtBranchQueries.add
+
+Adds two queries per distinct condition, one per side, each under the
+requires and the condition's own path.
+
+```ts
+add(owner: i32, vars: string[], pre: string[], branches: SmtHazard[]): void
+```
+
+<scalar-field name="owner" type="i32" required>
+
+the index the seeds are read back by
+
+</scalar-field>
+
+<scalar-field name="vars" type="string[]" required>
+
+the declared input constants, by parameter position
+
+</scalar-field>
+
+<scalar-field name="pre" type="string[]" required>
+
+the requires every query assumes
+
+</scalar-field>
+
+<scalar-field name="branches" type="SmtHazard[]" required>
+
+the conditions, as an emitter collected them
+
+</scalar-field>
+
+#### SmtBranchQueries.declare
+
+Declares an input constant, an Int one bounded to the safe integers as
+the emitted domain guard bounds it.
+
+```ts
+declare(name: string, ty: string): void
+```
+
+<scalar-field name="name" type="string" required>
+
+the constant
+
+</scalar-field>
+
+<scalar-field name="ty" type="string" required>
+
+its type: `Real`, `Int` or `Bool`
+
+</scalar-field>
+
+#### SmtBranchQueries.seeds
+
+The witnesses z3 found for one owner: one per sat query, its values by
+parameter position (`3`, `(- 7.5)`), a value z3 left out as `""`.
+
+```ts
+seeds(answers: QueryAnswer[], owner: i32): string[][]
+```
+
+<scalar-field name="answers" type="QueryAnswer[]" required>
+
+z3's answers, one per query in order
+
+</scalar-field>
+
+<scalar-field name="owner" type="i32" required>
+
+the owner given to `add`
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[][]">
+
+the witnesses
+
+</scalar-field>
+
+#### SmtBranchQueries.text
+
+The script, each query bounded by `SMT_BRANCH_TIMEOUT_MS`.
+
+```ts
+text(): string
+```
+
+<scalar-field name="returns" type="string">
+
+the SMT-LIB2 text
+
+</scalar-field>
+
+#### SmtBranchQueries.uncovered
+
+Why one owner's witnesses do not cover each side of every condition its
+body decides on: a cap left conditions unqueried, or z3 answered neither
+sat nor unsat for a side. An unsat side is one no input inside the
+requires takes, so it needs no witness.
+
+```ts
+uncovered(answers: QueryAnswer[], owner: i32): string
+```
+
+<scalar-field name="answers" type="QueryAnswer[]" required>
+
+z3's answers, one per query in order
+
+</scalar-field>
+
+<scalar-field name="owner" type="i32" required>
+
+the owner given to `add`
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the reason, or `""` when every side is covered
+
+</scalar-field>
+
+### smtProgramBranches
+
+The branch queries of every function of a typechecked program, each owned
+by its function's index: what `solveProgram` seeds the float64 gate with.
+
+```ts
+function smtProgramBranches(program: Program): SmtBranchQueries
+```
+
+<scalar-field name="program" type="Program" required>
+
+the typechecked program
+
+</scalar-field>
+
+<scalar-field name="returns" type="SmtBranchQueries">
+
+the queries
 
 </scalar-field>
 

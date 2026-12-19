@@ -6,6 +6,7 @@
  */
 
 import { jsonStringifyString } from "nish/json"
+import { realpathOrNull } from "../../core/fs"
 import { CheckContext } from "../check"
 import { Citation, Clause, Contract, FnSig } from "../contract/types"
 import { hiddenText } from "../source/hidden"
@@ -36,7 +37,7 @@ export const gateSources = (ctx: CheckContext, out: string[], gate: string): Sou
   // the confinement and the pins above still decide what is trusted.
   const spec = ctx.specPath
   const main = sourceFind(set, null)
-  const real: string | null = spec === null ? null : realpathSync(spec)
+  const real: string | null = spec === null ? null : realpathOrNull(spec)
   if (spec !== null && main !== null && (real === null || real !== main.file)) {
     gateIssue(ctx, out, gate, "sources", `--spec ${spec} is not ${main.label}, the main source the contract records`)
   }

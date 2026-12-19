@@ -244,6 +244,8 @@ export const collectFeedbackItems = (report: VerifyReport): FeedbackItem[] => {
     } else if (c.kind === "unsampled") {
       hint =
         "No float64 input satisfied this function's preconditions, so the emitted code could not be checked against its contract. Widen the requires (or use bounds a double can represent) so real inputs exist."
+    } else if (c.kind === "uncovered") {
+      hint = `The float64 check starts from an input on each side of every condition the body decides on, and here ${c.pretty}, so a branch only a narrow input takes may never have run. Split the function, or the contract, into smaller ones, or state the condition in linear arithmetic.`
     } else if (c.kind === "callee-guard") {
       hint =
         "The callee's precondition holds at this call site over exact reals, but float64 rounding of the computed argument violates its guard — the emitted code throws on an input this function's contract accepts. Guard the call with an ite, or strengthen this function's requires with a float-safe margin."
@@ -355,6 +357,10 @@ const verifyFeedbackLines = (report: VerifyReport): string[] => {
     if (c.kind === "unsampled") {
       lines.push(
         `Function ${c.fn}: no float64 input satisfies its requires (${c.pretty}), so the emitted code could not be checked — widen the requires or use float-representable bounds.`,
+      )
+    } else if (c.kind === "uncovered") {
+      lines.push(
+        `Function ${c.fn}: the emitted code was not run on every branch in float64, because ${c.pretty} — split the function or the contract, or state the condition in linear arithmetic.`,
       )
     } else if (c.kind === "callee-guard") {
       lines.push(

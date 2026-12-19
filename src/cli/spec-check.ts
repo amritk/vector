@@ -12,7 +12,7 @@
 import { Cli, CliArgument, CliFlag, ParseResult } from "nish/cli-args"
 import { trim } from "nish/text"
 import { EXIT_PASS, EXIT_REFUSED, EXIT_USAGE, report, usageError } from "../core/diag"
-import { joinPath, readTextOrNull } from "../core/fs"
+import { joinPath, readTextOrNull, realpathOrNull } from "../core/fs"
 import { newJsonDocument, parseJson } from "../core/json"
 import { runProcess } from "../core/process"
 import { CheckContext, CheckReport, checkContract, checkGates, checkPassed, checkRefused } from "../spec/check"
@@ -82,7 +82,7 @@ export class SpecCheckCommand {
       return report(usageError(`spec check: --format expects text, markdown or json, not ${format}`))
     }
     const spec = r.readValue(this.specFlag)
-    if (spec !== null && realpathSync(spec) === null) {
+    if (spec !== null && realpathSync(spec).isErr()) {
       return report(usageError(`spec check: --spec ${spec} cannot be read`))
     }
     const ctx = new CheckContext(path, sourceInstallRoot())
@@ -166,8 +166,8 @@ export const specCheckForeignWarning = (path: string, c: Contract, top: string |
   if (cmds.length === 0) {
     return null
   }
-  const home: string | null = top === null ? null : realpathSync(joinPath(top, "contracts"))
-  const real = realpathSync(path)
+  const home: string | null = top === null ? null : realpathOrNull(joinPath(top, "contracts"))
+  const real = realpathOrNull(path)
   if (home !== null && real !== null && real.startsWith(`${home}/`)) {
     return null
   }

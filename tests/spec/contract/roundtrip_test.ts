@@ -8,7 +8,8 @@ import { contractWrite } from "../../../src/spec/contract/write"
 /** The `*.json` contracts in `dir`, as paths, skipping survivor reports. */
 const roundtripIn = (dir: string): string[] => {
   const out: string[] = []
-  const names = readdirSync(dir) ?? []
+  const none: string[] = []
+  const names = readdirSync(dir).unwrapOr(none)
   for (let i = 0; i < names.length; i++) {
     if (names[i].endsWith(".json") && !names[i].endsWith(".survivors.json")) {
       out.push(`${dir}/${names[i]}`)

@@ -1183,7 +1183,7 @@
         },
         "rfc": {
           "type": "integer",
-          "description": "An RFC number. Unless `path` is given, its text is rfc<N>.xml, else rfc<N>.txt, beside the contract, in ../rfcs, then in vector's rfcs/; at each place the XML comes first, and a recorded `file` picks between them."
+          "description": "An RFC number. Unless `path` is given, its text is rfc<N>.xml, else rfc<N>.txt, beside the contract, in ../rfcs, then in vector's rfcs/; at each place the XML comes first, and a recorded `file` picks between them. An RFC both beside the contract and in ../rfcs is refused."
         },
         "path": {
           "type": "string",

@@ -643,7 +643,7 @@ No other property is allowed.
 | Property | Type | Required | Description |
 | --- | --- | --- | --- |
 | `id` | [`id`](#def-id) | yes |  |
-| `rfc` | `integer` | no | An RFC number. Unless `path` is given, its text is rfc&lt;N&gt;.xml, else rfc&lt;N&gt;.txt, beside the contract, in ../rfcs, then in vector's rfcs/; at each place the XML comes first, and a recorded `file` picks between them. |
+| `rfc` | `integer` | no | An RFC number. Unless `path` is given, its text is rfc&lt;N&gt;.xml, else rfc&lt;N&gt;.txt, beside the contract, in ../rfcs, then in vector's rfcs/; at each place the XML comes first, and a recorded `file` picks between them. An RFC both beside the contract and in ../rfcs is refused. |
 | `path` | `string` | no | The spec's file, relative to the contract. |
 | `file` | `string` | no | The file whose bytes were read for this source: its path under rfcs/ or specs/ of the nearest directory holding it there, counting the contract's directory, its ancestors and vector's own root (e.g. rfcs/rfc4648.txt), or, for a file beside the contract, from the directory holding the contract's directory (contracts/x.txt). `vector spec check` fails when it reads another file. |
 | `sha256` | `string` | no | The sha256 of that file's bytes. `vector spec check` and `vector spec frozen` fail when the bytes differ. matches `^[0-9a-f]{64}$`. |

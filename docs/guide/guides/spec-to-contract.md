@@ -559,6 +559,10 @@ extract, check, emit, run, mutate and frozen.
   At each place `rfc<N>.xml` is read, and preferred over `rfc<N>.txt`, when it
   exists. Once a contract records a source's `file`, that name wins, and its
   recorded `sha256` must still match.
+- **An RFC beside the contract and in `../rfcs/` too** is refused, whatever
+  either file holds or the contract records: a `contracts/rfc<N>.txt` added
+  in a PR would otherwise be read in place of the `rfcs/rfc<N>.txt` a
+  reviewer reads as the RFC. Keep one.
 - **A missing RFC** exits 2 with the command that fetches its plain text,
   `curl -sSfL -o rfcs/rfc<N>.txt https://www.rfc-editor.org/rfc/rfc<N>.txt`.
   The `.txt` works for every RFC; drop in `rfc<N>.xml` too and it is read

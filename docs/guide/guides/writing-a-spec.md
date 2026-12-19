@@ -721,7 +721,9 @@ directory's `rfcs/`. At each place `rfc<N>.xml` is preferred over
 
 - Once a contract records a source's `file`, that name wins: a contract that
   recorded `rfcs/rfc4648.txt` keeps reading it even after an `rfc4648.xml` is
-  added at that place or a nearer one.
+  added at that place or a farther one.
+- An RFC both beside the contract and in `../rfcs/` is refused, so a copy
+  dropped beside the contract cannot stand in for the one in `rfcs/`.
 - A missing RFC exits 2 with the command that fetches its plain text:
   `curl -sSfL -o rfcs/rfc<N>.txt https://www.rfc-editor.org/rfc/rfc<N>.txt`.
   The `.txt` works for every RFC; an `rfc<N>.xml` beside it is read instead.

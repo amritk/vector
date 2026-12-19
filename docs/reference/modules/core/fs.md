@@ -15,6 +15,9 @@ Generated from [src/core/fs.ts](https://github.com/amritk/vector/blob/main/src/c
 - [`relativePath`](#relativepath)
 - [`mkdirAll`](#mkdirall)
 - [`readTextOrNull`](#readtextornull)
+- [`realpathOrNull`](#realpathornull)
+- [`closeQuietly`](#closequietly)
+- [`unlinkQuietly`](#unlinkquietly)
 - [`makeTempDir`](#maketempdir)
 
 ## Declarations
@@ -163,6 +166,59 @@ the file to read
 <scalar-field name="returns" type="string | null">
 
 the file's text, or null when it cannot be read
+
+</scalar-field>
+
+### realpathOrNull
+
+Resolves a path's symbolic links to an absolute path, or null when it does
+not resolve: for the callers that treat every errno `realpathSync` answers
+as "not there".
+
+```ts
+function realpathOrNull(path: string): string | null
+```
+
+<scalar-field name="path" type="string" required>
+
+the path to resolve
+
+</scalar-field>
+
+<scalar-field name="returns" type="string | null">
+
+the real path, or null when it does not resolve
+
+</scalar-field>
+
+### closeQuietly
+
+Closes a descriptor that was only read, on a path that is already
+reporting a failure of its own: an error closing it adds nothing to that.
+
+```ts
+function closeQuietly(fd: i32): void
+```
+
+<scalar-field name="fd" type="i32" required>
+
+the descriptor, from `fileOpen`
+
+</scalar-field>
+
+### unlinkQuietly
+
+Removes a file of ours on a path that is already reporting a failure of its
+own, such as a temporary left by a failed write: whether it was there to
+remove adds nothing to that report.
+
+```ts
+function unlinkQuietly(path: string): void
+```
+
+<scalar-field name="path" type="string" required>
+
+the file to remove
 
 </scalar-field>
 

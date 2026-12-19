@@ -11,7 +11,7 @@ export const specTestRepeat = (s: string, n: i32): string => {
   let piece = s
   let k: i32 = n
   while (k > 0) {
-    if (k % 2 === 1) {
+    if (k % 2 !== 0) {
       out = `${out}${piece}`
     }
     piece = `${piece}${piece}`

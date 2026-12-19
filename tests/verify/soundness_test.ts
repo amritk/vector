@@ -74,7 +74,7 @@ const soundRejectedScript = (t: Suite): void => {
   }
   const fake = joinPath(dir.value, "z3")
   const fakeText = `#!/bin/sh\n"${z3.value}" "$@"\necho '(error "line 1 column 1: rejected on purpose")'\n`
-  t.ok("write the fake z3", writeFileSyncMode(fake, fakeText, 0o755) >= 0)
+  t.ok("write the fake z3", writeFileSync(fake, fakeText, 0o755).isOk())
   const spec = joinPath(dir.value, "spec.json")
   const program = joinPath(dir.value, "program.json")
   const c = new BCase("clamp")
@@ -87,8 +87,8 @@ const soundRejectedScript = (t: Suite): void => {
     [bBin(">=", bVar("result"), bNum("0"))],
     bBin("max", bVar("x"), bNum("0")),
   )
-  t.ok("write spec", writeFileSyncMode(spec, c.specText(), 0o644) >= 0)
-  t.ok("write program", writeFileSyncMode(program, c.programText(), 0o644) >= 0)
+  t.ok("write spec", writeFileSync(spec, c.specText(), 0o644).isOk())
+  t.ok("write program", writeFileSync(program, c.programText(), 0o644).isOk())
   const run = runProcess(["env", `VECTOR_Z3=${fake}`, "dist/vector", "verify", spec, program], "", 60000)
   const json = runProcess(["env", `VECTOR_Z3=${fake}`, "dist/vector", "verify", "--json", spec, program], "", 60000)
   t.ok("remove the temp dir", bRemoveTree(dir.value))
@@ -123,11 +123,11 @@ const soundEmitRefuted = (t: Suite): void => {
     [bBin(">=", bVar("result"), bNum("1"))],
     bBin("max", bVar("x"), bNum("0")),
   )
-  t.ok("write spec", writeFileSyncMode(spec, c.specText(), 0o644) >= 0)
-  t.ok("write program", writeFileSyncMode(program, c.programText(), 0o644) >= 0)
+  t.ok("write spec", writeFileSync(spec, c.specText(), 0o644).isOk())
+  t.ok("write program", writeFileSync(program, c.programText(), 0o644).isOk())
   const fresh = joinPath(dir.value, "fresh.ts")
   const kept = joinPath(dir.value, "kept.ts")
-  t.ok("write kept.ts", writeFileSyncMode(kept, "// before\n", 0o644) >= 0)
+  t.ok("write kept.ts", writeFileSync(kept, "// before\n", 0o644).isOk())
   const a = runProcess(["dist/vector", "verify", "--emit", fresh, spec, program], "", 60000)
   const b = runProcess(["dist/vector", "verify", "--json", "--emit", kept, spec, program], "", 60000)
   const freshText = readTextOrNull(fresh)
@@ -152,14 +152,14 @@ const soundEmitProven = (t: Suite): void => {
     return
   }
   const out = joinPath(dir.value, "out.ts")
-  t.ok("write out.ts", writeFileSyncMode(out, "// before\n", 0o644) >= 0)
+  t.ok("write out.ts", writeFileSync(out, "// before\n", 0o644).isOk())
   const run = runProcess(
     ["dist/vector", "verify", "--emit", out, "tests/fixtures/currency-spec.json", "tests/fixtures/currency.json"],
     "",
     60000,
   )
   const outText = readTextOrNull(out)
-  const names = readdirSync(dir.value) ?? soundNoNames()
+  const names = readdirSync(dir.value).unwrapOr(soundNoNames())
   t.ok("remove the temp dir", bRemoveTree(dir.value))
   if (run.isErr()) {
     t.fail("dist/vector runs (build it first)", run.error)

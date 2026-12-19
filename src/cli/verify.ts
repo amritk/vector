@@ -15,6 +15,7 @@
 
 import { Cli, CliArgument, CliFlag, ParseResult } from "nish/cli-args"
 import { EXIT_PASS, EXIT_REFUSED, EXIT_USAGE, report, usageError } from "../core/diag"
+import { unlinkQuietly } from "../core/fs"
 import { hexRandom } from "../core/hex"
 import { newJsonDocument, readJsonFile } from "../core/json"
 import { outJsonRender } from "../verify/emit/outjson"
@@ -132,22 +133,23 @@ const verifyPrintStyle = (outcome: VerifyOutcome): void => {
 const verifyWriteAtomic = (path: string, data: string): string => {
   for (let attempt = 0; attempt < 16; attempt++) {
     const temp = `${path}.vector-${hexRandom(8)}.tmp`
-    const written = createFileExclusiveSync(temp, data, 0o644)
-    if (written === -17) {
+    const written = createFileSync(temp, data, 0o644)
+    if (written.isErr() && written.error === 17) {
       continue
     }
-    if (written < 0) {
+    if (written.isErr()) {
       // No space, an I/O error or a too-large file fail after the file was
       // made, so only those leave a temporary of ours to remove.
-      if (written === -28 || written === -5 || written === -27) {
-        unlinkSync(temp)
+      const e = written.error
+      if (e === 28 || e === 5 || e === 27) {
+        unlinkQuietly(temp)
       }
-      return `verify: ${path}: cannot write file (errno ${-toI64(written)})`
+      return `verify: ${path}: cannot write file (errno ${e})`
     }
     const renamed = renameSync(temp, path)
-    if (renamed < 0) {
-      unlinkSync(temp)
-      return `verify: ${path}: cannot write file (errno ${-toI64(renamed)})`
+    if (renamed.isErr()) {
+      unlinkQuietly(temp)
+      return `verify: ${path}: cannot write file (errno ${renamed.error})`
     }
     return ""
   }

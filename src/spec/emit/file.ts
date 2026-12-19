@@ -4,7 +4,7 @@
  */
 
 import { Diagnostic, diagErrorText, EXIT_PASS, EXIT_USAGE, refusal, report, usageError } from "../../core/diag"
-import { dirname, readTextOrNull } from "../../core/fs"
+import { dirname, readTextOrNull, unlinkQuietly } from "../../core/fs"
 import { hexRandom, sha256Hex } from "../../core/hex"
 import { CheckContext, checkContract, checkLines, checkPassed } from "../check"
 import { contractLoad } from "../contract/contract"
@@ -116,20 +116,20 @@ export const emitContractFile = (
 export const emitWriteFile = (path: string, data: string): Result<boolean, string> => {
   for (let attempt = 0; attempt < 16; attempt++) {
     const temp = `${path}.vector-${hexRandom(8)}.tmp`
-    const written = createFileExclusiveSync(temp, data, 0o644)
-    if (written === -17) {
+    const written = createFileSync(temp, data, 0o644)
+    if (written.isErr() && written.error === 17) {
       continue
     }
-    if (written < 0) {
+    if (written.isErr()) {
       // A failed write may leave the temporary behind; its name is random
       // and ours, so removing it whether or not it was made is safe.
-      unlinkSync(temp)
-      return Err(`${path}: cannot write file (errno ${-toI64(written)})`)
+      unlinkQuietly(temp)
+      return Err(`${path}: cannot write file (errno ${written.error})`)
     }
     const renamed = renameSync(temp, path)
-    if (renamed < 0) {
-      unlinkSync(temp)
-      return Err(`${path}: cannot write file (errno ${-toI64(renamed)})`)
+    if (renamed.isErr()) {
+      unlinkQuietly(temp)
+      return Err(`${path}: cannot write file (errno ${renamed.error})`)
     }
     return Ok(true)
   }

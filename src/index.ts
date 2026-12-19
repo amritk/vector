@@ -43,7 +43,7 @@ const VECTOR_AI_DOC_URL: string = "https://github.com/amritk/vector/blob/main/do
  */
 export const vectorAgentsDoc = (root: string): string => {
   const path = joinPath(root, "docs/AI.md")
-  return realpathSync(path) !== null && !isDirectorySync(path) ? path : VECTOR_AI_DOC_URL
+  return realpathSync(path).isOk() && !isDirectorySync(path) ? path : VECTOR_AI_DOC_URL
 }
 
 /**

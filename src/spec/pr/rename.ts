@@ -338,13 +338,14 @@ const renameFileProblem = (
   generated: boolean,
 ): Result<string | null, string> => {
   const mode = renameForkMode(top, fork, path).orReturn()
-  const st = lstatOwnerModeSync(`${top}/${path}`)
+  const lst = lstatOwnerModeSync(`${top}/${path}`)
   if (mode === "") {
     return Ok(`${path}: added by the change`)
   }
-  if (st < 0) {
+  if (lst.isErr()) {
     return Ok(`${path}: deleted by the change`)
   }
+  const st = lst.value
   const kind = st & 0o170000
   if ((mode !== "100644" && mode !== "100755") || kind !== 0o100000) {
     return Ok(`${path}: not a regular file at the fork point and now`)

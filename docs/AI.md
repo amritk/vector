@@ -25,16 +25,16 @@ vector does two things, and no model is involved in either:
    `EQUIVALENT` exits 0; `DIFFERENT` and `UNDECIDED` exit 1. `UNDECIDED` is not equivalent. See
    [Exit codes](guide/guides/exit-codes.md#by-command).
 4. **The proof is over exact rationals, and an `Int` is unbounded there.**
-   The emitted code runs in float64. A float64 gate samples inputs; a find
-   makes it `REFUTED`. It
-   proves nothing about float64: prefer inequalities to `==` on `Real`.
+   The emitted code runs in float64. A float64 gate samples inputs, each
+   side of a branch too; a find makes it `REFUTED`. A pass proves nothing:
+   prefer inequalities to `==` on `Real`.
 5. **An `Int` `+`, `-` or `*` that may leave ±(2^53−1) is an `Int overflow`,
    and the run is `REFUTED`**, even when every postcondition holds over the
    integers. Write it so no intermediate grows past its operands, such as
    `low + (high - low)`, or bound them by `requires`. See
    [Int arithmetic runs in float64](guide/guides/proving.md#int-arithmetic-runs-in-float64).
 6. **`UNKNOWN` usually means the arithmetic is non-linear.** Multiply
-   variables only by literals, and restate the clause.
+   variables only by literals.
 7. **A trivial `ensures`, one that holds whatever the body does, fails.** So
    do contradictory `requires`, which make the proof vacuous. Restate the
    clause as a real constraint on `result`. Remove a contradictory
@@ -47,8 +47,8 @@ vector does two things, and no model is involved in either:
 10. **`spec run` `SATISFIED` is evidence, not proof.** The implementation
    returned the printed vectors and held each property at its samples.
    `spec mutate` (no `--nish` on an install or a `build/seed` checkout)
-   finds bugs in the tested functions the contract misses; it exits 1 if
-   no changed line in them can be mutated. See [What a pass means](guide/guides/testing.md#what-a-pass-means).
+   finds bugs the contract misses in tested code; exits 1 when no
+   changed line there, or some deciding one, has a mutant. See [What a pass means](guide/guides/testing.md#what-a-pass-means).
 11. **Never hand-edit a generated file.** `spec extract` writes
    `contracts/*.json`, `scripts/build-spec.sh` builds `specs/*.xml` from
    `specs/*.md`, and `spec emit` writes the test. Change the source, rerun

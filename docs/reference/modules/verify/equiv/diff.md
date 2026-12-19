@@ -40,6 +40,7 @@ Generated from [src/verify/equiv/diff.ts](https://github.com/amritk/vector/blob/
 - [`DiffQuery`](#diffquery)
 - [`DiffScript`](#diffscript)
 - [`emitDiffScript`](#emitdiffscript)
+- [`emitDiffBranches`](#emitdiffbranches)
 - [`DiffCheck`](#diffcheck)
 - [`ParamRename`](#paramrename)
 - [`MatchedFunctionDiff`](#matchedfunctiondiff)
@@ -507,6 +508,52 @@ the script and its queries
 
 </scalar-field>
 
+### emitDiffBranches
+
+Builds the branch queries of the chosen pairs: under both versions'
+requires, an input on each side of each condition either body decides on,
+owned by the pair's index. They seed the float64 comparison, since a branch
+only a narrow input takes is one random samples never reach.
+
+```ts
+function emitDiffBranches(
+  pairs: FunctionPair[],
+  oldProgram: Program,
+  newProgram: Program,
+  which: i32[],
+): SmtBranchQueries
+```
+
+<scalar-field name="pairs" type="FunctionPair[]" required>
+
+the pairs
+
+</scalar-field>
+
+<scalar-field name="oldProgram" type="Program" required>
+
+the program before, typechecked
+
+</scalar-field>
+
+<scalar-field name="newProgram" type="Program" required>
+
+the program after, typechecked
+
+</scalar-field>
+
+<scalar-field name="which" type="i32[]" required>
+
+the indices of the pairs to query, such as those equal over the reals
+
+</scalar-field>
+
+<scalar-field name="returns" type="SmtBranchQueries">
+
+the queries
+
+</scalar-field>
+
 ### DiffCheck
 
 One of the three checks on a pair.
@@ -680,6 +727,25 @@ the widened check
 the value check
 
 </scalar-field>
+
+#### MatchedFunctionDiff.branchesUncovered
+
+Why `branchSeeds` misses a side of some condition either body decides
+on, or `""` when it covers each side of every one.
+
+```ts
+branchesUncovered: string
+```
+
+#### MatchedFunctionDiff.branchSeeds
+
+Inputs both versions accept on each side of each condition either body
+decides on, values by parameter position: float64 seeds besides the
+shared domain's model.
+
+```ts
+branchSeeds: string[][]
+```
 
 #### MatchedFunctionDiff.domainNarrowed
 
@@ -981,6 +1047,16 @@ The pairs equal over the reals but not in float64.
 
 ```ts
 float64Deltas: Float64Diff[]
+```
+
+#### ProgramDiffReport.float64Uncovered
+
+The pairs equal over the reals where no float64 difference was found, but
+no witness reached a side of some condition either body decides on: a
+branch only a narrow input takes may never have run, so UNDECIDED.
+
+```ts
+float64Uncovered: string[]
 ```
 
 #### ProgramDiffReport.float64Unsampled

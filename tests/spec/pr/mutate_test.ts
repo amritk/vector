@@ -15,6 +15,7 @@ import {
   MutateSites,
   mutateApply,
   mutateCode,
+  mutateDecides,
   mutateJudge,
   mutateLine,
   mutateOutcomeName,
@@ -389,6 +390,46 @@ const mutateTestOddBuilds = (t: Suite): void => {
   )
 }
 
+/**
+ * A change whose k hides a branch behind a guard the test never takes, and
+ * whose name hides a fallback no mutant reaches, run against a test that
+ * passes on anything.
+ */
+const mutateTestHidden = (t: Suite): Result<boolean, string> => {
+  const dir = prTestRepo("vector-mutate-hidden-").orReturn()
+  prTestWrite(dir, "nish/std/m.ts", MUTATE_TEST_BEFORE).orReturn()
+  prTestWrite(dir, "nish/bin/nish", MUTATE_TEST_NISH).orReturn()
+  runProcess(["chmod", "+x", "--", `${dir}/nish/bin/nish`], "", 10000).orReturn()
+  prTestCommit(dir, "base").orReturn()
+  prTestGit(dir, ["checkout", "-q", "-b", "work"]).orReturn()
+  const after = `${MUTATE_TEST_BEFORE}export const name = (s: string | null): string => s ?? ""
+export const k = (x: i32): i32 => {
+  if (magic(x)) {
+    return x
+  }
+  return x
+}
+`
+  prTestWrite(dir, "nish/std/m.ts", after).orReturn()
+  prTestWrite(dir, "calm.sh", "exit 0\n").orReturn()
+  prTestWrite(dir, "c.json", mutateTestContractOn(["k", "name"], "k", [])).orReturn()
+  const run = new MutateRun(`${dir}/nish`, "", "bin/nish", `${dir}/calm.sh`, 2, MUTATE_TEST_CALM_MS)
+  const r = mutateCheck(`${dir}/c.json`, "main", run, 0)
+  prTestRemove(dir)
+  t.eqStr(
+    "a guard the test never takes survives as if-false, and a fallback no mutant reaches is refused",
+    r.isOk() ? `${r.value.items.join(" | ")} || ${r.value.problems.join(" | ")}` : r.error,
+    [
+      "survived std/m.ts:4:3 if-false: if (false) { | stillborn std/m.ts:5:5 return-null: return null | ",
+      "stillborn std/m.ts:7:3 return-null: return null || ",
+      'std/m.ts: no mutant: line 2 decides something, `export const name = (s: string | null): string => s ?? ""`, ',
+      "but no mutant changes it, so a branch the test never takes could hide there: split the decision so a mutant reaches it | ",
+      "survivor std/m.ts:4 (4:3:if-false): `if (false) {` passes the test: behaviour no requirement pins down",
+    ].join(""),
+  )
+  return Ok(true)
+}
+
 /** The diff that adds lines `from` to `to` of `x.ts`. */
 const mutateTestChanged = (from: i32, to: i32): GitdiffFile => {
   const d = gitdiffParse(`diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -0,0 +${from},${to - from + 1} @@\n`)
@@ -620,15 +661,19 @@ export const main = (): i32 => {
   t.eqStr(
     "relational and logical",
     mutateTestList(mutateTestLine("  if (a < b && c >= d) {", 7)),
-    "7:9:relational=  if (a <= b && c >= d) { | 7:13:logical=  if (a < b || c >= d) { | 7:18:relational=  if (a < b && c > d) {",
+    "7:3:if-false=  if (false) { | 7:9:relational=  if (a <= b && c >= d) { | 7:13:logical=  if (a < b || c >= d) { | 7:18:relational=  if (a < b && c > d) {",
   )
   t.eqStr("equality", mutateTestList(mutateTestLine("x === y", 1)), "1:3:relational=x !== y | 1:1:delete-statement=")
   t.eqStr("arrows and generics are not operators", mutateTestList(mutateTestLine("const f = (): Set<i32> => g", 1)), "")
-  t.eqStr("drop a not", mutateTestList(mutateTestLine("  if (!ok) {", 1)), "1:7:drop-not=  if (ok) {")
+  t.eqStr(
+    "drop a not",
+    mutateTestList(mutateTestLine("  if (!ok) {", 1)),
+    "1:3:if-false=  if (false) { | 1:7:drop-not=  if (ok) {",
+  )
   t.eqStr(
     "!= is not a not, but swaps to ==",
     mutateTestList(mutateTestLine("  if (a != b) {", 1)),
-    "1:9:relational=  if (a == b) {",
+    "1:3:if-false=  if (false) { | 1:9:relational=  if (a == b) {",
   )
   t.eqStr(
     "arithmetic swaps",
@@ -639,6 +684,245 @@ export const main = (): i32 => {
     "bitwise swaps, shifts before relations",
     mutateTestList(mutateTestLine("y = a << 2 & b ^ c | d >> 1", 1)),
     "1:7:bitwise=y = a >> 2 & b ^ c | d >> 1 | 1:10:int:+1=y = a << 3 & b ^ c | d >> 1 | 1:10:int:-1=y = a << 1 & b ^ c | d >> 1 | 1:12:bitwise=y = a << 2 | b ^ c | d >> 1 | 1:16:bitwise=y = a << 2 & b & c | d >> 1 | 1:20:bitwise=y = a << 2 & b ^ c & d >> 1 | 1:24:bitwise=y = a << 2 & b ^ c | d << 1 | 1:27:int:+1=y = a << 2 & b ^ c | d >> 2 | 1:27:int:-1=y = a << 2 & b ^ c | d >> 0 | 1:1:delete-statement=",
+  )
+  const unspaced: string[][] = [
+    ["x===y", "1:2:relational=x!==y | 1:1:delete-statement="],
+    ["x!==y", "1:2:relational=x===y | 1:1:delete-statement="],
+    ["x==y", "1:2:relational=x!=y | 1:1:delete-statement="],
+    ["x!=y", "1:2:relational=x==y | 1:1:delete-statement="],
+    ["x<=y", "1:2:relational=x<y | 1:1:delete-statement="],
+    ["x>=y", "1:2:relational=x>y | 1:1:delete-statement="],
+    ["x&&y", "1:2:logical=x||y | 1:1:delete-statement="],
+    ["x||y", "1:2:logical=x&&y | 1:1:delete-statement="],
+    ["x<y", "1:1:delete-statement="],
+    ["x>y", "1:1:delete-statement="],
+    ["x-y", "1:1:delete-statement="],
+    ["x|y", "1:1:delete-statement="],
+  ]
+  for (const row of unspaced) {
+    t.eqStr(`unspaced ${row[0]}`, mutateTestList(mutateTestLine(row[0], 1)), row[1])
+  }
+  const decisions: string[][] = [
+    ["  if (ok(x)) {", "1:3:if-false=  if (false) {"],
+    ["  } else if (ok(x)) {", "1:10:if-false=  } else if (false) {"],
+    ["  while (more()) {", "1:3:while-false=  while (false) {"],
+    ["  if(ok) {", "1:3:if-false=  if(false) {"],
+    ["  if (false) {", ""],
+    ["  if ( false ) {", ""],
+    ["  const iffy = x", ""],
+    [
+      "  const y = c ? a : b",
+      "1:15:ternary-false=  const y = (c) && false ? a : b | 1:15:ternary-true=  const y = (c) || true ? a : b",
+    ],
+    [
+      "  const y = c ?a: b",
+      "1:15:ternary-false=  const y = (c) && false ?a: b | 1:15:ternary-true=  const y = (c) || true ?a: b",
+    ],
+    ["  const y = x?.z", ""],
+    ["  const y = a ?? b", ""],
+    ["  let y: T | null = x", ""],
+  ]
+  for (const row of decisions) {
+    const ms = row[0].startsWith("  }") ? mutateTestRaw(row[0]) : mutateTestLine(row[0], 1)
+    t.eqStr(`decision ${row[0]}`, mutateTestList(ms), row[1])
+  }
+  // A ternary's whole condition is made false and made true, parenthesised
+  // so a `??` or `||` in it turns as one and the mutant compiles.
+  const ternaries: string[][] = [
+    [
+      "  return a ?? b ? x : y",
+      "1:17:ternary-false=  return (a ?? b) && false ? x : y | 1:17:ternary-true=  return (a ?? b) || true ? x : y",
+    ],
+    [
+      "  return x !== K ? x : 9",
+      "1:18:ternary-false=  return (x !== K) && false ? x : 9 | 1:18:ternary-true=  return (x !== K) || true ? x : 9",
+    ],
+    [
+      "  const y = a || b ? 1 : 2",
+      "1:20:ternary-false=  const y = (a || b) && false ? 1 : 2 | 1:20:ternary-true=  const y = (a || b) || true ? 1 : 2",
+    ],
+    [
+      "  const y = x <= 2 ? 1 : 2",
+      "1:20:ternary-false=  const y = (x <= 2) && false ? 1 : 2 | 1:20:ternary-true=  const y = (x <= 2) || true ? 1 : 2",
+    ],
+    [
+      "  y = x === 2 ? 1 : 2",
+      "1:15:ternary-false=  y = (x === 2) && false ? 1 : 2 | 1:15:ternary-true=  y = (x === 2) || true ? 1 : 2",
+    ],
+    [
+      "  const y = a ? b ? 1 : 2 : 3",
+      "1:15:ternary-false=  const y = (a) && false ? b ? 1 : 2 : 3 | 1:15:ternary-true=  const y = (a) || true ? b ? 1 : 2 : 3 | 1:19:ternary-false=  const y = a ? (b) && false ? 1 : 2 : 3 | 1:19:ternary-true=  const y = a ? (b) || true ? 1 : 2 : 3",
+    ],
+    [
+      "  f(a, p.q(1) ? 1 : 2)",
+      "1:15:ternary-false=  f(a, (p.q(1)) && false ? 1 : 2) | 1:15:ternary-true=  f(a, (p.q(1)) || true ? 1 : 2)",
+    ],
+    [
+      "  f(p.q(1) ? 1 : 2)",
+      "1:12:ternary-false=  f((p.q(1)) && false ? 1 : 2) | 1:12:ternary-true=  f((p.q(1)) || true ? 1 : 2)",
+    ],
+    [
+      "  const g = (v) => v.k ? 1 : 2",
+      "1:24:ternary-false=  const g = (v) => (v.k) && false ? 1 : 2 | 1:24:ternary-true=  const g = (v) => (v.k) || true ? 1 : 2",
+    ],
+    [
+      "  const s = { k: v ? 1 : 2 }",
+      "1:20:ternary-false=  const s = { k: (v) && false ? 1 : 2 } | 1:20:ternary-true=  const s = { k: (v) || true ? 1 : 2 }",
+    ],
+    [
+      "  const y = returned ? 1 : 2",
+      "1:22:ternary-false=  const y = (returned) && false ? 1 : 2 | 1:22:ternary-true=  const y = (returned) || true ? 1 : 2",
+    ],
+    [
+      "  y = x >= 2 ? 1 : 2",
+      "1:14:ternary-false=  y = (x >= 2) && false ? 1 : 2 | 1:14:ternary-true=  y = (x >= 2) || true ? 1 : 2",
+    ],
+    [
+      "  y = x != 2 ? 1 : 2",
+      "1:14:ternary-false=  y = (x != 2) && false ? 1 : 2 | 1:14:ternary-true=  y = (x != 2) || true ? 1 : 2",
+    ],
+    [
+      "  const v = [a, b ? 1 : 2]",
+      "1:19:ternary-false=  const v = [a, (b) && false ? 1 : 2] | 1:19:ternary-true=  const v = [a, (b) || true ? 1 : 2]",
+    ],
+    [
+      "  const v = [b ? 1 : 2]",
+      "1:16:ternary-false=  const v = [(b) && false ? 1 : 2] | 1:16:ternary-true=  const v = [(b) || true ? 1 : 2]",
+    ],
+    [
+      "  for (let i = 0; i < n ? 1 : 2; i++) {",
+      "1:25:ternary-false=  for (let i = 0; (i < n) && false ? 1 : 2; i++) { | 1:25:ternary-true=  for (let i = 0; (i < n) || true ? 1 : 2; i++) {",
+    ],
+    ["  const y = a ?? b", ""],
+    [
+      "  const s = `v=${c ? 1 : 2}`",
+      "1:20:ternary-false=  const s = `v=${(c) && false ? 1 : 2}` | 1:20:ternary-true=  const s = `v=${(c) || true ? 1 : 2}`",
+    ],
+    [
+      "  const s = `${`x${y}` ? 1 : 2}`",
+      "1:24:ternary-false=  const s = `${(`x${y}`) && false ? 1 : 2}` | 1:24:ternary-true=  const s = `${(`x${y}`) || true ? 1 : 2}`",
+    ],
+    [
+      "  const y = `${a}` === b ? 1 : 2",
+      "1:26:ternary-false=  const y = (`${a}` === b) && false ? 1 : 2 | 1:26:ternary-true=  const y = (`${a}` === b) || true ? 1 : 2",
+    ],
+    [
+      '  const t = "${" + a ? 1 : 2',
+      '1:22:ternary-false=  const t = ("${" + a) && false ? 1 : 2 | 1:22:ternary-true=  const t = ("${" + a) || true ? 1 : 2',
+    ],
+    ["    && y > 0 ? 1 : 2", "1:14:ternary-true=    && y > 0 || true ? 1 : 2"],
+    ["    .length > 0 ? 1 : 2", "1:17:ternary-true=    .length > 0 || true ? 1 : 2"],
+    ["    || b ? 1 : 2", "1:10:ternary-true=    || b || true ? 1 : 2"],
+    // A comment before the condition is not a continuing `/`.
+    [
+      "  const y = /* why */ a || b ? 1 : 2",
+      "1:30:ternary-false=  const y = (/* why */ a || b) && false ? 1 : 2 | 1:30:ternary-true=  const y = (/* why */ a || b) || true ? 1 : 2",
+    ],
+    [
+      "    /* why */ a || b ? 1 : 2",
+      "1:22:ternary-false=(/* why */ a || b) && false ? 1 : 2 | 1:22:ternary-true=(/* why */ a || b) || true ? 1 : 2",
+    ],
+    // A ternary bracketed on a continuing line has its whole condition there.
+    [
+      "    && f(c ? 1 : 2)",
+      "1:12:ternary-false=    && f((c) && false ? 1 : 2) | 1:12:ternary-true=    && f((c) || true ? 1 : 2)",
+    ],
+    ["\t\t&& b ? 1 : 2", "1:8:ternary-true=\t\t&& b || true ? 1 : 2"],
+    ["    ?.length > 0 ? 1 : 2", "1:18:ternary-true=    ?.length > 0 || true ? 1 : 2"],
+    // An empty condition is never parenthesised into `() && false`.
+    ["  f(? a : b)", "1:5:ternary-true=  f(|| true ? a : b)"],
+    ["    /* why */ && b ? 1 : 2", "1:20:ternary-true=    /* why */ && b || true ? 1 : 2"],
+    // A unary operator after a stop opens a whole condition.
+    [
+      "  const y = -x > 0 ? 1 : 2",
+      "1:20:ternary-false=  const y = (-x > 0) && false ? 1 : 2 | 1:20:ternary-true=  const y = (-x > 0) || true ? 1 : 2",
+    ],
+    ["  !x ? 1 : 2", "1:6:ternary-false=(!x) && false ? 1 : 2 | 1:6:ternary-true=(!x) || true ? 1 : 2"],
+    // `??` cannot sit beside `||` unparenthesised: no mutant compiles.
+    ["    ?? b ? 1 : 2", ""],
+    [
+      "  x <<= c ? 1 : 2",
+      "1:11:ternary-false=  x <<= (c) && false ? 1 : 2 | 1:11:ternary-true=  x <<= (c) || true ? 1 : 2",
+    ],
+    [
+      "  x >>= c ? 1 : 2",
+      "1:11:ternary-false=  x >>= (c) && false ? 1 : 2 | 1:11:ternary-true=  x >>= (c) || true ? 1 : 2",
+    ],
+  ]
+  // Each operator a continued condition can begin with gets only `|| true`:
+  // `&& false` there binds to the last operand (`a || b && false` is `a`).
+  for (const op of ["*", "%", "^", "+", "-", "<", ">", "===", "!==", "!=", "&&"]) {
+    const text = `    ${op} b ? 1 : 2`
+    const col = toI32(op.length) + 8
+    ternaries.push([text, `1:${col}:ternary-true=    ${op} b || true ? 1 : 2`])
+  }
+  for (const row of ternaries) {
+    const all = mutateTestLine(row[0], 1)
+    const ms: MutateMutant[] = []
+    for (const m of all) {
+      if (m.op.startsWith("ternary")) {
+        ms.push(m)
+      }
+    }
+    t.eqStr(`ternary ${row[0]}`, mutateTestList(ms), row[1])
+  }
+  t.eqStr(
+    "a condition continued after a / gets only || true",
+    mutateTestList(mutateTestRaw("    / b ? 1 : 2").filter((m: MutateMutant): boolean => m.op.startsWith("ternary"))),
+    "1:9:ternary-true=    / b || true ? 1 : 2",
+  )
+  t.eqStr(
+    "a ternary whose condition is on the line above is made true at its ?",
+    mutateTestList(mutateTestRaw("    ? a : b")),
+    "1:5:ternary-true=    || true ? a : b",
+  )
+  t.eqStr(
+    "a condition that runs past the line is made false where it opens",
+    mutateTestList(mutateTestRaw("  if (ok(x) &&")),
+    "1:3:if-false=  if (false && ok(x) && | 1:13:logical=  if (ok(x) ||",
+  )
+  const decides: string[][] = [
+    ["  const y = a ?? b", "true"],
+    ["  const y = c ? a : b", "true"],
+    ["  if (x) {", "true"],
+    ["  while (more()) {", "true"],
+    ["  if (false) {", "false"],
+    ["  while ( false ) {", "false"],
+    ["  const y = x?.z", "false"],
+    ["  const y = f(x)", "false"],
+    ['  log("if (x) ? a : b ?? c")', "false"],
+    ["  x // if (y) a ?? b", "false"],
+    ["  const iffy = x", "false"],
+  ]
+  for (const row of decides) {
+    const kinds = mutateCode(row[0].endsWith("{") ? `${row[0]}\n}` : row[0])
+    t.eqStr(`decides ${row[0]}`, kinds.isOk() ? `${mutateDecides(row[0], kinds.value[0])}` : kinds.error, row[1])
+  }
+  const raw: i32[] = []
+  for (let i = 0; i <= 16; i++) {
+    raw.push(1)
+  }
+  t.ok("an else if decides", mutateDecides("  } else if (x) {", raw))
+  const open = mutateCode("  if (\n  x) {\n}")
+  t.ok("a condition that opens and runs on decides", open.isOk() && mutateDecides("  if (", open.value[0]))
+  const coalesce = "const a = b ?? c\nconst d = 1\n"
+  const reached = mutateSites(coalesce, mutateTestChanged(1, 2), ["a", "d"])
+  t.eqStr(
+    "a reached line that decides with no mutant is refused",
+    reached.isOk() ? reached.value.undecided.join(" | ") : reached.error,
+    "no mutant: line 1 decides something, `const a = b ?? c`, but no mutant changes it, so a branch the test never takes could hide there: split the decision so a mutant reaches it",
+  )
+  const unreached = mutateSites(coalesce, mutateTestChanged(1, 2), ["d"])
+  t.eqStr(
+    "a line the functions do not reach is no refusal",
+    unreached.isOk() ? unreached.value.undecided.join(" | ") : unreached.error,
+    "",
+  )
+  const plain = mutateSites("const a = b\nconst d = 1\n", mutateTestChanged(1, 2), ["a", "d"])
+  t.eqStr(
+    "a line that decides nothing is no refusal",
+    plain.isOk() ? plain.value.undecided.join(" | ") : plain.error,
+    "",
   )
   t.eqStr("a union with null is a type, not an or", mutateTestList(mutateTestLine("  let p: P | null = q", 1)), "")
   t.eqStr(
@@ -718,6 +1002,8 @@ export const main = (): i32 => {
   t.ok("running no mutants does nothing", nothing.isOk() && nothing.value === null)
   mutateTestJudge(t)
   mutateTestOddBuilds(t)
+  const hidden = mutateTestHidden(t)
+  t.ok("the hidden-branch repository is made", hidden.isOk())
   const r = mutateTestRepo(t)
   if (r.isErr()) {
     t.fail("the repository is built", r.error)

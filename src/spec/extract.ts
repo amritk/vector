@@ -10,7 +10,7 @@
 
 import { JSON_VALUE_ARRAY, JSON_VALUE_OBJECT } from "nish/json-value"
 import { diagErrorText, diagWrapError } from "../core/diag"
-import { basename, dirname, joinPath, readTextOrNull } from "../core/fs"
+import { basename, dirname, joinPath, readTextOrNull, realpathOrNull } from "../core/fs"
 import { sha256Hex } from "../core/hex"
 import { jsonIntMember, jsonMember, jsonStringMember, newJsonDocument, parseJson } from "../core/json"
 import { CheckContext, CheckNote, CheckReport, checkAddReader, checkContractWith, checkGates } from "./check"
@@ -137,7 +137,7 @@ const extractMdBeside = (xmlPath: string): string | null => {
     return null
   }
   const md = `${xmlPath.substring(0, xmlPath.length - 4)}.md`
-  if (realpathSync(md) === null || isDirectorySync(md)) {
+  if (realpathSync(md).isErr() || isDirectorySync(md)) {
     return null
   }
   return md
@@ -173,7 +173,7 @@ const extractRelative = (from: string, to: string): string => {
 
 /** `path` made absolute against the working directory, with `.` and `..` resolved lexically, as the old extractor's `resolve` did. */
 const extractAbsolute = (path: string): string => {
-  const full = path.startsWith("/") ? path : `${realpathSync(".") ?? ""}/${path}`
+  const full = path.startsWith("/") ? path : `${realpathSync(".").unwrapOr("")}/${path}`
   const out: string[] = []
   for (const p of extractParts(full)) {
     if (p === "..") {
@@ -253,7 +253,7 @@ const extractReadRfc = (ctx: ExtractContext, n: i32): Result<ExtractRfc, string>
 
 /** The sidecar's allowSurvivors; null when there is no sidecar. */
 const extractSurvivors = (path: string): Result<AllowedSurvivor[] | null, string> => {
-  if (realpathSync(path) === null) {
+  if (realpathSync(path).isErr()) {
     const none: AllowedSurvivor[] | null = null
     return Ok(none)
   }
@@ -311,11 +311,11 @@ const extractSurvivors = (path: string): Result<AllowedSurvivor[] | null, string
 
 /** Fills in what the profile cannot know: `$schema`, the hashes, paths and files read, and the sidecar. */
 const extractComplete = (ctx: ExtractContext, c: Contract, specSha: string): Result<boolean, string> => {
-  const dirReal = realpathSync(dirname(ctx.contractPath))
+  const dirReal = realpathOrNull(dirname(ctx.contractPath))
   if (dirReal === null) {
     return Err(`${dirname(ctx.contractPath)}: no such directory, to write ${ctx.contractPath} in`)
   }
-  const rfcsReal = realpathSync(joinPath(dirReal, "../rfcs"))
+  const rfcsReal = realpathOrNull(joinPath(dirReal, "../rfcs"))
   // `$schema` and a spec's `path` are both lexical, as the old extractor's were,
   // so one symlink names both from where the contract sees them.
   const dirLex = extractAbsolute(dirname(ctx.contractPath))
@@ -377,7 +377,7 @@ export const extractContract = (
   const ctx = new ExtractContext(xmlPath, contractPath, root, readers)
   const out = ctx.out
   const text = readTextOrNull(xmlPath)
-  const specReal = realpathSync(xmlPath)
+  const specReal = realpathOrNull(xmlPath)
   if (text === null || specReal === null || isDirectorySync(xmlPath)) {
     out.errors.push(`cannot read ${xmlPath}`)
     return out
