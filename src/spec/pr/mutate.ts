@@ -228,10 +228,12 @@ const mutateSplice = (s: string, i: i32, len: i32, by: string): string =>
 const MUTATE_BLANK: i32 = 0
 /** A character of an identifier, a number or punctuation: code a mutant may change. */
 const MUTATE_CODE: i32 = 1
-/** A character of a string or of template text, its quotes and `${`/`}` included. */
+/** A character of a string or of template text, its quotes and the `$` of `${` included. */
 const MUTATE_TEXT: i32 = 2
 /** A character of a comment. */
 const MUTATE_COMMENT: i32 = 3
+/** The `{` of a template's `${`, or the `}` that ends the substitution: text that brackets code. */
+const MUTATE_SUB: i32 = 4
 
 /**
  * Where the `)` that closes the `(` at `open` of `text` is, counting only
@@ -267,9 +269,9 @@ const mutateTernary = (text: string, i: i32): boolean => {
 
 /**
  * Where the condition of the ternary whose `?` is at `q` of `text` starts on
- * this line: just past the nearest `(`, `[`, `{`, `,`, `;`, `=`, `=>`, `:`,
- * ternary `?` or `return` before it that no bracket encloses, else at the
- * line's first character. `??` and the comparisons holding `=` are not
+ * this line: just past the nearest `(`, `[`, `{`, a template's `${`, `,`,
+ * `;`, `=` (`<<=` and `>>=` too), `=>`, `:`, ternary `?` or `return` before
+ * it that no bracket encloses, else at the line's first character. `??` and the comparisons holding `=` are not
  * stops, so `a ?? b ? x : y` has the condition `a ?? b`.
  */
 const mutateTernaryStart = (text: string, kinds: i32[], q: i32): i32 => {
@@ -278,6 +280,18 @@ const mutateTernaryStart = (text: string, kinds: i32[], q: i32): i32 => {
   while (j >= 0 && j < text.length) {
     const c = text.charCodeAt(j)
     if (mutateKind(kinds, j) !== MUTATE_CODE) {
+      // A template's substitution brackets code as `(` and `)` do, so its
+      // `${` ends the scan like any other `{`.
+      if (mutateKind(kinds, j) === MUTATE_SUB) {
+        if (c === 125 && depth < text.length) {
+          depth++
+        } else if (c === 123) {
+          if (depth <= 0) {
+            return j + 1
+          }
+          depth--
+        }
+      }
       j--
       continue
     }
@@ -301,7 +315,8 @@ const mutateTernaryStart = (text: string, kinds: i32[], q: i32): i32 => {
         return j + 1
       }
       // `=` alone or in `=>`, not in `==`, `!=`, `<=` or `>=`.
-      if (c === 61 && next !== 61 && prev !== 61 && prev !== 33 && prev !== 60 && prev !== 62) {
+      const shift = (prev === 60 || prev === 62) && mutateAt(text, j - 2) === prev
+      if (c === 61 && next !== 61 && prev !== 61 && prev !== 33 && ((prev !== 60 && prev !== 62) || shift)) {
         return j + 1
       }
       if (c === 62 && prev === 61) {
@@ -417,8 +432,9 @@ const mutateMarkComments = (text: string, kinds: i32[], from: i32, to: i32): voi
  * @param text the module
  * @returns per line (splitLines), one entry per character and one more for
  *   the line break after it: 1 for code, 2 for a string or template text, 3
- *   for a comment, 0 for a space between tokens; or `Err` naming the line
- *   the lexer cannot read
+ *   for a comment, 4 for the `{` of a template's `${` and the `}` closing
+ *   it, 0 for a space between tokens; or `Err` naming the line the lexer
+ *   cannot read
  */
 export const mutateCode = (text: string): Result<i32[][], string> => {
   const tokens = lexTokens(text).orReturn()
@@ -433,6 +449,18 @@ export const mutateCode = (text: string): Result<i32[][], string> => {
     mutateMarkComments(text, kinds, gap, t.start)
     const textual = t.kind === LEX_STRING || t.kind === LEX_TEMPLATE
     mutateMark(kinds, t.start, t.end, textual ? MUTATE_TEXT : MUTATE_CODE)
+    // A template token runs from a backtick or a substitution's `}` to a
+    // backtick or a `${`: mark the brackets, so code inside is bracketed.
+    const from = t.start
+    const to = t.end
+    if (t.kind === LEX_TEMPLATE && from >= 0 && from < to && to <= text.length) {
+      if (mutateAt(text, from) === 125) {
+        mutateMark(kinds, from, from + 1, MUTATE_SUB)
+      }
+      if (to >= 2 && mutateAt(text, to - 1) === 123 && mutateAt(text, to - 2) === 36) {
+        mutateMark(kinds, to - 1, to, MUTATE_SUB)
+      }
+    }
     gap = t.end
   }
   mutateMarkComments(text, kinds, gap, toI32(text.length))
@@ -546,9 +574,15 @@ export const mutateLine = (text: string, line: i32, kinds: i32[]): MutateMutant[
       if (mutateTernary(text, i)) {
         const start = mutateTernaryStart(text, kinds, i)
         const cond = trim(text.substring(start, i))
-        if (cond.length > 0) {
+        // A condition the line above begins (`&& y > 0`, `.length > 0`)
+        // cannot be parenthesised on its own.
+        const lead = cond.length > 0 ? cond.charCodeAt(0) : -1
+        const binary = lead === 38 || lead === 124 || lead === 46 || lead === 42 || lead === 47
+        const compare = lead === 37 || lead === 60 || lead === 62 || lead === 61 || lead === 63
+        if (cond.length > 0 && !binary && !compare) {
           const head = text.substring(0, start)
-          const pad = head.length > 0 && !head.endsWith(" ") && !head.endsWith("(") && !head.endsWith("[") ? " " : ""
+          const open = head.endsWith(" ") || head.endsWith("(") || head.endsWith("[") || head.endsWith("${")
+          const pad = head.length > 0 && !open ? " " : ""
           const tail = text.substring(i)
           out.push(new MutateMutant(line, i + 1, "ternary-false", "", `${head}${pad}(${cond}) && false ${tail}`))
           out.push(new MutateMutant(line, i + 1, "ternary-true", "", `${head}${pad}(${cond}) || true ${tail}`))

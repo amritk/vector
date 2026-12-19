@@ -46,5 +46,7 @@ export const main = (): i32 => {
   )
   t.eqStr("a | null that ends the line is a type", mutateguardIds("let a: T | null", 1), "")
   t.eqStr("a comment that ends the module is marked", mutateguardKinds("a // c", 1), "1033330")
+  t.eqStr("a template's substitution brackets are marked", mutateguardKinds("`a${b}c`", 1), "222414220")
+  t.eqStr("a string's ${ is text", mutateguardKinds('"${b}"', 1), "2222220")
   return t.done()
 }

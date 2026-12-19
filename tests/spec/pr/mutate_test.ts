@@ -794,7 +794,49 @@ export const main = (): i32 => {
       "1:25:ternary-false=  for (let i = 0; (i < n) && false ? 1 : 2; i++) { | 1:25:ternary-true=  for (let i = 0; (i < n) || true ? 1 : 2; i++) {",
     ],
     ["  const y = a ?? b", ""],
+    [
+      "  const s = `v=${c ? 1 : 2}`",
+      "1:20:ternary-false=  const s = `v=${(c) && false ? 1 : 2}` | 1:20:ternary-true=  const s = `v=${(c) || true ? 1 : 2}`",
+    ],
+    [
+      "  const s = `${`x${y}` ? 1 : 2}`",
+      "1:24:ternary-false=  const s = `${(`x${y}`) && false ? 1 : 2}` | 1:24:ternary-true=  const s = `${(`x${y}`) || true ? 1 : 2}`",
+    ],
+    [
+      "  const y = `${a}` === b ? 1 : 2",
+      "1:26:ternary-false=  const y = (`${a}` === b) && false ? 1 : 2 | 1:26:ternary-true=  const y = (`${a}` === b) || true ? 1 : 2",
+    ],
+    [
+      '  const t = "${" + a ? 1 : 2',
+      '1:22:ternary-false=  const t = ("${" + a) && false ? 1 : 2 | 1:22:ternary-true=  const t = ("${" + a) || true ? 1 : 2',
+    ],
+    [
+      "    && y > 0 ? 1 : 2",
+      "1:14:ternary-false=    && y > 0 && false ? 1 : 2 | 1:14:ternary-true=    && y > 0 || true ? 1 : 2",
+    ],
+    [
+      "    .length > 0 ? 1 : 2",
+      "1:17:ternary-false=    .length > 0 && false ? 1 : 2 | 1:17:ternary-true=    .length > 0 || true ? 1 : 2",
+    ],
+    ["    || b ? 1 : 2", "1:10:ternary-false=    || b && false ? 1 : 2 | 1:10:ternary-true=    || b || true ? 1 : 2"],
+    [
+      "  x <<= c ? 1 : 2",
+      "1:11:ternary-false=  x <<= (c) && false ? 1 : 2 | 1:11:ternary-true=  x <<= (c) || true ? 1 : 2",
+    ],
+    [
+      "  x >>= c ? 1 : 2",
+      "1:11:ternary-false=  x >>= (c) && false ? 1 : 2 | 1:11:ternary-true=  x >>= (c) || true ? 1 : 2",
+    ],
   ]
+  // Each operator a continued condition can begin with keeps the splice.
+  for (const op of ["*", "%", "<", ">", "===", "??"]) {
+    const text = `    ${op} b ? 1 : 2`
+    const col = toI32(op.length) + 8
+    ternaries.push([
+      text,
+      `1:${col}:ternary-false=    ${op} b && false ? 1 : 2 | 1:${col}:ternary-true=    ${op} b || true ? 1 : 2`,
+    ])
+  }
   for (const row of ternaries) {
     const all = mutateTestLine(row[0], 1)
     const ms: MutateMutant[] = []
@@ -805,6 +847,11 @@ export const main = (): i32 => {
     }
     t.eqStr(`ternary ${row[0]}`, mutateTestList(ms), row[1])
   }
+  t.eqStr(
+    "a condition continued after a / keeps the splice",
+    mutateTestList(mutateTestRaw("    / b ? 1 : 2").filter((m: MutateMutant): boolean => m.op.startsWith("ternary"))),
+    "1:9:ternary-false=    / b && false ? 1 : 2 | 1:9:ternary-true=    / b || true ? 1 : 2",
+  )
   t.eqStr(
     "a ternary whose condition is on the line above is turned at its ?",
     mutateTestList(mutateTestRaw("    ? a : b")),

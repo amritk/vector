@@ -281,8 +281,9 @@ the module
 
 per line (splitLines), one entry per character and one more for
   the line break after it: 1 for code, 2 for a string or template text, 3
-  for a comment, 0 for a space between tokens; or `Err` naming the line
-  the lexer cannot read
+  for a comment, 4 for the `{` of a template's `${` and the `}` closing
+  it, 0 for a space between tokens; or `Err` naming the line the lexer
+  cannot read
 
 </scalar-field>
 
