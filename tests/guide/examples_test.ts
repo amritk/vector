@@ -23,7 +23,7 @@
 
 import { Suite } from "nish/testing"
 import { replaceAll, splitLines, trim, trimEnd } from "nish/text"
-import { dirname, joinPath, makeTempDir, readTextOrNull } from "../../src/core/fs"
+import { dirname, joinPath, makeTempDir, readTextOrNull, realpathOrNull } from "../../src/core/fs"
 import { ProcessResult, runProcess } from "../../src/core/process"
 
 /** How long one example may run. */
@@ -202,10 +202,10 @@ const GUIDE_GIT_ENV: string =
 /** Every markdown file under `dir`, sorted. */
 const guidePages = (dir: string, out: string[]): void => {
   const names = readdirSync(dir)
-  if (names === null) {
+  if (names.isErr()) {
     return
   }
-  for (const name of names) {
+  for (const name of names.value) {
     const path = joinPath(dir, name)
     if (isDirectorySync(path)) {
       guidePages(path, out)
@@ -276,7 +276,7 @@ const guideSelfTest = (t: Suite): void => {
 export const main = (): i32 => {
   const t = new Suite("guide examples")
   guideSelfTest(t)
-  const root = realpathSync(".")
+  const root = realpathOrNull(".")
   if (root === null || !isExecutableSync(joinPath(root, "dist/vector"))) {
     t.fail("dist/vector", "no dist/vector: run npm run build")
     return t.done()

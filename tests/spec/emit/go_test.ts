@@ -135,7 +135,7 @@ const goLive = (t: Suite, c: Contract): void => {
     const dir = makeTempDir("vector-go-").expect("temp")
     const p = goEmitForms(c, "tests/spec/emit", harness)
     const file = joinPath(dir, `forms_${harness}.go.txt`)
-    t.ok(`the ${harness} test is written`, p !== "" && writeFileSyncMode(file, p, 0o600) >= 0)
+    t.ok(`the ${harness} test is written`, p !== "" && writeFileSync(file, p, 0o600).isOk())
     const mod = joinPath(dir, "build")
     const build = `${GO_MODULE}\n${env} "$go" build -o test . && exec ./test "$5"`
     const ran = runTestCommand(c, ["sh", "-c", build, "sh", runGo(), mod, file, "main.go"], 120000)

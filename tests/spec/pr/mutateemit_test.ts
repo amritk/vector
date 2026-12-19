@@ -7,7 +7,7 @@
 
 import { Suite } from "nish/testing"
 import { splitLines } from "nish/text"
-import { joinPath, readTextOrNull } from "../../../src/core/fs"
+import { joinPath, readTextOrNull, realpathOrNull } from "../../../src/core/fs"
 import { sha256Hex } from "../../../src/core/hex"
 import { runProcess } from "../../../src/core/process"
 import { MutateRun, mutateCheck } from "../../../src/spec/pr/mutaterun"
@@ -108,7 +108,7 @@ const mutateemitTestHexReady = (d: string, sha: string): Result<boolean, string>
 /** example-hex, whose main source is .xml: its emitted test kills the mutants, and a missing z3 exits 2. */
 const mutateemitTestHex = (t: Suite): Result<boolean, string> => {
   const text = readTextOrNull(MUTATEEMIT_TEST_HEX)
-  const contract = realpathSync(MUTATEEMIT_TEST_HEX)
+  const contract = realpathOrNull(MUTATEEMIT_TEST_HEX)
   if (text === null || contract === null) {
     return Err(`${MUTATEEMIT_TEST_HEX} cannot be read: run from the repository's top`)
   }
@@ -125,7 +125,7 @@ const mutateemitTestHex = (t: Suite): Result<boolean, string> => {
     "killed std/hex.ts:1:29 int: export const k = (): i32 => 8 | killed std/hex.ts:1:29 int: export const k = (): i32 => 6 || ",
   )
   mutateemitTestArgv(t, `${d}.argv`)
-  const vector = realpathSync("dist/vector")
+  const vector = realpathOrNull("dist/vector")
   if (vector === null) {
     t.fail("a missing z3 exits 2", "no dist/vector: run npm run build")
   } else {

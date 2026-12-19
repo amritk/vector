@@ -77,7 +77,7 @@ export class TzifZone {
     this.base = base
   }
   offsetAt(at: i64): i64 {
-    return at > 0 ? ${bug === "offset" ? "0" : "this.base"} : 0
+    return ${bug === "offset" ? "0" : "at > 0 ? this.base : 0"}
   }
 }
 

@@ -77,8 +77,8 @@ export class SpecExtractCommand {
     }
     // -o is overwritten: never the spec, nor the sidecar extract reads.
     if (outArg !== null) {
-      const outReal = realpathSync(outArg) ?? ""
-      if (outArg === xml || (outReal !== "" && outReal === (realpathSync(xml) ?? ""))) {
+      const outReal = realpathSync(outArg).unwrapOr("")
+      if (outArg === xml || (outReal !== "" && outReal === realpathSync(xml).unwrapOr(""))) {
         return report(usageError(`spec extract: -o ${outArg} is the spec extract reads`))
       }
       if (outArg.endsWith(".md")) {
@@ -113,7 +113,7 @@ export class SpecExtractCommand {
     if (check) {
       // A contract not there yet is empty; one there that cannot be read is an error.
       const read = readTextOrNull(outArg)
-      if (read === null && realpathSync(outArg) !== null) {
+      if (read === null && realpathSync(outArg).isOk()) {
         return report(usageError(`spec extract: cannot read ${outArg}`))
       }
       const now = read ?? ""
@@ -126,12 +126,12 @@ export class SpecExtractCommand {
     }
     // A target there but not readable (a directory, say) keeps its usage error and exit 2; only a
     // write that fails after this takes writeFileSync's old abort path below.
-    if (readTextOrNull(outArg) === null && realpathSync(outArg) !== null) {
+    if (readTextOrNull(outArg) === null && realpathSync(outArg).isOk()) {
       return report(usageError(`spec extract: cannot write ${outArg}`))
     }
-    // writeFileBytesSync writes the same bytes as writeFileSync, but answers a failure with a
-    // negative errno instead of aborting; this prints and exits as writeFileSync's abort did.
-    if (writeFileBytesSync(outArg, utf8Bytes(got.text)) < 0) {
+    // writeFileSync answers a failure with its errno instead of aborting; this prints and exits
+    // as writeFileSync's old abort did.
+    if (writeFileSync(outArg, utf8Bytes(got.text)).isErr()) {
       console.error(`nish: cannot write ${outArg}`)
       return EXIT_REFUSED
     }

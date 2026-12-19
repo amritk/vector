@@ -139,7 +139,7 @@ const tsLive = (t: Suite, c: Contract): void => {
   for (const harness of ["standalone", "node"]) {
     const p = tsEmitForms(c, "tests/spec/emit", harness)
     const file = joinPath(dir, `forms_${harness}.test.ts`)
-    t.ok(`the ${harness} test is written`, p !== "" && writeFileSyncMode(file, p, 0o600) >= 0)
+    t.ok(`the ${harness} test is written`, p !== "" && writeFileSync(file, p, 0o600).isOk())
     const ran = runTestCommand(c, [runNode(), "--disable-warning=ExperimentalWarning", file], 60000)
     t.ok(`the ${harness} test ran`, ran.isOk())
     if (ran.isOk()) {

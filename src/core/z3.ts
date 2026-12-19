@@ -45,7 +45,7 @@ export const z3Timeout = (queryCount: i32): i32 => {
 export const resolveZ3 = (): Result<string, string> => {
   const fromEnv = getenv("VECTOR_Z3")
   if (fromEnv !== null && fromEnv.length !== 0) {
-    if (realpathSync(fromEnv) === null || isDirectorySync(fromEnv)) {
+    if (realpathSync(fromEnv).isErr() || isDirectorySync(fromEnv)) {
       return Err(`VECTOR_Z3 is ${fromEnv}, which is not a file`)
     }
     return Ok(fromEnv)
@@ -53,9 +53,10 @@ export const resolveZ3 = (): Result<string, string> => {
   // argv[0] is the name as typed: a bare `vector` found on PATH does not
   // resolve, so ask the kernel for the running binary first (Linux).
   const argv = process.argv
-  const self = realpathSync("/proc/self/exe") ?? (argv.length > 0 ? realpathSync(argv[0]) : null)
-  if (self !== null) {
-    const beside = joinPath(dirname(dirname(self)), ".z3/z3")
+  const exe = realpathSync("/proc/self/exe")
+  const self = exe.isOk() ? exe : argv.length > 0 ? realpathSync(argv[0]) : exe
+  if (self.isOk()) {
+    const beside = joinPath(dirname(dirname(self.value)), ".z3/z3")
     if (isExecutableSync(beside)) {
       return Ok(beside)
     }

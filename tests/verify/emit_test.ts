@@ -75,10 +75,10 @@ const emitAgree = (t: Suite, what: string, program: Program, probes: string[]): 
   }
   t.ok(
     `${what}: write program.ts`,
-    writeFileSyncMode(joinPath(dir.value, "program.ts"), emitTypeScript(program), 0o644) >= 0,
+    writeFileSync(joinPath(dir.value, "program.ts"), emitTypeScript(program), 0o644).isOk(),
   )
   const driverPath = joinPath(dir.value, "driver.mjs")
-  t.ok(`${what}: write driver.mjs`, writeFileSyncMode(driverPath, driverLines.join(""), 0o644) >= 0)
+  t.ok(`${what}: write driver.mjs`, writeFileSync(driverPath, driverLines.join(""), 0o644).isOk())
   const run = runProcess(["node", "--experimental-strip-types", "--no-warnings", driverPath], "", 60000)
   t.ok(`${what}: remove the temp dir`, bRemoveTree(dir.value))
   if (run.isErr()) {

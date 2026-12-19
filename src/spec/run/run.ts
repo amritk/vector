@@ -7,7 +7,7 @@
 
 import { splitLines } from "nish/text"
 import { diagErrorText } from "../../core/diag"
-import { basename, joinPath, makeTempDir, mkdirAll } from "../../core/fs"
+import { basename, joinPath, makeTempDir, mkdirAll, realpathOrNull } from "../../core/fs"
 import { hexRandom, toHex } from "../../core/hex"
 import { runProcess } from "../../core/process"
 import { Clause, Contract, Truncate } from "../contract/types"
@@ -555,10 +555,10 @@ const runCheckInside = (base: string, rel: string, where: string, what: string):
       continue
     }
     const full = joinPath(base, rel.substring(0, at))
-    if (lstatOwnerModeSync(full) < 0) {
+    if (lstatOwnerModeSync(full).isErr()) {
       return Ok(true)
     }
-    const real = realpathSync(full)
+    const real = realpathOrNull(full)
     if (real === null || real !== full) {
       return Err(`${where}: ${rel.substring(0, at)} is a symlink, which ${what} ${rel} would write through`)
     }
@@ -587,7 +587,7 @@ export const runWriteInside = (
   where: string,
   what: string,
 ): Result<boolean, string> => {
-  const base = realpathSync(dir)
+  const base = realpathOrNull(dir)
   if (base === null) {
     return Err(`cannot resolve ${dir}`)
   }
@@ -609,10 +609,13 @@ export const runWriteInside = (
     mkdirAll(parent, 0o755).orReturn()
     // The file itself may be a link: remove it (never what it points at),
     // then create the file afresh, refusing to follow anything in its place.
-    unlinkSync(target)
-    const n = createFileExclusiveSync(target, text, 0o644)
-    if (n < 0) {
-      return Err(`cannot write ${target} (errno ${-toI64(n)})`)
+    const gone = unlinkSync(target)
+    if (gone.isErr() && gone.error !== 2) {
+      return Err(`cannot replace ${target} (errno ${gone.error})`)
+    }
+    const n = createFileSync(target, text, 0o644)
+    if (n.isErr()) {
+      return Err(`cannot write ${target} (errno ${n.error})`)
     }
   }
   return Ok(true)
@@ -626,10 +629,10 @@ const runFillScratch = (
   texts: string[],
 ): Result<boolean, string> => {
   const entries = readdirSync(seed)
-  if (entries === null) {
-    return Err(`cannot read ${seed}`)
+  if (entries.isErr()) {
+    return Err(`cannot read ${seed} (errno ${entries.error})`)
   }
-  for (const e of entries) {
+  for (const e of entries.value) {
     if (e !== "std") {
       runCopy(joinPath(seed, e), joinPath(s.dir, e)).orReturn()
     }
@@ -669,7 +672,7 @@ const runScratchSource = (nishRoot: string, paths: string[], texts: string[]): R
       return Err(`scratch: override ${p} is not a path under std/`)
     }
   }
-  const root = realpathSync(nishRoot)
+  const root = realpathOrNull(nishRoot)
   if (root === null) {
     return Err(`scratch: ${nishRoot} does not exist`)
   }
@@ -741,9 +744,10 @@ export const runMakeScratchIn = (
 export const runTest = (c: Contract, source: string, nishBin: string, timeoutMs: i32): Result<RunResult, string> => {
   const dir = makeTempDir("vector-run-").orReturn()
   const file = joinPath(dir, "main.ts")
-  const n = writeFileSyncMode(file, source, 0o600)
-  const ran: Result<RunResult, string> =
-    n < 0 ? Err(`cannot write ${file} (errno ${-toI64(n)})`) : runTestFile(c, file, nishBin, timeoutMs, false)
+  const n = writeFileSync(file, source, 0o600)
+  const ran: Result<RunResult, string> = n.isErr()
+    ? Err(`cannot write ${file} (errno ${n.error})`)
+    : runTestFile(c, file, nishBin, timeoutMs, false)
   const gone = runRemove(dir)
   if (gone.isErr()) {
     console.error(`vector: warning: spec run: ${gone.error}`)

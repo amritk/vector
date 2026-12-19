@@ -298,7 +298,7 @@ export const exportsCheckAll = (contractPaths: string[], nishRoot: string, base:
   for (const m of modules) {
     const before = gitdiffShow(top, fork, `${prefix}${m.file}`).orReturn()
     const after = readTextOrNull(`${nishRoot}/${m.file}`)
-    if (after === null && realpathSync(`${nishRoot}/${m.file}`) !== null) {
+    if (after === null && realpathSync(`${nishRoot}/${m.file}`).isOk()) {
       return Err(
         `${nishRoot}/${m.file} exists but cannot be read as text: it is not deleted, so its exports cannot be judged`,
       )

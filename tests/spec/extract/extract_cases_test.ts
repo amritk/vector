@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { replaceAll, split } from "nish/text"
-import { dirname, joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../../src/core/fs"
+import { dirname, joinPath, makeTempDir, mkdirAll, readTextOrNull, realpathOrNull } from "../../../src/core/fs"
 import { sha256Hex } from "../../../src/core/hex"
 import { newJsonDocument, parseJson } from "../../../src/core/json"
 import { ProcessResult, runProcess } from "../../../src/core/process"
@@ -258,8 +258,8 @@ const extractCasesTestStdout = (x: ExtractCasesTestCtx): void => {
   t.ok(`${name}: $schema is a quoted relative path`, schema.startsWith('"../') && schema.endsWith('",'))
   t.eqStr(
     `${name}: $schema names vector's schemas/rfc-contract.json`,
-    realpathSync(joinPath(dirname(tr.out), schema.substring(1, schema.length - 2))) ?? "<none>",
-    realpathSync("schemas/rfc-contract.json") ?? "<missing>",
+    realpathSync(joinPath(dirname(tr.out), schema.substring(1, schema.length - 2))).unwrapOr("<none>"),
+    realpathSync("schemas/rfc-contract.json").unwrapOr("<missing>"),
   )
   t.eqStr(
     `${name}: source title`,
@@ -613,7 +613,7 @@ const extractCasesTestCommitted = (x: ExtractCasesTestCtx): void => {
 export const main = (): i32 => {
   const t = new Suite("spec/extract cases")
   extractCasesTestDiff(t)
-  const vector = realpathSync("dist/vector")
+  const vector = realpathOrNull("dist/vector")
   const mini = readTextOrNull(EXTRACT_CASES_TEST_MINI)
   const readers = extractReaders()
   if (vector === null || mini === null || readers.isErr()) {

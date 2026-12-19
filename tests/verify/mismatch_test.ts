@@ -8,7 +8,7 @@
  */
 
 import { Suite } from "nish/testing"
-import { joinPath, makeTempDir, readTextOrNull } from "../../src/core/fs"
+import { joinPath, makeTempDir, readTextOrNull, realpathOrNull } from "../../src/core/fs"
 import { runProcess } from "../../src/core/process"
 
 /** The z3 that lies: the real one, its output passed through $VECTOR_FORGE. */
@@ -29,10 +29,10 @@ const mismatchRun = (vector: string, fake: string, real: string, forge: string, 
 /** MISMATCH from verify and from diff exits 2, names the bug, and emits nothing. */
 export const main = (): i32 => {
   const t = new Suite("verify/mismatch")
-  const vector = realpathSync("dist/vector")
-  const fake = realpathSync(MISMATCH_FAKE_Z3)
+  const vector = realpathOrNull("dist/vector")
+  const fake = realpathOrNull(MISMATCH_FAKE_Z3)
   const fromEnv = getenv("VECTOR_Z3")
-  const real = realpathSync(fromEnv !== null && fromEnv !== "" ? fromEnv : ".z3/z3")
+  const real = realpathOrNull(fromEnv !== null && fromEnv !== "" ? fromEnv : ".z3/z3")
   if (vector === null || fake === null || real === null) {
     t.fail("dist/vector, the fake z3 and z3", "missing: run npm run build and scripts/fetch-z3.sh")
     return t.done()

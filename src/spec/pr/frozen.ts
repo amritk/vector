@@ -14,7 +14,7 @@
  */
 
 import { split } from "nish/text"
-import { readTextOrNull } from "../../core/fs"
+import { readTextOrNull, realpathOrNull } from "../../core/fs"
 import { sha256Hex } from "../../core/hex"
 import { contractLoadFile } from "../contract/contract"
 import { Contract } from "../contract/types"
@@ -99,7 +99,7 @@ const frozenShown = (path: string, top: string): string => {
 /** Whether `path` is itself a symbolic link. */
 const frozenIsLink = (path: string): boolean => {
   const st = lstatOwnerModeSync(path)
-  return st >= 0 && (st & 0o170000) === 0o120000
+  return st.isOk() && (st.value & 0o170000) === 0o120000
 }
 
 /** `path`, under `top`, unless it or a directory between them is a symbolic link. */
@@ -127,7 +127,7 @@ const frozenUnlinked = (top: string, path: string): Result<string, string> => {
  */
 const frozenUnderTop = (top: string, given: string): string | null => {
   for (let at = given.indexOf("/", 1); at > 0 && at < given.length; at = given.indexOf("/", at + 1)) {
-    const real = realpathSync(given.substring(0, at))
+    const real = realpathOrNull(given.substring(0, at))
     if (real !== null && real === top) {
       return `${top}${given.substring(at)}`
     }
@@ -201,10 +201,11 @@ export const frozenContractProblems = (path: string, top: string): string[] => {
  */
 export const frozenDefaultContracts = (top: string): string[] => {
   const out: string[] = []
-  const names = readdirSync(`${top}/contracts`)
-  if (names === null) {
+  const listed = readdirSync(`${top}/contracts`)
+  if (listed.isErr()) {
     return out
   }
+  const names = listed.value
   names.sort(gitdiffCompare)
   for (const n of names) {
     if (n.endsWith(".json") && !n.endsWith(FROZEN_SIDECAR_SUFFIX)) {

@@ -8,7 +8,7 @@
  * language reads `<dir>/<path>` with that language's extension (`.py`).
  */
 
-import { joinPath, relativePath } from "../../core/fs"
+import { joinPath, realpathOrNull, relativePath } from "../../core/fs"
 import { Contract } from "../contract/types"
 import { EmitOptions } from "./emit"
 
@@ -172,7 +172,7 @@ export const emitResolveModules = (
   if (m.names.length === 0) {
     return Ok(true)
   }
-  const from = realpathSync(fromDir)
+  const from = realpathOrNull(fromDir)
   if (from === null) {
     return Err(`${fromDir}: the test's directory does not exist`)
   }
@@ -181,7 +181,7 @@ export const emitResolveModules = (
     if (file === null) {
       continue
     }
-    const real = realpathSync(file)
+    const real = realpathOrNull(file)
     if (real === null || !real.endsWith(ext)) {
       return Err(`${mod}: --package places it at ${file}, which does not exist`)
     }

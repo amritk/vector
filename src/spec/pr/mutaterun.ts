@@ -19,7 +19,7 @@
 
 import { splitLines, trim } from "nish/text"
 import { diagErrorText, diagWrapError, EXIT_USAGE } from "../../core/diag"
-import { joinPath, makeTempDir, mkdirAll, readTextOrNull } from "../../core/fs"
+import { closeQuietly, joinPath, makeTempDir, mkdirAll, readTextOrNull, unlinkQuietly } from "../../core/fs"
 import { runProcess } from "../../core/process"
 import { contractLoadFile } from "../contract/contract"
 import { shapeNishModuleFile } from "../contract/shape"
@@ -215,7 +215,7 @@ class MutaterunBaseline {
  */
 const mutaterunBaseline = (run: MutateRun, dir: string, limitMs: i32): Result<MutaterunBaseline, string> => {
   const start = monotonicNanos()
-  unlinkSync(joinPath(dir, "mutant.bin"))
+  unlinkQuietly(joinPath(dir, "mutant.bin"))
   const build = runProcess(mutaterunBuildArgv(run, dir), "", limitMs).orReturn()
   if (build.timedOut) {
     return Err(`the unmutated module's build ran past ${limitMs} ms: ${mutaterunLogTail(dir)}`)
@@ -229,7 +229,7 @@ const mutaterunBaseline = (run: MutateRun, dir: string, limitMs: i32): Result<Mu
     }
     return Ok(new MutaterunBaseline(0, `it does not build: ${mutaterunLogTail(dir)}`))
   }
-  if (realpathSync(joinPath(dir, "mutant.bin")) === null) {
+  if (realpathSync(joinPath(dir, "mutant.bin")).isErr()) {
     return Err(`the unmutated module's build exits 0 but writes no binary: ${mutaterunLogTail(dir)}`)
   }
   const test = runProcess(mutaterunTestArgv(dir), "", limitMs).orReturn()
@@ -247,12 +247,11 @@ const mutaterunBaseline = (run: MutateRun, dir: string, limitMs: i32): Result<Mu
 }
 
 /**
- * Writes `text` to `path`. writeFileSyncMode writes what writeFileSync did, but
- * answers a failure with a negative errno instead of aborting; this prints and
- * exits as writeFileSync's abort did.
+ * Writes `text` to `path`. writeFileSync answers a failure with its errno
+ * instead of aborting; this prints and exits as its old abort did.
  */
 const mutaterunWrite = (path: string, text: string): void => {
-  if (writeFileSyncMode(path, text, 0o644) < 0) {
+  if (writeFileSync(path, text, 0o644).isErr()) {
     console.error(`nish: cannot write ${path}`)
     process.exit(1)
   }
@@ -275,7 +274,7 @@ const MUTATERUN_CANARY: string = "\n)vector mutate canary(\n"
 const mutaterunCanary = (run: MutateRun, dir: string, text: string, limitMs: i32): Result<boolean, string> => {
   const module = joinPath(dir, run.file)
   mutaterunWrite(module, `${text}${MUTATERUN_CANARY}`)
-  unlinkSync(joinPath(dir, "mutant.bin"))
+  unlinkQuietly(joinPath(dir, "mutant.bin"))
   const build = runProcess(mutaterunBuildArgv(run, dir), "", limitMs)
   mutaterunWrite(module, text)
   const b = build.orReturn()
@@ -309,7 +308,7 @@ const mutaterunStart = (
   limitMs: i32,
 ): Result<boolean, string> => {
   if (building) {
-    unlinkSync(joinPath(slot.dir, "mutant.bin"))
+    unlinkQuietly(joinPath(slot.dir, "mutant.bin"))
   }
   const pid = spawn(argv)
   if (pid < 0) {
@@ -512,7 +511,7 @@ const mutaterunExited = (
   status: i32,
   limitMs: i32,
 ): MutaterunStep => {
-  if (slot.building && status === 0 && realpathSync(joinPath(slot.dir, "mutant.bin")) === null) {
+  if (slot.building && status === 0 && realpathSync(joinPath(slot.dir, "mutant.bin")).isErr()) {
     const tail = mutaterunLogTail(slot.dir)
     mutaterunSettle(slot, mutants, MUTATE_STILLBORN)
     return new MutaterunStep(1, `a mutant's build exits 0 but writes no binary: ${tail}`)
@@ -626,7 +625,7 @@ const mutaterunLoop = (
       slot.pid = 0
     }
   }
-  fileClose(loop)
+  closeQuietly(loop)
   return failure.length > 0 ? Err(failure) : Ok(true)
 }
 
@@ -720,9 +719,9 @@ const mutaterunWithTest = (
   const program = run.program
   if (run.test === "" && program !== null) {
     const test = joinPath(scratch, "spec_test.ts")
-    const n = createFileExclusiveSync(test, program, 0o644)
-    if (n < 0) {
-      return Err(`cannot write the emitted test ${test} (errno ${mutaterunErrno(n)})`)
+    const n = createFileSync(test, program, 0o644)
+    if (n.isErr()) {
+      return Err(`cannot write the emitted test ${test} (errno ${n.error})`)
     }
     run.test = test
   }
@@ -895,7 +894,7 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
       return Ok(r)
     }
     run.program = program
-  } else if (realpathSync(run.test) === null) {
+  } else if (realpathSync(run.test).isErr()) {
     return Err(`the test ${run.test} cannot be read`)
   }
   if (!runnable) {

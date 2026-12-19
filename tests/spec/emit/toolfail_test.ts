@@ -5,7 +5,7 @@
  */
 
 import { Suite } from "nish/testing"
-import { joinPath, makeTempDir, readTextOrNull } from "../../../src/core/fs"
+import { joinPath, makeTempDir, readTextOrNull, realpathOrNull } from "../../../src/core/fs"
 import { runProcess } from "../../../src/core/process"
 
 /** A contract with properties, so its check needs z3 to sample them. */
@@ -14,7 +14,7 @@ const TOOLFAIL_TEST_CONTRACT: string = "contracts/example-hex.json"
 /** spec emit with VECTOR_Z3 naming a missing file exits 2, writes nothing, and refuses nothing. */
 export const main = (): i32 => {
   const t = new Suite("spec/emit toolfail")
-  const vector = realpathSync("dist/vector")
+  const vector = realpathOrNull("dist/vector")
   const dir = makeTempDir("vector-emit-toolfail-")
   if (vector === null) {
     t.fail("dist/vector", "no dist/vector: run npm run build")

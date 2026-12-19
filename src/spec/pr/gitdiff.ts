@@ -88,7 +88,7 @@ const gitdiffLine = (text: string): string => {
  */
 const gitdiffSafe = (repo: string): string[] => {
   const out: string[] = []
-  let p = realpathSync(repo) ?? repo
+  let p = realpathSync(repo).unwrapOr(repo)
   while (p.length > 0) {
     out.push("-c")
     out.push(`safe.directory=${p}`)
