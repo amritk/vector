@@ -15,6 +15,7 @@ import {
   MutateSites,
   mutateApply,
   mutateCode,
+  mutateDecides,
   mutateJudge,
   mutateLine,
   mutateOutcomeName,
@@ -389,6 +390,46 @@ const mutateTestOddBuilds = (t: Suite): void => {
   )
 }
 
+/**
+ * A change whose k hides a branch behind a guard the test never takes, and
+ * whose name hides a fallback no mutant reaches, run against a test that
+ * passes on anything.
+ */
+const mutateTestHidden = (t: Suite): Result<boolean, string> => {
+  const dir = prTestRepo("vector-mutate-hidden-").orReturn()
+  prTestWrite(dir, "nish/std/m.ts", MUTATE_TEST_BEFORE).orReturn()
+  prTestWrite(dir, "nish/bin/nish", MUTATE_TEST_NISH).orReturn()
+  runProcess(["chmod", "+x", "--", `${dir}/nish/bin/nish`], "", 10000).orReturn()
+  prTestCommit(dir, "base").orReturn()
+  prTestGit(dir, ["checkout", "-q", "-b", "work"]).orReturn()
+  const after = `${MUTATE_TEST_BEFORE}export const name = (s: string | null): string => s ?? ""
+export const k = (x: i32): i32 => {
+  if (magic(x)) {
+    return x
+  }
+  return x
+}
+`
+  prTestWrite(dir, "nish/std/m.ts", after).orReturn()
+  prTestWrite(dir, "calm.sh", "exit 0\n").orReturn()
+  prTestWrite(dir, "c.json", mutateTestContractOn(["k", "name"], "k", [])).orReturn()
+  const run = new MutateRun(`${dir}/nish`, "", "bin/nish", `${dir}/calm.sh`, 2, MUTATE_TEST_CALM_MS)
+  const r = mutateCheck(`${dir}/c.json`, "main", run, 0)
+  prTestRemove(dir)
+  t.eqStr(
+    "a guard the test never takes survives as if-false, and a fallback no mutant reaches is refused",
+    r.isOk() ? `${r.value.items.join(" | ")} || ${r.value.problems.join(" | ")}` : r.error,
+    [
+      "survived std/m.ts:4:3 if-false: if (false) { | stillborn std/m.ts:5:5 return-null: return null | ",
+      "stillborn std/m.ts:7:3 return-null: return null || ",
+      'std/m.ts: no mutant: line 2 decides something, `export const name = (s: string | null): string => s ?? ""`, ',
+      "but no mutant changes it, so a branch the test never takes could hide there: split the decision so a mutant reaches it | ",
+      "survivor std/m.ts:4 (4:3:if-false): `if (false) {` passes the test: behaviour no requirement pins down",
+    ].join(""),
+  )
+  return Ok(true)
+}
+
 /** The diff that adds lines `from` to `to` of `x.ts`. */
 const mutateTestChanged = (from: i32, to: i32): GitdiffFile => {
   const d = gitdiffParse(`diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -0,0 +${from},${to - from + 1} @@\n`)
@@ -620,15 +661,19 @@ export const main = (): i32 => {
   t.eqStr(
     "relational and logical",
     mutateTestList(mutateTestLine("  if (a < b && c >= d) {", 7)),
-    "7:9:relational=  if (a <= b && c >= d) { | 7:13:logical=  if (a < b || c >= d) { | 7:18:relational=  if (a < b && c > d) {",
+    "7:3:if-false=  if (false) { | 7:9:relational=  if (a <= b && c >= d) { | 7:13:logical=  if (a < b || c >= d) { | 7:18:relational=  if (a < b && c > d) {",
   )
   t.eqStr("equality", mutateTestList(mutateTestLine("x === y", 1)), "1:3:relational=x !== y | 1:1:delete-statement=")
   t.eqStr("arrows and generics are not operators", mutateTestList(mutateTestLine("const f = (): Set<i32> => g", 1)), "")
-  t.eqStr("drop a not", mutateTestList(mutateTestLine("  if (!ok) {", 1)), "1:7:drop-not=  if (ok) {")
+  t.eqStr(
+    "drop a not",
+    mutateTestList(mutateTestLine("  if (!ok) {", 1)),
+    "1:3:if-false=  if (false) { | 1:7:drop-not=  if (ok) {",
+  )
   t.eqStr(
     "!= is not a not, but swaps to ==",
     mutateTestList(mutateTestLine("  if (a != b) {", 1)),
-    "1:9:relational=  if (a == b) {",
+    "1:3:if-false=  if (false) { | 1:9:relational=  if (a == b) {",
   )
   t.eqStr(
     "arithmetic swaps",
@@ -639,6 +684,89 @@ export const main = (): i32 => {
     "bitwise swaps, shifts before relations",
     mutateTestList(mutateTestLine("y = a << 2 & b ^ c | d >> 1", 1)),
     "1:7:bitwise=y = a >> 2 & b ^ c | d >> 1 | 1:10:int:+1=y = a << 3 & b ^ c | d >> 1 | 1:10:int:-1=y = a << 1 & b ^ c | d >> 1 | 1:12:bitwise=y = a << 2 | b ^ c | d >> 1 | 1:16:bitwise=y = a << 2 & b & c | d >> 1 | 1:20:bitwise=y = a << 2 & b ^ c & d >> 1 | 1:24:bitwise=y = a << 2 & b ^ c | d << 1 | 1:27:int:+1=y = a << 2 & b ^ c | d >> 2 | 1:27:int:-1=y = a << 2 & b ^ c | d >> 0 | 1:1:delete-statement=",
+  )
+  const unspaced: string[][] = [
+    ["x===y", "1:2:relational=x!==y | 1:1:delete-statement="],
+    ["x!==y", "1:2:relational=x===y | 1:1:delete-statement="],
+    ["x==y", "1:2:relational=x!=y | 1:1:delete-statement="],
+    ["x!=y", "1:2:relational=x==y | 1:1:delete-statement="],
+    ["x<=y", "1:2:relational=x<y | 1:1:delete-statement="],
+    ["x>=y", "1:2:relational=x>y | 1:1:delete-statement="],
+    ["x&&y", "1:2:logical=x||y | 1:1:delete-statement="],
+    ["x||y", "1:2:logical=x&&y | 1:1:delete-statement="],
+    ["x<y", "1:1:delete-statement="],
+    ["x>y", "1:1:delete-statement="],
+    ["x-y", "1:1:delete-statement="],
+    ["x|y", "1:1:delete-statement="],
+  ]
+  for (const row of unspaced) {
+    t.eqStr(`unspaced ${row[0]}`, mutateTestList(mutateTestLine(row[0], 1)), row[1])
+  }
+  const decisions: string[][] = [
+    ["  if (ok(x)) {", "1:3:if-false=  if (false) {"],
+    ["  } else if (ok(x)) {", "1:10:if-false=  } else if (false) {"],
+    ["  while (more()) {", "1:3:while-false=  while (false) {"],
+    ["  if(ok) {", "1:3:if-false=  if(false) {"],
+    ["  if (false) {", ""],
+    ["  if ( false ) {", ""],
+    ["  const iffy = x", ""],
+    ["  const y = c ? a : b", "1:15:ternary-false=  const y = c && false ? a : b"],
+    ["  const y = c ?a: b", "1:15:ternary-false=  const y = c && false ?a: b"],
+    ["  const y = x?.z", ""],
+    ["  const y = a ?? b", ""],
+    ["  let y: T | null = x", ""],
+  ]
+  for (const row of decisions) {
+    const ms = row[0].startsWith("  }") ? mutateTestRaw(row[0]) : mutateTestLine(row[0], 1)
+    t.eqStr(`decision ${row[0]}`, mutateTestList(ms), row[1])
+  }
+  t.eqStr(
+    "a condition that runs past the line is made false where it opens",
+    mutateTestList(mutateTestRaw("  if (ok(x) &&")),
+    "1:3:if-false=  if (false && ok(x) && | 1:13:logical=  if (ok(x) ||",
+  )
+  const decides: string[][] = [
+    ["  const y = a ?? b", "true"],
+    ["  const y = c ? a : b", "true"],
+    ["  if (x) {", "true"],
+    ["  while (more()) {", "true"],
+    ["  if (false) {", "false"],
+    ["  while ( false ) {", "false"],
+    ["  const y = x?.z", "false"],
+    ["  const y = f(x)", "false"],
+    ['  log("if (x) ? a : b ?? c")', "false"],
+    ["  x // if (y) a ?? b", "false"],
+    ["  const iffy = x", "false"],
+  ]
+  for (const row of decides) {
+    const kinds = mutateCode(row[0].endsWith("{") ? `${row[0]}\n}` : row[0])
+    t.eqStr(`decides ${row[0]}`, kinds.isOk() ? `${mutateDecides(row[0], kinds.value[0])}` : kinds.error, row[1])
+  }
+  const raw: i32[] = []
+  for (let i = 0; i <= 16; i++) {
+    raw.push(1)
+  }
+  t.ok("an else if decides", mutateDecides("  } else if (x) {", raw))
+  const open = mutateCode("  if (\n  x) {\n}")
+  t.ok("a condition that opens and runs on decides", open.isOk() && mutateDecides("  if (", open.value[0]))
+  const coalesce = "const a = b ?? c\nconst d = 1\n"
+  const reached = mutateSites(coalesce, mutateTestChanged(1, 2), ["a", "d"])
+  t.eqStr(
+    "a reached line that decides with no mutant is refused",
+    reached.isOk() ? reached.value.undecided.join(" | ") : reached.error,
+    "no mutant: line 1 decides something, `const a = b ?? c`, but no mutant changes it, so a branch the test never takes could hide there: split the decision so a mutant reaches it",
+  )
+  const unreached = mutateSites(coalesce, mutateTestChanged(1, 2), ["d"])
+  t.eqStr(
+    "a line the functions do not reach is no refusal",
+    unreached.isOk() ? unreached.value.undecided.join(" | ") : unreached.error,
+    "",
+  )
+  const plain = mutateSites("const a = b\nconst d = 1\n", mutateTestChanged(1, 2), ["a", "d"])
+  t.eqStr(
+    "a line that decides nothing is no refusal",
+    plain.isOk() ? plain.value.undecided.join(" | ") : plain.error,
+    "",
   )
   t.eqStr("a union with null is a type, not an or", mutateTestList(mutateTestLine("  let p: P | null = q", 1)), "")
   t.eqStr(
@@ -718,6 +846,8 @@ export const main = (): i32 => {
   t.ok("running no mutants does nothing", nothing.isOk() && nothing.value === null)
   mutateTestJudge(t)
   mutateTestOddBuilds(t)
+  const hidden = mutateTestHidden(t)
+  t.ok("the hidden-branch repository is made", hidden.isOk())
   const r = mutateTestRepo(t)
   if (r.isErr()) {
     t.fail("the repository is built", r.error)

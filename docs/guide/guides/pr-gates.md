@@ -269,7 +269,8 @@ report starts with the module's file (`std/g.ts: export g2 is added, …`).
 `spec mutate <contract.json> --nish-root <dir> --base <ref>` makes small
 plausible bugs in the lines the change added to the contract's module, inside
 the code the contract tests (a flipped comparison, an integer off by one,
-`||` for `&&`, a deleted statement), builds the test against each mutant in a scratch slot (see
+`||` for `&&`, a deleted statement, an `if`, `while` or `?:` condition made
+`false`), builds the test against each mutant in a scratch slot (see
 [The compiler](#the-compiler)), and runs it. A mutant the test fails on is **killed**; one it passes
 on **survived**, and is behaviour no requirement pins down. Every survivor is
 refused unless the contract allows it.
@@ -374,6 +375,7 @@ spec mutate std/crypto/hkdf.ts against HEAD: FAILED
   survived std/crypto/hkdf.ts:188:26 relational: length < 0 || length >= 9000 ||
   survived std/crypto/hkdf.ts:188:28 int: length < 0 || length > 9001 ||
   survived std/crypto/hkdf.ts:188:28 int: length < 0 || length > 8999 ||
+  killed std/crypto/hkdf.ts:188:33 logical: length < 0 || length > 9000 &&
   survived std/crypto/hkdf.ts:188:5 delete-statement:
 
 problems:
@@ -414,6 +416,7 @@ spec mutate std/crypto/hkdf.ts against HEAD: OK
   survived std/crypto/hkdf.ts:188:26 relational: length < 0 || length >= 9000 ||
   survived std/crypto/hkdf.ts:188:28 int: length < 0 || length > 9001 ||
   survived std/crypto/hkdf.ts:188:28 int: length < 0 || length > 8999 ||
+  killed std/crypto/hkdf.ts:188:33 logical: length < 0 || length > 9000 &&
   survived std/crypto/hkdf.ts:188:5 delete-statement:
 
 notes:
@@ -447,6 +450,10 @@ Besides survivors, mutate refuses (exit 1):
   change adds to <file> lies in code the contract's functions reach`), or none
   there that can be mutated (`no mutants: no line the change adds to <file> in
   code the contract's functions reach can be mutated`);
+- a changed line in that code that decides something (an `if` or `while`
+  condition, a ternary `?`, a `??`) but that no mutant changes (`no mutant:
+  line N decides something, …`), since a branch the test never takes could
+  hide there: split the decision so a mutant reaches it;
 - a test that fails on the unmutated module, since it proves nothing;
 - `every mutant is stillborn or its build ran past its time: none built, so the test met none of them`;
 - `every mutant that built ran its test past its time`: run with fewer

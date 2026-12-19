@@ -27,6 +27,7 @@ Generated from [src/spec/pr/mutate.ts](https://github.com/amritk/vector/blob/mai
 - [`MUTATE_BUILD_TIMEOUT_PERCENT`](#mutate_build_timeout_percent)
 - [`MutateMutant`](#mutatemutant)
 - [`mutateOutcomeName`](#mutateoutcomename)
+- [`mutateDecides`](#mutatedecides)
 - [`mutateCode`](#mutatecode)
 - [`mutateLine`](#mutateline)
 - [`MutateSites`](#mutatesites)
@@ -196,7 +197,8 @@ line: i32
 
 #### MutateMutant.op
 
-The operator: relational, logical, arithmetic, bitwise, drop-not, int, delete-statement or return-null.
+The operator: relational, logical, arithmetic, bitwise, drop-not, int,
+if-false, while-false, ternary-false, delete-statement or return-null.
 
 ```ts
 op: string
@@ -227,6 +229,35 @@ a MUTATE_* outcome
 <scalar-field name="returns" type="string">
 
 its name
+
+</scalar-field>
+
+### mutateDecides
+
+Whether a line decides something: holds a ternary `?`, a `??`, or an `if`
+or `while` whose condition is other than `false`. Such a
+line that no mutant reaches is refused (mutateSites), since a branch the
+test never takes would hide there.
+
+```ts
+function mutateDecides(text: string, kinds: i32[]): boolean
+```
+
+<scalar-field name="text" type="string" required>
+
+the line
+
+</scalar-field>
+
+<scalar-field name="kinds" type="i32[]" required>
+
+what each of its characters is, and its line break (mutateCode)
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+whether it decides something
 
 </scalar-field>
 
@@ -341,6 +372,14 @@ Whether some changed line, with a mutant or not, lies in code the contract's fun
 
 ```ts
 reached: boolean
+```
+
+#### MutateSites.undecided
+
+The refusals of changed lines the functions reach that decide something but no mutant changes (mutateDecides).
+
+```ts
+undecided: string[]
 ```
 
 #### MutateSites.whole

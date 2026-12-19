@@ -875,6 +875,9 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
     all = sites.value.mutants
     outside = mutateOutsideNote(sites.value)
     reached = sites.value.reached
+    for (const u of sites.value.undecided) {
+      r.problems.push(`${file}: ${u}`)
+    }
     if (sites.value.whole !== "") {
       r.notes.push(`every changed line was mutated, not only the tested functions: ${sites.value.whole}`)
     }
