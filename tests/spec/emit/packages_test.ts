@@ -33,6 +33,24 @@ export const main = (): i32 => {
   t.ok("a backslash", packagesErrorOf(["a\\b=src"]).indexOf("is not a package name") > 0)
   t.ok("nish is nish's own", packagesErrorOf(["nish=src"]).indexOf("nish/ modules are nish's own") > 0)
   t.ok("so is nish/x", packagesErrorOf(["nish/x=src"]).indexOf("nish/ modules are nish's own") > 0)
+  // A dir is handed to find in a Go run: a leading - would be read as an option.
+  t.eqStr(
+    "a dir that starts with -",
+    packagesErrorOf(["v=-delete"]),
+    "--package v=-delete: -delete starts with -, which a tool would read as an option; write ./-delete",
+  )
+  t.eqStr("./-delete is a dir", emitParsePackages(["v=./-delete"], "nish").expect("parse").dirs[0], "./-delete")
+  t.eqStr("a - later in a dir is kept", emitParsePackages(["v=a-b/-c"], "nish").expect("parse").dirs[0], "a-b/-c")
+  t.eqStr("a name may hold -", emitParsePackages(["a-b=src"], "nish").expect("parse").names[0], "a-b")
+  const control = "--package: a control character, such as a newline, is no part of a name or dir"
+  t.eqStr("a newline in a dir", packagesErrorOf(["v=src\nw=-delete"]), control)
+  t.eqStr("a newline in a name", packagesErrorOf(["v\nw=src"]), control)
+  t.eqStr("a tab", packagesErrorOf(["v=s\tc"]), control)
+  t.eqStr("0x1f, the last control", packagesErrorOf(["v=s\u001fc"]), control)
+  t.eqStr("0x7f", packagesErrorOf(["v=s\u007fc"]), control)
+  t.eqStr("0x00", packagesErrorOf(["v=s\u0000c"]), control)
+  t.eqStr("a space is a dir's own", emitParsePackages(["v=s c"], "nish").expect("parse").dirs[0], "s c")
+  t.eqStr("so is ~, 0x7e", emitParsePackages(["v=s~c"], "nish").expect("parse").dirs[0], "s~c")
   t.eqStr("a name twice", packagesErrorOf(["v=a", "v=b"]), "--package v=b: v is mapped twice")
   const py = emitParsePackages(["nish=tests/fixtures/python/nish"], "python").expect("parse")
   t.eqStr("another language maps nish like any package", py.names.join(","), "nish")

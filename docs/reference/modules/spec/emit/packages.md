@@ -61,7 +61,9 @@ Reads the `--package` flags, each `<name>=<dir>`. A name is a module path's
 leading parts (`vector`, `acme/util`), and no name may be given twice. For
 a Nish test `nish` is nish's own and cannot be mapped; a test in another
 language maps it like any package, to that language's port of nish's
-modules.
+modules. A dir may not start with `-`, which a tool given it would read
+as an option (`find -delete`), and neither part may hold a control
+character, which would split the list a Go run reads one line at a time.
 
 ```ts
 function emitParsePackages(
