@@ -12,7 +12,7 @@ import { xmlDocParse } from "../../../src/spec/xml/doc"
 // read and refused as before.
 
 const PROFILE_REW_FIXTURE: string = "tests/fixtures/profile/profile-iterate.xml"
-const PROFILE_REW_RFC: string = "tests/fixtures/profile/rfc7748.txt"
+const PROFILE_REW_RFC: string = "tests/fixtures/rfcs/rfc7748.txt"
 const PROFILE_REW_P1: string = "<t>Iterate: 5.2-ITER-1000 1,000 times, (k, u) &lt;- (x25519(k, u), k)</t>"
 const PROFILE_REW_FORM: string = "Iterate: V1 1,000 times, (k, u) <- (f(k, u), k)"
 
