@@ -7,9 +7,10 @@ export const next = (a: i32): i32 => a + 1
 export const ratio = (a: i32, b: i32): i32 => a / b
 
 export const total = (n: i32): i32 => {
+  const parts: i32[] = [n, n]
   let sum = 0
-  for (let i = 0; i < n; i++) {
-    sum += i
+  for (const p of parts) {
+    sum += p
   }
   return sum
 }

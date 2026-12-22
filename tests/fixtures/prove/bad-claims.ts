@@ -29,8 +29,8 @@ export const saysNothing = (a: i32): boolean => half(a) === 1 || half(a) !== 1 |
 /** About nothing imported. */
 export const alone = (a: i32): boolean => (a & 1) <= 1
 
-/** A loop. */
-export const loops = (n: i32): boolean => total(n) >= 0
+/** An array. */
+export const arrays = (n: i32): boolean => total(n) >= 0
 
 /** Recursion. */
 export const recurses = (n: i32): boolean => countdown(n) === 0

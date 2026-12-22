@@ -12,9 +12,10 @@ import { dirname, realpathOrNull } from "../core/fs"
 import { runProcess } from "../core/process"
 import { QueryAnswer } from "../core/smt"
 import { runNishDumpArgv } from "../spec/run/run"
-import { ProveSample, proveAsk, proveCallText, proveConform, proveSamples, proveShow } from "./conform"
+import { proveAsk } from "./ask"
+import { ProveSample, proveCallText, proveConform, proveSamples, proveShow } from "./conform"
 import { ProveFn, ProveProgram, proveReadProgram } from "./program"
-import { ProveCtx, ProveVal, proveApply, proveDeclare, proveWidth } from "./smt"
+import { PROVE_MAX_TURNS, ProveCtx, ProveVal, proveAnyOf, proveApply, proveDeclare, proveWidth } from "./smt"
 
 const PROVE_DUMP_MS: i32 = 120000
 
@@ -133,16 +134,36 @@ const proveRefuted = (
   return r
 }
 
+/** The command that reads `terms` from a model; "" for none. */
+const proveRead = (terms: string[]): string => (terms.length > 0 ? `(get-value (${terms.join(" ")}))\n` : "")
+
+/** The answer for a claim no counterexample was found for, with a loop that may outlast its unrolling. */
+const proveOverran = (c: ProveCtx, fn: ProveFn, answer: QueryAnswer): ClaimResult => {
+  const r = new ClaimResult(fn, CLAIM_UNKNOWN)
+  r.detail = "z3 did not decide whether every loop ends in the turns vector unrolls"
+  for (const o of c.overruns) {
+    if ((answer.value(o.term) ?? "") === "true") {
+      r.detail = `the loop at ${o.place} can take more than ${PROVE_MAX_TURNS} turns, the most vector unrolls`
+    }
+  }
+  return r
+}
+
 /** Whether the claim still holds when the functions it calls may answer anything. */
 const proveIsTrivial = (program: ProveProgram, fn: ProveFn): Result<string, string> => {
   const c = new ProveCtx(program, true)
   const args = proveInputs(c, fn).orReturn()
   const ret = proveApply(c, fn, args, "true").orReturn()
+  const over = proveAnyOf(c.overruns)
   const run = proveAsk(
-    `(set-option :timeout 25000)\n${c.lines.join("\n")}\n(assert (not ${ret.term}))\n(echo "@@Q0")\n(check-sat)\n`,
-    1,
+    `(set-option :timeout 25000)\n${c.lines.join("\n")}\n(push 1)\n(assert (and (not ${over}) (not ${ret.term})))\n(echo "@@Q0")\n(check-sat)\n(pop 1)\n(assert ${over})\n(echo "@@Q1")\n(check-sat)\n`,
+    2,
   ).orReturn()
-  return Ok(run.answers.length > 0 ? run.answers[0].result : "unknown")
+  if (run.answers.length !== 2) {
+    return Err("z3 answered nothing")
+  }
+  // True on every input whose loops end in the turns unrolled is not yet true on every input.
+  return Ok(run.answers[0].result === "unsat" && run.answers[1].result !== "unsat" ? "unknown" : run.answers[0].result)
 }
 
 /**
@@ -184,12 +205,17 @@ export const proveClaim = (
     fails.push(p.term)
     values.push(p.term)
   }
-  const read = values.length > 0 ? `(get-value (${values.join(" ")}))\n` : ""
+  const over = proveAnyOf(c.overruns)
+  const loops: string[] = []
+  for (const o of c.overruns) {
+    loops.push(o.term)
+  }
+  // Q0: an input that fails, among those whose loops all end. Q1: an input with a loop that goes on.
   const run = proveAsk(
-    `(set-option :timeout 50000)\n${c.lines.join("\n")}\n(assert (or ${fails.join(" ")}))\n(echo "@@Q0")\n(check-sat)\n${read}`,
-    1,
+    `(set-option :timeout 25000)\n${c.lines.join("\n")}\n(push 1)\n(assert (and (not ${over}) (or ${fails.join(" ")})))\n(echo "@@Q0")\n(check-sat)\n${proveRead(values)}(pop 1)\n(assert ${over})\n(echo "@@Q1")\n(check-sat)\n${proveRead(loops)}`,
+    2,
   ).orReturn()
-  if (run.answers.length === 0) {
+  if (run.answers.length !== 2) {
     return Err("z3 answered nothing")
   }
   const answer = run.answers[0]
@@ -198,8 +224,11 @@ export const proveClaim = (
   }
   if (answer.result !== "unsat") {
     const r = new ClaimResult(fn, CLAIM_UNKNOWN)
-    r.detail = "z3 did not decide it in 50 s"
+    r.detail = "z3 did not decide it in 25 s"
     return Ok(r)
+  }
+  if (run.answers[1].result !== "unsat") {
+    return Ok(proveOverran(c, fn, run.answers[1]))
   }
   const free = proveIsTrivial(program, fn).orReturn()
   if (free !== "sat") {

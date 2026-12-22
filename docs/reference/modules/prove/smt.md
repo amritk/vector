@@ -8,17 +8,28 @@ A function's body is evaluated symbolically: every branch is taken, each
 local becomes a term, and `if` merges the two sides. An integer is a
 bit-vector of its own width, so a wrap, a masked shift count and a
 truncating conversion mean here what docs/LANGUAGE.md of nish says they
-mean. What panics (a signed overflow, a division by zero, `MIN / -1`) is
-recorded as a condition of its own. A form with no rule here is refused by
-name and place, never approximated.
+mean. What panics (a signed overflow, a division by zero, `MIN / -1`, a
+value outside the `integer<Lo, Hi>` it enters) is recorded as a condition
+of its own. A form with no rule here is refused by name and place, never
+approximated.
+
+A loop is unrolled. Where the unrolling stops, the inputs that would need
+one more turn are recorded as an overrun, and nothing is proven until z3
+shows there are none. So what decides when to stop (a counter whose value
+is known, or a question to z3) can only cost an answer, never make one wrong.
 
 Generated from [src/prove/smt.ts](https://github.com/amritk/vector/blob/main/src/prove/smt.ts).
 
 ## Exports
 
+- [`PROVE_MAX_TURNS`](#prove_max_turns)
 - [`ProveVal`](#proveval)
 - [`ProvePanic`](#provepanic)
 - [`ProveCtx`](#provectx)
+- [`proveRange`](#proverange)
+- [`proveBase`](#provebase)
+- [`proveInRange`](#proveinrange)
+- [`proveAnyOf`](#proveanyof)
 - [`proveWidth`](#provewidth)
 - [`proveSort`](#provesort)
 - [`proveDef`](#provedef)
@@ -26,6 +37,16 @@ Generated from [src/prove/smt.ts](https://github.com/amritk/vector/blob/main/src
 - [`proveApply`](#proveapply)
 
 ## Declarations
+
+<a id="prove_max_turns"></a>
+
+### PROVE_MAX_TURNS
+
+The most turns of a loop that are unrolled.
+
+```ts
+const PROVE_MAX_TURNS: i32 = 256
+```
 
 ### ProveVal
 
@@ -55,6 +76,14 @@ its SMT term
 
 </scalar-field>
 
+#### ProveVal.known
+
+Whether `value` is what it always is. Only the unrolling of loops asks, and no proof rests on it.
+
+```ts
+known: boolean
+```
+
 #### ProveVal.term
 
 The SMT term.
@@ -69,6 +98,14 @@ The Nish type, such as `u64` or `boolean`.
 
 ```ts
 type: string
+```
+
+#### ProveVal.value
+
+Its value when known; 1 and 0 for true and false.
+
+```ts
+value: i32
 ```
 
 ### ProvePanic
@@ -157,9 +194,17 @@ whether a call into another module answers an arbitrary value
 
 </scalar-field>
 
+#### ProveCtx.armKeys
+
+The place in the source of each branch met, one entry however often it is met.
+
+```ts
+armKeys: string[]
+```
+
 #### ProveCtx.arms
 
-The Bool each branch and each `return` is reached under.
+For each of `armKeys`, the Bool that holds when it is reached.
 
 ```ts
 arms: string[]
@@ -179,6 +224,14 @@ The script's declarations and definitions, in order.
 
 ```ts
 lines: string[]
+```
+
+#### ProveCtx.overruns
+
+What ends an unrolled loop too early: the inputs that need another turn, and the loop's place.
+
+```ts
+overruns: ProvePanic[]
 ```
 
 #### ProveCtx.panics
@@ -212,6 +265,113 @@ The functions of other modules the entry module calls.
 ```ts
 units: ProveFn[]
 ```
+
+#### ProveCtx.arm
+
+Records that a branch is reached, joined to its other visits: a branch
+in a loop or in a function called twice is one branch.
+
+```ts
+arm(key: string, live: string): void
+```
+
+<scalar-field name="key" type="string" required>
+
+the branch's place in the source
+
+</scalar-field>
+
+<scalar-field name="live" type="string" required>
+
+the Bool that holds when it is reached this time
+
+</scalar-field>
+
+### proveRange
+
+The ends of a ranged type.
+
+```ts
+function proveRange(type: string): string[]
+```
+
+<scalar-field name="type" type="string" required>
+
+the Nish type
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+the terms for `Lo` and `Hi` of `integer<Lo, Hi>`; none for any other type
+
+</scalar-field>
+
+### proveBase
+
+The type an operator reads a value of a type as.
+
+```ts
+function proveBase(type: string): string
+```
+
+<scalar-field name="type" type="string" required>
+
+the Nish type
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+`i32` for `integer<Lo, Hi>`, and any other type as it is
+
+</scalar-field>
+
+### proveInRange
+
+The condition that a term is in a type's range.
+
+```ts
+function proveInRange(type: string, term: string): string
+```
+
+<scalar-field name="type" type="string" required>
+
+the Nish type
+
+</scalar-field>
+
+<scalar-field name="term" type="string" required>
+
+a term of its sort
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the condition, or "" when the type is not `integer<Lo, Hi>`
+
+</scalar-field>
+
+### proveAnyOf
+
+The condition that one of some recorded conditions holds.
+
+```ts
+function proveAnyOf(list: ProvePanic[]): string
+```
+
+<scalar-field name="list" type="ProvePanic[]" required>
+
+panics or overruns
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the condition, false for none
+
+</scalar-field>
 
 ### proveWidth
 
@@ -287,7 +447,7 @@ the name
 
 ### proveDeclare
 
-Declares an arbitrary value of a type.
+Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range.
 
 ```ts
 function proveDeclare(c: ProveCtx, type: string): string

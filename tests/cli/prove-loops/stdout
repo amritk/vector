@@ -1,0 +1,16 @@
+PROVEN  crcIsLinear
+PROVEN  crcSeven
+PROVEN  countsBits
+PROVEN  countsDigits
+PROVEN  oneDigit
+PROVEN  jumpsPinned
+PROVEN  findsTheFirst
+PROVEN  shadowsKeep
+PROVEN  hidesNothing
+PROVEN  triangleIsHalf
+PROVEN  countsByHand
+PROVEN  reaches
+PROVEN  atTheMost
+
+13 of 13 claims proven for every input
+the compiled program answered as vector's model did on 491 inputs (crcByte, bitCount, digits, jumps, firstSet, shadows, hides, triangle, countTo)

@@ -21,4 +21,4 @@ PROVEN  lazyIsSafe
 PROVEN  wraps
 
 21 of 21 claims proven for every input
-the compiled program answered as vector's model did on 852 inputs (unsigned, arith64, arith32, shifts32, shifts64, shifts8, shifts16, compareSigned, compareUnsigned, widen, narrow, minmax, flow, lazy)
+the compiled program answered as vector's model did on 831 inputs (unsigned, arith64, arith32, shifts32, shifts64, shifts8, shifts16, compareSigned, compareUnsigned, widen, narrow, minmax, flow, lazy)

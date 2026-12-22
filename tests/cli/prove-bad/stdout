@@ -15,10 +15,10 @@ TRIVIAL  saysNothing
   it is true whatever the functions it calls answer, so it says nothing about them
 TRIVIAL  alone
   it calls no imported function, so there is nothing it is about
-UNSUPPORTED  loops
-  tests/fixtures/prove/bad.ts:11:3: total uses a loop, which vector cannot model yet
+UNSUPPORTED  arrays
+  tests/fixtures/prove/bad.ts:10:9: total uses a local of type i32[], which vector cannot model yet
 UNSUPPORTED  recurses
-  tests/fixtures/prove/bad.ts:17:1: countdown uses recursion, which vector cannot model yet
+  tests/fixtures/prove/bad.ts:18:1: countdown uses recursion, which vector cannot model yet
 UNSUPPORTED  floats
   tests/fixtures/prove/bad-claims.ts:39:50: floats uses `scaled`, which takes f64, which vector cannot model yet
 UNSUPPORTED  ambiguous

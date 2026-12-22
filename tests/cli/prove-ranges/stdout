@@ -1,0 +1,24 @@
+PROVEN  inputsAreInRange
+PROVEN  doubles
+PROVEN  clamps
+PROVEN  localFits
+PROVEN  growsInRange
+TRIVIAL  saysItsType
+  it is true whatever the functions it calls answer, so it says nothing about them
+REFUTED  argumentOut
+  argumentOut(d = -214748365): a value outside integer<0, 9> at tests/fixtures/prove/ranges-claims.ts:13:55, which panics
+REFUTED  localTooLow
+  localTooLow(a = 0): a value outside integer<1, 6> at tests/fixtures/prove/ranges.ts:8:28, which panics
+REFUTED  localTooHigh
+  localTooHigh(a = 7): a value outside integer<1, 6> at tests/fixtures/prove/ranges.ts:8:28, which panics
+REFUTED  growsTooFar
+  growsTooFar(a = 5, by = 6): a value outside integer<0, 10> at tests/fixtures/prove/ranges.ts:13:3, which panics
+REFUTED  stepsTooFar
+  stepsTooFar(a = 10): a value outside integer<0, 10> at tests/fixtures/prove/ranges.ts:18:3, which panics
+REFUTED  returnTooHigh
+  returnTooHigh(a = 255): a value outside integer<0, 254> at tests/fixtures/prove/ranges.ts:22:51, which panics
+REFUTED  rangesDiffer
+  rangesDiffer(a = 229): a value outside integer<0, 9> at tests/fixtures/prove/ranges.ts:23:46, which panics
+
+5 of 13 claims proven for every input
+the compiled program answered as vector's model did on 194 inputs (tenth, signed, clamp, local, grows)

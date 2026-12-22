@@ -49,6 +49,11 @@ export const main = (): i32 => {
   )
   t.ok("and no verdict is printed", lied.indexOf("REFUTED") < 0)
 
+  // An output of one query and no model is a loop asking whether to stop, and
+  // here the answer is always yes. The proof's own query must notice.
+  const short = forgedRun(real, "N;$s/^@@Q0\\nsat$/@@Q0\\nunsat/", "bits-claims.ts")
+  t.ok("a loop stopped too early is never PROVEN", short.startsWith("exit 1\nUNKNOWN  countsBits\n  the loop at "))
+
   const broken = forgedRun(real, 's/^sat/(error "line 1: x")/', "half-claims.ts")
   t.ok("a script z3 rejects is a failure, not a verdict", broken.startsWith("exit 2\n"))
   return t.done()
