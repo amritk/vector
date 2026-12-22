@@ -125,6 +125,15 @@ the test's regenerate command. A test that changes is left regenerated and
 reported, so a change to the emitter shows up in a diff of the tests it
 writes.
 
+`npm run mutate-self` asks the opposite question: would those tests notice a
+bug? It runs [`spec mutate`](pr-gates.md#mutate-your-own-modules) for each of
+vector's own contracts, over the lines a change adds to its module since
+`origin/main` (or `--base <ref>`), and CI runs it on every pull request. A
+survivor fails it: pin the behaviour down in the spec, or, when the mutant
+behaves the same, allow its line there with a reason (`allowSurvivors`). A
+change to no such module passes. So does new code that no function in the
+contract reaches: the output names it, and it is not mutated.
+
 ## Other languages
 
 A contract is not tied to Nish: the same checks run against a port of the
