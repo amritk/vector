@@ -16,7 +16,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { main, ownContracts } from "./mutate-self.mjs";
 
-const NONE = "no mutants: the change adds no line of src/a.ts";
+const NONE =
+  "no mutants: the change adds no line of src/a.ts that can be mutated";
+const OUTSIDE =
+  "no mutants: no line the change adds to src/a.ts lies in code the contract's functions reach";
 const SURVIVOR = "survivor src/a.ts:3 (3:1:int): `x` passes the test";
 
 /** What `spec mutate --format json` prints for `problems`. */
@@ -71,7 +74,8 @@ const own = (out, exit) => ({ module: "vector/a", out, exit });
 test("each answer of spec mutate exits as it should", () => {
   const rows = [
     ["every mutant killed", report([]), 0, 0, "ok "],
-    ["nothing to mutate", report([NONE]), 1, 0, "unchanged"],
+    ["nothing to mutate", report([NONE]), 1, 0, "skipped"],
+    ["only untested code changed", report([OUTSIDE]), 1, 0, "skipped"],
     ["a survivor", report([SURVIVOR]), 1, 1, "refused"],
     ["a survivor beside it", report([NONE, SURVIVOR]), 1, 1, "refused"],
     // One letter from "no mutants:", and a real refusal.
@@ -109,6 +113,13 @@ test("a survivor and the mutants run are printed", () => {
   assert.match(r.out, /FAIL {2}survivor src\/a\.ts:3/);
   assert.match(r.out, /killed src\/a\.ts:1:1/);
   assert.match(r.out, /note: a note/);
+});
+
+test("a skipped module says why, and is no failure", () => {
+  const r = inTree({ a: own(report([OUTSIDE]), 1) });
+  assert.ok(r.out.includes(`\n  ${OUTSIDE}`), r.out);
+  assert.match(r.out, /note: a note/);
+  assert.doesNotMatch(r.out, /FAIL/);
 });
 
 test("every contract runs, and the worst answer is the exit code", () => {

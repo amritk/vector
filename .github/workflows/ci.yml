@@ -188,8 +188,9 @@ jobs:
 
   # Small bugs planted in the lines a change adds to a module vector has a
   # contract for: each must fail the test vector emits from that contract. A
-  # change to no such module passes. It needs the full history, to find where
-  # the change forked from its base.
+  # change to no such module passes, and one outside the code the contract's
+  # functions reach is named but not refused. It needs the full history, to
+  # find where the change forked from its base.
   mutate-self:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

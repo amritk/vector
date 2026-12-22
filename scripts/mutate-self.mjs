@@ -13,8 +13,11 @@
 //
 // mutate refuses a change with nothing to mutate ("no mutants: ..."), since it
 // is asked about one module. Most changes here touch no such module, so that
-// alone passes. This exits 1 when mutate refuses anything else, and 2 when it
-// cannot run (no dist/vector, no contract of vector's own, a tool failure).
+// alone passes, as "skipped". So does a change to the module that stays outside
+// the code the contract's functions reach: mutate names it, and no test of the
+// spec could notice a bug there. This exits 1 when mutate refuses anything
+// else, and 2 when it cannot run (no dist/vector, no contract of vector's own,
+// a tool failure).
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -38,8 +41,9 @@ export const ownContracts = (root) => {
 };
 
 /**
- * What one `spec mutate --format json` run says: "ok", "unchanged" (nothing to
- * mutate), "refused", or "broken" when it did not finish or print a report.
+ * What one `spec mutate --format json` run says: "ok", "skipped" (nothing to
+ * mutate, for the reason in its report), "refused", or "broken" when it did
+ * not finish or print a report.
  */
 export const classify = (status, stdout) => {
   if (status !== 0 && status !== 1) return { verdict: "broken" };
@@ -52,10 +56,10 @@ export const classify = (status, stdout) => {
   if (!Array.isArray(report?.problems) || report.ok !== (status === 0))
     return { verdict: "broken" };
   if (status === 0) return { verdict: "ok", report };
-  const unchanged =
+  const skipped =
     report.problems.length > 0 &&
     report.problems.every((p) => p.startsWith("no mutants: "));
-  return { verdict: unchanged ? "unchanged" : "refused", report };
+  return { verdict: skipped ? "skipped" : "refused", report };
 };
 
 /** Runs the check in `root`, and returns its exit code. */
@@ -99,7 +103,7 @@ export const main = (args, root, log = console.log) => {
     for (const i of report.items) log(`  ${i}`);
     for (const n of report.notes) log(`  note: ${n}`);
     for (const p of report.problems)
-      log(verdict === "unchanged" ? `  ${p}` : `  FAIL  ${p}`);
+      log(verdict === "skipped" ? `  ${p}` : `  FAIL  ${p}`);
     if (verdict === "refused") code = Math.max(code, 1);
   }
   return code;
