@@ -115,7 +115,7 @@ vector: vector/core/hex: --package places it at lib/core/hex.ts, which does not 
 `spec run` takes the same flag. It writes the test to `-o`, or else to a fresh
 temporary directory, before it emits it, so the imports are relative to where
 the test runs. A test kept with `-o` has the same regenerate line `spec emit`
-writes.
+writes. [`spec mutate`](pr-gates.md#mutate-your-own-modules) takes it too.
 
 vector's own tests of itself live in `tests/dogfood/`, and `npm test` runs
 them. `npm run dogfood` checks that each one is what vector makes of its spec

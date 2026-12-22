@@ -454,6 +454,29 @@ export const gitdiffChangedPaths = (repo: string, base: string): Result<string[]
 }
 
 /**
+ * The files of the work tree git tracks or would add: the tracked ones and
+ * the untracked ones it does not ignore, each once. One deleted from the work
+ * tree is left out. A submodule, or a repository inside this one, is a single
+ * entry, its directory.
+ *
+ * @param top the repository's top
+ * @returns the paths, from the top, or `Err` when git fails
+ */
+export const gitdiffTreePaths = (top: string): Result<string[], string> => {
+  const listed = gitdiffGit(top, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]).orReturn()
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const p of gitdiffNulList(listed)) {
+    // An unmerged path is listed once per stage.
+    if (!seen.has(p) && lstatOwnerModeSync(`${top}/${p}`).isOk()) {
+      seen.add(p)
+      out.push(p)
+    }
+  }
+  return Ok(out)
+}
+
+/**
  * Orders two strings by their bytes, for sort.
  *
  * @param a one string

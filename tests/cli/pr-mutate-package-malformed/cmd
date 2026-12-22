@@ -1,0 +1,1 @@
+vector spec mutate --base main --nish-root . --package vector c.json

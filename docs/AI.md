@@ -46,8 +46,8 @@ vector does two things, and no model is involved in either:
 9. **`--emit` writes only on `PROVEN`**, else leaves it alone.
 10. **`spec run` `SATISFIED` is evidence, not proof.** The implementation
    returned the printed vectors and held each property at its samples.
-   `spec mutate` (no `--nish` on an install or a `build/seed` checkout)
-   finds bugs the contract misses in tested code; exits 1 when no
+   `spec mutate` (no `--nish`; own modules: `--package <name>=<dir>`) finds bugs
+   the contract misses in tested code; exits 1 when no
    changed line there, or some deciding one, has a mutant. See [What a pass means](guide/guides/testing.md#what-a-pass-means).
 11. **Never hand-edit a generated file.** `spec extract` writes
    `contracts/*.json`, `scripts/build-spec.sh` builds `specs/*.xml` from

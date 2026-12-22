@@ -427,8 +427,57 @@ notes:
 The sidecar and the re-extracted contract are spec-side changes, so they land
 in a spec-side PR before the implementation.
 
+### Mutate your own modules
+
+A contract whose module is not a `nish/` one is about a module of your own
+project. `--package <name>=<dir>` says where such modules live, as it does for
+[`spec emit` and `spec run`](testing.md#test-your-own-modules): the module
+`<name>/<path>` is the file `<dir>/<path>.ts`. `--nish-root` still names a
+nish, whose compiler builds the mutants. vector mutates itself this way.
+Rewrite a line of `src/core/hex.ts`, which is `vector/core/hex`:
+
+```sh
+sed -i 's/nibble < 10 ? nibble + 48 : nibble + 87/nibble > 9 ? nibble + 87 : nibble + 48/' src/core/hex.ts
+./dist/vector spec mutate contracts/vector-core-hex.json --package vector=src --nish-root .nish --base HEAD --jobs 4
+```
+
+```text
+spec mutate src/core/hex.ts against HEAD: OK
+
+  killed src/core/hex.ts:8:51 relational: const hexDigit = (nibble: u32): u8 => toU8(nibble >= 9 ? nibble + 87 : nibble + 48)
+  killed src/core/hex.ts:8:53 int: const hexDigit = (nibble: u32): u8 => toU8(nibble > 10 ? nibble + 87 : nibble + 48)
+…
+```
+
+The change is read from the git repository the module is in, and each slot
+holds a copy of that repository: every file git tracks or would add, as it
+stands now, so what git ignores is left out. Your own tree is never written.
+An ignored `node_modules` beside the module or above it is linked into the
+copy, so a module that imports a package still builds.
+
+The test must import the copy, so what it needs has to be inside that
+repository: a `--test` file, or, without one, every module the contract names
+that a package places. A test or module outside it, or one git ignores, exits
+2, and so does a `--test` that builds even with the copy's module made
+unparseable. An `allowSurvivors` entry names the module's file from the
+repository's top (`src/core/hex.ts`); one that names another file is refused
+(exit 1).
+
+Without `--package`, such a module exits 2:
+
+<!-- exit 2 -->
+```sh
+./dist/vector spec mutate contracts/vector-core-hex.json --nish-root .nish --base HEAD
+```
+
+```text
+vector: spec mutate: contracts/vector-core-hex.json: target.module vector/core/hex is not a nish module (nish/<path>), and no --package <name>=<dir> says where it lives
+```
+
 ### Flags
 
+- `--package <name>=<dir>` says where your own modules live; give it once for
+  each package. See [Mutate your own modules](#mutate-your-own-modules).
 - `--max <n>` runs at most `n` mutants, spread over the changed lines, and
   notes how many it dropped (`6 of 8 mutants were not run: --max kept 2`).
 - `--jobs <n>` runs that many mutants at once (default 1), at most one per
@@ -466,8 +515,8 @@ Besides survivors, mutate refuses (exit 1):
 
 A build or a test may take three times as long as the unmutated module's
 build and test together, and at least 10 seconds. Mutate exits 2 for bad usage (`--nish-root` is required,
-and `VECTOR_NISH_ROOT` is not read), a contract, module or test that cannot be
-read, a git failure, a compiler that fails for a reason the mutant did not
+and `VECTOR_NISH_ROOT` is not read), a module of your own that no `--package`
+places, a contract, module or test that cannot be read, a git failure, a compiler that fails for a reason the mutant did not
 cause (the check above included), and a z3 failure while it emits the test.
 With `--nish`, it also exits 2 when a directory on the module's path in the
 checkout is a symlink (`the copy of <root>: std is a symlink, which the module
