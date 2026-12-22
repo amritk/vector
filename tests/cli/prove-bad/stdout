@@ -1,0 +1,32 @@
+PROVEN  halfIsSmaller
+REFUTED  halfIsLess
+  halfIsLess(a = 0): it is false
+REFUTED  nextIsMore
+  nextIsMore(a = 2147483647): `+` overflows i32 at tests/fixtures/prove/bad.ts:5:38, which panics
+REFUTED  nextDiffers
+  nextDiffers(a = 2147483647): `+` overflows i32 at tests/fixtures/prove/bad.ts:5:38, which panics
+REFUTED  ratioOfZero
+  ratioOfZero(b = 0): `/` divides by zero at tests/fixtures/prove/bad.ts:7:47, which panics
+REFUTED  ratioByOne
+  ratioByOne(a = -2147483648): `/` overflows i32 at tests/fixtures/prove/bad.ts:7:47, which panics
+TRIVIAL  neverRuns
+  it is true whatever the functions it calls answer, so it says nothing about them
+TRIVIAL  saysNothing
+  it is true whatever the functions it calls answer, so it says nothing about them
+TRIVIAL  alone
+  it calls no imported function, so there is nothing it is about
+UNSUPPORTED  loops
+  tests/fixtures/prove/bad.ts:11:3: total uses a loop, which vector cannot model yet
+UNSUPPORTED  recurses
+  tests/fixtures/prove/bad.ts:17:1: countdown uses recursion, which vector cannot model yet
+UNSUPPORTED  floats
+  tests/fixtures/prove/bad-claims.ts:39:50: floats uses `scaled`, which takes f64, which vector cannot model yet
+UNSUPPORTED  ambiguous
+  tests/fixtures/prove/bad-claims.ts:42:76: ambiguous uses `CEILING`, which vector cannot model yet
+UNKNOWN  tooMany
+  branches has 211 branches and panics, and vector samples at most 200
+UNSUPPORTED  notAClaim
+  it returns i32; a claim returns boolean, and a helper is not exported
+
+1 of 15 claims proven for every input
+the compiled program answered as vector's model did on 40 inputs (half)

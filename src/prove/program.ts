@@ -1,0 +1,438 @@
+/**
+ * `prove/program` — a checked Nish program, read from what the compiler
+ * prints: the tree of every module from `nish --emit-ast`, and the constants,
+ * signatures, locals and imports its checker recorded from
+ * `nish --emit-checked`. vector has no Nish parser and no Nish type checker
+ * of its own; every type here is the compiler's.
+ */
+
+import { split, trim } from "nish/text"
+import { joinPath, readTextOrNull } from "../core/fs"
+
+/** One node of a module's syntax tree. */
+export class ProveNode {
+  /** The node's kind with its flags, as the compiler prints it, such as `VAR+const`. */
+  kind: string
+  /** The byte offset the node starts at in its file. */
+  start: i32
+  /** The name, operator or literal the node carries; "" when it has none. */
+  text: string
+  /** The node's children, in source order. */
+  children: ProveNode[]
+
+  /**
+   * Makes a node with no children yet.
+   *
+   * @param kind the kind and flags
+   * @param start the byte offset it starts at
+   * @param text the name, operator or literal it carries
+   */
+  constructor(kind: string, start: i32, text: string) {
+    this.kind = kind
+    this.start = start
+    this.text = text
+    this.children = []
+  }
+
+  /**
+   * The child at an index.
+   *
+   * @param i the index
+   * @returns the child, or an `ABSENT` node, which no rule accepts, when there is none
+   */
+  child(i: i32): ProveNode {
+    return i >= 0 && i < this.children.length ? this.children[i] : new ProveNode("ABSENT", this.start, "")
+  }
+}
+
+/** A module constant, with the value the checker folded it to. */
+export class ProveConst {
+  /** The constant's name. */
+  name: string
+  /** Its type. */
+  type: string
+  /** Its value, as the compiler prints it. */
+  value: string
+
+  /**
+   * Makes a constant.
+   *
+   * @param name its name
+   * @param type its type
+   * @param value its folded value
+   */
+  constructor(name: string, type: string, value: string) {
+    this.name = name
+    this.type = type
+    this.value = value
+  }
+}
+
+/** A function: the types the checker gave it, and its tree. */
+export class ProveFn {
+  /** The function's name in its module. */
+  name: string
+  /** The symbol it compiles to, unique in the program. */
+  symbol: string
+  /** The index of its module in the program. */
+  module: i32
+  /** Whether its module exports it. */
+  exported: boolean = false
+  /** Its parameters' names. */
+  params: string[]
+  /** Its parameters' types, at the same index. */
+  types: string[]
+  /** Its return type. */
+  returns: string
+  /** Its locals' names, in source order. */
+  locals: string[]
+  /** Its locals' types, at the same index. */
+  localTypes: string[]
+  /** Its tree, or null when the dump holds none for it. */
+  node: ProveNode | null = null
+
+  /**
+   * Makes a function with no parameters, locals or tree yet.
+   *
+   * @param name its name
+   * @param symbol the symbol it compiles to
+   * @param module the index of its module
+   * @param returns its return type
+   */
+  constructor(name: string, symbol: string, module: i32, returns: string) {
+    this.name = name
+    this.symbol = symbol
+    this.module = module
+    this.returns = returns
+    this.params = []
+    this.types = []
+    this.locals = []
+    this.localTypes = []
+  }
+}
+
+/** One imported name, and what the checker bound it to. */
+export class ProveImport {
+  /** The name the importing module uses. */
+  local: string
+  /** What it is bound to: `function @<symbol>`, `const <name>`, `builtin <name>` and so on. */
+  target: string
+  /** The module specifier it was imported from. */
+  from: string
+
+  /**
+   * Makes an import.
+   *
+   * @param local the name in the importing module
+   * @param from the module specifier
+   * @param target what the checker bound it to
+   */
+  constructor(local: string, from: string, target: string) {
+    this.local = local
+    this.from = from
+    this.target = target
+  }
+}
+
+/** One module of the program. */
+export class ProveModule {
+  /** The path the compiler prints for it. */
+  path: string
+  /** Its tree. */
+  tree: ProveNode
+  /** Its constants. */
+  consts: ProveConst[]
+  /** Its functions. */
+  fns: ProveFn[]
+  /** Its imports. */
+  imports: ProveImport[]
+
+  /**
+   * Makes a module that declares nothing yet.
+   *
+   * @param path the path the compiler prints
+   * @param tree its tree
+   */
+  constructor(path: string, tree: ProveNode) {
+    this.path = path
+    this.tree = tree
+    this.consts = []
+    this.fns = []
+    this.imports = []
+  }
+
+  /**
+   * The function a module declares under a name.
+   *
+   * @param name the name
+   * @returns the function, or null when it declares none
+   */
+  fn(name: string): ProveFn | null {
+    for (const f of this.fns) {
+      if (f.name === name) {
+        return f
+      }
+    }
+    return null
+  }
+
+  /**
+   * The import a module binds to a name.
+   *
+   * @param local the name in this module
+   * @returns the import, or null when there is none
+   */
+  imported(local: string): ProveImport | null {
+    for (const i of this.imports) {
+      if (i.local === local) {
+        return i
+      }
+    }
+    return null
+  }
+}
+
+/** `line:col`, both from 1, of a byte offset in `text`. */
+const proveLineCol = (text: string, at: i32): string => {
+  let line: u32 = 1
+  let col: u32 = 1
+  for (let i = 0; i < text.length && i < at; i++) {
+    if (text.charCodeAt(i) === 10) {
+      line = line + 1
+      col = 1
+    } else {
+      col = col + 1
+    }
+  }
+  return `${line}:${col}`
+}
+
+/** A whole checked program; module 0 is the entry. */
+export class ProveProgram {
+  /** Every module, in the compiler's order. */
+  modules: ProveModule[]
+  /** The nish install whose `std/` the program's `std/` paths are in; "" when unknown. */
+  install: string = ""
+
+  /** Makes a program with no modules. */
+  constructor() {
+    this.modules = []
+  }
+
+  /**
+   * The function a symbol names.
+   *
+   * @param symbol the symbol, without its `@`
+   * @returns the function, or null when the program has none
+   */
+  bySymbol(symbol: string): ProveFn | null {
+    for (const m of this.modules) {
+      for (const f of m.fns) {
+        if (f.symbol === symbol) {
+          return f
+        }
+      }
+    }
+    return null
+  }
+
+  /**
+   * Where a byte offset is, for a message.
+   *
+   * @param module the module's index
+   * @param at the byte offset
+   * @returns `path:line:col`, or `path (byte N)` when the source cannot be read
+   */
+  place(module: i32, at: i32): string {
+    if (module < 0 || module >= this.modules.length) {
+      return "?"
+    }
+    const path = this.modules[module].path
+    const text = readTextOrNull(path.startsWith("std/") ? joinPath(this.install, path) : path)
+    if (text === null || at < 0 || at > text.length) {
+      return `${path} (byte ${at})`
+    }
+    return `${path}:${proveLineCol(text, at)}`
+  }
+}
+
+/** `text` up to the first `mark`, or all of it when there is none. */
+const proveBefore = (text: string, mark: string): string => {
+  const at = toI32(text.indexOf(mark))
+  return at < 0 ? text : text.substring(0, at)
+}
+
+/** `text` after the first `mark`, or "" when there is none. */
+const proveAfter = (text: string, mark: string): string => {
+  const at = toI32(text.indexOf(mark))
+  return at < 0 ? "" : text.substring(toI32(toU32(at) + toU32(mark.length)))
+}
+
+/** A line of the tree dump, `<KIND> <start> <end>[ <text>]`, as a node; null when it is not one. */
+const proveTreeLine = (line: string): ProveNode | null => {
+  const kind = proveBefore(line, " ")
+  const span = proveAfter(line, " ")
+  const start = proveBefore(span, " ")
+  const end = proveAfter(span, " ")
+  if (kind.length === 0 || start.length === 0 || end.length === 0) {
+    return null
+  }
+  return new ProveNode(kind, parseInt(start), proveAfter(end, " "))
+}
+
+/**
+ * Reads the trees `nish --emit-ast` prints, one per module.
+ *
+ * @param text what the compiler printed
+ * @returns a `SOURCE_FILE` node per module, its text the module's path, or
+ *   `Err` naming the first line that is not a node
+ */
+export const proveReadTrees = (text: string): Result<ProveNode[], string> => {
+  const files: ProveNode[] = []
+  const open: ProveNode[] = []
+  for (const raw of split(text, "\n")) {
+    if (raw.length === 0) {
+      continue
+    }
+    if (raw.startsWith("SOURCE_FILE ")) {
+      const file = new ProveNode("SOURCE_FILE", 0, raw.substring(12))
+      files.push(file)
+      while (open.length > 0) {
+        open.pop()
+      }
+      open.push(file)
+      continue
+    }
+    let spaces = 0
+    while (spaces >= 0 && spaces < raw.length && raw.charCodeAt(spaces) === 32) {
+      spaces = spaces + 1
+    }
+    const depth = spaces / 2
+    const node = proveTreeLine(raw.substring(spaces))
+    if (node === null || depth < 1 || depth > open.length || spaces % 2 !== 0) {
+      return Err(`vector cannot read this line of nish --emit-ast: ${raw}`)
+    }
+    while (open.length > 0 && open.length > depth) {
+      open.pop()
+    }
+    if (open.length > 0) {
+      open[open.length - 1].children.push(node)
+    }
+    open.push(node)
+  }
+  return Ok(files)
+}
+
+/** `a: i32, b: integer<0, 5>` cut at the commas outside every bracket. */
+const proveParams = (text: string): string[] => {
+  const out: string[] = []
+  let depth: u32 = 0
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i)
+    if (ch === 60 || ch === 40 || ch === 123) {
+      depth = depth + 1
+    } else if ((ch === 62 || ch === 41 || ch === 125) && depth > 0) {
+      depth = depth - 1
+    } else if (ch === 44 && depth === 0) {
+      out.push(trim(text.substring(start, i)))
+      start = i + 1
+    }
+  }
+  out.push(trim(text.substring(start)))
+  return out
+}
+
+/** `function f(a: i32, b: u8): i64 -> @f [exported]` as a function; null when it is not one. */
+const proveSignature = (line: string, module: i32): ProveFn | null => {
+  const head = proveBefore(line, " -> @")
+  const tail = proveAfter(line, " -> @")
+  const name = proveBefore(head, "(")
+  const returns = proveAfter(head, "): ")
+  if (tail.length === 0 || returns.length === 0) {
+    return null
+  }
+  const fn = new ProveFn(name, proveBefore(tail, " ["), module, returns)
+  fn.exported = proveAfter(tail, " [").startsWith("exported")
+  const inner = proveAfter(proveBefore(head, "): "), "(")
+  if (inner.length > 0) {
+    for (const p of proveParams(inner)) {
+      fn.params.push(proveBefore(p, ": "))
+      fn.types.push(proveAfter(p, ": "))
+    }
+  }
+  return fn
+}
+
+/** Gives each function of `m` its tree. */
+const proveAttach = (m: ProveModule): void => {
+  for (const node of m.tree.children) {
+    if (node.kind === "FUNCTION" || node.kind === "FUNCTION+export") {
+      const fn = m.fn(node.child(0).text)
+      if (fn !== null) {
+        fn.node = node
+      }
+    }
+  }
+}
+
+/**
+ * Joins the two dumps of one program.
+ *
+ * @param ast what `nish --emit-ast` printed
+ * @param checked what `nish --emit-checked` printed for the same program
+ * @returns the program, or `Err` when a dump cannot be read or the two name different modules
+ */
+export const proveReadProgram = (ast: string, checked: string): Result<ProveProgram, string> => {
+  const trees = proveReadTrees(ast).orReturn()
+  const program = new ProveProgram()
+  let m: ProveModule | null = null
+  let fn: ProveFn | null = null
+  let count = 0
+  let current = 0
+  for (const line of split(checked, "\n")) {
+    if (line.startsWith("module ")) {
+      const path = proveBefore(proveBefore(line.substring(7), " (entry)"), " [package ")
+      const at = count
+      if (at < 0 || at >= trees.length || trees[at].text !== path) {
+        return Err(`nish --emit-ast and --emit-checked disagree about module ${path}`)
+      }
+      const opened = new ProveModule(path, trees[at])
+      program.modules.push(opened)
+      m = opened
+      current = at
+      count = at + 1
+      fn = null
+    } else if (m !== null && line.startsWith("const ")) {
+      const rest = proveBefore(line.substring(6), " [exported]")
+      m.consts.push(
+        new ProveConst(proveBefore(rest, ": "), proveBefore(proveAfter(rest, ": "), " = "), proveAfter(rest, " = ")),
+      )
+    } else if (m !== null && line.startsWith("import ")) {
+      const rest = line.substring(7)
+      const from = proveBefore(proveAfter(rest, ' from "'), '" -> ')
+      m.imports.push(new ProveImport(proveBefore(rest, " from "), from, proveAfter(rest, '" -> ')))
+    } else if (m !== null && line.startsWith("function ")) {
+      const read = proveSignature(line.substring(9), current)
+      if (read === null) {
+        return Err(`vector cannot read this line of nish --emit-checked: ${line}`)
+      }
+      m.fns.push(read)
+      fn = read
+    } else if (fn !== null && line.startsWith("  local ")) {
+      const rest = proveAfter(line.substring(8), " ")
+      fn.locals.push(proveBefore(rest, ": "))
+      fn.localTypes.push(proveBefore(proveAfter(rest, ": "), " ("))
+    }
+  }
+  if (program.modules.length === 0 || program.modules.length !== trees.length) {
+    return Err("nish --emit-ast and --emit-checked disagree about the program's modules")
+  }
+  if (!checked.startsWith(`module ${program.modules[0].path} (entry)`)) {
+    return Err("nish --emit-checked does not list the entry module first")
+  }
+  for (const module of program.modules) {
+    proveAttach(module)
+  }
+  return Ok(program)
+}

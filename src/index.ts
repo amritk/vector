@@ -9,6 +9,7 @@
 import { Style } from "nish/cli"
 import { Cli, finish, PARSE_HELP, ROOT } from "nish/cli-args"
 import { DIFF_ID, registerDiff } from "./cli/diff"
+import { PROVE_ID, registerProve } from "./cli/prove"
 import { registerSpecCheck, SPEC_CHECK_ID } from "./cli/spec-check"
 import { registerSpecEmit, SPEC_EMIT_ID } from "./cli/spec-emit"
 import { registerSpecExports, SPEC_EXPORTS_ID } from "./cli/spec-exports"
@@ -73,6 +74,7 @@ const vectorDispatch = (args: string[]): Result<i32, string> => {
   const cli = new Cli("vector", VECTOR_VERSION, "Prove small programs correct, and hold implementations to their specs")
   const verify = registerVerify(cli, ROOT).orReturn()
   const diff = registerDiff(cli, ROOT).orReturn()
+  const prove = registerProve(cli, ROOT).orReturn()
   const spec = cli.tryGroup(ROOT, "spec", "Turn a spec into a contract and a test, and gate changes on it").orReturn()
   const extract = registerSpecExtract(cli, spec).orReturn()
   const check = registerSpecCheck(cli, spec).orReturn()
@@ -95,6 +97,7 @@ const vectorDispatch = (args: string[]): Result<i32, string> => {
   finish(r, plain, plain)
   if (r.id === VERIFY_ID) return Ok(verify.run(r))
   if (r.id === DIFF_ID) return Ok(diff.run(r))
+  if (r.id === PROVE_ID) return Ok(prove.run(r))
   if (r.id === SPEC_EXTRACT_ID) return Ok(extract.run(r))
   if (r.id === SPEC_CHECK_ID) return Ok(check.run(r))
   if (r.id === SPEC_EMIT_ID) return Ok(emit.run(r))

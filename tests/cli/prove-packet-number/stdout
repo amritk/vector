@@ -1,0 +1,6 @@
+PROVEN  refusesOnlyBadInput
+PROVEN  answersACandidate
+PROVEN  answersTheNearest
+
+3 of 3 claims proven for every input
+the compiled program answered as vector's model did on 125 inputs (quicPacketNumberDecode)

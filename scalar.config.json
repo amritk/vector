@@ -70,6 +70,11 @@
                 "title": "Proving a function",
                 "filepath": "docs/guide/guides/proving.md"
               },
+              "/proving-nish": {
+                "type": "page",
+                "title": "Proving Nish functions",
+                "filepath": "docs/guide/guides/proving-nish.md"
+              },
               "/spec-to-contract": {
                 "type": "page",
                 "title": "From a spec to a contract",
@@ -129,6 +134,11 @@
                     "type": "page",
                     "title": "vector diff",
                     "filepath": "docs/reference/command-line/diff.md"
+                  },
+                  "/prove": {
+                    "type": "page",
+                    "title": "vector prove",
+                    "filepath": "docs/reference/command-line/prove.md"
                   },
                   "/spec-extract": {
                     "type": "page",
@@ -201,6 +211,11 @@
                     "type": "page",
                     "title": "cli/diff",
                     "filepath": "docs/reference/modules/cli/diff.md"
+                  },
+                  "/cli-prove": {
+                    "type": "page",
+                    "title": "cli/prove",
+                    "filepath": "docs/reference/modules/cli/prove.md"
                   },
                   "/cli-spec-check": {
                     "type": "page",
@@ -381,6 +396,26 @@
                     "type": "page",
                     "title": "main",
                     "filepath": "docs/reference/modules/main.md"
+                  },
+                  "/prove-conform": {
+                    "type": "page",
+                    "title": "prove/conform",
+                    "filepath": "docs/reference/modules/prove/conform.md"
+                  },
+                  "/prove-program": {
+                    "type": "page",
+                    "title": "prove/program",
+                    "filepath": "docs/reference/modules/prove/program.md"
+                  },
+                  "/prove-prove": {
+                    "type": "page",
+                    "title": "prove/prove",
+                    "filepath": "docs/reference/modules/prove/prove.md"
+                  },
+                  "/prove-smt": {
+                    "type": "page",
+                    "title": "prove/smt",
+                    "filepath": "docs/reference/modules/prove/smt.md"
                   },
                   "/spec-check": {
                     "type": "page",

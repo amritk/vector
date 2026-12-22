@@ -1,0 +1,24 @@
+PROVEN  addWraps
+PROVEN  negates
+PROVEN  halvesTheHighHalf
+PROVEN  remainderOfHigh
+PROVEN  orKeepsBits
+PROVEN  mulCommutes
+PROVEN  remainderFits
+PROVEN  remainderTakesTheSign
+PROVEN  quotient64
+PROVEN  countIsMasked
+PROVEN  count64
+PROVEN  count8
+PROVEN  count16
+PROVEN  ordered
+PROVEN  total16
+PROVEN  signExtends
+PROVEN  byteFits
+PROVEN  smaller
+PROVEN  flowIsBounded
+PROVEN  lazyIsSafe
+PROVEN  wraps
+
+21 of 21 claims proven for every input
+the compiled program answered as vector's model did on 852 inputs (unsigned, arith64, arith32, shifts32, shifts64, shifts8, shifts16, compareSigned, compareUnsigned, widen, narrow, minmax, flow, lazy)

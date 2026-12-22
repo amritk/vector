@@ -1,0 +1,353 @@
+/**
+ * `prove/conform` — vector's model of a function, held to the compiled one.
+ *
+ * A proof is about the model in `prove/smt`, and a mistake there would prove
+ * the wrong thing. So every function a claim calls, and the claim itself, is
+ * also compiled and run: on an input z3 picks for each branch, on one for
+ * each panic, and on the corners of its parameters' ranges. The model's
+ * answer and the binary's must be the same on every one.
+ */
+
+import { basename, dirname, joinPath, makeTempDir, realpathOrNull, relativePath } from "../core/fs"
+import { runProcess } from "../core/process"
+import { QueryAnswer } from "../core/smt"
+import { runZ3, Z3Run } from "../core/z3"
+import { emitQuote } from "../spec/emit/lit"
+import { runNishLinkArgv, runRemove } from "../spec/run/run"
+import { ProveFn, ProveProgram } from "./program"
+import { ProveCtx, ProveVal, proveApply, proveDeclare, proveWidth } from "./smt"
+
+/** The most branches and panics of one function that are sampled; one with more is refused. */
+const PROVE_MAX_ARMS: i32 = 200
+/** How many inputs are taken from the corners of the parameters' ranges. */
+const PROVE_CORNERS: i32 = 16
+/** The most milliseconds the build of the samples' program may take. */
+const PROVE_BUILD_MS: i32 = 120000
+/** The most milliseconds one sample may run. */
+const PROVE_RUN_MS: i32 = 10000
+/** What a sample expects when the model panics. */
+const PROVE_PANICS: string = "a panic"
+
+/** One input to run, and what the model answers for it. */
+export class ProveSample {
+  /** The function run. */
+  fn: ProveFn
+  /** Its arguments, as Nish literals. */
+  args: string[]
+  /** What the model answers: the printed value, or `a panic`. */
+  expected: string
+
+  /**
+   * Makes a sample.
+   *
+   * @param fn the function run
+   * @param args its arguments, as Nish literals
+   * @param expected what the model answers
+   */
+  constructor(fn: ProveFn, args: string[], expected: string) {
+    this.fn = fn
+    this.args = args
+    this.expected = expected
+  }
+}
+
+/**
+ * A z3 value as Nish writes it: `#xff` as a `u8` is `255`.
+ *
+ * @param type the Nish type
+ * @param atom the value z3 printed
+ * @returns the literal, or "" when the value is not one of the type
+ */
+export const proveShow = (type: string, atom: string): string => {
+  if (type === "boolean") {
+    return atom === "true" || atom === "false" ? atom : ""
+  }
+  if (!atom.startsWith("#x") || toI32(atom.length) !== 2 + proveWidth(type) / 4) {
+    return ""
+  }
+  let v: u64 = 0
+  for (let i = 2; i < atom.length; i++) {
+    const c = atom.charCodeAt(i)
+    const digit = c >= 48 && c <= 57 ? c - 48 : c >= 97 && c <= 102 ? c - 87 : -1
+    if (digit < 0) {
+      return ""
+    }
+    v = (v << 4) | toU64(digit)
+  }
+  return type === "i32" ? `${toI32(v)}` : type === "i64" ? `${toI64(v)}` : `${v}`
+}
+
+/**
+ * `f(a = 1, b = 2)`, for a report.
+ *
+ * @param fn the function
+ * @param args its arguments, as Nish literals
+ * @returns the call
+ */
+export const proveCallText = (fn: ProveFn, args: string[]): string => {
+  const parts: string[] = []
+  for (let i = 0; i < args.length && i < fn.params.length; i++) {
+    parts.push(`${fn.params[i]} = ${args[i]}`)
+  }
+  return `${fn.name}(${parts.join(", ")})`
+}
+
+/** The `j`th corner of a type's range, as an SMT term: the ends, zero, and the halves. */
+const proveCorner = (type: string, j: u32): string => {
+  if (type === "boolean") {
+    return j % 2 === 0 ? "false" : "true"
+  }
+  const w = proveWidth(type)
+  const top = `(bvshl (_ bv1 ${w}) (_ bv${toU32(w) - 1} ${w}))`
+  const half = `(bvshl (_ bv1 ${w}) (_ bv${w / 2} ${w}))`
+  const k = j % 9
+  if (k < 4) {
+    return `(_ bv${k} ${w})`
+  }
+  return k === 4
+    ? `(bvnot (_ bv0 ${w}))`
+    : k === 5
+      ? top
+      : k === 6
+        ? `(bvnot ${top})`
+        : k === 7
+          ? half
+          : `(bvnot ${half})`
+}
+
+/**
+ * Runs a script and refuses one z3 did not take whole: a rejected definition
+ * would leave a query answering another question.
+ *
+ * @param script the SMT-LIB2 script
+ * @param count how many queries it asks
+ * @returns z3's answers, or `Err` when it could not run or rejected a line
+ */
+export const proveAsk = (script: string, count: i32): Result<Z3Run, string> => {
+  const run = runZ3(script, count).orReturn()
+  for (const e of run.errors) {
+    // `(get-value)` after `unsat` or `unknown` has no model to read; that is no rejection.
+    if (e.indexOf("model is not available") < 0) {
+      return Err(`z3 rejected vector's script, a bug in vector: ${e}`)
+    }
+  }
+  return Ok(run)
+}
+
+/** One query of a script: `assertion`, and the values to read when it is sat. */
+const proveQuery = (id: i32, assertion: string, values: string[]): string =>
+  `(push 1)\n(assert ${assertion})\n(echo "@@Q${id}")\n(check-sat)\n(get-value (${values.join(" ")}))\n(pop 1)`
+
+/** The sample an answer describes; null when z3 left out a value. */
+const proveSampleOf = (fn: ProveFn, a: QueryAnswer, vars: string[], ret: string, panic: string): ProveSample | null => {
+  const args: string[] = []
+  for (let i = 0; i < vars.length && i < fn.types.length; i++) {
+    const type = fn.types[i]
+    args.push(proveShow(type, a.value(vars[i]) ?? ""))
+  }
+  const panics = a.value(panic) ?? ""
+  const expected = panics === "true" ? PROVE_PANICS : proveShow(fn.returns, a.value(ret) ?? "")
+  for (const arg of args) {
+    if (arg.length === 0) {
+      return null
+    }
+  }
+  return expected.length === 0 || panics.length === 0 ? null : new ProveSample(fn, args, expected)
+}
+
+/**
+ * Picks the inputs a function is run on: one per branch and per panic that
+ * can be reached, and the corners of its parameters' ranges.
+ *
+ * @param program the program
+ * @param fn the function
+ * @param out the list the samples are added to
+ * @returns `Ok(true)`, or `Err` when the function has no model, has too many
+ *   branches, or z3 cannot say whether a branch is reachable
+ */
+export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSample[]): Result<boolean, string> => {
+  const c = new ProveCtx(program, false)
+  const vars: string[] = []
+  const args: ProveVal[] = []
+  for (const type of fn.types) {
+    if (type !== "boolean" && proveWidth(type) === 0) {
+      return Err(`${fn.name} takes ${type}, which vector cannot model yet`)
+    }
+    const v = proveDeclare(c, type)
+    vars.push(v)
+    args.push(new ProveVal(type, v))
+  }
+  const ret = proveApply(c, fn, args, "true").orReturn()
+  const asks: string[] = []
+  const any: string[] = ["false"]
+  for (const p of c.panics) {
+    any.push(p.term)
+    asks.push(p.term)
+  }
+  const lines = c.lines
+  lines.push(`(define-fun panics () Bool (or ${any.join(" ")}))`)
+  const result = fn.returns === "boolean" ? "Bool" : `(_ BitVec ${proveWidth(fn.returns)})`
+  lines.push(`(define-fun answer () ${result} ${ret.term})`)
+  for (const arm of c.arms) {
+    asks.push(`(and ${arm} (not panics))`)
+  }
+  if (asks.length > PROVE_MAX_ARMS) {
+    return Err(`${fn.name} has ${asks.length} branches and panics, and vector samples at most ${PROVE_MAX_ARMS}`)
+  }
+  const branches = asks.length
+  for (let j = 0; j < PROVE_CORNERS; j++) {
+    const pins: string[] = ["true"]
+    let step: u32 = 1
+    for (let i = 0; i < vars.length && i < fn.types.length; i++) {
+      pins.push(`(= ${vars[i]} ${proveCorner(fn.types[i], toU32(j) * step + toU32(i))})`)
+      step = step * 2 + 1
+    }
+    asks.push(`(and ${pins.join(" ")})`)
+  }
+  const values: string[] = []
+  for (const v of vars) {
+    values.push(v)
+  }
+  values.push("answer")
+  values.push("panics")
+  for (let i = 0; i < asks.length; i++) {
+    lines.push(proveQuery(i, asks[i], values))
+  }
+  const run = proveAsk(`(set-option :timeout 2500)\n${lines.join("\n")}\n`, toI32(asks.length)).orReturn()
+  for (let i = 0; i < run.answers.length; i++) {
+    const a = run.answers[i]
+    if (a.result === "sat") {
+      const sample = proveSampleOf(fn, a, vars, "answer", "panics")
+      if (sample === null) {
+        return Err(`z3 gave an input for ${fn.name} that vector cannot read, a bug in vector`)
+      }
+      out.push(sample)
+    } else if (a.result !== "unsat" && i < branches) {
+      return Err(`z3 cannot say whether a branch of ${fn.name} is reached, so it was not run there`)
+    }
+  }
+  return Ok(true)
+}
+
+/** The program that runs sample `argv[1]` and prints its answer. */
+const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSample[]): Result<string, string> => {
+  if (program.modules.length === 0) {
+    return Err("the program has no modules")
+  }
+  const entry = program.modules[0]
+  const real = realpathOrNull(entry.path)
+  if (real === null) {
+    return Err(`cannot resolve ${entry.path}`)
+  }
+  const symbols: string[] = []
+  const imports: string[] = []
+  const calls: string[] = []
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i]
+    let at = toI32(symbols.indexOf(s.fn.symbol))
+    if (at < 0) {
+      at = toI32(symbols.length)
+      symbols.push(s.fn.symbol)
+      let from = joinPath(dirname(real), basename(real).substring(0, basename(real).indexOf(".ts")))
+      if (s.fn.module !== 0) {
+        for (const m of entry.imports) {
+          if (m.target === `function @${s.fn.symbol}`) {
+            from = m.from.startsWith(".") ? joinPath(dirname(real), m.from) : m.from
+          }
+        }
+      }
+      const spec = from.startsWith("/") ? relativePath(dir, proveNormalize(from)) : from
+      imports.push(`import { ${s.fn.name} as run${at} } from ${emitQuote(spec)}`)
+    }
+    const names: string[] = []
+    calls.push(`  if (which === "${i}") {`)
+    for (let k = 0; k < s.args.length && k < s.fn.types.length; k++) {
+      calls.push(`    const a${k}: ${s.fn.types[k]} = ${s.args[k]}`)
+      names.push(`a${k}`)
+    }
+    calls.push(`    console.log(\`\${run${at}(${names.join(", ")})}\`)`)
+    calls.push("  }")
+  }
+  return Ok(
+    `${imports.join("\n")}\n\nexport const main = (): i32 => {\n  const which = process.argv.length > 1 ? process.argv[1] : ""\n${calls.join("\n")}\n  return 0\n}\n`,
+  )
+}
+
+/** An absolute path with its `.` and `..` parts resolved, as `relativePath` needs it. */
+const proveNormalize = (path: string): string => {
+  const kept: string[] = []
+  let start = 0
+  const text = `${path}/`
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) !== 47) {
+      continue
+    }
+    const part = text.substring(start, i)
+    start = i + 1
+    if (part === "..") {
+      if (kept.length > 0) {
+        kept.pop()
+      }
+    } else if (part.length > 0 && part !== ".") {
+      kept.push(part)
+    }
+  }
+  return `/${kept.join("/")}`
+}
+
+/** Runs each sample in `bin`; the text of the first that answers another thing, or "". */
+const proveRunAll = (bin: string, samples: ProveSample[]): Result<string, string> => {
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i]
+    const ran = runProcess([bin, `${i}`], "", PROVE_RUN_MS).orReturn()
+    const panicked = ran.status === 1 && ran.stdout.length === 0 && ran.stderr.length > 0
+    const got = panicked
+      ? PROVE_PANICS
+      : ran.status === 0 && ran.stdout.endsWith("\n")
+        ? ran.stdout.substring(0, ran.stdout.length - 1)
+        : `exit ${ran.status}`
+    if (got !== s.expected) {
+      return Ok(`${proveCallText(s.fn, s.args)} is ${s.expected} in vector's model and ${got} in the compiled program`)
+    }
+  }
+  return Ok("")
+}
+
+const proveBuildAndRun = (
+  program: ProveProgram,
+  nish: string,
+  dir: string,
+  samples: ProveSample[],
+): Result<string, string> => {
+  const real = realpathOrNull(dir) ?? dir
+  const file = joinPath(real, "main.ts")
+  const written = writeFileSync(file, proveRunnerText(program, real, samples).orReturn(), 0o600)
+  if (written.isErr()) {
+    return Err(`cannot write ${file} (errno ${written.error})`)
+  }
+  const bin = joinPath(real, "samples")
+  const built = runProcess(runNishLinkArgv(nish, file, bin), "", PROVE_BUILD_MS).orReturn()
+  if (built.status !== 0) {
+    return Err(`the program that runs the samples does not build: ${built.stderr.substring(0, 2000)}`)
+  }
+  return proveRunAll(bin, samples)
+}
+
+/**
+ * Compiles the program and runs every sample.
+ *
+ * @param program the program
+ * @param nish the compiler
+ * @param samples the inputs, and what the model answers for each
+ * @returns "" when every answer is the model's, the first that is not, or
+ *   `Err` when the program could not be built or run
+ */
+export const proveConform = (program: ProveProgram, nish: string, samples: ProveSample[]): Result<string, string> => {
+  const dir = makeTempDir("vector-prove-").orReturn()
+  const ran = proveBuildAndRun(program, nish, dir, samples)
+  const gone = runRemove(dir)
+  if (gone.isErr()) {
+    console.error(`vector: warning: prove: ${gone.error}`)
+  }
+  return ran
+}

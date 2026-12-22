@@ -1,0 +1,5 @@
+REFUTED  staysInRange
+  staysInRange(largest = 4611686018427387903, truncated = 1): it is false
+
+0 of 1 claim proven for every input
+the compiled program answered as vector's model did on 1 input

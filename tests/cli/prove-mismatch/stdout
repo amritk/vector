@@ -1,0 +1,1 @@
+MISMATCH  half(a = -1) is 0 in vector's model and -1 in the compiled program: this is a bug in vector, not in your program — please report it

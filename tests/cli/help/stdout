@@ -5,6 +5,7 @@ usage: vector <command> [flags]
 Commands
   verify         Prove a program meets its spec plan
   diff           Prove two programs equivalent, or show where they differ
+  prove          Prove claims about Nish functions for every input
   spec           Turn a spec into a contract and a test, and gate changes on it
 
 Flags

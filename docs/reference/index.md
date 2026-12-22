@@ -20,7 +20,7 @@ The 3 JSON Schemas in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 122 source files of `src/`, from their doc comments.
+The 127 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -39,6 +39,7 @@ The 122 source files of `src/`, from their doc comments.
 | Module | What it holds |
 | --- | --- |
 | [`cli/diff`](modules/cli/diff.md) | `vector diff`: prove two programs equivalent, or show where they differ. |
+| [`cli/prove`](modules/cli/prove.md) | `vector prove`: prove claims about Nish functions, read from their source. |
 | [`cli/spec-check`](modules/cli/spec-check.md) | `vector spec check`: check a contract's quotes and vectors against its source. |
 | [`cli/spec-emit`](modules/cli/spec-emit.md) | `vector spec emit`: emit the test a contract implies. |
 | [`cli/spec-exports`](modules/cli/spec-exports.md) | `vector spec exports`: refuse a new export its contract does not cover. |
@@ -75,6 +76,10 @@ The 122 source files of `src/`, from their doc comments.
 | [`lang/typescript`](modules/lang/typescript.md) | the TypeScript table: how TypeScript writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/zig`](modules/lang/zig.md) | the Zig table: how Zig writes each construct of the contract vocabulary, and what it drops. |
 | [`main`](modules/main.md) | the binary's entry point. |
+| [`prove/conform`](modules/prove/conform.md) | vector's model of a function, held to the compiled one. |
+| [`prove/program`](modules/prove/program.md) | a checked Nish program, read from what the compiler prints: the tree of every module from `nish --emit-ast`, and the constants, signatures, locals and imports its checker recorded from `nish --emit-checked`. |
+| [`prove/prove`](modules/prove/prove.md) | `vector prove`: claims about Nish functions, proved for every input. |
+| [`prove/smt`](modules/prove/smt.md) | the meaning of a Nish function, as SMT-LIB2 over bit-vectors. |
 | [`spec/check`](modules/spec/check.md) | the pipeline every contract goes through: an ordered registry of gates, each a top-level function that reads the contract and returns its findings. |
 | [`spec/contract/capacity`](modules/spec/contract/capacity.md) | The capacity of an out buffer: how many bytes a function that writes its result into `(out, at)` may write after `at`. |
 | [`spec/contract/chars`](modules/spec/contract/chars.md) | the character-level checks a contract's text needs: UTF-8 decoding one code point at a time, control characters, and the patterns its ids, sections and numbers are written in. |

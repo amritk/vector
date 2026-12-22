@@ -19,6 +19,7 @@ output: `vector spec check … | tail` exits with `tail`'s status, 0.
 | --- | --- | --- | --- |
 | `verify` | `PROVEN` | `REFUTED`, `UNKNOWN`, `INVALID`, `ERROR` (z3 failed) | bad usage, an unreadable file, an `--emit` file that cannot be written, `MISMATCH` (a counterexample that does not replay, or a float64 check vector cannot run: a bug in vector) |
 | `diff` | `EQUIVALENT` | `DIFFERENT`, `UNDECIDED` | bad usage, an unreadable file, `INVALID`, `ERROR` (z3 failed), `MISMATCH` (a witness that does not replay: a bug in vector) |
+| `prove` | every claim `PROVEN`, and the compiled program agrees with vector's model | a claim is `REFUTED`, `UNKNOWN`, `TRIVIAL` or `UNSUPPORTED` | bad usage, a file nish refuses or that exports no claim, no nish, a z3 failure, `MISMATCH` (the compiled program and the model differ: a bug in vector) |
 | `spec extract` | written, or up to date with `--check` | refusals, or a difference with `--check` | bad usage, an unreadable file, a missing RFC, a z3 failure |
 | `spec check` | `CONTRACT_VALID` | `INVALID` | bad usage, an unreadable file, a missing RFC, a z3 failure |
 | `spec emit` | written | the contract does not check | bad usage, an unwritable `-o`, a z3 failure |
@@ -28,7 +29,7 @@ output: `vector spec check … | tail` exits with `tail`'s status, 0.
 | `spec exports` | OK | an export the contract does not cover | bad usage (`--nish-root` is required), a git failure |
 | `spec mutate` | OK | a survivor, no mutants (none in the tested code), none built, too many timeouts | bad usage, a module outside `nish/` that no `--package` places, no seed and no `--nish`, a git failure, a compiler failure the mutant did not cause, a z3 failure |
 
-[Proving a function](proving.md), [From a spec to a
+[Proving a function](proving.md), [Proving Nish functions](proving-nish.md), [From a spec to a
 contract](spec-to-contract.md), [Testing an implementation](testing.md) and
 [Gating a spec-first PR](pr-gates.md) show each of these with its output.
 
@@ -95,7 +96,9 @@ Solver error: z3 (/bin/false) exited 1 before query 8
 - **git**: `frozen`, `exports` and `mutate` read the change from git. A ref
   it cannot resolve, or a directory that is not a repository, exits 2 with
   git's own message.
-- **nish**: `run` and `mutate` build the generated test with nish. No nish to
+- **nish**: `prove` reads a file through nish and builds the program it runs
+  with it. No nish, or a file it refuses, exits 2 with nish's own message.
+  `run` and `mutate` build the generated test with nish. No nish to
   build with exits 2, as does a `mutate` root with no seed (`libexec/nish` or
   `build/seed`) and no `--nish`; a test that does not build is the `ERROR` verdict
   (exit 1) for `run`. `mutate` refuses an unmutated module that does not

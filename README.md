@@ -53,6 +53,7 @@ usage: vector <command> [flags]
 Commands
   verify         Prove a program meets its spec plan
   diff           Prove two programs equivalent, or show where they differ
+  prove          Prove claims about Nish functions for every input
   spec           Turn a spec into a contract and a test, and gate changes on it
 
 Flags
@@ -96,7 +97,8 @@ Check a contract against the RFC it quotes:
 A check exits 0 when it passed, 1 when vector refused the input, and 2 for bad
 usage, a tool failure, or a `MISMATCH` (a bug in vector); [Exit codes and tool
 failures](docs/guide/guides/exit-codes.md) lists them by command. The guides
-cover [proving](docs/guide/guides/proving.md), [specs and
+cover [proving](docs/guide/guides/proving.md), [proving Nish
+functions](docs/guide/guides/proving-nish.md), [specs and
 contracts](docs/guide/guides/spec-to-contract.md),
 [testing](docs/guide/guides/testing.md) and [gating a
 PR](docs/guide/guides/pr-gates.md).
