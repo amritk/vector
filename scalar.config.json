@@ -397,6 +397,11 @@
                     "title": "main",
                     "filepath": "docs/reference/modules/main.md"
                   },
+                  "/prove-ask": {
+                    "type": "page",
+                    "title": "prove/ask",
+                    "filepath": "docs/reference/modules/prove/ask.md"
+                  },
                   "/prove-conform": {
                     "type": "page",
                     "title": "prove/conform",

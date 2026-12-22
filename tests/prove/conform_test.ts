@@ -1,5 +1,6 @@
 import { Suite } from "nish/testing"
-import { ProveSample, proveAsk, proveCallText, proveConform, proveSamples, proveShow } from "../../src/prove/conform"
+import { proveAsk } from "../../src/prove/ask"
+import { ProveSample, proveCallText, proveConform, proveSamples, proveShow } from "../../src/prove/conform"
 import { proveLoad } from "../../src/prove/prove"
 
 const NISH: string = ".nish/bin/nish"
@@ -55,6 +56,8 @@ export const main = (): i32 => {
     t.eqStr(`${atoms[i]} as ${types[i]}`, proveShow(types[i], atoms[i]), shown[i])
   }
 
+  t.eqStr("a negative ranged value", proveShow("integer<-9, 9>", "#xfffffff8"), "-8")
+
   const rejected = proveAsk('(assert (> y 0))\n(echo "@@Q0")\n(check-sat)\n', 1)
   t.ok("a line z3 rejects is a tool failure", rejected.isErr() && rejected.error.indexOf("z3 rejected") === 0)
   t.ok(
@@ -86,7 +89,13 @@ export const main = (): i32 => {
   t.ok("a sample divides the lowest i32 by -1", lowest)
   t.ok("samples that answer", answers > 3)
   t.eqStr("the compiled ratio agrees", proveConform(program, NISH, samples).expect("run"), "")
-  t.ok("a loop has no model to sample", proveSamples(program, total, []).isErr())
+  const endless = proveLoad(NISH, "tests/fixtures/prove/endless-claims.ts").expect("the loops")
+  const slow = endless.bySymbol("slow")
+  t.ok(
+    "a function vector can run on no input is not one it has checked",
+    slow !== null && proveSamples(endless, slow, []).isErr(),
+  )
+  t.ok("an array has no model to sample", proveSamples(program, total, []).isErr())
 
   t.eqStr(
     "a wrong answer",

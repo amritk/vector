@@ -11,11 +11,21 @@
 import { basename, dirname, joinPath, makeTempDir, realpathOrNull, relativePath } from "../core/fs"
 import { runProcess } from "../core/process"
 import { QueryAnswer } from "../core/smt"
-import { runZ3, Z3Run } from "../core/z3"
 import { emitQuote } from "../spec/emit/lit"
 import { runNishLinkArgv, runRemove } from "../spec/run/run"
+import { proveAsk } from "./ask"
 import { ProveFn, ProveProgram } from "./program"
-import { ProveCtx, ProveVal, proveApply, proveDeclare, proveWidth } from "./smt"
+import {
+  ProveCtx,
+  ProvePanic,
+  ProveVal,
+  proveAnyOf,
+  proveApply,
+  proveBase,
+  proveDeclare,
+  proveRange,
+  proveWidth,
+} from "./smt"
 
 /** The most branches and panics of one function that are sampled; one with more is refused. */
 const PROVE_MAX_ARMS: i32 = 200
@@ -74,7 +84,8 @@ export const proveShow = (type: string, atom: string): string => {
     }
     v = (v << 4) | toU64(digit)
   }
-  return type === "i32" ? `${toI32(v)}` : type === "i64" ? `${toI64(v)}` : `${v}`
+  const base = proveBase(type)
+  return base === "i32" ? `${toI32(v)}` : base === "i64" ? `${toI64(v)}` : `${v}`
 }
 
 /**
@@ -94,6 +105,12 @@ export const proveCallText = (fn: ProveFn, args: string[]): string => {
 
 /** The `j`th corner of a type's range, as an SMT term: the ends, zero, and the halves. */
 const proveCorner = (type: string, j: u32): string => {
+  const ends = proveRange(type)
+  if (ends.length === 2) {
+    // One past an end is not in the range, so z3 finds no such input and the corner is left out.
+    const end = j % 2 === 0 ? ends[0] : ends[1]
+    return j % 4 < 2 ? end : `(${j % 2 === 0 ? "bvadd" : "bvsub"} ${end} (_ bv${(j % 16) / 4 + 1} 32))`
+  }
   if (type === "boolean") {
     return j % 2 === 0 ? "false" : "true"
   }
@@ -115,25 +132,6 @@ const proveCorner = (type: string, j: u32): string => {
           : `(bvnot ${half})`
 }
 
-/**
- * Runs a script and refuses one z3 did not take whole: a rejected definition
- * would leave a query answering another question.
- *
- * @param script the SMT-LIB2 script
- * @param count how many queries it asks
- * @returns z3's answers, or `Err` when it could not run or rejected a line
- */
-export const proveAsk = (script: string, count: i32): Result<Z3Run, string> => {
-  const run = runZ3(script, count).orReturn()
-  for (const e of run.errors) {
-    // `(get-value)` after `unsat` or `unknown` has no model to read; that is no rejection.
-    if (e.indexOf("model is not available") < 0) {
-      return Err(`z3 rejected vector's script, a bug in vector: ${e}`)
-    }
-  }
-  return Ok(run)
-}
-
 /** One query of a script: `assertion`, and the values to read when it is sat. */
 const proveQuery = (id: i32, assertion: string, values: string[]): string =>
   `(push 1)\n(assert ${assertion})\n(echo "@@Q${id}")\n(check-sat)\n(get-value (${values.join(" ")}))\n(pop 1)`
@@ -153,6 +151,27 @@ const proveSampleOf = (fn: ProveFn, a: QueryAnswer, vars: string[], ret: string,
     }
   }
   return expected.length === 0 || panics.length === 0 ? null : new ProveSample(fn, args, expected)
+}
+
+/** One condition per place that panics and way it does, however often a loop or a call visits it. */
+const provePanicSites = (panics: ProvePanic[]): string[] => {
+  const sites: string[] = []
+  const terms: string[] = []
+  for (const p of panics) {
+    const site = `${p.place} ${p.what}`
+    const at = toI32(sites.indexOf(site))
+    if (at >= 0 && at < terms.length) {
+      terms[at] = `${terms[at]} ${p.term}`
+    } else {
+      sites.push(site)
+      terms.push(p.term)
+    }
+  }
+  const asks: string[] = []
+  for (const t of terms) {
+    asks.push(`(or ${t})`)
+  }
+  return asks
 }
 
 /**
@@ -178,14 +197,11 @@ export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSampl
     args.push(new ProveVal(type, v))
   }
   const ret = proveApply(c, fn, args, "true").orReturn()
-  const asks: string[] = []
-  const any: string[] = ["false"]
-  for (const p of c.panics) {
-    any.push(p.term)
-    asks.push(p.term)
-  }
+  // Past the last turn of a loop that was unrolled, the model has no answer to compare.
+  c.lines.push(`(assert (not ${proveAnyOf(c.overruns)}))`)
+  const asks = provePanicSites(c.panics)
   const lines = c.lines
-  lines.push(`(define-fun panics () Bool (or ${any.join(" ")}))`)
+  lines.push(`(define-fun panics () Bool ${proveAnyOf(c.panics)})`)
   const result = fn.returns === "boolean" ? "Bool" : `(_ BitVec ${proveWidth(fn.returns)})`
   lines.push(`(define-fun answer () ${result} ${ret.term})`)
   for (const arm of c.arms) {
@@ -213,6 +229,7 @@ export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSampl
   for (let i = 0; i < asks.length; i++) {
     lines.push(proveQuery(i, asks[i], values))
   }
+  const before = out.length
   const run = proveAsk(`(set-option :timeout 2500)\n${lines.join("\n")}\n`, toI32(asks.length)).orReturn()
   for (let i = 0; i < run.answers.length; i++) {
     const a = run.answers[i]
@@ -226,7 +243,7 @@ export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSampl
       return Err(`z3 cannot say whether a branch of ${fn.name} is reached, so it was not run there`)
     }
   }
-  return Ok(true)
+  return out.length > before ? Ok(true) : Err(`z3 found no input to run ${fn.name} on`)
 }
 
 /** The program that runs sample `argv[1]` and prints its answer. */

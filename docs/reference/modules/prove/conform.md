@@ -17,7 +17,6 @@ Generated from [src/prove/conform.ts](https://github.com/amritk/vector/blob/main
 - [`ProveSample`](#provesample)
 - [`proveShow`](#proveshow)
 - [`proveCallText`](#provecalltext)
-- [`proveAsk`](#proveask)
 - [`proveSamples`](#provesamples)
 - [`proveConform`](#proveconform)
 
@@ -130,33 +129,6 @@ its arguments, as Nish literals
 <scalar-field name="returns" type="string">
 
 the call
-
-</scalar-field>
-
-### proveAsk
-
-Runs a script and refuses one z3 did not take whole: a rejected definition
-would leave a query answering another question.
-
-```ts
-function proveAsk(script: string, count: i32): Result<Z3Run, string>
-```
-
-<scalar-field name="script" type="string" required>
-
-the SMT-LIB2 script
-
-</scalar-field>
-
-<scalar-field name="count" type="i32" required>
-
-how many queries it asks
-
-</scalar-field>
-
-<scalar-field name="returns" type="Result&lt;Z3Run, string&gt;">
-
-z3's answers, or `Err` when it could not run or rejected a line
 
 </scalar-field>
 

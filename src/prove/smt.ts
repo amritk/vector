@@ -5,15 +5,24 @@
  * local becomes a term, and `if` merges the two sides. An integer is a
  * bit-vector of its own width, so a wrap, a masked shift count and a
  * truncating conversion mean here what docs/LANGUAGE.md of nish says they
- * mean. What panics (a signed overflow, a division by zero, `MIN / -1`) is
- * recorded as a condition of its own. A form with no rule here is refused by
- * name and place, never approximated.
+ * mean. What panics (a signed overflow, a division by zero, `MIN / -1`, a
+ * value outside the `integer<Lo, Hi>` it enters) is recorded as a condition
+ * of its own. A form with no rule here is refused by name and place, never
+ * approximated.
+ *
+ * A loop is unrolled. Where the unrolling stops, the inputs that would need
+ * one more turn are recorded as an overrun, and nothing is proven until z3
+ * shows there are none. So what decides when to stop (a counter whose value
+ * is known, or a question to z3) can only cost an answer, never make one wrong.
  */
 
+import { proveAsk } from "./ask"
 import { ProveConst, ProveFn, ProveModule, ProveNode, ProveProgram } from "./program"
 
 /** The most definitions one evaluation may make before it is refused. */
 const PROVE_MAX_DEFS: i32 = 50000
+/** The most turns of a loop that are unrolled. */
+export const PROVE_MAX_TURNS: i32 = 256
 
 /** A value: its Nish type and the SMT term for it. */
 export class ProveVal {
@@ -21,6 +30,10 @@ export class ProveVal {
   type: string
   /** The SMT term. */
   term: string
+  /** Whether `value` is what it always is. Only the unrolling of loops asks, and no proof rests on it. */
+  known: boolean = false
+  /** Its value when known; 1 and 0 for true and false. */
+  value: i32 = 0
 
   /**
    * Makes a value.
@@ -67,7 +80,11 @@ export class ProveCtx {
   lines: string[]
   /** Every panic met. */
   panics: ProvePanic[]
-  /** The Bool each branch and each `return` is reached under. */
+  /** What ends an unrolled loop too early: the inputs that need another turn, and the loop's place. */
+  overruns: ProvePanic[]
+  /** The place in the source of each branch met, one entry however often it is met. */
+  armKeys: string[]
+  /** For each of `armKeys`, the Bool that holds when it is reached. */
   arms: string[]
   /** The functions of other modules the entry module calls. */
   units: ProveFn[]
@@ -85,9 +102,32 @@ export class ProveCtx {
     this.havoc = havoc
     this.lines = []
     this.panics = []
+    this.overruns = []
+    this.armKeys = []
     this.arms = []
     this.units = []
     this.stack = []
+  }
+
+  /**
+   * Records that a branch is reached, joined to its other visits: a branch
+   * in a loop or in a function called twice is one branch.
+   *
+   * @param key the branch's place in the source
+   * @param live the Bool that holds when it is reached this time
+   */
+  arm(key: string, live: string): void {
+    for (let i = 0; i < this.arms.length && i < this.armKeys.length; i++) {
+      if (this.armKeys[i] === key) {
+        const joined = proveDef(this, "Bool", `(or ${this.arms[i]} ${live})`)
+        if (i < this.arms.length) {
+          this.arms[i] = joined
+        }
+        return
+      }
+    }
+    this.armKeys.push(key)
+    this.arms.push(live)
   }
 }
 
@@ -125,18 +165,86 @@ class ProveScope {
   }
 }
 
+/** The loop being unrolled: where `break` and `continue` left it from. */
+class ProveLoop {
+  breaks: ProveScope[]
+  continues: ProveScope[]
+
+  constructor() {
+    this.breaks = []
+    this.continues = []
+  }
+}
+
 /** The call being evaluated: its function and what it has returned so far. */
 class ProveFrame {
   fn: ProveFn
   module: ProveModule
   decls: ProveNode[]
+  loops: ProveLoop[]
   ret: string = ""
 
   constructor(fn: ProveFn, module: ProveModule) {
     this.fn = fn
     this.module = module
     this.decls = []
+    this.loops = []
   }
+}
+
+const proveSigned = (type: string): boolean => type === "i32" || type === "i64"
+
+/** A decimal i32, a sign allowed, as a term. */
+const proveSignedLiteral = (text: string): string =>
+  text.startsWith("-") ? `(bvneg (_ bv${text.substring(1)} 32))` : `(_ bv${text} 32)`
+
+/**
+ * The ends of a ranged type.
+ *
+ * @param type the Nish type
+ * @returns the terms for `Lo` and `Hi` of `integer<Lo, Hi>`; none for any other type
+ */
+export const proveRange = (type: string): string[] => {
+  const comma = toI32(type.indexOf(", "))
+  if (!type.startsWith("integer<") || !type.endsWith(">") || comma < 9) {
+    return []
+  }
+  const high = type.substring(toI32(toU32(comma) + 2), type.length - 1)
+  return [proveSignedLiteral(type.substring(8, comma)), proveSignedLiteral(high)]
+}
+
+/**
+ * The type an operator reads a value of a type as.
+ *
+ * @param type the Nish type
+ * @returns `i32` for `integer<Lo, Hi>`, and any other type as it is
+ */
+export const proveBase = (type: string): string => (proveRange(type).length === 2 ? "i32" : type)
+
+/**
+ * The condition that a term is in a type's range.
+ *
+ * @param type the Nish type
+ * @param term a term of its sort
+ * @returns the condition, or "" when the type is not `integer<Lo, Hi>`
+ */
+export const proveInRange = (type: string, term: string): string => {
+  const ends = proveRange(type)
+  return ends.length === 2 ? `(and (bvsle ${ends[0]} ${term}) (bvsle ${term} ${ends[1]}))` : ""
+}
+
+/**
+ * The condition that one of some recorded conditions holds.
+ *
+ * @param list panics or overruns
+ * @returns the condition, false for none
+ */
+export const proveAnyOf = (list: ProvePanic[]): string => {
+  const terms: string[] = ["false"]
+  for (const p of list) {
+    terms.push(p.term)
+  }
+  return `(or ${terms.join(" ")})`
 }
 
 /**
@@ -145,18 +253,12 @@ class ProveFrame {
  * @param type the Nish type
  * @returns its bits, or 0 when vector has no model of the type
  */
-export const proveWidth = (type: string): i32 =>
-  type === "i32" || type === "u32"
-    ? 32
-    : type === "i64" || type === "u64"
-      ? 64
-      : type === "u8"
-        ? 8
-        : type === "u16"
-          ? 16
-          : 0
-
-const proveSigned = (type: string): boolean => type === "i32" || type === "i64"
+export const proveWidth = (type: string): i32 => {
+  const base = proveBase(type)
+  if (base === "i32" || base === "u32") return 32
+  if (base === "i64" || base === "u64") return 64
+  return base === "u8" ? 8 : base === "u16" ? 16 : 0
+}
 
 /**
  * The SMT sort of a type.
@@ -187,7 +289,7 @@ export const proveDef = (c: ProveCtx, sort: string, term: string): string => {
 }
 
 /**
- * Declares an arbitrary value of a type.
+ * Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range.
  *
  * @param c the evaluation
  * @param type the Nish type, which must have a sort
@@ -196,11 +298,54 @@ export const proveDef = (c: ProveCtx, sort: string, term: string): string => {
 export const proveDeclare = (c: ProveCtx, type: string): string => {
   const name = `v${c.lines.length}`
   c.lines.push(`(declare-const ${name} ${proveSort(type)})`)
+  const inRange = proveInRange(type, name)
+  if (inRange.length > 0) {
+    c.lines.push(`(assert ${inRange})`)
+  }
   return name
 }
 
 const proveVal = (c: ProveCtx, type: string, term: string): ProveVal =>
   new ProveVal(type, proveDef(c, proveSort(type), term))
+
+/** Notes the value `v` always has, when it fits its type and an i32. */
+const proveKnow = (v: ProveVal, value: i64): ProveVal => {
+  const low: i64 = v.type === "i32" || v.type === "i64" ? -2147483648 : 0
+  const high: i64 = v.type === "u8" ? 255 : v.type === "u16" ? 65535 : 2147483647
+  if (value >= low && value <= high) {
+    v.known = true
+    v.value = toI32(value)
+  }
+  return v
+}
+
+/** Notes the value of `a op b` when both are known, for the operators loop counters use. */
+const proveKnowArith = (v: ProveVal, op: string, a: ProveVal, b: ProveVal): ProveVal => {
+  if (!a.known || !b.known) {
+    return v
+  }
+  const x = toI64(a.value)
+  const y = toI64(b.value)
+  if (op === "+") return proveKnow(v, x + y)
+  if (op === "-") return proveKnow(v, x - y)
+  if (op === "*") return proveKnow(v, x * y)
+  // Nish masks a count to the width, so one past it is left unknown.
+  if (x < 0 || y < 0 || y > 30 || y >= toI64(proveWidth(v.type))) return v
+  if (op === "<<") return proveKnow(v, x << y)
+  return op === ">>" || op === ">>>" ? proveKnow(v, x >> y) : v
+}
+
+const proveKnowCompare = (v: ProveVal, op: string, a: ProveVal, b: ProveVal): ProveVal => {
+  if (a.known && b.known) {
+    const x = a.value
+    const y = b.value
+    const less = op === "<" || op === "<=" ? x < y : op === ">" || op === ">=" ? x > y : false
+    const same = op === "===" || op === "<=" || op === ">=" ? x === y : op === "!==" ? x !== y : false
+    v.known = true
+    v.value = less || same ? 1 : 0
+  }
+  return v
+}
 
 const proveRefuse = (c: ProveCtx, f: ProveFrame, node: ProveNode, what: string): string =>
   `${c.program.place(f.fn.module, node.start)}: ${f.fn.name} uses ${what}, which vector cannot model yet`
@@ -208,7 +353,8 @@ const proveRefuse = (c: ProveCtx, f: ProveFrame, node: ProveNode, what: string):
 /** What a node vector has no rule for is called in a refusal. */
 const proveForm = (node: ProveNode): string => {
   const k = node.kind
-  if (k === "WHILE" || k === "DO" || k.startsWith("FOR")) return "a loop"
+  if (k.startsWith("FOR")) return "a loop over an array"
+  if (k === "BREAK" || k === "CONTINUE") return "a jump to a label"
   if (k === "INDEX") return "an array or string access"
   if (k.startsWith("MEMBER")) return `the property \`${node.text}\``
   if (k === "STRING" || k === "TEMPLATE") return "a string"
@@ -270,7 +416,8 @@ const proveConstVal = (k: ProveConst): ProveVal | null => {
     return null
   }
   const lit = proveLiteral(digits, w)
-  return new ProveVal(k.type, negative ? `(bvneg ${lit})` : lit)
+  const v = new ProveVal(k.type, negative ? `(bvneg ${lit})` : lit)
+  return digits.length > 9 ? v : proveKnow(v, negative ? -toI64(parseInt(digits)) : toI64(parseInt(digits)))
 }
 
 /** The constant a name means in a module, its own or imported; null when it is none. */
@@ -377,7 +524,7 @@ const proveTypeOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
   if (k === "IDENT") {
     const at = s.find(node.text)
     if (at >= 0 && at < s.vals.length) {
-      return Ok(s.vals[at].type)
+      return Ok(proveBase(s.vals[at].type))
     }
     const con = proveFindConst(c, f.module, node.text)
     return con !== null ? Ok(con.type) : Err(proveRefuse(c, f, node, `\`${node.text}\``))
@@ -398,7 +545,7 @@ const proveTypeOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
     const callee = proveCallee(c, f, s, node).orReturn()
     const fn = callee.fn
     if (fn !== null) {
-      return Ok(fn.returns)
+      return Ok(proveBase(fn.returns))
     }
     if (callee.builtin.startsWith("to")) {
       return Ok(
@@ -444,7 +591,7 @@ const proveArith = (
     if (signed) {
       provePanicWhen(c, f, s, node, `(bvs${name}o ${pair})`, `\`${op}\` overflows ${a.type}`)
     }
-    return Ok(proveVal(c, a.type, `(bv${name} ${pair})`))
+    return Ok(proveKnowArith(proveVal(c, a.type, `(bv${name} ${pair})`), op, a, b))
   }
   if (op === "/" || op === "%") {
     provePanicWhen(c, f, s, node, `(= ${b.term} (_ bv0 ${w}))`, `\`${op}\` divides by zero`)
@@ -461,7 +608,7 @@ const proveArith = (
     // Nish masks the count to the width.
     const count = `(bvand ${b.term} (_ bv${toU32(w) - 1} ${w}))`
     const name = op === "<<" ? "bvshl" : op === ">>" && signed ? "bvashr" : "bvlshr"
-    return Ok(proveVal(c, a.type, `(${name} ${a.term} ${count})`))
+    return Ok(proveKnowArith(proveVal(c, a.type, `(${name} ${a.term} ${count})`), op, a, b))
   }
   return Err(proveRefuse(c, f, node, `the operator \`${op}\``))
 }
@@ -479,20 +626,40 @@ const proveCompare = (
     return Err(proveRefuse(c, f, node, `\`${op}\` on ${a.type} and ${b.type}`))
   }
   if (op === "===") {
-    return Ok(proveVal(c, "boolean", `(= ${pair})`))
+    return Ok(proveKnowCompare(proveVal(c, "boolean", `(= ${pair})`), op, a, b))
   }
   if (op === "!==") {
-    return Ok(proveVal(c, "boolean", `(not (= ${pair}))`))
+    return Ok(proveKnowCompare(proveVal(c, "boolean", `(not (= ${pair}))`), op, a, b))
   }
   if (a.type === "boolean") {
     return Err(proveRefuse(c, f, node, `\`${op}\` on booleans`))
   }
   const sign = proveSigned(a.type) ? "s" : "u"
   const rel = op === "<" ? "lt" : op === "<=" ? "le" : op === ">" ? "gt" : "ge"
-  return Ok(proveVal(c, "boolean", `(bv${sign}${rel} ${pair})`))
+  return Ok(proveKnowCompare(proveVal(c, "boolean", `(bv${sign}${rel} ${pair})`), op, a, b))
 }
 
-/** Evaluates `node` and refuses it unless its type is `type`. */
+/** `v` as a value of `type`: it enters a range by being in it, or panics. */
+const proveEnter = (
+  c: ProveCtx,
+  f: ProveFrame,
+  s: ProveScope,
+  node: ProveNode,
+  v: ProveVal,
+  type: string,
+): ProveVal => {
+  const inRange = proveInRange(type, v.term)
+  if (inRange.length === 0) {
+    return v
+  }
+  provePanicWhen(c, f, s, node, `(not ${inRange})`, `a value outside ${type}`)
+  const entered = new ProveVal(type, v.term)
+  entered.known = v.known
+  entered.value = v.value
+  return entered
+}
+
+/** Evaluates `node` as a value of `type`, and refuses it when nish would give it another. */
 const proveExprAs = (
   c: ProveCtx,
   f: ProveFrame,
@@ -500,11 +667,12 @@ const proveExprAs = (
   node: ProveNode,
   type: string,
 ): Result<ProveVal, string> => {
-  const v = proveExpr(c, f, s, node, type).orReturn()
-  if (v.type !== type) {
+  const base = proveBase(type)
+  const v = proveExpr(c, f, s, node, base).orReturn()
+  if (v.type !== base) {
     return Err(proveRefuse(c, f, node, `${v.type} where nish has ${type}`))
   }
-  return Ok(v)
+  return Ok(proveEnter(c, f, s, node, v, type))
 }
 
 const proveBinary = (
@@ -522,7 +690,12 @@ const proveBinary = (
     const b = proveExprAs(c, f, s, node.child(1), "boolean")
     s.live = before
     const right = b.orReturn()
-    return Ok(proveVal(c, "boolean", `(${op === "&&" ? "and" : "or"} ${a.term} ${right.term})`))
+    const v = proveVal(c, "boolean", `(${op === "&&" ? "and" : "or"} ${a.term} ${right.term})`)
+    const decides = op === "&&" ? 0 : 1
+    if ((a.known && a.value === decides) || (right.known && right.value === decides)) {
+      return Ok(proveKnow(v, toI64(decides)))
+    }
+    return Ok(a.known && right.known ? proveKnow(v, toI64(right.value)) : v)
   }
   const compare = proveIsCompare(op)
   const joined = proveJoinTypes(c, f, s, node.child(0), node.child(1)).orReturn()
@@ -559,6 +732,9 @@ const proveUnary = (
   return Ok(proveVal(c, v.type, `(${op === "-" ? "bvneg" : "bvnot"} ${v.term})`))
 }
 
+/** What tells a branch from every other: where it is, and which side of it. */
+const proveArmKey = (f: ProveFrame, node: ProveNode, side: string): string => `${f.fn.module}:${node.start}:${side}`
+
 const proveConditional = (
   c: ProveCtx,
   f: ProveFrame,
@@ -571,10 +747,10 @@ const proveConditional = (
   const type = joined.length > 0 ? joined : want.length > 0 ? want : "i32"
   const before = s.live
   s.live = proveDef(c, "Bool", `(and ${before} ${cond.term})`)
-  c.arms.push(s.live)
+  c.arm(proveArmKey(f, node, "yes"), s.live)
   const a = proveExprAs(c, f, s, node.child(1), type)
   s.live = proveDef(c, "Bool", `(and ${before} (not ${cond.term}))`)
-  c.arms.push(s.live)
+  c.arm(proveArmKey(f, node, "no"), s.live)
   const b = proveExprAs(c, f, s, node.child(2), type)
   s.live = before
   const yes = a.orReturn()
@@ -668,7 +844,7 @@ const proveCall = (
       c.units.push(fn)
     }
     if (c.havoc) {
-      return Ok(new ProveVal(fn.returns, proveDeclare(c, fn.returns)))
+      return Ok(new ProveVal(proveBase(fn.returns), proveDeclare(c, fn.returns)))
     }
   }
   return proveApply(c, fn, args, s.live)
@@ -688,7 +864,11 @@ const proveExpr = (
   if (k === "NUMBER") {
     const type = proveWidth(want) > 0 ? want : "i32"
     const lit = proveLiteral(node.text, proveWidth(type))
-    return lit.length > 0 ? Ok(new ProveVal(type, lit)) : Err(proveRefuse(c, f, node, `the literal \`${node.text}\``))
+    if (lit.length === 0) {
+      return Err(proveRefuse(c, f, node, `the literal \`${node.text}\``))
+    }
+    const v = new ProveVal(type, lit)
+    return Ok(proveIsDigits(node.text) && node.text.length < 10 ? proveKnow(v, toI64(parseInt(node.text))) : v)
   }
   if (k === "TRUE") return Ok(new ProveVal("boolean", "true"))
   if (k === "FALSE") return Ok(new ProveVal("boolean", "false"))
@@ -696,7 +876,11 @@ const proveExpr = (
   if (k === "IDENT") {
     const at = s.find(node.text)
     if (at >= 0 && at < s.vals.length) {
-      return Ok(s.vals[at])
+      const held = s.vals[at]
+      const read = new ProveVal(proveBase(held.type), held.term)
+      read.known = held.known
+      read.value = held.value
+      return Ok(read)
     }
     const con = proveFindConst(c, f.module, node.text)
     const v: ProveVal | null = con === null ? null : proveConstVal(con)
@@ -735,7 +919,7 @@ const proveLocal = (c: ProveCtx, f: ProveFrame, s: ProveScope, decl: ProveNode):
   return Ok(true)
 }
 
-/** What a local worth `old` holds after `x = e`, `x += e`, `x++` or their kind. */
+/** What a local worth `old` holds after `x = e`, `x += e`, `x++` or their kind, before it enters a range. */
 const proveAssigned = (
   c: ProveCtx,
   f: ProveFrame,
@@ -743,16 +927,20 @@ const proveAssigned = (
   node: ProveNode,
   old: ProveVal,
 ): Result<ProveVal, string> => {
+  const type = proveBase(old.type)
+  const was = new ProveVal(type, old.term)
+  was.known = old.known
+  was.value = old.value
   if (node.kind.startsWith("UNARY") && (node.text === "++" || node.text === "--")) {
-    const one = new ProveVal(old.type, proveLiteral("1", proveWidth(old.type)))
-    return proveArith(c, f, s, node, node.text === "++" ? "+" : "-", old, one)
+    const one = proveKnow(new ProveVal(type, proveLiteral("1", proveWidth(type))), 1)
+    return proveArith(c, f, s, node, node.text === "++" ? "+" : "-", was, one)
   }
   if (node.kind === "BINARY" && node.text === "=") {
-    return proveExprAs(c, f, s, node.child(1), old.type)
+    return proveExprAs(c, f, s, node.child(1), type)
   }
   if (node.kind === "BINARY" && node.text.endsWith("=") && !proveIsCompare(node.text)) {
-    const by = proveExprAs(c, f, s, node.child(1), old.type).orReturn()
-    return proveArith(c, f, s, node, node.text.substring(0, node.text.length - 1), old, by)
+    const by = proveExprAs(c, f, s, node.child(1), type).orReturn()
+    return proveArith(c, f, s, node, node.text.substring(0, node.text.length - 1), was, by)
   }
   return Err(proveRefuse(c, f, node, proveForm(node)))
 }
@@ -764,7 +952,8 @@ const proveAssign = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
   if (at < 0 || at >= s.vals.length) {
     return Err(proveRefuse(c, f, node, "a write to something other than a local"))
   }
-  const v = proveAssigned(c, f, s, node, s.vals[at]).orReturn()
+  const old = s.vals[at]
+  const v = proveEnter(c, f, s, node, proveAssigned(c, f, s, node, old).orReturn(), old.type)
   if (at < s.vals.length) {
     s.vals[at] = v
   }
@@ -775,8 +964,8 @@ const proveIf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Re
   const cond = proveExprAs(c, f, s, node.child(0), "boolean").orReturn()
   const yes = s.fork(proveDef(c, "Bool", `(and ${s.live} ${cond.term})`))
   const no = s.fork(proveDef(c, "Bool", `(and ${s.live} (not ${cond.term}))`))
-  c.arms.push(yes.live)
-  c.arms.push(no.live)
+  c.arm(proveArmKey(f, node, "yes"), yes.live)
+  c.arm(proveArmKey(f, node, "no"), no.live)
   proveStmt(c, f, yes, node.child(1)).orReturn()
   proveStmt(c, f, no, node.child(2)).orReturn()
   s.live = proveDef(c, "Bool", `(or ${yes.live} ${no.live})`)
@@ -792,7 +981,7 @@ const proveIf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Re
 
 const proveReturn = (c: ProveCtx, f: ProveFrame, s: ProveScope, value: ProveNode): Result<boolean, string> => {
   const v = proveExprAs(c, f, s, value, f.fn.returns).orReturn()
-  c.arms.push(s.live)
+  c.arm(proveArmKey(f, value, "return"), s.live)
   f.ret = f.ret === "" ? v.term : proveDef(c, proveSort(v.type), `(ite ${s.live} ${v.term} ${f.ret})`)
   s.live = "false"
   return Ok(true)
@@ -808,12 +997,7 @@ const proveStmt = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
     for (const child of node.children) {
       proveStmt(c, f, s, child).orReturn()
     }
-    while (s.names.length > 0 && s.names.length > outer) {
-      s.names.pop()
-    }
-    while (s.vals.length > 0 && s.vals.length > outer) {
-      s.vals.pop()
-    }
+    proveClose(s, outer)
     return Ok(true)
   }
   if (k === "VAR" || k === "VAR+const") {
@@ -825,7 +1009,142 @@ const proveStmt = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
   if (k === "EXPR_STMT") return proveAssign(c, f, s, node.child(0))
   if (k === "IF") return proveIf(c, f, s, node)
   if (k === "RETURN") return proveReturn(c, f, s, node.child(0))
+  if (k === "FOR" || k === "WHILE" || k === "DO") return proveLoop(c, f, s, node)
+  if (k === "BREAK" || k === "CONTINUE") return proveJump(c, f, s, node)
   return Err(proveRefuse(c, f, node, proveForm(node)))
+}
+
+/** Joins the path `from` left by into `s`: at most one of the two is the one taken. */
+const proveMerge = (c: ProveCtx, s: ProveScope, from: ProveScope): void => {
+  if (from.live === "false") {
+    return
+  }
+  const merged: ProveVal[] = []
+  for (let i = 0; i < s.vals.length && i < from.vals.length; i++) {
+    const a = from.vals[i]
+    const b = s.vals[i]
+    merged.push(
+      s.live === "false" || a.term === b.term ? a : proveVal(c, a.type, `(ite ${from.live} ${a.term} ${b.term})`),
+    )
+  }
+  s.vals = merged
+  s.live = s.live === "false" ? from.live : proveDef(c, "Bool", `(or ${s.live} ${from.live})`)
+}
+
+/** The Bool that holds for an input that gets here with no panic before it. */
+const proveArrives = (c: ProveCtx, live: string): string =>
+  proveDef(c, "Bool", `(and ${live} (not ${proveAnyOf(c.panics)}))`)
+
+/** Whether z3 finds, or cannot rule out, an input for `term`. */
+const proveMayHold = (c: ProveCtx, term: string): boolean => {
+  const run = proveAsk(
+    `(set-option :timeout 1000)\n${c.lines.join("\n")}\n(assert ${term})\n(echo "@@Q0")\n(check-sat)\n`,
+    1,
+  )
+  // A z3 that fails here fails the proof's own query too, which reports it.
+  if (run.isErr()) {
+    return true
+  }
+  const answers = run.value.answers
+  return answers.length === 0 || answers[0].result !== "unsat"
+}
+
+/** The first or last clause of a `for`: nothing, a declaration, or an assignment. */
+const proveClause = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> =>
+  node.kind === "EMPTY" || node.kind.startsWith("VAR") ? proveStmt(c, f, s, node) : proveAssign(c, f, s, node)
+
+/** A loop, one turn at a time, until no input is seen to need another or `PROVE_MAX_TURNS` is reached. */
+const proveLoop = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
+  const isFor = node.kind === "FOR"
+  const isDo = node.kind === "DO"
+  const cond = node.child(isFor || isDo ? 1 : 0)
+  const body = node.child(isFor ? 3 : isDo ? 0 : 1)
+  const outer = s.names.length
+  if (isFor) {
+    proveClause(c, f, s, node.child(0)).orReturn()
+  }
+  const loop = new ProveLoop()
+  f.loops.push(loop)
+  let turn: u32 = 0
+  let probe: u32 = 1
+  let strays = false
+  while (s.live !== "false") {
+    let known = -1
+    if (cond.kind !== "EMPTY" && !(isDo && turn === 0)) {
+      const v = proveExprAs(c, f, s, cond, "boolean").orReturn()
+      const left = s.fork(proveDef(c, "Bool", `(and ${s.live} (not ${v.term}))`))
+      loop.breaks.push(left)
+      c.arm(proveArmKey(f, node, turn === 0 ? "never entered" : "left"), left.live)
+      s.live = proveDef(c, "Bool", `(and ${s.live} ${v.term})`)
+      known = v.known ? v.value : cond.kind === "TRUE" ? 1 : -1
+    }
+    if (known === 0 || turn >= toU32(PROVE_MAX_TURNS)) {
+      proveOverrun(c, f, s, node)
+      continue
+    }
+    // Asked at 1, 2, 4, … turns: a few questions, and at most twice the turns needed.
+    if (turn === probe) {
+      probe = probe * 2
+      if ((known !== 1 || strays) && !proveMayHold(c, proveArrives(c, s.live))) {
+        proveOverrun(c, f, s, node)
+        continue
+      }
+    }
+    c.arm(proveArmKey(f, node, turn === 0 ? "first turn" : "another turn"), s.live)
+    const returned = f.ret
+    const jumps = loop.breaks.length
+    proveStmt(c, f, s, body).orReturn()
+    strays = strays || f.ret !== returned || loop.breaks.length !== jumps
+    for (const from of loop.continues) {
+      proveMerge(c, s, from)
+    }
+    loop.continues = []
+    if (isFor && s.live !== "false") {
+      proveClause(c, f, s, node.child(2)).orReturn()
+    }
+    turn = turn + 1
+  }
+  for (const from of loop.breaks) {
+    proveMerge(c, s, from)
+  }
+  if (f.loops.length > 0) {
+    f.loops.pop()
+  }
+  proveClose(s, outer)
+  return Ok(true)
+}
+
+/** Stops unrolling a loop here: whatever input still wants a turn is an overrun. */
+const proveOverrun = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): void => {
+  c.overruns.push(new ProvePanic(proveArrives(c, s.live), "the loop", c.program.place(f.fn.module, node.start)))
+  s.live = "false"
+}
+
+/** `break` and `continue`: this path goes on where the loop says. */
+const proveJump = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
+  const loops = f.loops
+  if (loops.length === 0 || node.text.length > 0 || node.children.length > 0) {
+    return Err(proveRefuse(c, f, node, proveForm(node)))
+  }
+  const loop = loops[loops.length - 1]
+  const from = s.fork(s.live)
+  if (node.kind === "BREAK") {
+    loop.breaks.push(from)
+  } else {
+    loop.continues.push(from)
+  }
+  s.live = "false"
+  return Ok(true)
+}
+
+/** Ends a block: the locals declared since there were `outer` are gone. */
+const proveClose = (s: ProveScope, outer: i32): void => {
+  while (s.names.length > 0 && s.names.length > outer) {
+    s.names.pop()
+  }
+  while (s.vals.length > 0 && s.vals.length > outer) {
+    s.vals.pop()
+  }
 }
 
 /**
@@ -883,5 +1202,5 @@ export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: str
   if (f.ret === "") {
     return Err(proveRefuse(c, f, node, "no return value"))
   }
-  return Ok(new ProveVal(fn.returns, f.ret))
+  return Ok(new ProveVal(proveBase(fn.returns), f.ret))
 }
