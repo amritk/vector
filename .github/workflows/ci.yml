@@ -67,6 +67,9 @@ jobs:
       - name: The no-panic and allow-panics checks test themselves
         run: node --test scripts/allow-panics.test.mjs scripts/no-panic.test.mjs
 
+      - name: The mutate-self check tests itself
+        run: node --test scripts/mutate-self.test.mjs
+
       # A pull request is also checked against its base, and a push to main
       # against the commit main was at before it: a cap may be lowered or added,
       # never raised or dropped. A push that creates the branch has no before.
@@ -183,12 +186,65 @@ jobs:
           NISH_BIN: ${{ runner.temp }}/nish-latest/bin/nish
         run: npm run no-panic
 
+  # Small bugs planted in the lines a change adds to a module vector has a
+  # contract for: each must fail the test vector emits from that contract. A
+  # change to no such module passes. It needs the full history, to find where
+  # the change forked from its base.
+  mutate-self:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache the pinned z3
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .z3
+          key: z3-${{ runner.os }}-${{ hashFiles('scripts/fetch-z3.sh') }}
+
+      - name: The pinned nish, and the LLVM toolchain it links with
+        id: nish
+        uses: amritk/workflows/actions/setup-nish@d0672b6994cc142bccf836ab1e185b9be990e832
+
+      - name: Link .nish to the installed nish
+        env:
+          NISH_BIN: ${{ steps.nish.outputs.nish }}
+        run: |
+          ln -sfn "$(dirname "$(dirname "$NISH_BIN")")" .nish
+          .nish/bin/nish --version
+
+      - name: Fetch the pinned z3
+        run: bash scripts/fetch-z3.sh
+
+      - name: Build
+        run: npm run build
+
+      # Against the base, or main before the push, as the doc caps are above.
+      - name: No mutant of vector's own changed code survives its spec's test
+        if: >-
+          github.event_name == 'pull_request' ||
+          (github.event_name == 'push' &&
+          github.event.before != '0000000000000000000000000000000000000000')
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: npm run mutate-self -- --base "$BASE_SHA"
+
   # The one check to require: green only when every job above succeeded. A
   # job added to this workflow joins `needs` below.
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [check, no-panic]
+    needs: [check, no-panic, mutate-self]
     runs-on: ubuntu-latest
     permissions:
       statuses: write

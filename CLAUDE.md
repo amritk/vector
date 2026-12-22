@@ -15,6 +15,7 @@ Before writing Nish, read `.nish/docs/AI.md`.
 | `npm run lint` | biome, over the Nish sources and Node scripts |
 | `npm run tested-exports` | refuse an exported function no test calls by name |
 | `npm run dogfood` | refuse a `tests/dogfood/` test that differs from what vector emits now |
+| `npm run mutate-self` | refuse a surviving mutant in vector's own changed code |
 | `npm run doc-caps` | refuse an agent-facing doc over its byte cap in `scripts/doc-caps.json` |
 
 ## Layout
@@ -62,7 +63,8 @@ Before writing Nish, read `.nish/docs/AI.md`.
 
 Locally, before pushing: `npm run build`, `node tests/run.mjs <filter>` for
 every area the change touches, `npm run lint`, `npm run tested-exports`, and
-`npm run dogfood` when the emitter, a `specs/vector-*` spec or its module changed,
+`npm run dogfood` when the emitter, a `specs/vector-*` spec or its module changed
+(and `npm run mutate-self` for its module),
 `npm run doc-caps` when an agent-facing doc changed, and
 `node scripts/gen-reference.mjs --check` when an export's doc comment changed.
 A doc over its cap is
@@ -130,25 +132,23 @@ that `.github/workflows/release.yml` calls, pinned by commit:
    leaves `main` red means a copy was missed.
 2. Merging the release PR tags `v<version>`, creates the GitHub release, and
    starts `release.yml` on it.
-3. That run packs `@amritk/vector` (the Nish source under `src/`, as
-   `npm publish` would), attaches it with `SHA256SUMS` to the release, and
-   publishes it to npm. Nothing is built; no binary ships.
+3. That run packs `@amritk/vector` (the Nish source under `src/`), attaches
+   it with `SHA256SUMS` to the release, and publishes it to npm. No binary
+   ships.
 
 Config is `.github/release-please-config.json`, with the current version in
 `.github/.release-please-manifest.json`; the release workflow checks both on
 every pull request that touches the release. A version with a hyphen
 (`1.2.0-rc.1`) is a prerelease, published under npm's `next` dist-tag.
 Attestations and npm provenance exist only while the repository is public.
-Dependabot (`.github/dependabot.yml`) proposes updates to the pin once a
-release is 5 days old.
+Dependabot proposes updates to the pin once a release is 5 days old.
 
-The release PR is opened with `GITHUB_TOKEN`, so CI does not run on it;
-close and reopen it.
+CI does not run on the release PR (`GITHUB_TOKEN` opens it): close and
+reopen it.
 
-npm publishes through trusted publishing alone: no npm token is stored
-anywhere. The trusted publisher on
-npmjs.com names repository `amritk/vector`, workflow file `release.yml` and
-environment `npm` (limited to `v*` tags in Settings, Environments).
+npm publishes through trusted publishing alone, with no npm token. The
+trusted publisher on npmjs.com names repository `amritk/vector`, workflow file
+`release.yml` and environment `npm` (limited to `v*` tags in Settings, Environments).
 
 ## Commits and PRs
 

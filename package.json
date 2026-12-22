@@ -29,6 +29,7 @@
     "format": "biome check --write .",
     "tested-exports": "node scripts/tested-exports.mjs",
     "dogfood": "node scripts/dogfood.mjs",
+    "mutate-self": "node scripts/mutate-self.mjs",
     "doc-caps": "node scripts/doc-caps.mjs",
     "no-panic": "node scripts/no-panic.mjs",
     "allow-panics": "node scripts/allow-panics.mjs"
