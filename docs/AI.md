@@ -1,13 +1,16 @@
 # Using vector: the rules card
 
-What an agent needs before it runs vector, traps first. It is a digest: where it disagrees with the [guide](guide/index.md)
-or the [command-line reference](reference/command-line.md), they win.
+What an agent needs before it runs vector, traps first. The [guide](guide/index.md)
+and the [command-line reference](reference/command-line.md) win over it.
 
-vector does two things, and no model is involved in either:
+vector does three things, none with a model:
 
 - **`verify` and `diff`** prove a small numeric program (a spec plan plus a
   program, both JSON) with z3, then emit it as TypeScript. The loop is in the
   [`vector` skill](../.claude/skills/vector/SKILL.md).
+- **`prove`** proves claims about existing Nish functions: each exported
+  boolean function in a `.ts` file is one. Any verdict but `PROVEN` exits 1. See
+  [Proving Nish functions](guide/guides/proving-nish.md).
 - **`spec …`** turns a spec or an RFC into a contract, emits a test from the
   contract, runs it, and gates a spec-first PR. The loop is in the
   [`vector-spec` skill](../.claude/skills/vector-spec/SKILL.md).
@@ -17,12 +20,11 @@ vector does two things, and no model is involved in either:
 1. **Read the exit status, never a piped tail.** `vector … | tail` exits
    with `tail`'s status, 0. Run it bare or check `$?`/`PIPESTATUS`.
 2. **Only `PROVEN` passes `verify`.** `REFUTED`, `UNKNOWN`, `INVALID` and
-   `ERROR` all exit 1. Exit 2 is bad usage, an unreadable file or unwritable
-   `--emit` file, or `MISMATCH`: a vector bug, not a
-   refusal. Never present code a run did not prove. See
+   `ERROR` all exit 1. Exit 2 is bad usage, a file error, or `MISMATCH`: a
+   vector bug, not a refusal. Never present code a run did not prove. See
    [Proving a function](guide/guides/proving.md#the-verdicts).
 3. **`diff` exits 2 for `INVALID`, `ERROR` and `MISMATCH`**, not 1.
-   `EQUIVALENT` exits 0; `DIFFERENT` and `UNDECIDED` exit 1. `UNDECIDED` is not equivalent. See
+   `DIFFERENT` and `UNDECIDED` (not equivalent) exit 1. See
    [Exit codes](guide/guides/exit-codes.md#by-command).
 4. **The proof is over exact rationals, and an `Int` is unbounded there.**
    The emitted code runs in float64. A float64 gate samples inputs, each
@@ -30,15 +32,13 @@ vector does two things, and no model is involved in either:
    prefer inequalities to `==` on `Real`.
 5. **An `Int` `+`, `-` or `*` that may leave ±(2^53−1) is an `Int overflow`,
    and the run is `REFUTED`**, even when every postcondition holds over the
-   integers. Write it so no intermediate grows past its operands, such as
-   `low + (high - low)`, or bound them by `requires`. See
+   integers. Write `low + (high - low)`, or bound them by `requires`. See
    [Int arithmetic runs in float64](guide/guides/proving.md#int-arithmetic-runs-in-float64).
 6. **`UNKNOWN` usually means the arithmetic is non-linear.** Multiply
    variables only by literals.
 7. **A trivial `ensures`, one that holds whatever the body does, fails.** So
-   do contradictory `requires`, which make the proof vacuous. Restate the
-   clause as a real constraint on `result`. Remove a contradictory
-   `requires`; add none.
+   do contradictory `requires`: remove them, add none. Restate the
+   clause as a real constraint on `result`.
 8. **A hazard is checked on the path the emitted code takes.** An `ite`
    branch, the right side of a short-circuit `and`, `or` or `implies`, and
    each `requires` after the first lean only on the checks before them.

@@ -1,0 +1,3 @@
+vector: prove: nish refuses tests/fixtures/prove/absent.ts:
+error: cannot open tests/fixtures/prove/absent.ts
+

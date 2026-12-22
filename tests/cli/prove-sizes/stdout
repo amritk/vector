@@ -1,0 +1,8 @@
+PROVEN  base64Length
+PROVEN  deflateLimitIsTheLargest
+PROVEN  compressLimitIsTheLargest
+PROVEN  fixedLimitIsTheLargest
+PROVEN  varintIsShortest
+
+5 of 5 claims proven for every input
+the compiled program answered as vector's model did on 257 inputs (base64EncodedLength, deflateBound, compressBound, fixedDeflateBound, quicVarintSize)

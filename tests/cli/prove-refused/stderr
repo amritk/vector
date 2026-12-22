@@ -1,0 +1,5 @@
+vector: prove: nish refuses tests/fixtures/prove/ill-typed.ts:
+tests/fixtures/prove/ill-typed.ts:3:48: error: Argument 1 of `half`: expected i32, got i64
+  3 | export const mixes = (a: i64): boolean => half(a) === 0
+    |                                                ^
+

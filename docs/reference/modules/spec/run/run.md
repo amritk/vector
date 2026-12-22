@@ -31,6 +31,7 @@ Generated from [src/spec/run/run.ts](https://github.com/amritk/vector/blob/main/
 - [`runTest`](#runtest)
 - [`runNishArgv`](#runnishargv)
 - [`runNishLinkArgv`](#runnishlinkargv)
+- [`runNishDumpArgv`](#runnishdumpargv)
 - [`runTestFile`](#runtestfile)
 - [`runTestCommand`](#runtestcommand)
 - [`runEscape`](#runescape)
@@ -814,6 +815,41 @@ the test
 <scalar-field name="bin" type="string" required>
 
 the binary to link
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+the command
+
+</scalar-field>
+
+### runNishDumpArgv
+
+The command that prints one of the compiler's dumps of a program, `&lt;nish&gt;
+&lt;file&gt; &lt;relax&gt; &lt;dump&gt;`, with RUN_RELAX_PANICS as `&lt;relax&gt;`: `prove` reads
+a function that may panic, and says when it does, so the build is not
+refused for it.
+
+```ts
+function runNishDumpArgv(nishBin: string, file: string, dump: string): string[]
+```
+
+<scalar-field name="nishBin" type="string" required>
+
+the compiler
+
+</scalar-field>
+
+<scalar-field name="file" type="string" required>
+
+the program's entry module
+
+</scalar-field>
+
+<scalar-field name="dump" type="string" required>
+
+the dump's flag, such as `--emit-ast`
 
 </scalar-field>
 

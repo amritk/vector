@@ -799,6 +799,24 @@ export const runNishLinkArgv = (nishBin: string, file: string, bin: string): str
 ]
 
 /**
+ * The command that prints one of the compiler's dumps of a program, `<nish>
+ * <file> <relax> <dump>`, with RUN_RELAX_PANICS as `<relax>`: `prove` reads
+ * a function that may panic, and says when it does, so the build is not
+ * refused for it.
+ *
+ * @param nishBin the compiler
+ * @param file the program's entry module
+ * @param dump the dump's flag, such as `--emit-ast`
+ * @returns the command
+ */
+export const runNishDumpArgv = (nishBin: string, file: string, dump: string): string[] => [
+  nishBin,
+  file,
+  RUN_RELAX_PANICS,
+  dump,
+]
+
+/**
  * Compiles and runs an emitted test already written to `file`, where its
  * relative imports resolve, with `runNishArgv` and a nonce, and judges what
  * it printed. The file is left where it is.

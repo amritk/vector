@@ -1,0 +1,1 @@
+vector prove tests/fixtures/prove/pseudocode-claims.ts --nish .nish/bin/nish

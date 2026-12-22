@@ -6,6 +6,7 @@
 import { Cli, PARSE_HELP, ROOT } from "nish/cli-args"
 import { Suite } from "nish/testing"
 import { DIFF_ID, registerDiff } from "../../src/cli/diff"
+import { PROVE_ID, registerProve } from "../../src/cli/prove"
 import { registerSpecCheck, SPEC_CHECK_ID } from "../../src/cli/spec-check"
 import { registerSpecEmit, SPEC_EMIT_ID } from "../../src/cli/spec-emit"
 import { registerSpecExports, SPEC_EXPORTS_ID } from "../../src/cli/spec-exports"
@@ -31,6 +32,7 @@ export const main = (): i32 => {
   const cli = new Cli("vector", "0.0.0", "test")
   t.ok("registerVerify declares", registerVerify(cli, ROOT).isOk())
   t.ok("registerDiff declares", registerDiff(cli, ROOT).isOk())
+  t.ok("registerProve declares", registerProve(cli, ROOT).isOk())
   const spec = cli.tryGroup(ROOT, "spec", "spec").expect("spec")
   t.ok("registerSpecExtract declares", registerSpecExtract(cli, spec).isOk())
   t.ok("registerSpecCheck declares", registerSpecCheck(cli, spec).isOk())
@@ -45,6 +47,7 @@ export const main = (): i32 => {
 
   registerRoutes(t, cli, ["verify"], VERIFY_ID)
   registerRoutes(t, cli, ["diff"], DIFF_ID)
+  registerRoutes(t, cli, ["prove"], PROVE_ID)
   registerRoutes(t, cli, ["spec", "extract"], SPEC_EXTRACT_ID)
   registerRoutes(t, cli, ["spec", "check"], SPEC_CHECK_ID)
   registerRoutes(t, cli, ["spec", "emit"], SPEC_EMIT_ID)
@@ -57,6 +60,7 @@ export const main = (): i32 => {
   const ids: i32[] = [
     VERIFY_ID,
     DIFF_ID,
+    PROVE_ID,
     SPEC_EXTRACT_ID,
     SPEC_CHECK_ID,
     SPEC_EMIT_ID,
