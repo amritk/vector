@@ -46,6 +46,7 @@ new SpecMutateCommand(
   nishRootFlag: CliFlag,
   nishFlag: CliFlag,
   testFlag: CliFlag,
+  packageFlag: CliFlag,
   jobsFlag: CliFlag,
   maxFlag: CliFlag,
   formatFlag: CliFlag,
@@ -74,6 +75,12 @@ the `--nish <bin>` flag
 <scalar-field name="testFlag" type="CliFlag" required>
 
 the `--test <file>` flag
+
+</scalar-field>
+
+<scalar-field name="packageFlag" type="CliFlag" required>
+
+the repeatable `--package <name>=<dir>` flag
 
 </scalar-field>
 
@@ -155,6 +162,14 @@ The `--nish-root <dir>` flag.
 
 ```ts
 nishRootFlag: CliFlag
+```
+
+#### SpecMutateCommand.packageFlag
+
+The repeatable `--package <name>=<dir>` flag.
+
+```ts
+packageFlag: CliFlag
 ```
 
 #### SpecMutateCommand.testFlag

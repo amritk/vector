@@ -24,6 +24,7 @@ Generated from [src/spec/pr/gitdiff.ts](https://github.com/amritk/vector/blob/ma
 - [`gitdiffTouches`](#gitdifftouches)
 - [`gitdiffChanged`](#gitdiffchanged)
 - [`gitdiffChangedPaths`](#gitdiffchangedpaths)
+- [`gitdiffTreePaths`](#gitdifftreepaths)
 - [`gitdiffCompare`](#gitdiffcompare)
 - [`gitdiffShow`](#gitdiffshow)
 - [`GitdiffExport`](#gitdiffexport)
@@ -350,6 +351,29 @@ the ref the change is against
 <scalar-field name="returns" type="Result&lt;string[], string&gt;">
 
 the paths, or `Err` when git fails or the base is refused
+
+</scalar-field>
+
+### gitdiffTreePaths
+
+The files of the work tree git tracks or would add: the tracked ones and
+the untracked ones it does not ignore, each once. One deleted from the work
+tree is left out. A submodule, or a repository inside this one, is a single
+entry, its directory.
+
+```ts
+function gitdiffTreePaths(top: string): Result<string[], string>
+```
+
+<scalar-field name="top" type="string" required>
+
+the repository's top
+
+</scalar-field>
+
+<scalar-field name="returns" type="Result&lt;string[], string&gt;">
+
+the paths, from the top, or `Err` when git fails
 
 </scalar-field>
 

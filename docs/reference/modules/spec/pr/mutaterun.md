@@ -7,7 +7,10 @@ at once. Each job gets a slot of its own: with no `--nish`, a scratch
 install of the root's seed with the root's std/ laid over it (`run`'s
 scratch); with `--nish`, a copy of the whole root (its .git left behind).
 Either way the slot's compiler builds against its own std/ holding its own
-mutant. A mutant runs in two steps, both
+mutant. A module of your own that a `--package` places is mutated in a copy
+of the repository it lives in instead, with the test in that copy, so its
+relative imports reach the mutant; the slots then share one compiler, since
+nothing of nish is mutated. A mutant runs in two steps, both
 timed: `runNishLinkArgv` builds the test against it, with the no-panic
 rule relaxed (so a panic the mutant reaches kills it at run time rather than
 refusing its build), and a build
@@ -112,7 +115,7 @@ the time limit per step; 0 or less to derive it from the baseline
 
 #### MutateRun.file
 
-The module mutated, from the nish root, such as std/hex.ts.
+The module mutated, from the nish root, such as std/hex.ts; from `top` when that is set.
 
 ```ts
 file: string
@@ -124,6 +127,14 @@ How many mutants run at once.
 
 ```ts
 jobs: i32
+```
+
+#### MutateRun.needs
+
+The files, from `top`, the test needs in each slot's copy of the repository.
+
+```ts
+needs: string[]
 ```
 
 #### MutateRun.nish
@@ -142,6 +153,14 @@ The nish root: an install, or a checkout (with build/seed, or the compiler `nish
 nishRoot: string
 ```
 
+#### MutateRun.packages
+
+Where the modules of your own project live.
+
+```ts
+packages: EmitPackages
+```
+
 #### MutateRun.program
 
 The emitted test's source, written beside the scratch copies when `test` is ""; null until emitted.
@@ -158,12 +177,28 @@ The test program, an absolute path; "" to emit it from the contract, as `spec em
 test: string
 ```
 
+#### MutateRun.testIn
+
+The test, from `top`, when that is set: each slot runs its own copy's.
+
+```ts
+testIn: string
+```
+
 #### MutateRun.timeoutMs
 
 The most milliseconds a build or run may take; 0 or less for three times the baseline's, at least MUTATERUN_MIN_TIMEOUT_MS.
 
 ```ts
 timeoutMs: i32
+```
+
+#### MutateRun.top
+
+The repository holding the module, resolved, when a package places it; "" for a nish module.
+
+```ts
+top: string
 ```
 
 ### mutateRunAll
@@ -210,7 +245,8 @@ the mutants to run, at least one
 
 Mutates the lines a change added to a contract's target module inside
 the declarations its functions reach (scopeReach), in the nish checkout at
-`run.nishRoot`, and runs the test against each mutant.
+`run.nishRoot` or in the repository `run.packages` places it in, and runs
+the test against each mutant.
 
 ```ts
 function mutateCheck(
@@ -235,7 +271,8 @@ the ref the change is against
 
 <scalar-field name="run" type="MutateRun" required>
 
-where and how to run the test: its `file` is filled in from the contract
+where and how to run the test: its `file`, and `top` when a
+  package places the module, are filled in from the contract
 
 </scalar-field>
 
@@ -248,7 +285,7 @@ the most mutants to run; 0 or less runs all
 <scalar-field name="returns" type="Result&lt;PrReport, string&gt;">
 
 the report, or `Err` when the contract cannot be read, its target
-  is outside nish, the root has no seed (and no `--nish`) or no compiler built, the
+  is outside nish and no package places it, the root has no seed (and no `--nish`) or no compiler built, the
   module cannot be lexed, git fails or the runner cannot work
 
 </scalar-field>

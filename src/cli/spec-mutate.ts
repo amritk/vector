@@ -8,6 +8,7 @@
 
 import { Cli, CliArgument, CliFlag, ParseResult } from "nish/cli-args"
 import { report, usageError } from "../core/diag"
+import { emitParsePackages } from "../spec/emit/packages"
 import { prCliBase, prCliFinish, prCliFormat } from "../spec/pr/cli"
 import { MutateRun, mutateCheck } from "../spec/pr/mutaterun"
 
@@ -24,6 +25,8 @@ export class SpecMutateCommand {
   nishFlag: CliFlag
   /** The `--test <file>` flag. */
   testFlag: CliFlag
+  /** The repeatable `--package <name>=<dir>` flag. */
+  packageFlag: CliFlag
   /** The `--jobs <n>` flag. */
   jobsFlag: CliFlag
   /** The `--max <n>` flag. */
@@ -40,6 +43,7 @@ export class SpecMutateCommand {
    * @param nishRootFlag the `--nish-root <dir>` flag
    * @param nishFlag the `--nish <bin>` flag
    * @param testFlag the `--test <file>` flag
+   * @param packageFlag the repeatable `--package <name>=<dir>` flag
    * @param jobsFlag the `--jobs <n>` flag
    * @param maxFlag the `--max <n>` flag
    * @param formatFlag the `--format <f>` flag
@@ -50,6 +54,7 @@ export class SpecMutateCommand {
     nishRootFlag: CliFlag,
     nishFlag: CliFlag,
     testFlag: CliFlag,
+    packageFlag: CliFlag,
     jobsFlag: CliFlag,
     maxFlag: CliFlag,
     formatFlag: CliFlag,
@@ -59,6 +64,7 @@ export class SpecMutateCommand {
     this.nishRootFlag = nishRootFlag
     this.nishFlag = nishFlag
     this.testFlag = testFlag
+    this.packageFlag = packageFlag
     this.jobsFlag = jobsFlag
     this.maxFlag = maxFlag
     this.formatFlag = formatFlag
@@ -86,7 +92,9 @@ export class SpecMutateCommand {
     const root = r.readValue(this.nishRootFlag)
     if (root === null) {
       return report(
-        usageError("spec mutate: --nish-root <dir> is required: the nish install or checkout holding the module"),
+        usageError(
+          "spec mutate: --nish-root <dir> is required: the nish install or checkout that holds a nish/ module and builds the mutants",
+        ),
       )
     }
     const given = r.readValue(this.testFlag)
@@ -106,7 +114,12 @@ export class SpecMutateCommand {
     if (nish !== null && nish.length === 0) {
       return report(usageError("spec mutate: --nish takes a file; leave the flag out to build with the root's seed"))
     }
+    const packages = emitParsePackages(r.readValues(this.packageFlag), "nish")
+    if (packages.isErr()) {
+      return report(usageError(`spec mutate: ${packages.error}`))
+    }
     const run = new MutateRun(root, "", nish ?? "", test, jobs, 0)
+    run.packages = packages.value
     const contract = r.readPositional(this.contractJsonArg) ?? ""
     return prCliFinish("spec mutate", mutateCheck(contract, base.value, run, max), format.value)
   }
@@ -150,7 +163,7 @@ export const registerSpecMutate = (cli: Cli, parent: i32): Result<SpecMutateComm
     .orReturn()
   const baseFlag = cli.tryFlag(handle, "--base <ref>", "the commit the change is against").orReturn()
   const nishRootFlag = cli
-    .tryFlag(handle, "--nish-root <dir>", "a nish install, or a checkout: holds the module and builds the mutants")
+    .tryFlag(handle, "--nish-root <dir>", "a nish install, or a checkout: holds a nish/ module and builds the mutants")
     .orReturn()
   const nishFlag = cli
     .tryFlag(
@@ -166,6 +179,14 @@ export const registerSpecMutate = (cli: Cli, parent: i32): Result<SpecMutateComm
       "the test program to run against each mutant (default: the contract's test, emitted as spec emit does)",
     )
     .orReturn()
+  const packageFlag = cli
+    .tryFlag(
+      handle,
+      "--package <pkg>",
+      "a package of your own, <name>=<dir>: modules <name>/<path> are <dir>/<path>.ts, mutated in a copy of their repository (repeatable)",
+    )
+    .orReturn()
+  cli.tryRepeatable(packageFlag.handle).orReturn()
   const jobsFlag = cli.tryFlag(handle, "--jobs <n>", "mutants run at once (default 1)").orReturn()
   const maxFlag = cli
     .tryFlag(handle, "--max <n>", "at most this many mutants, spread over the changed lines")
@@ -173,6 +194,16 @@ export const registerSpecMutate = (cli: Cli, parent: i32): Result<SpecMutateComm
   const formatFlag = cli.tryFlag(handle, "--format <f>", "text (default), markdown (a PR comment) or json").orReturn()
   const contractJsonArg = cli.tryArgument(handle, "<contract.json>", "the contract").orReturn()
   return Ok(
-    new SpecMutateCommand(baseFlag, nishRootFlag, nishFlag, testFlag, jobsFlag, maxFlag, formatFlag, contractJsonArg),
+    new SpecMutateCommand(
+      baseFlag,
+      nishRootFlag,
+      nishFlag,
+      testFlag,
+      packageFlag,
+      jobsFlag,
+      maxFlag,
+      formatFlag,
+      contractJsonArg,
+    ),
   )
 }

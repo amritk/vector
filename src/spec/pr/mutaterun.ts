@@ -4,7 +4,10 @@
  * install of the root's seed with the root's std/ laid over it (`run`'s
  * scratch); with `--nish`, a copy of the whole root (its .git left behind).
  * Either way the slot's compiler builds against its own std/ holding its own
- * mutant. A mutant runs in two steps, both
+ * mutant. A module of your own that a `--package` places is mutated in a copy
+ * of the repository it lives in instead, with the test in that copy, so its
+ * relative imports reach the mutant; the slots then share one compiler, since
+ * nothing of nish is mutated. A mutant runs in two steps, both
  * timed: `runNishLinkArgv` builds the test against it, with the no-panic
  * rule relaxed (so a panic the mutant reaches kills it at run time rather than
  * refusing its build), and a build
@@ -19,15 +22,26 @@
 
 import { splitLines, trim } from "nish/text"
 import { diagErrorText, diagWrapError, EXIT_USAGE } from "../../core/diag"
-import { closeQuietly, joinPath, makeTempDir, mkdirAll, readTextOrNull, unlinkQuietly } from "../../core/fs"
+import {
+  closeQuietly,
+  dirname,
+  joinPath,
+  makeTempDir,
+  mkdirAll,
+  readTextOrNull,
+  realpathOrNull,
+  unlinkQuietly,
+} from "../../core/fs"
+import { hexRandom } from "../../core/hex"
 import { runProcess } from "../../core/process"
 import { contractLoadFile } from "../contract/contract"
 import { shapeNishModuleFile } from "../contract/shape"
+import { Contract } from "../contract/types"
 import { emitContractFile } from "../emit/file"
-import { EmitPackages } from "../emit/packages"
+import { EmitPackages, emitContractModules, emitModuleFile } from "../emit/packages"
 import { EmitTarget } from "../emit/target"
 import { runMakeScratchIn, runNishLinkArgv, runSeedOf, runWriteInside } from "../run/run"
-import { gitdiffChanged, gitdiffPrefix } from "./gitdiff"
+import { gitdiffChanged, gitdiffPrefix, gitdiffTop, gitdiffTreePaths } from "./gitdiff"
 import {
   MUTATE_BUILD_TIMED_OUT,
   MUTATE_KILLED,
@@ -52,7 +66,7 @@ export const MUTATERUN_MIN_TIMEOUT_MS: i32 = 10000
 export class MutateRun {
   /** The nish root: an install, or a checkout (with build/seed, or the compiler `nish` names). */
   nishRoot: string
-  /** The module mutated, from the nish root, such as std/hex.ts. */
+  /** The module mutated, from the nish root, such as std/hex.ts; from `top` when that is set. */
   file: string
   /** The compiler, from the nish root, such as build/nish, to copy the checkout; "" to build with the root's seed (runSeedOf) with its std/ laid over it. */
   nish: string
@@ -64,6 +78,14 @@ export class MutateRun {
   jobs: i32
   /** The most milliseconds a build or run may take; 0 or less for three times the baseline's, at least MUTATERUN_MIN_TIMEOUT_MS. */
   timeoutMs: i32
+  /** Where the modules of your own project live. */
+  packages: EmitPackages = new EmitPackages()
+  /** The repository holding the module, resolved, when a package places it; "" for a nish module. */
+  top: string = ""
+  /** The test, from `top`, when that is set: each slot runs its own copy's. */
+  testIn: string = ""
+  /** The files, from `top`, the test needs in each slot's copy of the repository. */
+  needs: string[] = []
 
   /**
    * Makes the settings for a run.
@@ -133,14 +155,31 @@ const mutaterunLogged = (log: string, argv: string[]): string[] => {
   return out
 }
 
-/** The compiler in a slot, from its directory: the scratch install's own, or the checkout's. */
-const mutaterunCompiler = (run: MutateRun): string => (run.nish === "" ? "libexec/nish" : run.nish)
+/**
+ * The compiler a slot builds with: the scratch install's own, or the
+ * checkout's copy. When the module is in a repository of your own nothing of
+ * nish is mutated, so every slot shares the scratch install beside them, or
+ * uses the checkout's compiler where it stands.
+ */
+const mutaterunCompiler = (run: MutateRun, dir: string): string => {
+  if (run.top === "") {
+    return joinPath(dir, run.nish === "" ? "libexec/nish" : run.nish)
+  }
+  return run.nish === "" ? joinPath(dirname(dir), "nish/libexec/nish") : joinPath(run.nishRoot, run.nish)
+}
+
+/** Where a slot holds the module's tree: the slot itself, or its copy of the module's repository. */
+const mutaterunTree = (run: MutateRun, dir: string): string => (run.top === "" ? dir : joinPath(dir, "tree"))
+
+/** The test a slot builds: the one given or emitted for all, or the copy's own. */
+const mutaterunTest = (run: MutateRun, dir: string): string =>
+  run.top === "" ? run.test : joinPath(mutaterunTree(run, dir), run.testIn)
 
 /** The build's argv in a slot. */
 const mutaterunBuildArgv = (run: MutateRun, dir: string): string[] =>
   mutaterunLogged(
     joinPath(dir, "mutant.log"),
-    runNishLinkArgv(joinPath(dir, mutaterunCompiler(run)), run.test, joinPath(dir, "mutant.bin")),
+    runNishLinkArgv(mutaterunCompiler(run, dir), mutaterunTest(run, dir), joinPath(dir, "mutant.bin")),
   )
 
 /** The test binary's argv in a slot. */
@@ -162,6 +201,90 @@ const mutaterunCopy = (root: string, dest: string): Result<boolean, string> => {
 }
 
 /**
+ * Makes what the slots share when the module is in a repository of your own,
+ * in `scratch`: with no `--nish`, the scratch install that builds; and an
+ * archive of the repository's files as they are now, but the ones git ignores.
+ */
+const mutaterunShared = (run: MutateRun, scratch: string): Result<boolean, string> => {
+  if (run.nish === "") {
+    const nish = joinPath(scratch, "nish")
+    mkdirAll(nish, 0o700).orReturn()
+    runMakeScratchIn(run.nishRoot, nish, [], []).orReturn()
+  }
+  const list = joinPath(scratch, "files")
+  const paths: string[] = []
+  for (const p of gitdiffTreePaths(run.top).orReturn()) {
+    paths.push(`./${p}${String.fromCharCode(0)}`)
+  }
+  const n = createFileSync(list, paths.join(""), 0o600)
+  if (n.isErr()) {
+    return Err(`cannot write ${list} (errno ${n.error})`)
+  }
+  return mutaterunTar(
+    ["tar", "-C", run.top, "--exclude=.git", "-cf", joinPath(scratch, "tree.tar"), "--null", "-T", list],
+    `cannot copy ${run.top}`,
+  )
+}
+
+/** Runs `argv`, a step of copying a repository: `Err` starting with `what` when it fails. */
+const mutaterunTar = (argv: string[], what: string): Result<boolean, string> => {
+  const r = runProcess(argv, "", MUTATERUN_COPY_MS).orReturn()
+  if (r.status !== 0) {
+    return Err(`${what}: ${r.timedOut ? `it ran past ${MUTATERUN_COPY_MS} ms` : trim(r.stderr)}`)
+  }
+  return Ok(true)
+}
+
+/**
+ * Links each node_modules above the module that git ignores, and so the copy
+ * lacks, into the copy `tree`: nish resolves a bare import through them.
+ */
+const mutaterunLinkPackages = (run: MutateRun, tree: string): Result<boolean, string> => {
+  const file = run.file
+  for (let at = 0; at < file.length; at++) {
+    if (at > 0 && file.charCodeAt(at) !== 0x2f) {
+      continue
+    }
+    const rel = joinPath(file.substring(0, at), "node_modules")
+    const from = joinPath(run.top, rel)
+    const to = joinPath(tree, rel)
+    if (isDirectorySync(from) && lstatOwnerModeSync(to).isErr()) {
+      mutaterunTar(["ln", "-s", "--", from, to], `cannot link ${from}`).orReturn()
+    }
+  }
+  return Ok(true)
+}
+
+/**
+ * Makes a slot in `dest` for a module in a repository of your own: a copy of
+ * the repository (mutaterunShared's archive), the module written in it afresh
+ * as `text`, and the emitted test beside it when there is one. Nothing is
+ * written through a symlinked directory (runWriteInside), and a file the test
+ * needs that the copy lacks, one git ignores, is refused.
+ */
+const mutaterunTreeIn = (run: MutateRun, dest: string, text: string): Result<boolean, string> => {
+  const tree = mutaterunTree(run, dest)
+  mkdirAll(tree, 0o700).orReturn()
+  mutaterunTar(["tar", "-C", tree, "-xf", joinPath(dirname(dest), "tree.tar")], `cannot copy ${run.top}`).orReturn()
+  runWriteInside(tree, [run.file], [text], `the copy of ${run.top}`, "the module").orReturn()
+  for (const p of run.needs) {
+    if (realpathSync(joinPath(tree, p)).isErr()) {
+      return Err(`${run.top} is copied without ${p}, which the test needs: git ignores it`)
+    }
+  }
+  mutaterunLinkPackages(run, tree).orReturn()
+  const program = run.program
+  if (program !== null) {
+    const test = mutaterunTest(run, dest)
+    const n = createFileSync(test, program, 0o644)
+    if (n.isErr()) {
+      return Err(`cannot write the emitted test ${test} (errno ${n.error})`)
+    }
+  }
+  return Ok(true)
+}
+
+/**
  * Makes a slot in `dest`: with no `--nish`, a scratch install, the root's
  * seed with its std/ laid over it and the module written in it as `text`
  * (runMakeScratchIn); with one, a copy of the checkout, its symlinks kept,
@@ -170,6 +293,9 @@ const mutaterunCopy = (root: string, dest: string): Result<boolean, string> => {
  * mutant would be written through it, into the checkout or past it.
  */
 const mutaterunSlotIn = (run: MutateRun, dest: string, text: string): Result<boolean, string> => {
+  if (run.top !== "") {
+    return mutaterunTreeIn(run, dest, text)
+  }
   if (run.nish !== "") {
     mutaterunCopy(run.nishRoot, dest).orReturn()
     return runWriteInside(dest, [run.file], [text], `the copy of ${run.nishRoot}`, "the module")
@@ -272,7 +398,7 @@ const MUTATERUN_CANARY: string = "\n)vector mutate canary(\n"
  * failure. The module is restored after.
  */
 const mutaterunCanary = (run: MutateRun, dir: string, text: string, limitMs: i32): Result<boolean, string> => {
-  const module = joinPath(dir, run.file)
+  const module = joinPath(mutaterunTree(run, dir), run.file)
   mutaterunWrite(module, `${text}${MUTATERUN_CANARY}`)
   unlinkQuietly(joinPath(dir, "mutant.bin"))
   const build = runProcess(mutaterunBuildArgv(run, dir), "", limitMs)
@@ -280,6 +406,11 @@ const mutaterunCanary = (run: MutateRun, dir: string, text: string, limitMs: i32
   const b = build.orReturn()
   if (b.timedOut) {
     return Err(`the canary build (the module made unparseable) ran past ${limitMs} ms: ${mutaterunLogTail(dir)}`)
+  }
+  if (b.status === 0 && run.top !== "") {
+    return Err(
+      `the test builds even with ${run.file} made unparseable in the copy of ${run.top}, so it does not import that copy's module`,
+    )
   }
   if (b.status === 0 && run.nish === "") {
     return Err(
@@ -472,13 +603,15 @@ const mutaterunTally = (line: string): boolean => {
 /**
  * Whether a diagnostic's path names the mutated module or the test: the
  * module as the compiler prints it, from the root (`std/m.ts`) or under the
- * copy `dir`, and the test as given; both without leading `./`, compared
- * exactly.
+ * copy, and the test as given; both without leading `./`, compared
+ * exactly. A module in a repository of your own is named only under the copy:
+ * `src/m.ts` would be the original, from the current directory.
  */
 const mutaterunOwnPath = (run: MutateRun, dir: string, path: string): boolean => {
   const p = mutaterunUndot(path)
   const file = mutaterunUndot(run.file)
-  return p === file || p === `${dir}/${file}` || p === mutaterunUndot(run.test)
+  const own = mutaterunUndot(joinPath(mutaterunTree(run, dir), file))
+  return (run.top === "" && p === file) || p === own || p === mutaterunUndot(mutaterunTest(run, dir))
 }
 
 /**
@@ -560,7 +693,7 @@ const mutaterunLoop = (
   while (failure.length === 0 && (next < mutants.length || busy > 0)) {
     for (const slot of slots) {
       if (slot.pid === 0 && next < mutants.length && failure.length === 0) {
-        mutaterunWrite(joinPath(slot.dir, run.file), mutateApply(text, mutants[next]))
+        mutaterunWrite(joinPath(mutaterunTree(run, slot.dir), run.file), mutateApply(text, mutants[next]))
         slot.mutant = toI32(next)
         next++
         const started = mutaterunStart(slot, mutaterunBuildArgv(run, slot.dir), true, limitMs)
@@ -637,6 +770,9 @@ const mutaterunIn = (
   mutants: MutateMutant[],
 ): Result<string | null, string> => {
   const slots: MutaterunSlot[] = []
+  if (run.top !== "") {
+    mutaterunShared(run, scratch).orReturn()
+  }
   const n = run.jobs < mutants.length ? run.jobs : toI32(mutants.length)
   for (let i = 0; i < n; i++) {
     const dir = joinPath(scratch, `slot${i}`)
@@ -694,7 +830,11 @@ export const mutateRunAll = (run: MutateRun, text: string, mutants: MutateMutant
     return Ok(passed)
   }
   const scratch = makeTempDir("vector-mutate-").orReturn()
-  const result = mutaterunWithTest(run, scratch, text, mutants)
+  return mutaterunCleared(scratch, mutaterunWithTest(run, scratch, text, mutants))
+}
+
+/** The answer of a run in `scratch`, which is removed, whatever the run did. */
+const mutaterunCleared = (scratch: string, result: Result<string | null, string>): Result<string | null, string> => {
   const removed = diagWrapError(
     runProcess(["rm", "-rf", "--", scratch], "", MUTATERUN_COPY_MS),
     `cannot remove ${scratch}: `,
@@ -708,7 +848,8 @@ export const mutateRunAll = (run: MutateRun, text: string, mutants: MutateMutant
 
 /**
  * Runs the mutants in `scratch`, first writing the emitted test there when
- * the run has a program but no test file.
+ * the run has a program but no test file. A module in a repository of your own
+ * has it written in each slot's copy instead (mutaterunTreeIn).
  */
 const mutaterunWithTest = (
   run: MutateRun,
@@ -717,7 +858,7 @@ const mutaterunWithTest = (
   mutants: MutateMutant[],
 ): Result<string | null, string> => {
   const program = run.program
-  if (run.test === "" && program !== null) {
+  if (run.top === "" && run.test === "" && program !== null) {
     const test = joinPath(scratch, "spec_test.ts")
     const n = createFileSync(test, program, 0o644)
     if (n.isErr()) {
@@ -748,13 +889,18 @@ const mutaterunSlowNotes = (contractPath: string, r: PrReport): void => {
 }
 
 /**
- * The contract's test as `spec emit` writes it, for a run given no `--test`:
+ * The contract's test as `spec emit` writes it in `fromDir`, for a run given no `--test`:
  * `Ok(null)` with the refusals added to `r` when the contract is refused,
  * `Err` when it cannot be read or a tool its check needs (z3) failed, which
  * the command exits 2 on.
  */
-const mutaterunEmit = (contractPath: string, r: PrReport): Result<string | null, string> => {
-  const emitted = emitContractFile(contractPath, null, new EmitPackages(), ".", new EmitTarget("nish", "standalone"))
+const mutaterunEmit = (
+  contractPath: string,
+  packages: EmitPackages,
+  fromDir: string,
+  r: PrReport,
+): Result<string | null, string> => {
+  const emitted = emitContractFile(contractPath, null, packages, fromDir, new EmitTarget("nish", "standalone"))
   if (emitted.isOk()) {
     mutaterunSlowNotes(contractPath, r)
     return Ok(emitted.value.program)
@@ -767,6 +913,110 @@ const mutaterunEmit = (contractPath: string, r: PrReport): Result<string | null,
     r.problems.push(`the contract's test cannot be emitted: ${d.message}`)
   }
   return Ok(none)
+}
+
+/**
+ * Runs the mutants in `scratch`, emitting the contract's test first for a run
+ * given no `--test`. When the contract is refused no mutant runs, the reasons
+ * are in `r` and the run has no program. `unrunnable` is why the compiler
+ * cannot run, or "": a refused contract is told first.
+ */
+const mutaterunEmitted = (
+  contractPath: string,
+  run: MutateRun,
+  scratch: string,
+  text: string,
+  mutants: MutateMutant[],
+  unrunnable: string,
+  r: PrReport,
+): Result<string | null, string> => {
+  if (run.test === "") {
+    // The test's imports of your own modules are relative to where it is
+    // written: the scratch directory, or the top of the repository's copy,
+    // where they are what they would be at the top of the repository.
+    const from = run.top === "" ? scratch : run.top
+    const program = mutaterunEmit(contractPath, run.packages, from, r).orReturn()
+    if (program === null) {
+      return Ok(program)
+    }
+    run.program = program
+  }
+  if (unrunnable !== "") {
+    return Err(unrunnable)
+  }
+  return mutaterunWithTest(run, scratch, text, mutants)
+}
+
+/**
+ * Finds the contract's target module: a nish/ one under the nish root, or one
+ * a `--package` places, whose repository the run then copies. Sets the run's
+ * `file`, and `top` for the second.
+ */
+const mutaterunPlace = (contractPath: string, module: string, run: MutateRun): Result<boolean, string> => {
+  const file = shapeNishModuleFile(module)
+  if (file !== null) {
+    run.file = file
+    return Ok(true)
+  }
+  const placed = emitModuleFile(run.packages, module, ".ts")
+  if (placed === null) {
+    return Err(
+      `${contractPath}: target.module ${module} is not a nish module (nish/<path>), and no --package <name>=<dir> says where it lives`,
+    )
+  }
+  const real = realpathOrNull(placed)
+  if (real === null) {
+    return Err(`${module}: --package places it at ${placed}, which does not exist`)
+  }
+  const top = gitdiffTop(dirname(real)).orReturn()
+  const rel = mutaterunInside(top, real)
+  if (rel === null) {
+    return Err(`${real} is not inside its repository ${top}`)
+  }
+  run.top = top
+  run.file = rel
+  return Ok(true)
+}
+
+/** The path of the resolved `file` from the directory `top`, or null when it is not inside. */
+const mutaterunInside = (top: string, file: string): string | null => {
+  const under = top.endsWith("/") ? top : `${top}/`
+  return file.startsWith(under) ? file.substring(under.length, file.length) : null
+}
+
+/**
+ * Finds what the test needs in each copy of the module's repository: the
+ * `--test` file, or, for the emitted test, the contract's modules that a
+ * package places. One outside the repository is refused, since the copy would
+ * not have it where the test looks.
+ */
+const mutaterunNeeds = (c: Contract, run: MutateRun): Result<boolean, string> => {
+  if (run.test !== "") {
+    const given = mutaterunInside(run.top, realpathOrNull(run.test) ?? "")
+    if (given === null) {
+      return Err(
+        `the test ${run.test} is outside ${run.top}, the repository each mutant is built in a copy of: it would not import the copy`,
+      )
+    }
+    run.testIn = given
+    run.needs.push(given)
+    return Ok(true)
+  }
+  run.testIn = `vector-mutate-${hexRandom(8)}_test.ts`
+  for (const m of emitContractModules(c)) {
+    const placed = emitModuleFile(run.packages, m, ".ts")
+    const real = realpathOrNull(placed ?? "")
+    if (real === null) {
+      // Emitting the test says why.
+      continue
+    }
+    const rel = mutaterunInside(run.top, real)
+    if (rel === null) {
+      return Err(`${m}: ${real} is outside ${run.top}, the repository each mutant is built in a copy of`)
+    }
+    run.needs.push(rel)
+  }
+  return Ok(true)
 }
 
 /**
@@ -797,14 +1047,16 @@ const mutaterunUnbuilt = (root: string): Result<boolean, string> => {
 /**
  * Mutates the lines a change added to a contract's target module inside
  * the declarations its functions reach (scopeReach), in the nish checkout at
- * `run.nishRoot`, and runs the test against each mutant.
+ * `run.nishRoot` or in the repository `run.packages` places it in, and runs
+ * the test against each mutant.
  *
  * @param contractPath the contract file
  * @param base the ref the change is against
- * @param run where and how to run the test: its `file` is filled in from the contract
+ * @param run where and how to run the test: its `file`, and `top` when a
+ *   package places the module, are filled in from the contract
  * @param max the most mutants to run; 0 or less runs all
  * @returns the report, or `Err` when the contract cannot be read, its target
- *   is outside nish, the root has no seed (and no `--nish`) or no compiler built, the
+ *   is outside nish and no package places it, the root has no seed (and no `--nish`) or no compiler built, the
  *   module cannot be lexed, git fails or the runner cannot work
  */
 export const mutateCheck = (contractPath: string, base: string, run: MutateRun, max: i32): Result<PrReport, string> => {
@@ -813,15 +1065,14 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
     return Err(`${contractPath}: not a contract: ${loaded.error.join("; ")}`)
   }
   const c = loaded.value
-  const file = shapeNishModuleFile(c.target.module)
-  if (file === null) {
-    return Err(`${contractPath}: target.module ${c.target.module} is not a nish module (nish/<path>)`)
-  }
-  run.file = file
+  mutaterunPlace(contractPath, c.target.module, run).orReturn()
+  const file = run.file
+  const own = run.top !== ""
+  const root = own ? run.top : run.nishRoot
   const r = new PrReport("mutate", `spec mutate ${file} against ${base}`)
-  const text = readTextOrNull(`${run.nishRoot}/${file}`)
+  const text = readTextOrNull(`${root}/${file}`)
   if (text === null) {
-    return Err(`${run.nishRoot}/${file} cannot be read: is ${run.nishRoot} the nish checkout?`)
+    return Err(`${root}/${file} cannot be read${own ? "" : `: is ${root} the nish checkout?`}`)
   }
   let compiler = ""
   let runnable = true
@@ -845,8 +1096,8 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
       `the compiler ${compiler} ${what}: ${run.nishRoot} is a nish checkout with no build/nish. Build one there with \`bash scripts/fetch-seed.sh && npm run build\`, or \`NISH_BOOTSTRAP=<an installed nish> npm run build\`, then give --nish build/nish`,
     )
   }
-  const prefix = gitdiffPrefix(run.nishRoot).orReturn()
-  const changed = gitdiffChanged(run.nishRoot, base, [`${prefix}${file}`]).orReturn()
+  const prefix = gitdiffPrefix(root).orReturn()
+  const changed = gitdiffChanged(root, base, [`${prefix}${file}`]).orReturn()
   let all: MutateMutant[] = []
   let outside = ""
   let reached = false
@@ -863,11 +1114,7 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
         roots.push(f.name)
       }
     }
-    const sites = diagWrapError(
-      mutateSites(text, firstChanged, roots),
-      `${run.nishRoot}/${file} cannot be mutated: `,
-      "",
-    )
+    const sites = diagWrapError(mutateSites(text, firstChanged, roots), `${root}/${file} cannot be mutated: `, "")
     if (sites.isErr()) {
       return Err(sites.error)
     }
@@ -884,23 +1131,31 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
   const mutants = mutatePick(all, max)
   const dropped = toI32(all.length) - toI32(mutants.length)
   const allow = c.allowSurvivors ?? []
+  for (const a of allow) {
+    // The contract's own check holds a nish/ target's to its file; a package's is only known here.
+    if (a.file !== file) {
+      r.problems.push(`allowSurvivors names ${a.file}, and the module mutated is ${file}`)
+    }
+  }
   if (mutants.length === 0) {
     mutateJudge(r, file, mutants, allow, null, dropped, outside, reached)
     return Ok(r)
   }
-  if (run.test === "") {
-    const program = mutaterunEmit(contractPath, r).orReturn()
-    if (program === null) {
-      return Ok(r)
-    }
-    run.program = program
-  } else if (realpathSync(run.test).isErr()) {
+  if (run.test !== "" && realpathOrNull(run.test) === null) {
     return Err(`the test ${run.test} cannot be read`)
   }
-  if (!runnable) {
-    return Err(`the compiler ${compiler} is not an executable file`)
+  if (own) {
+    mutaterunNeeds(c, run).orReturn()
   }
-  const baseline = mutateRunAll(run, text, mutants).orReturn()
+  const unrunnable = runnable ? "" : `the compiler ${compiler} is not an executable file`
+  const scratch = makeTempDir("vector-mutate-").orReturn()
+  const baseline = mutaterunCleared(
+    scratch,
+    mutaterunEmitted(contractPath, run, scratch, text, mutants, unrunnable, r),
+  ).orReturn()
+  if (run.test === "" && run.program === null) {
+    return Ok(r)
+  }
   mutateJudge(r, file, mutants, allow, baseline, dropped, outside, reached)
   return Ok(r)
 }

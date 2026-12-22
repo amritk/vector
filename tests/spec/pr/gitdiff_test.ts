@@ -16,6 +16,7 @@ import {
   gitdiffShow,
   gitdiffTop,
   gitdiffTouches,
+  gitdiffTreePaths,
 } from "../../../src/spec/pr/gitdiff"
 import { prTestCommit, prTestGit, prTestRemove, prTestRepo, prTestWrite } from "./repo"
 
@@ -102,6 +103,27 @@ const gitdiffTestRepo = (t: Suite): Result<boolean, string> => {
     "a.ts,dir name/new.ts,gone.ts,loose.ts",
   )
   t.ok("a refused base is an error", gitdiffChangedPaths(dir, "-x").isErr())
+  const link = runProcess(["ln", "-s", "--", "nowhere", `${dir}/dangling`], "", 10000).orReturn()
+  t.ok("a dangling link is made", link.status === 0)
+  prTestWrite(dir, ".gitignore", "*.out\n").orReturn()
+  prTestWrite(dir, "ignored.out", "x\n").orReturn()
+  prTestWrite(dir, "kept.out", "x\n").orReturn()
+  prTestGit(dir, ["add", "-f", "kept.out"]).orReturn()
+  prTestGit(dir, ["rm", "-q", "--cached", "a.ts"]).orReturn()
+  prTestWrite(dir, "staged.ts", "x\n").orReturn()
+  prTestGit(dir, ["add", "staged.ts"]).orReturn()
+  prTestRemove(`${dir}/staged.ts`)
+  const tree = gitdiffTreePaths(dir)
+  t.eqStr(
+    "the files in the directory now: untracked too, but neither ignored nor deleted",
+    tree.isOk() ? tree.value.sort(gitdiffCompare).join(",") : tree.error,
+    ".gitignore,a.ts,dangling,dir name/new.ts,kept.out,loose.ts",
+  )
+  t.ok("a directory in no repository has none", gitdiffTreePaths("/").isErr())
+  prTestGit(dir, ["reset", "-q"]).orReturn()
+  for (const p of [".gitignore", "dangling", "ignored.out", "kept.out"]) {
+    prTestRemove(`${dir}/${p}`)
+  }
   const only = gitdiffChanged(dir, "main", ["a.ts"])
   t.ok("paths narrow it", only.isOk() && only.value.length === 1)
   const glob = gitdiffChanged(dir, "main", ["*.ts"])
@@ -119,7 +141,26 @@ const gitdiffTestRepo = (t: Suite): Result<boolean, string> => {
   const below = gitdiffPrefix(`${dir}/dir name`)
   t.eqStr("a directory's prefix ends in a slash", below.isOk() ? below.value : "<err>", "dir name/")
   prTestRemove(dir)
+  gitdiffTestUnmerged(t).orReturn()
   return gitdiffTestForeign(t)
+}
+
+/** git lists an unmerged path once per stage: gitdiffTreePaths gives it once. */
+const gitdiffTestUnmerged = (t: Suite): Result<boolean, string> => {
+  const dir = prTestRepo("vector-gitdiff-unmerged-").orReturn()
+  prTestWrite(dir, "a.ts", "one\n").orReturn()
+  prTestCommit(dir, "base").orReturn()
+  prTestGit(dir, ["checkout", "-q", "-b", "work"]).orReturn()
+  prTestWrite(dir, "a.ts", "two\n").orReturn()
+  prTestCommit(dir, "work").orReturn()
+  prTestGit(dir, ["checkout", "-q", "main"]).orReturn()
+  prTestWrite(dir, "a.ts", "three\n").orReturn()
+  prTestCommit(dir, "main").orReturn()
+  t.ok("the merge conflicts", prTestGit(dir, ["merge", "-q", "work"]).isErr())
+  const tree = gitdiffTreePaths(dir)
+  t.eqStr("an unmerged path is listed once", tree.isOk() ? tree.value.join(",") : tree.error, "a.ts")
+  prTestRemove(dir)
+  return Ok(true)
 }
 
 /**
