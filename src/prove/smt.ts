@@ -735,26 +735,36 @@ const proveLocal = (c: ProveCtx, f: ProveFrame, s: ProveScope, decl: ProveNode):
   return Ok(true)
 }
 
-/** `x = e`, `x += e`, `x++` and their kind, as a statement. */
+/** What a local worth `old` holds after `x = e`, `x += e`, `x++` or their kind. */
+const proveAssigned = (
+  c: ProveCtx,
+  f: ProveFrame,
+  s: ProveScope,
+  node: ProveNode,
+  old: ProveVal,
+): Result<ProveVal, string> => {
+  if (node.kind.startsWith("UNARY") && (node.text === "++" || node.text === "--")) {
+    const one = new ProveVal(old.type, proveLiteral("1", proveWidth(old.type)))
+    return proveArith(c, f, s, node, node.text === "++" ? "+" : "-", old, one)
+  }
+  if (node.kind === "BINARY" && node.text === "=") {
+    return proveExprAs(c, f, s, node.child(1), old.type)
+  }
+  if (node.kind === "BINARY" && node.text.endsWith("=") && !proveIsCompare(node.text)) {
+    const by = proveExprAs(c, f, s, node.child(1), old.type).orReturn()
+    return proveArith(c, f, s, node, node.text.substring(0, node.text.length - 1), old, by)
+  }
+  return Err(proveRefuse(c, f, node, proveForm(node)))
+}
+
+/** An assignment, as a statement. */
 const proveAssign = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
   const target = node.child(0)
   const at = target.kind === "IDENT" ? s.find(target.text) : -1
   if (at < 0 || at >= s.vals.length) {
     return Err(proveRefuse(c, f, node, "a write to something other than a local"))
   }
-  const old = s.vals[at]
-  let v = old
-  if (node.kind.startsWith("UNARY") && (node.text === "++" || node.text === "--")) {
-    const one = new ProveVal(old.type, proveLiteral("1", proveWidth(old.type)))
-    v = proveArith(c, f, s, node, node.text === "++" ? "+" : "-", old, one).orReturn()
-  } else if (node.kind === "BINARY" && node.text === "=") {
-    v = proveExprAs(c, f, s, node.child(1), old.type).orReturn()
-  } else if (node.kind === "BINARY" && node.text.endsWith("=") && !proveIsCompare(node.text)) {
-    const by = proveExprAs(c, f, s, node.child(1), old.type).orReturn()
-    v = proveArith(c, f, s, node, node.text.substring(0, node.text.length - 1), old, by).orReturn()
-  } else {
-    return Err(proveRefuse(c, f, node, proveForm(node)))
-  }
+  const v = proveAssigned(c, f, s, node, s.vals[at]).orReturn()
   if (at < s.vals.length) {
     s.vals[at] = v
   }

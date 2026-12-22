@@ -21,7 +21,7 @@ export const ratioOfZero = (b: i32): boolean => ratio(0, b) === 0
 export const ratioByOne = (a: i32): boolean => ratio(a, -1) !== a || a === 0
 
 /** No input passes the guard, so this says nothing. */
-export const neverRuns = (a: i32): boolean => a <= 5 || a >= 5 || half(a) === 99
+export const neverRuns = (a: i32): boolean => (a & 1) <= 1 || half(a) === 99
 
 /** True whatever `half` answers. */
 export const saysNothing = (a: i32): boolean => half(a) === 1 || half(a) !== 1 || a === a + 0
