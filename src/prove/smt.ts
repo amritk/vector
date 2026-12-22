@@ -329,7 +329,8 @@ const proveKnowArith = (v: ProveVal, op: string, a: ProveVal, b: ProveVal): Prov
   if (op === "+") return proveKnow(v, x + y)
   if (op === "-") return proveKnow(v, x - y)
   if (op === "*") return proveKnow(v, x * y)
-  if (x < 0 || y < 0 || y > 30) return v
+  // Nish masks a count to the width, so one past it is left unknown.
+  if (x < 0 || y < 0 || y > 30 || y >= toI64(proveWidth(v.type))) return v
   if (op === "<<") return proveKnow(v, x << y)
   return op === ">>" || op === ">>>" ? proveKnow(v, x >> y) : v
 }

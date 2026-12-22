@@ -1,4 +1,4 @@
-import { bitCount, countTo, crcByte, digits, firstSet, hides, jumps, shadows, triangle } from "./loops"
+import { bitCount, countTo, crcByte, digits, firstSet, hides, jumps, maskedShift, shadows, triangle } from "./loops"
 
 export const crcIsLinear = (a: u8, b: u8): boolean => crcByte(a ^ b) === (crcByte(a) ^ crcByte(b))
 export const crcSeven = (): boolean => crcByte(1) === 7
@@ -13,6 +13,7 @@ export const findsTheFirst = (v: u16): boolean => {
 }
 export const shadowsKeep = (a: u8): boolean => shadows(a) === 121 + toI32(a)
 export const hidesNothing = (a: u8): boolean => hides(a) === 3000 + toI32(a)
+export const masksTheCount = (most: u8): boolean => maskedShift(most) === toI32(most)
 export const triangleIsHalf = (n: i32): boolean => n < 0 || n > 100 || triangle(n) * 2 === n * (n + 1)
 /** The claim has the loop: a slow reference for a quick function. */
 export const countsByHand = (v: u8): boolean => {

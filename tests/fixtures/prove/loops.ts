@@ -104,3 +104,26 @@ export const slow = (a: u8): i32 => {
   for (let i = 0; i < 1000; i++) sum = (sum + toI32(a)) & 0xffff
   return sum
 }
+
+/** More turns than vector unrolls, for the one answer 1000. */
+export const thousand = (): i32 => {
+  let i = 0
+  while (i < 1000) i++
+  return i
+}
+
+/** How far `from` is from 1000. */
+export const rest = (from: i32): i32 => {
+  let n = 0
+  for (let i = from; i < 1000; i++) n++
+  return n
+}
+
+/** The count is masked to the width: `x >> 9` is `x >> 1` for a `u8`, and not 0. */
+export const maskedShift = (most: u8): i32 => {
+  const x: u8 = 200
+  const by: u8 = 9
+  let n = 0
+  while (x >> by !== 0 && n < toI32(most)) n++
+  return n
+}

@@ -1,4 +1,4 @@
-import { bitCount, countTo, slow, triangle } from "./loops"
+import { bitCount, countTo, rest, slow, thousand, triangle } from "./loops"
 
 /** Holds as far as vector unrolls, and says nothing past it. */
 export const triangleIsMore = (n: i32): boolean => n < 0 || triangle(n) >= n
@@ -25,6 +25,9 @@ export const countsUp = (v: u32): boolean => {
 
 /** Too slow for any input. */
 export const slowIsSmall = (a: u8): boolean => slow(a) <= 0xffff
+
+/** The loop named is the one in `thousand`: `rest` is never given less than 1000. */
+export const nothingLeft = (): boolean => rest(thousand()) === 0
 
 /** Runs for as long as a counter that is not `half`'s takes. */
 export const slowPromise = (n: i32): boolean => {

@@ -141,8 +141,11 @@ const proveRead = (terms: string[]): string => (terms.length > 0 ? `(get-value (
 const proveOverran = (c: ProveCtx, fn: ProveFn, answer: QueryAnswer): ClaimResult => {
   const r = new ClaimResult(fn, CLAIM_UNKNOWN)
   r.detail = "z3 did not decide whether every loop ends in the turns vector unrolls"
+  let found = false
   for (const o of c.overruns) {
-    if ((answer.value(o.term) ?? "") === "true") {
+    // The first: past it the caller goes on with a value the call never returns, so a later one may not be real.
+    if (!found && (answer.value(o.term) ?? "") === "true") {
+      found = true
       r.detail = `the loop at ${o.place} can take more than ${PROVE_MAX_TURNS} turns, the most vector unrolls`
     }
   }

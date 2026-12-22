@@ -10,8 +10,10 @@ UNKNOWN  countsUp
   z3 did not decide whether it says anything about the functions it calls
 UNKNOWN  slowIsSmall
   the loop at tests/fixtures/prove/loops.ts:104:3 can take more than 256 turns, the most vector unrolls
+UNKNOWN  nothingLeft
+  the loop at tests/fixtures/prove/loops.ts:111:3 can take more than 256 turns, the most vector unrolls
 UNKNOWN  slowPromise
-  the loop at tests/fixtures/prove/endless-claims.ts:32:3 can take more than 256 turns, the most vector unrolls
+  the loop at tests/fixtures/prove/endless-claims.ts:35:3 can take more than 256 turns, the most vector unrolls
 
-0 of 7 claims proven for every input
+0 of 8 claims proven for every input
 the compiled program answered as vector's model did on 2 inputs
