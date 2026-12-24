@@ -236,7 +236,7 @@ export const main = (): i32 => {
     )
   }
   for (const lang of shapeLangs()) {
-    shapeLive(t, "words", lang, wordsEmitBugs(lang))
+    shapeLive(t, "words", lang, new SampleTable(), wordsEmitBugs(lang))
   }
   wordsRunSilent(t, c)
   wordsEmitDigits(t)

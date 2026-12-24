@@ -5,7 +5,7 @@ import { contractParse } from "../../../src/spec/contract/read"
 import { Contract, FnSig } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram, emitRefusals } from "../../../src/spec/emit/emit"
 import { emitWriteFile } from "../../../src/spec/emit/file"
-import { emitTargetWindowRefusal } from "../../../src/spec/emit/target"
+import { emitTargetClassRefusal } from "../../../src/spec/emit/target"
 import { runFormat } from "../../../src/spec/run/command"
 import { RunOutcome, runTestFile } from "../../../src/spec/run/run"
 
@@ -172,7 +172,7 @@ export const main = (): i32 => {
     "bump: s is a Scratch built by scratchNew, which is not emitted for Python yet; emit the Nish test",
   ]
   for (let i = 0; i < names.length; i++) {
-    t.eqStr(`${names[i]} is refused`, emitTargetWindowRefusal(classEmitFn(c, names[i]), "Python") ?? "", want[i])
+    t.eqStr(`${names[i]} is refused`, emitTargetClassRefusal(classEmitFn(c, names[i]), "Python") ?? "", want[i])
   }
 
   const program = classEmitProgram(c)

@@ -54,7 +54,7 @@ import {
   emitWordsList,
   emitWordsWant,
 } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal } from "./target"
+import { emitTargetClassRefusal, emitTargetOutRefusal, emitTargetWindowArgs } from "./target"
 
 /** What emitting one Python test has gathered so far. */
 class EmitPyContext {
@@ -205,9 +205,9 @@ export const emitPyRefusals = (c: Contract): string[] => {
   const out: string[] = []
   const names: string[] = []
   for (const f of c.functions) {
-    const window = emitTargetWindowRefusal(f, "Python")
-    if (window !== null) {
-      out.push(window)
+    const made = emitTargetClassRefusal(f, "Python")
+    if (made !== null) {
+      out.push(made)
     }
     const buffer = emitTargetOutRefusal(f, "Python")
     if (buffer !== null) {
@@ -244,7 +244,7 @@ const emitPyIsBytes = (t: string): boolean => t === "bytes" || t === "bytes?"
 
 /** A call of a function under test; a bytes result is made `bytes` and a word array a list, whatever they came back as. */
 const emitPyCall = (sig: FnSig, args: string[]): string => {
-  const call = `${emitPyName(sig)}(${args.join(", ")})`
+  const call = `${emitPyName(sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`
   const ret = vocabValueType(sig.returns)
   if (vocabIsWordType(vocabBaseOf(ret))) {
     return `_w(${call}, ${vocabBaseOf(ret).substring(5, 7)})`
@@ -894,6 +894,12 @@ def _b(x):
     if isinstance(x, list) and all(type(v) is int and 0 <= v < 256 for v in x):
         return bytes(x)
     return x
+
+
+def _window(b):
+    """A window as a view of b between guard bytes: reading outside the view reads a guard."""
+    n = len(b)
+    return memoryview(b"\\xa5" * 3 + b + b"\\x5a" * 3)[3 : 3 + n]
 
 
 def _w(x, bits):

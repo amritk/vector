@@ -124,8 +124,17 @@ export const emitTargetExt = (lang: string): string => {
   return lang === "rust" ? ".rs" : ".ts"
 }
 
-/** Why a function that takes or returns a class is not tested in `language`. */
-const emitTargetClassRefusal = (f: FnSig, language: string): string | null => {
+/**
+ * Why a function cannot be tested in a language whose emitter has no classes
+ * yet: it takes one built from plain values, or returns one read back through
+ * a projection. Only the Nish emitter expands either.
+ *
+ * @param f the function
+ * @param language the language's name, as a message spells it (`Rust`)
+ * @returns the refusal, naming the first class argument or else the result,
+ *   or null when there is neither
+ */
+export const emitTargetClassRefusal = (f: FnSig, language: string): string | null => {
   const tail = `which is not emitted for ${language} yet; emit the Nish test`
   for (const o of f.objects ?? []) {
     const by = o.make === "new" ? `new ${o.className}` : o.make
@@ -139,32 +148,25 @@ const emitTargetClassRefusal = (f: FnSig, language: string): string | null => {
 }
 
 /**
- * Why a function cannot be tested in a language whose emitter has no windows
- * yet: a parameter is a window, which the real function takes as
- * `(buf, off, len)`, or it takes a class built from plain values or returns
- * one read back through a projection. Only the Nish emitter expands either.
+ * A call's arguments in a language that passes a window as one view: each
+ * window argument goes through the test's `_window`, which copies it between
+ * guard bytes and returns a view of the copy alone. The Nish emitter, whose
+ * windows are `(buf, off, len)`, wraps the whole function instead.
  *
- * @param f the function
- * @param language the language's name, as a message spells it (`Rust`)
- * @returns the refusal, naming the first class argument or result or else
- *   every window, or null when there is neither
+ * @param f the function called
+ * @param args its arguments' text, one per parameter
+ * @param open what goes before a window's text (`_window(`)
+ * @param close what goes after it (`)`)
+ * @returns the arguments, a window's wrapped
  */
-export const emitTargetWindowRefusal = (f: FnSig, language: string): string | null => {
-  const obj = emitTargetClassRefusal(f, language)
-  if (obj !== null) {
-    return obj
+export const emitTargetWindowArgs = (f: FnSig, args: string[], open: string, close: string): string[] => {
+  const out: string[] = []
+  const params = f.params
+  for (let i = 0; i < args.length; i++) {
+    const isWindow = i < params.length && typesIsWindow(params[i])
+    out.push(isWindow ? `${open}${args[i]}${close}` : args[i])
   }
-  const names: string[] = []
-  for (const p of f.params) {
-    if (typesIsWindow(p)) {
-      names.push(p.name)
-    }
-  }
-  if (names.length === 0) {
-    return null
-  }
-  const what = names.length === 1 ? `${names[0]} is a window` : `${names.join(", ")} are windows`
-  return `${f.name}: ${what} (buf, off, len), which is not emitted for ${language} yet; emit the Nish test`
+  return out
 }
 
 /**

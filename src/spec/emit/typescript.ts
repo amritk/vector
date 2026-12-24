@@ -59,7 +59,7 @@ import {
   emitUndefinedWhy,
 } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitQuote, emitWordsList, emitWordsWant } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal } from "./target"
+import { emitTargetClassRefusal, emitTargetOutRefusal, emitTargetWindowArgs } from "./target"
 
 /** What emitting one TypeScript test has gathered so far. */
 class EmitTsContext {
@@ -217,9 +217,9 @@ export const emitTsRefusals = (c: Contract): string[] => {
   const out: string[] = []
   const names: string[] = []
   for (const f of c.functions) {
-    const window = emitTargetWindowRefusal(f, "TypeScript")
-    if (window !== null) {
-      out.push(window)
+    const made = emitTargetClassRefusal(f, "TypeScript")
+    if (made !== null) {
+      out.push(made)
     }
     const buffer = emitTargetOutRefusal(f, "TypeScript")
     if (buffer !== null) {
@@ -426,7 +426,7 @@ const emitTsCallArg = (ctx: EmitTsContext, e: Expr, ty: string): string => {
 
 /** A call of a function under test; a bytes result is made a `Uint8Array` whatever view it came back as. */
 const emitTsCall = (sig: FnSig, args: string[]): string => {
-  const call = `${emitTsName(sig)}(${args.join(", ")})`
+  const call = `${emitTsName(sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`
   const ret = emitTsVt(sig.returns)
   if (vocabIsWordType(vocabBaseOf(ret))) {
     return `_w(${call}, ${vocabBaseOf(ret).substring(5, 7)})`
@@ -1007,6 +1007,13 @@ function _h(hex: string): Uint8Array {
     out[i] = parseInt(hex.substring(2 * i, 2 * i + 2), 16)
   }
   return out
+}
+
+/** A window as a view of b between guard bytes, so its buffer is larger than it is. */
+function _window(b: Uint8Array): Uint8Array {
+  const w = new Uint8Array(b.length + 6).fill(0xa5, 0, 3).fill(0x5a, b.length + 3)
+  w.set(b, 3)
+  return w.subarray(3, 3 + b.length)
 }
 
 /** A bytes result as a Uint8Array of its own, whatever view it came back as; anything else as it is, for the check to refuse. */

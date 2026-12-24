@@ -59,7 +59,7 @@ import {
   emitUndefinedWhy,
 } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexPieces, emitHexText, emitWordsList, emitWordsWant } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal } from "./target"
+import { emitTargetClassRefusal, emitTargetOutRefusal, emitTargetWindowArgs } from "./target"
 
 /** What emitting one Rust test has gathered so far. */
 class EmitRsContext {
@@ -211,9 +211,9 @@ export const emitRsRefusals = (c: Contract): string[] => {
   const out: string[] = []
   const names: string[] = []
   for (const f of c.functions) {
-    const window = emitTargetWindowRefusal(f, "Rust")
-    if (window !== null) {
-      out.push(window)
+    const made = emitTargetClassRefusal(f, "Rust")
+    if (made !== null) {
+      out.push(made)
     }
     const buffer = emitTargetOutRefusal(f, "Rust")
     if (buffer !== null) {
@@ -513,7 +513,7 @@ const emitRsCallArg = (ctx: EmitRsContext, e: Expr, ty: string): string => {
 
 /** A call of a function under test; a bytes or string result is made owned whatever form it came back in. */
 const emitRsCall = (sig: FnSig, args: string[]): string => {
-  const call = `${emitRsName(sig)}(${args.join(", ")})`
+  const call = `${emitRsName(sig)}(${emitTargetWindowArgs(sig, args, "&_window(", ")[..]").join(", ")})`
   const ret = emitRsVt(sig.returns)
   if (ret === "bytes") {
     return `_b(${call})`
@@ -1203,7 +1203,20 @@ fn _os<T: AsRef<str>>(x: Option<T>) -> Option<String> {
     x.map(|v| v.as_ref().to_string())
 }
 
-/// The contract's a % b: truncating, and 0 when b is 0.
+/// A window's bytes between guard bytes; it derefs to the bytes alone.
+struct _Window(Vec<u8>);
+
+impl std::ops::Deref for _Window {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        &self.0[3..self.0.len() - 3]
+    }
+}
+
+fn _window(b: &[u8]) -> _Window {
+    _Window([&[0xa5; 3], b, &[0x5a; 3]].concat())
+}
+
 /// A word-array result as Vec, whatever form (Vec, array, slice) it came back in.
 fn _w<W: Clone, T: AsRef<[W]>>(x: T) -> Vec<W> {
     x.as_ref().to_vec()
@@ -1227,6 +1240,7 @@ fn _owords_of<W: std::fmt::LowerHex>(w: Option<Vec<W>>) -> String {
     }
 }
 
+/// The contract's a % b: truncating, and 0 when b is 0.
 fn _rem(a: i128, b: i128) -> i128 {
     if b == 0 { 0 } else { a % b }
 }
