@@ -1,0 +1,1778 @@
+{
+  "$schema": "../schemas/rfc-contract.json",
+  "contract": "rfc7748-x25519",
+  "source": {
+    "rfc": 7748,
+    "title": "Elliptic Curves for Security: X25519",
+    "sha256": "279ca0ecc5e92e2962e27b846986aeb74729d9dd34bd4a04a362f80dcb596ad3"
+  },
+  "sources": [
+    {
+      "id": "rfc7748",
+      "rfc": 7748,
+      "file": "rfcs/rfc7748.txt",
+      "sha256": "279ca0ecc5e92e2962e27b846986aeb74729d9dd34bd4a04a362f80dcb596ad3"
+    }
+  ],
+  "target": {
+    "module": "nish/crypto/x25519"
+  },
+  "requirements": [
+    {
+      "id": "R-FUNC",
+      "section": "5",
+      "level": "DEFINITION",
+      "quote": "The functions take a scalar and a u-coordinate as inputs and produce a u-coordinate as output."
+    },
+    {
+      "id": "R-SIZE",
+      "section": "5",
+      "level": "DEFINITION",
+      "quote": "Although the functions work internally with integers, the inputs and outputs are 32-byte strings (for X25519) or 56-byte strings (for X448) and this specification defines their encoding.",
+      "note": "nish refuses a scalar or a u-coordinate of any other length with null."
+    },
+    {
+      "id": "R-U-FIELD",
+      "section": "5",
+      "level": "DEFINITION",
+      "quote": "The u-coordinates are elements of the underlying field GF(2^255 - 19) or GF(2^448 - 2^224 - 1) and are encoded as an array of bytes, u, in little-endian order such that u[0] + 256*u[1] + 256^2*u[2] + ... + 256^(n-1)*u[n-1] is congruent to the value modulo p and u[n-1] is minimal.",
+      "note": "every element of the field is an input, so a u-coordinate on the curve's twist gives a result too."
+    },
+    {
+      "id": "R-MASK",
+      "section": "5",
+      "level": "MUST",
+      "quote": "When receiving such an array, implementations of X25519 (but not X448) MUST mask the most significant bit in the final byte."
+    },
+    {
+      "id": "R-NONCANON",
+      "section": "5",
+      "level": "MUST",
+      "quote": "Implementations MUST accept non-canonical values and process them as if they had been reduced modulo the field prime."
+    },
+    {
+      "id": "R-NONCANON-RANGE",
+      "section": "5",
+      "level": "DEFINITION",
+      "quote": "The non-canonical values are 2^255 - 19 through 2^255 - 1 for X25519 and 2^448 - 2^224 - 1 through 2^448 - 1 for X448."
+    },
+    {
+      "id": "R-CLAMP",
+      "section": "5",
+      "level": "DEFINITION",
+      "quote": "For X25519, in order to decode 32 random bytes as an integer scalar, set the three least significant bits of the first byte and the most significant bit of the last to zero, set the second most significant bit of the last byte to 1 and, finally, decode as little-endian."
+    },
+    {
+      "id": "R-OUT-TOPBIT",
+      "section": "5",
+      "level": "MUST",
+      "quote": "For X25519, the unused, most significant bit MUST be zero."
+    },
+    {
+      "id": "R-ITER",
+      "section": "5.2",
+      "level": "DEFINITION",
+      "quote": "For each iteration, set k to be the result of calling the function and u to be the old value of k."
+    },
+    {
+      "id": "R-BASE",
+      "section": "6.1",
+      "level": "DEFINITION",
+      "quote": "Alice generates 32 random bytes in a[0] to a[31] and transmits K_A = X25519(a, 9) to Bob, where 9 is the u-coordinate of the base point and is encoded as a byte with value 9, followed by 31 zero bytes."
+    },
+    {
+      "id": "R-DH",
+      "section": "6.1",
+      "level": "DEFINITION",
+      "quote": "Both now share K = X25519(a, X25519(b, 9)) = X25519(b, X25519(a, 9)) as a shared secret."
+    },
+    {
+      "id": "R-SMALL-ORDER",
+      "section": "6.1",
+      "level": "DEFINITION",
+      "quote": "The check for the all-zero value results from the fact that the X25519 function produces that value if it operates on an input corresponding to a point with small order, where the order divides the cofactor of the curve (see Section 7).",
+      "note": "the sentence before it lets each party abort on the all-zero value, so the property also accepts null, an X25519 that aborts for them; it refuses any other value."
+    }
+  ],
+  "exclusions": [
+    {
+      "section": "5",
+      "quote": "The cswap function SHOULD be implemented in constant time (i.e., independent of the swap argument).",
+      "reason": "timing is not observable by a functional test; nish's ct-asm and ct-timing tests check it"
+    },
+    {
+      "section": "A",
+      "quote": "The trace of Frobenius MUST NOT be in {0, 1} in order to rule out the attacks described in [smart], [satoh], and [semaev], as in [brainpool] and [safecurves].",
+      "reason": "an obligation on choosing a curve, which Curve25519 already meets; nothing an implementation of X25519 does can satisfy or violate it"
+    },
+    {
+      "section": "A",
+      "quote": "MOV Degree [reducing]: the embedding degree MUST be greater than (order - 1) / 100, as in [brainpool] and [safecurves].",
+      "reason": "an obligation on choosing a curve, which Curve25519 already meets; nothing an implementation of X25519 does can satisfy or violate it"
+    },
+    {
+      "section": "A",
+      "quote": "CM Discriminant: discriminant D MUST be greater than 2^100, as in [safecurves].",
+      "reason": "an obligation on choosing a curve, which Curve25519 already meets; nothing an implementation of X25519 does can satisfy or violate it"
+    }
+  ],
+  "functions": [
+    {
+      "name": "x25519",
+      "params": [
+        {
+          "name": "scalar",
+          "type": "secret-bytes"
+        },
+        {
+          "name": "u",
+          "type": "bytes"
+        }
+      ],
+      "returns": "secret-bytes?"
+    },
+    {
+      "name": "x25519Base",
+      "params": [
+        {
+          "name": "scalar",
+          "type": "secret-bytes"
+        }
+      ],
+      "returns": "bytes?"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "5.2-X25519-1",
+      "title": "RFC 7748 5.2: the first X25519 vector",
+      "covers": ["R-FUNC", "R-CLAMP"],
+      "source": {
+        "cite": {
+          "section": "5.2"
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4",
+          "label": "Input scalar"
+        },
+        {
+          "hex": "e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c",
+          "label": "Input u-coordinate"
+        }
+      ],
+      "expect": {
+        "hex": "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552",
+        "label": "Output u-coordinate"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "5.2-X25519-2",
+      "title": "RFC 7748 5.2: the second X25519 vector, whose u has its top bit set",
+      "covers": ["R-FUNC", "R-MASK"],
+      "source": {
+        "cite": {
+          "section": "5.2"
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d",
+          "label": "Input scalar"
+        },
+        {
+          "hex": "e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493",
+          "label": "Input u-coordinate"
+        }
+      ],
+      "expect": {
+        "hex": "95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957",
+        "label": "Output u-coordinate"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "5.2-ITER-1",
+      "title": "RFC 7748 5.2: one iteration from k = u = 9",
+      "covers": ["R-FUNC", "R-ITER"],
+      "source": {
+        "cite": {
+          "section": "5.2"
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "0900000000000000000000000000000000000000000000000000000000000000",
+          "label": "For X25519"
+        },
+        {
+          "hex": "0900000000000000000000000000000000000000000000000000000000000000",
+          "label": "For X25519"
+        }
+      ],
+      "expect": {
+        "hex": "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079",
+        "label": "After one iteration"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "5.2-ITER-1000",
+      "title": "RFC 7748 5.2: 1,000 iterations from k = u = 9",
+      "covers": ["R-ITER"],
+      "source": {
+        "cite": {
+          "section": "5.2"
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "0900000000000000000000000000000000000000000000000000000000000000",
+          "label": "For X25519"
+        },
+        {
+          "hex": "0900000000000000000000000000000000000000000000000000000000000000",
+          "label": "For X25519"
+        }
+      ],
+      "expect": {
+        "hex": "684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51",
+        "label": "After 1,000 iterations"
+      },
+      "iterate": {
+        "count": 1000,
+        "names": ["k", "u"],
+        "next": [
+          {
+            "call": "x25519",
+            "args": [
+              {
+                "var": "k"
+              },
+              {
+                "var": "u"
+              }
+            ]
+          },
+          {
+            "var": "k"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "5.2-ITER-1M",
+      "title": "RFC 7748 5.2: 1,000,000 iterations from k = u = 9",
+      "covers": ["R-ITER"],
+      "source": {
+        "cite": {
+          "section": "5.2"
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "0900000000000000000000000000000000000000000000000000000000000000",
+          "label": "For X25519"
+        },
+        {
+          "hex": "0900000000000000000000000000000000000000000000000000000000000000",
+          "label": "For X25519"
+        }
+      ],
+      "expect": {
+        "hex": "7c3911e0ab2586fd864497297e575e6f3bc601c0883c30df5f4dd2d24f665424",
+        "label": "After 1,000,000 iterations"
+      },
+      "iterate": {
+        "count": 1000000,
+        "names": ["k", "u"],
+        "next": [
+          {
+            "call": "x25519",
+            "args": [
+              {
+                "var": "k"
+              },
+              {
+                "var": "u"
+              }
+            ]
+          },
+          {
+            "var": "k"
+          }
+        ],
+        "slow": true
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "6.1-ALICE",
+      "title": "RFC 7748 6.1: Alice's public key",
+      "covers": ["R-BASE", "R-DH"],
+      "source": {
+        "cite": {
+          "section": "6.1"
+        }
+      },
+      "call": "x25519Base",
+      "args": [
+        {
+          "hex": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+          "label": "Alice's private key, a"
+        }
+      ],
+      "expect": {
+        "hex": "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+        "label": "Alice's public key, X25519(a, 9)"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "6.1-BOB",
+      "title": "RFC 7748 6.1: Bob's public key",
+      "covers": ["R-BASE", "R-DH"],
+      "source": {
+        "cite": {
+          "section": "6.1"
+        }
+      },
+      "call": "x25519Base",
+      "args": [
+        {
+          "hex": "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+          "label": "Bob's private key, b"
+        }
+      ],
+      "expect": {
+        "hex": "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+        "label": "Bob's public key, X25519(b, 9)"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "6.1-K-ALICE",
+      "title": "RFC 7748 6.1: the shared secret, as Alice computes it",
+      "covers": ["R-DH"],
+      "source": {
+        "cite": {
+          "section": "6.1"
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+          "label": "Alice's private key, a"
+        },
+        {
+          "hex": "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+          "label": "Bob's public key, X25519(b, 9)"
+        }
+      ],
+      "expect": {
+        "hex": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+        "label": "Their shared secret, K"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "6.1-K-BOB",
+      "title": "RFC 7748 6.1: the shared secret, as Bob computes it",
+      "covers": ["R-DH"],
+      "source": {
+        "cite": {
+          "section": "6.1"
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+          "label": "Bob's private key, b"
+        },
+        {
+          "hex": "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+          "label": "Alice's public key, X25519(a, 9)"
+        }
+      ],
+      "expect": {
+        "hex": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+        "label": "Their shared secret, K"
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-SIZE",
+      "title": "a scalar or a u-coordinate other than 32 bytes is refused, each length from 0 to 64 tried",
+      "covers": ["R-SIZE"],
+      "forall": [
+        {
+          "name": "n",
+          "type": "i32",
+          "min": 0,
+          "max": 64
+        }
+      ],
+      "assert": {
+        "let": [
+          {
+            "name": "k",
+            "value": {
+              "op": "fill",
+              "args": [
+                {
+                  "int": 77
+                },
+                {
+                  "var": "n"
+                }
+              ]
+            }
+          },
+          {
+            "name": "u",
+            "value": {
+              "op": "fill",
+              "args": [
+                {
+                  "int": 9
+                },
+                {
+                  "var": "n"
+                }
+              ]
+            }
+          }
+        ],
+        "in": {
+          "op": "and",
+          "args": [
+            {
+              "op": "==",
+              "args": [
+                {
+                  "op": "notNull",
+                  "args": [
+                    {
+                      "call": "x25519",
+                      "args": [
+                        {
+                          "var": "k"
+                        },
+                        {
+                          "op": "fill",
+                          "args": [
+                            {
+                              "int": 9
+                            },
+                            {
+                              "int": 32
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "var": "n"
+                    },
+                    {
+                      "int": 32
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "==",
+              "args": [
+                {
+                  "op": "notNull",
+                  "args": [
+                    {
+                      "call": "x25519",
+                      "args": [
+                        {
+                          "op": "fill",
+                          "args": [
+                            {
+                              "int": 77
+                            },
+                            {
+                              "int": 32
+                            }
+                          ]
+                        },
+                        {
+                          "var": "u"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "var": "n"
+                    },
+                    {
+                      "int": 32
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "==",
+              "args": [
+                {
+                  "op": "notNull",
+                  "args": [
+                    {
+                      "call": "x25519Base",
+                      "args": [
+                        {
+                          "var": "k"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "var": "n"
+                    },
+                    {
+                      "int": 32
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "samples": 65
+    },
+    {
+      "kind": "property",
+      "id": "P-ANY-U",
+      "title": "every 32-byte scalar and u-coordinate, on the curve or its twist, give a 32-byte u-coordinate whose top bit is zero",
+      "covers": ["R-FUNC", "R-SIZE", "R-U-FIELD", "R-OUT-TOPBIT"],
+      "forall": [
+        {
+          "name": "k",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 32
+        },
+        {
+          "name": "u",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 32
+        }
+      ],
+      "assert": {
+        "let": [
+          {
+            "name": "r",
+            "value": {
+              "call": "x25519",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "var": "u"
+                }
+              ]
+            }
+          }
+        ],
+        "in": {
+          "op": "and",
+          "args": [
+            {
+              "op": "notNull",
+              "args": [
+                {
+                  "var": "r"
+                }
+              ]
+            },
+            {
+              "op": "==",
+              "args": [
+                {
+                  "op": "len",
+                  "args": [
+                    {
+                      "op": "unwrap",
+                      "args": [
+                        {
+                          "var": "r"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "int": 32
+                }
+              ]
+            },
+            {
+              "op": "==",
+              "args": [
+                {
+                  "op": "bitAnd",
+                  "args": [
+                    {
+                      "op": "slice",
+                      "args": [
+                        {
+                          "op": "unwrap",
+                          "args": [
+                            {
+                              "var": "r"
+                            }
+                          ]
+                        },
+                        {
+                          "int": 31
+                        },
+                        {
+                          "int": 32
+                        }
+                      ]
+                    },
+                    {
+                      "hex": "80"
+                    }
+                  ]
+                },
+                {
+                  "hex": "00"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "samples": 128
+    },
+    {
+      "kind": "property",
+      "id": "P-TWIST",
+      "title": "u-coordinates that are not on the curve but on its twist (2, p - 18, p - 10, p - 8) give a result, as every field element does",
+      "covers": ["R-U-FIELD"],
+      "forall": [
+        {
+          "name": "k",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 32
+        }
+      ],
+      "assert": {
+        "let": [
+          {
+            "name": "t1",
+            "value": {
+              "call": "x25519",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "op": "concat",
+                  "args": [
+                    {
+                      "hex": "02"
+                    },
+                    {
+                      "op": "zeros",
+                      "args": [
+                        {
+                          "int": 31
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "t2",
+            "value": {
+              "call": "x25519",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "op": "concat",
+                  "args": [
+                    {
+                      "op": "concat",
+                      "args": [
+                        {
+                          "hex": "db"
+                        },
+                        {
+                          "op": "fill",
+                          "args": [
+                            {
+                              "int": 255
+                            },
+                            {
+                              "int": 30
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "hex": "7f"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "t3",
+            "value": {
+              "call": "x25519",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "op": "concat",
+                  "args": [
+                    {
+                      "op": "concat",
+                      "args": [
+                        {
+                          "hex": "e3"
+                        },
+                        {
+                          "op": "fill",
+                          "args": [
+                            {
+                              "int": 255
+                            },
+                            {
+                              "int": 30
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "hex": "7f"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "t4",
+            "value": {
+              "call": "x25519",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "op": "concat",
+                  "args": [
+                    {
+                      "op": "concat",
+                      "args": [
+                        {
+                          "hex": "e5"
+                        },
+                        {
+                          "op": "fill",
+                          "args": [
+                            {
+                              "int": 255
+                            },
+                            {
+                              "int": 30
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "hex": "7f"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "in": {
+          "op": "and",
+          "args": [
+            {
+              "op": "notNull",
+              "args": [
+                {
+                  "var": "t1"
+                }
+              ]
+            },
+            {
+              "op": "notNull",
+              "args": [
+                {
+                  "var": "t2"
+                }
+              ]
+            },
+            {
+              "op": "notNull",
+              "args": [
+                {
+                  "var": "t3"
+                }
+              ]
+            },
+            {
+              "op": "notNull",
+              "args": [
+                {
+                  "var": "t4"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "samples": 32
+    },
+    {
+      "kind": "property",
+      "id": "P-MASK",
+      "title": "the top bit of the u-coordinate's final byte is ignored",
+      "covers": ["R-MASK"],
+      "forall": [
+        {
+          "name": "k",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 32
+        },
+        {
+          "name": "u",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 32
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "x25519",
+            "args": [
+              {
+                "var": "k"
+              },
+              {
+                "op": "flipBit",
+                "args": [
+                  {
+                    "var": "u"
+                  },
+                  {
+                    "int": 255
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "call": "x25519",
+            "args": [
+              {
+                "var": "k"
+              },
+              {
+                "var": "u"
+              }
+            ]
+          }
+        ]
+      },
+      "samples": 64
+    },
+    {
+      "kind": "property",
+      "id": "P-NONCANON",
+      "title": "each non-canonical u-coordinate p + n, n from 0 to 18, gives what n gives, with and without the masked top bit set, and a result from 2 up, where the point is not of small order",
+      "covers": ["R-NONCANON", "R-NONCANON-RANGE"],
+      "forall": [
+        {
+          "name": "n",
+          "type": "i32",
+          "min": 0,
+          "max": 18
+        }
+      ],
+      "assert": {
+        "let": [
+          {
+            "name": "k",
+            "value": {
+              "hex": "a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4"
+            }
+          },
+          {
+            "name": "big",
+            "value": {
+              "op": "concat",
+              "args": [
+                {
+                  "op": "concat",
+                  "args": [
+                    {
+                      "op": "slice",
+                      "args": [
+                        {
+                          "op": "le32",
+                          "args": [
+                            {
+                              "op": "+",
+                              "args": [
+                                {
+                                  "int": 237
+                                },
+                                {
+                                  "var": "n"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "int": 0
+                        },
+                        {
+                          "int": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "fill",
+                      "args": [
+                        {
+                          "int": 255
+                        },
+                        {
+                          "int": 30
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "hex": "7f"
+                }
+              ]
+            }
+          },
+          {
+            "name": "small",
+            "value": {
+              "op": "concat",
+              "args": [
+                {
+                  "op": "slice",
+                  "args": [
+                    {
+                      "op": "le32",
+                      "args": [
+                        {
+                          "var": "n"
+                        }
+                      ]
+                    },
+                    {
+                      "int": 0
+                    },
+                    {
+                      "int": 1
+                    }
+                  ]
+                },
+                {
+                  "op": "zeros",
+                  "args": [
+                    {
+                      "int": 31
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "r",
+            "value": {
+              "call": "x25519",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "var": "small"
+                }
+              ]
+            }
+          }
+        ],
+        "in": {
+          "op": "and",
+          "args": [
+            {
+              "op": "or",
+              "args": [
+                {
+                  "op": "<",
+                  "args": [
+                    {
+                      "var": "n"
+                    },
+                    {
+                      "int": 2
+                    }
+                  ]
+                },
+                {
+                  "op": "notNull",
+                  "args": [
+                    {
+                      "var": "r"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "==",
+              "args": [
+                {
+                  "call": "x25519",
+                  "args": [
+                    {
+                      "var": "k"
+                    },
+                    {
+                      "var": "big"
+                    }
+                  ]
+                },
+                {
+                  "var": "r"
+                }
+              ]
+            },
+            {
+              "op": "==",
+              "args": [
+                {
+                  "call": "x25519",
+                  "args": [
+                    {
+                      "var": "k"
+                    },
+                    {
+                      "op": "flipBit",
+                      "args": [
+                        {
+                          "var": "big"
+                        },
+                        {
+                          "int": 255
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "var": "r"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "samples": 19
+    },
+    {
+      "kind": "property",
+      "id": "P-CLAMP",
+      "title": "the three low bits of the first byte and the two high bits of the last do not change the result",
+      "covers": ["R-CLAMP"],
+      "forall": [
+        {
+          "name": "k",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 32
+        },
+        {
+          "name": "u",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 32
+        }
+      ],
+      "assert": {
+        "let": [
+          {
+            "name": "set",
+            "value": {
+              "op": "bitOr",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "op": "concat",
+                  "args": [
+                    {
+                      "op": "concat",
+                      "args": [
+                        {
+                          "hex": "07"
+                        },
+                        {
+                          "op": "zeros",
+                          "args": [
+                            {
+                              "int": 30
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "hex": "c0"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "clear",
+            "value": {
+              "op": "bitAnd",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "op": "concat",
+                  "args": [
+                    {
+                      "op": "concat",
+                      "args": [
+                        {
+                          "hex": "f8"
+                        },
+                        {
+                          "op": "fill",
+                          "args": [
+                            {
+                              "int": 255
+                            },
+                            {
+                              "int": 30
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "hex": "3f"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "in": {
+          "op": "and",
+          "args": [
+            {
+              "op": "==",
+              "args": [
+                {
+                  "call": "x25519",
+                  "args": [
+                    {
+                      "var": "set"
+                    },
+                    {
+                      "var": "u"
+                    }
+                  ]
+                },
+                {
+                  "call": "x25519",
+                  "args": [
+                    {
+                      "var": "k"
+                    },
+                    {
+                      "var": "u"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "==",
+              "args": [
+                {
+                  "call": "x25519",
+                  "args": [
+                    {
+                      "var": "clear"
+                    },
+                    {
+                      "var": "u"
+                    }
+                  ]
+                },
+                {
+                  "call": "x25519",
+                  "args": [
+                    {
+                      "var": "k"
+                    },
+                    {
+                      "var": "u"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "samples": 64
+    },
+    {
+      "kind": "property",
+      "id": "P-BASE",
+      "title": "x25519Base is X25519 of the u-coordinate 9",
+      "covers": ["R-BASE", "R-FUNC"],
+      "forall": [
+        {
+          "name": "a",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 32
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "x25519",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "op": "concat",
+                "args": [
+                  {
+                    "hex": "09"
+                  },
+                  {
+                    "op": "zeros",
+                    "args": [
+                      {
+                        "int": 31
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "call": "x25519Base",
+            "args": [
+              {
+                "var": "a"
+              }
+            ]
+          }
+        ]
+      },
+      "samples": 32
+    },
+    {
+      "kind": "property",
+      "id": "P-DH",
+      "title": "both sides derive the same shared secret",
+      "covers": ["R-DH"],
+      "forall": [
+        {
+          "name": "a",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 32
+        },
+        {
+          "name": "b",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 32
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "x25519",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "op": "unwrap",
+                "args": [
+                  {
+                    "call": "x25519Base",
+                    "args": [
+                      {
+                        "var": "b"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "call": "x25519",
+            "args": [
+              {
+                "var": "b"
+              },
+              {
+                "op": "unwrap",
+                "args": [
+                  {
+                    "call": "x25519Base",
+                    "args": [
+                      {
+                        "var": "a"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "samples": 32
+    },
+    {
+      "kind": "property",
+      "id": "P-SMALL-ORDER",
+      "title": "the u-coordinates of points of order 1, 2, 4 and 8 (0, 1, p - 1 and the two of order 8) give the all-zero value",
+      "covers": ["R-SMALL-ORDER", "R-OUT-TOPBIT"],
+      "forall": [
+        {
+          "name": "k",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 32
+        }
+      ],
+      "assert": {
+        "let": [
+          {
+            "name": "z",
+            "value": {
+              "op": "zeros",
+              "args": [
+                {
+                  "int": 32
+                }
+              ]
+            }
+          },
+          {
+            "name": "r0",
+            "value": {
+              "call": "x25519",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "op": "zeros",
+                  "args": [
+                    {
+                      "int": 32
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "r1",
+            "value": {
+              "call": "x25519",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "op": "concat",
+                  "args": [
+                    {
+                      "hex": "01"
+                    },
+                    {
+                      "op": "zeros",
+                      "args": [
+                        {
+                          "int": 31
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "r2",
+            "value": {
+              "call": "x25519",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "op": "concat",
+                  "args": [
+                    {
+                      "op": "concat",
+                      "args": [
+                        {
+                          "hex": "ec"
+                        },
+                        {
+                          "op": "fill",
+                          "args": [
+                            {
+                              "int": 255
+                            },
+                            {
+                              "int": 30
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "hex": "7f"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "r3",
+            "value": {
+              "call": "x25519",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "hex": "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"
+                }
+              ]
+            }
+          },
+          {
+            "name": "r4",
+            "value": {
+              "call": "x25519",
+              "args": [
+                {
+                  "var": "k"
+                },
+                {
+                  "hex": "5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157"
+                }
+              ]
+            }
+          }
+        ],
+        "in": {
+          "op": "and",
+          "args": [
+            {
+              "op": "or",
+              "args": [
+                {
+                  "op": "isNull",
+                  "args": [
+                    {
+                      "var": "r0"
+                    }
+                  ]
+                },
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "op": "unwrap",
+                      "args": [
+                        {
+                          "var": "r0"
+                        }
+                      ]
+                    },
+                    {
+                      "var": "z"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "or",
+              "args": [
+                {
+                  "op": "isNull",
+                  "args": [
+                    {
+                      "var": "r1"
+                    }
+                  ]
+                },
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "op": "unwrap",
+                      "args": [
+                        {
+                          "var": "r1"
+                        }
+                      ]
+                    },
+                    {
+                      "var": "z"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "or",
+              "args": [
+                {
+                  "op": "isNull",
+                  "args": [
+                    {
+                      "var": "r2"
+                    }
+                  ]
+                },
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "op": "unwrap",
+                      "args": [
+                        {
+                          "var": "r2"
+                        }
+                      ]
+                    },
+                    {
+                      "var": "z"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "or",
+              "args": [
+                {
+                  "op": "isNull",
+                  "args": [
+                    {
+                      "var": "r3"
+                    }
+                  ]
+                },
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "op": "unwrap",
+                      "args": [
+                        {
+                          "var": "r3"
+                        }
+                      ]
+                    },
+                    {
+                      "var": "z"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "or",
+              "args": [
+                {
+                  "op": "isNull",
+                  "args": [
+                    {
+                      "var": "r4"
+                    }
+                  ]
+                },
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "op": "unwrap",
+                      "args": [
+                        {
+                          "var": "r4"
+                        }
+                      ]
+                    },
+                    {
+                      "var": "z"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "samples": 32
+    }
+  ],
+  "outOfScope": [
+    {
+      "name": "f25519Add64",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Sub64",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Mul64",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Zero",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Small",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Copy",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Carry",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Add",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Sub",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Mul",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Square",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519SquareTimes",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Pow250",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Invert",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Swap",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Decode",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    },
+    {
+      "name": "f25519Encode",
+      "reason": "field arithmetic that x25519 is built from, reached through it."
+    }
+  ]
+}

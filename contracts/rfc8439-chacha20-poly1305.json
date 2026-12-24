@@ -8,6 +8,11 @@
   },
   "sources": [
     {
+      "id": "rfc8439-chacha20-poly1305",
+      "path": "../specs/rfc8439-chacha20-poly1305.xml",
+      "sha256": "0a68b00282f53c04fdbcb5e805e4ca828f71b9f1b357af84c345a0b32f6c6c0e"
+    },
+    {
       "id": "rfc8439",
       "rfc": 8439,
       "file": "rfcs/rfc8439.txt",
@@ -1072,6 +1077,29 @@
       "expect": {
         "hex": "13000000000000000000000000000000",
         "label": "tag"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "CARRY-POLY1305",
+      "title": "r = 2^26 - 5 and one block h with h times r = 33339337 * p + 2^27: the accumulator is p + 2^27 with its lowest limb 2^26 - 5, so one carry pass leaves the lowest limb at 2^26 and only a second brings it below",
+      "covers": ["R-MOD-P"],
+      "source": {
+        "command": "python3 -c 'p=2**130-5; k=bytes.fromhex(\"fbffff03\"+\"00\"*28); m=bytes.fromhex(\"c9b7fc6df996f12ddf5abee57bcbb7fc\"); r=int.from_bytes(k[:16],\"little\")&0x0ffffffc0ffffffc0ffffffc0fffffff; s=int.from_bytes(k[16:],\"little\"); print((((int.from_bytes(m,\"little\")+2**128)*r%p+s)%2**128).to_bytes(16,\"little\").hex())'"
+      },
+      "section": "10",
+      "sectionSource": "rfc8439-chacha20-poly1305",
+      "call": "poly1305",
+      "args": [
+        {
+          "hex": "fbffff0300000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "hex": "c9b7fc6df996f12ddf5abee57bcbb7fc"
+        }
+      ],
+      "expect": {
+        "hex": "00000008000000000000000000000000"
       }
     },
     {

@@ -1,0 +1,1 @@
+vector spec run contracts/rfc8032-ed25519.json --lang python --package nish=tests/fixtures/python/broken/nish
