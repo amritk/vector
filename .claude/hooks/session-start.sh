@@ -1,7 +1,7 @@
 #!/bin/bash
 # Cloud sessions start from a bare clone. This installs what the repo's gates
-# need (the pinned nish compiler, the pinned z3, an LLVM toolchain for
-# `nish --link`, and the npm dev tools), then puts nish and z3 on the
+# need (the pinned nish compiler, the pinned z3 and JUnit, an LLVM toolchain
+# for `nish --link`, and the npm dev tools), then puts nish and z3 on the
 # session's PATH, so a session runs `npm run build`, `npm test`, `npm run
 # lint` and `npm run tested-exports` instead of guessing at them. Local
 # sessions are left alone.

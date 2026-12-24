@@ -1,18 +1,18 @@
 # Project rules
 
 vector is written in [Nish](https://github.com/amritk/nish), a static subset
-of TypeScript compiled natively to `dist/vector`. The
-compiler is pinned in `.nish-version` and z3 in `scripts/fetch-z3.sh`.
+of TypeScript compiled to `dist/vector`. The compiler is pinned in `.nish-version` and z3 in `scripts/fetch-z3.sh`.
 Before writing Nish, read `.nish/docs/AI.md`.
 
 | Command | What it does |
 | --- | --- |
 | `bash scripts/fetch-nish.sh` | install the pinned compiler into `.nish/` |
 | `bash scripts/fetch-z3.sh` | install the pinned z3 into `.z3/` |
+| `bash scripts/fetch-junit.sh` | fetch JUnit |
 | `npm run build` | compile `src/main.ts` to `dist/vector` |
 | `node tests/run.mjs <filter>` | the tests whose path contains `<filter>` |
-| `npm test` | every `tests/**/*_test.ts`, then every CLI golden case |
-| `npm run lint` | biome, over the Nish sources and Node scripts |
+| `npm test` | every `tests/**/*_test.ts`, then the goldens |
+| `npm run lint` | biome, over Nish and Node sources |
 | `npm run tested-exports` | refuse an exported function no test calls by name |
 | `npm run dogfood` | refuse a `tests/dogfood/` test that differs from what vector emits now |
 | `npm run mutate-self` | refuse a surviving mutant in vector's own changed code |

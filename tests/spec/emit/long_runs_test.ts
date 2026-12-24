@@ -4,11 +4,12 @@ import { contractLoadFile } from "../../../src/spec/contract/contract"
 import { Clause, Contract, Literal, LitKind, Truncate } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram } from "../../../src/spec/emit/emit"
 import { emitGoProgram } from "../../../src/spec/emit/go"
+import { emitJavaProgram } from "../../../src/spec/emit/java"
 import { emitHexLong, emitHexPieces, emitHexText } from "../../../src/spec/emit/lit"
 import { emitParsePackages, emitResolveModules } from "../../../src/spec/emit/packages"
 import { emitPyProgram } from "../../../src/spec/emit/python"
 import { emitRsProgram } from "../../../src/spec/emit/rust"
-import { emitTargetHarnesses } from "../../../src/spec/emit/target"
+import { emitTargetExt, emitTargetHarnesses } from "../../../src/spec/emit/target"
 import { emitTsProgram } from "../../../src/spec/emit/typescript"
 
 const LONG_FORMS: string = "tests/spec/emit/fixtures/forms.json"
@@ -90,7 +91,7 @@ const longEmit = (lang: string): string => {
     const p = emitProgram(c, longSamples(), opts)
     return p.isOk() ? p.value : `refused: ${p.isErr() ? p.error.join("; ") : ""}`
   }
-  const ext = lang === "go" ? ".go" : lang === "python" ? ".py" : lang === "rust" ? ".rs" : ".ts"
+  const ext = emitTargetExt(lang)
   const dir = lang === "typescript" ? "tests/spec/emit/fixtures/typescript" : "tests/spec/emit/fixtures"
   const packages = emitParsePackages([`nish=${dir}`], lang).expect("parse")
   if (emitResolveModules(packages, c, ".", opts, ext).isErr()) {
@@ -104,7 +105,9 @@ const longEmit = (lang: string): string => {
         ? emitPyProgram(c, longSamples(), opts, harness)
         : lang === "rust"
           ? emitRsProgram(c, longSamples(), opts, harness)
-          : emitTsProgram(c, longSamples(), opts, harness)
+          : lang === "java"
+            ? emitJavaProgram(c, longSamples(), opts, harness)
+            : emitTsProgram(c, longSamples(), opts, harness)
   return p.isOk() ? p.value : `refused: ${p.isErr() ? p.error.join("; ") : ""}`
 }
 
@@ -169,6 +172,15 @@ const longWants = (): LongWant[] => [
     'strings.Repeat("64", 4097),',
     '_hexOf(_m0.XorB(_h("0f"), _h("f0"))), strings.Repeat("66", 4097))',
     '_hexPrefix(_m0.XorB(_h("0f"), _h("f0")), 4097), strings.Repeat("67", 4097))',
+  ]),
+  new LongWant("java", [
+    'nish.Forms.nonEmptyB(_h("61".repeat(4097)))',
+    '))), "61".repeat(4097))',
+    '_h(_cat("00", "6162".repeat(3000)))',
+    '_cat("63".repeat(5000), "7a01")',
+    '"64".repeat(4097),',
+    '"66".repeat(4097)',
+    '4097), "67".repeat(4097))',
   ]),
 ]
 

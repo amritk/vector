@@ -190,7 +190,7 @@ const outShapeBugs = (lang: string): ShapeBug[] => {
           ? "out[at] ^= byte(min(len(d), 1))"
           : lang === "java"
             ? "out[at] ^= (byte) (d.length > 0 ? 1 : 0)"
-          : "out[at] ^= d.length > 0 ? 1 : 0"
+            : "out[at] ^= d.length > 0 ? 1 : 0"
   const empty =
     lang === "python"
       ? "if len(d) == 0:"
@@ -200,9 +200,10 @@ const outShapeBugs = (lang: string): ShapeBug[] => {
           ? "if len(d) == 0 {"
           : lang === "java"
             ? "if (d.length == 0) {"
-          : "if (d.length === 0) {"
+            : "if (d.length === 0) {"
   const always = lang === "python" ? "if True:" : lang === "typescript" || lang === "java" ? "if (true) {" : "if true {"
-  const never = lang === "python" ? "if False:" : lang === "typescript" || lang === "java" ? "if (false) {" : "if false {"
+  const never =
+    lang === "python" ? "if False:" : lang === "typescript" || lang === "java" ? "if (false) {" : "if false {"
   const bugs: ShapeBug[] = [
     new ShapeBug(
       "an end past the capacity",

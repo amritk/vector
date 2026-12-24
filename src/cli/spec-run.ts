@@ -127,7 +127,7 @@ export const registerSpecRun = (cli: Cli, parent: i32): Result<SpecRunCommand, s
     .orReturn()
   cli.tryRepeatable(packageFlag.handle).orReturn()
   const langFlag = cli
-    .tryFlag(handle, "--lang <id>", "the test's language: nish (default), python, rust, go or typescript")
+    .tryFlag(handle, "--lang <id>", "the test's language: nish (default), python, rust, go, typescript or java")
     .orReturn()
   const harnessFlag = cli
     .tryFlag(

@@ -16,6 +16,8 @@ Generated from [src/spec/run/command.ts](https://github.com/amritk/vector/blob/m
 - [`runRustc`](#runrustc)
 - [`runNode`](#runnode)
 - [`runGo`](#rungo)
+- [`runJavac`](#runjavac)
+- [`runJava`](#runjava)
 - [`runWith`](#runwith)
 - [`runFormat`](#runformat)
 - [`runCommand`](#runcommand)
@@ -194,11 +196,40 @@ the command
 
 </scalar-field>
 
+### runJavac
+
+The compiler a Java test builds with: `VECTOR_JAVAC`, else `javac`.
+
+```ts
+function runJavac(): string
+```
+
+<scalar-field name="returns" type="string">
+
+the command
+
+</scalar-field>
+
+### runJava
+
+The runtime a Java test runs on: `VECTOR_JAVA`, else `java`.
+
+```ts
+function runJava(): string
+```
+
+<scalar-field name="returns" type="string">
+
+the command
+
+</scalar-field>
+
 ### runWith
 
 The test at `file` run in its language: Python by `runPython`, writing no
 bytecode beside the modules it loads; Rust compiled by `runRustc`; Go
-built by `runGo` in a module of its own with the packages; TypeScript by
+built by `runGo` in a module of its own with the packages; Java compiled
+by `runJavac` with the packages and run by `runJava`; TypeScript by
 `runNode`, its type stripping's warning silenced; Nish by
 `--nish` as it is, else in a scratch copy of the nish root.
 

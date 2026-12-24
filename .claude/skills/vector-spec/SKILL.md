@@ -107,12 +107,12 @@ The types are those of the table in [Writing a
 spec](../../../docs/guide/guides/writing-a-spec.md#types): `u8[]`, `string`,
 `boolean`, `Secret<u8[]>`, `i8` … `i64`,
 `u8` … `u64`, `f64`, and `u16[]`, `u32[]` and `u64[]`. A
-Nish test holds all but `i8` and `i16`, which the emitter refuses. Add `| null` to `u8[]`,
+Nish test holds all but `i8` and `i16`, which it refuses. Add `| null` to `u8[]`,
 a word array or `string`, and to `Secret<u8[]>` as a result only; a
 property passes `u8[]` to a `Secret<u8[]>` parameter. Give
 word-array cases as vectors: a property over or calling word arrays is
 refused. `u8[] /* window */` is one bytes parameter for Nish's
-`(buf, off, len)`, a view elsewhere, tested at a nonzero offset.
+`(buf, off, len)` (and Java's; else a view), tested at a nonzero offset.
 `u8[] /* out CAP */` is an `(out, at) -> end` write, the result `u8[]`
 (`| null` when `end` is null or < 0). CAP, the
 bytes after `at`, is numbers, `+`, `*`, `()` and `<u8[] param>.length`.
