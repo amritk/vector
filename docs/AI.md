@@ -8,9 +8,8 @@ vector does three things, none with a model:
 - **`verify` and `diff`** prove a small numeric program (a spec plan plus a
   program, both JSON) with z3, then emit it as TypeScript. The loop is in the
   [`vector` skill](../.claude/skills/vector/SKILL.md).
-- **`prove`** proves claims about existing Nish functions: each exported
-  boolean function in a `.ts` file is one. Any verdict but `PROVEN` exits 1. See
-  [Proving Nish functions](guide/guides/proving-nish.md).
+- **`prove`** proves a file's exported boolean Nish functions. All but `PROVEN`
+  exit 1: `BOUNDED` is proven only for a `u8[]` to `--max-length`. See [Proving Nish functions](guide/guides/proving-nish.md).
 - **`spec …`** turns a spec or an RFC into a contract, emits a test from the
   contract, runs it, and gates a spec-first PR. The loop is in the
   [`vector-spec` skill](../.claude/skills/vector-spec/SKILL.md).

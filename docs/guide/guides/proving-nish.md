@@ -2,7 +2,7 @@
 
 `vector prove` proves claims about functions that are already written in
 [Nish](https://github.com/amritk/nish), for every input, from their source. It
-is for the small integer functions where one wrong corner is a bug: a decoder
+is for the small integer and byte functions where one wrong corner is a bug: a decoder
 of a truncated counter, a size bound, a length check. [`vector
 verify`](proving.md) is the other way round: it proves a program written for
 vector, then emits the code.
@@ -98,12 +98,14 @@ the compiled program answered as vector's model did on 93 inputs (quicPacketNumb
 | Verdict | Means |
 | --- | --- |
 | `PROVEN` | the claim holds for every input |
+| `BOUNDED` | it holds for every `u8[]` up to the [length shown](#byte-arrays), and nothing is known of longer ones: not a proof of the claim |
 | `REFUTED` | it is false or panics on the input shown, which the compiled program confirmed |
 | `TRIVIAL` | it holds whatever the functions it calls answer, so it says nothing about them: its precondition lets no input through, the types alone make it true, or it is true by itself |
 | `UNSUPPORTED` | the claim or a function it calls uses a form vector has no model of, named with its place |
 | `UNKNOWN` | z3 did not decide it in time, or a [loop](#loops) can take more turns than vector unrolls |
 
-Only `PROVEN` for every claim exits 0. Any other verdict exits 1.
+Only `PROVEN` for every claim exits 0. Any other verdict exits 1, `BOUNDED`
+included.
 
 ## What a proof rests on
 
@@ -122,19 +124,67 @@ the claims are proved of the source nish read.
 ## What it can read
 
 The integer types `i32`, `i64`, `u8`, `u16`, `u32` and `u64`, ranged integers
-(`integer<Lo, Hi>`), and `boolean`; `const` and `let`, assignment, `if`,
-`return`, `?:`, `&&` and `||`; `for`, `while` and `do` loops, `break` and
+(`integer<Lo, Hi>`), `boolean`, and [`u8[]`](#byte-arrays), to read; `const` and `let`, assignment, `if`,
+`return`, `?:`, `&&` and `||`; `for`, `for…of`, `while` and `do` loops, `break` and
 `continue`; every integer operator; the `toI32` family; `Math.min` and `Math.max`; the
 `wrapping` functions of `nish:unsafe`; and calls of functions made of the
 same.
 
-Arrays, `for…of`, strings, objects, floats and recursion are
+A write to an array, an array of anything but `u8`, strings, objects, floats and recursion are
 refused by name, never approximated:
 
 ```text
 UNSUPPORTED  arrays
   tests/fixtures/prove/bad.ts:10:9: total uses a local of type i32[], which vector cannot model yet
 ```
+
+### Byte arrays
+
+A `u8[]` can be a parameter, a local or a return value. vector models
+`xs.length`, `xs[i]`, `for…of`, and a literal such as `[toU8(v >> 8), toU8(v)]`.
+A read outside the array panics, as it does in nish, so a claim that lets one
+through is `REFUTED`:
+
+```text
+REFUTED  upToTheLength
+  upToTheLength(xs = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], i = 16): an index outside the array at tests/fixtures/prove/bytes.ts:69:58, which panics
+```
+
+vector tries every array of up to 16 bytes, or up to `--max-length <n>` (1 to
+1024). It then asks z3 whether any longer array breaks the claim. If z3 shows
+that none does, the claim is `PROVEN`. If not, as for most loops over an array,
+it is `BOUNDED`:
+
+<!-- exit 1 -->
+```sh
+./dist/vector prove tests/fixtures/prove/long-claims.ts --nish .nish/bin/nish
+```
+
+```text
+BOUNDED  countsThemAll
+  proven only for arrays of length 0..16; a longer one may still break it
+
+0 of 1 claim proven for every input
+1 more proven only for arrays of length 0..16, which does not pass
+the compiled program answered as vector's model did on 45 inputs (countBytes)
+```
+
+`BOUNDED` exits 1, because the claim as written says more than was shown. If
+the bound is what you mean, write it in the claim. Then no longer array is
+left, and the claim is `PROVEN` and exits 0:
+
+```ts
+export const shortSumIsSmall = (xs: readonly u8[]): boolean => xs.length > 16 || sumBytes(xs) <= 4080
+```
+
+`--max-length` must reach the length the claim allows, or near it: past it z3
+has to decide the rest by itself. A [loop](#loops) that can take more than 256
+turns within the length is `UNKNOWN`, not cut short.
+
+Every write to an array is `UNSUPPORTED`: `xs[i] = v`, `xs.push(v)`, and an
+array made to be filled in. So is `===` on two arrays, which asks whether they
+are the same one. Two parameters may be the same array, and nothing vector
+models can tell.
 
 ### Loops
 

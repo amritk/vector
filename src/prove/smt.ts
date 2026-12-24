@@ -14,6 +14,10 @@
  * one more turn are recorded as an overrun, and nothing is proven until z3
  * shows there are none. So what decides when to stop (a counter whose value
  * is known, or a question to z3) can only cost an answer, never make one wrong.
+ *
+ * A `u8[]` is a value: its length and its bytes. That is exact because every
+ * write to an array is refused, so which names share one cannot be observed.
+ * A read outside it panics, whatever the type of the index.
  */
 
 import { proveAsk } from "./ask"
@@ -24,6 +28,13 @@ const PROVE_MAX_DEFS: i32 = 50000
 /** The most turns of a loop that are unrolled. */
 export const PROVE_MAX_TURNS: i32 = 256
 
+/** The turns of a loop after which an evaluation of any length gives up, when z3 cannot say that they end. */
+const PROVE_LONG_TURNS: u32 = 32
+
+/** The sort of a `u8[]`: its length, and a byte at every index, of which those below the length mean something. */
+const PROVE_BYTES: string =
+  "(declare-datatypes ((Bytes 0)) (((bytes (bytesLen (_ BitVec 32)) (bytesAt (Array (_ BitVec 32) (_ BitVec 8)))))))"
+
 /** A value: its Nish type and the SMT term for it. */
 export class ProveVal {
   /** The Nish type, such as `u64` or `boolean`. */
@@ -32,7 +43,7 @@ export class ProveVal {
   term: string
   /** Whether `value` is what it always is. Only the unrolling of loops asks, and no proof rests on it. */
   known: boolean = false
-  /** Its value when known; 1 and 0 for true and false. */
+  /** Its value when known; 1 and 0 for true and false, and the length of a `u8[]`. */
   value: i32 = 0
 
   /**
@@ -90,6 +101,12 @@ export class ProveCtx {
   units: ProveFn[]
   /** The symbols of the functions being evaluated, outermost first. */
   stack: string[]
+  /** Whether arrays have any length, so that a loop over one is given up on early rather than unrolled in full. */
+  long: boolean = false
+  /** Whether `lines` declares the sort of a `u8[]`: only a script with an array in it does, as z3 decides others faster without. */
+  hasBytes: boolean = false
+  /** The most bytes an array of this evaluation has, unless it is `long`. */
+  longest: i32
 
   /**
    * Makes an evaluation that has met nothing yet.
@@ -100,6 +117,7 @@ export class ProveCtx {
   constructor(program: ProveProgram, havoc: boolean) {
     this.program = program
     this.havoc = havoc
+    this.longest = program.maxLength
     this.lines = []
     this.panics = []
     this.overruns = []
@@ -217,9 +235,18 @@ export const proveRange = (type: string): string[] => {
  * The type an operator reads a value of a type as.
  *
  * @param type the Nish type
- * @returns `i32` for `integer<Lo, Hi>`, and any other type as it is
+ * @returns `i32` for `integer<Lo, Hi>`, `u8[]` for `readonly u8[]`, and any other type as it is
  */
-export const proveBase = (type: string): string => (proveRange(type).length === 2 ? "i32" : type)
+export const proveBase = (type: string): string =>
+  type === "readonly u8[]" ? "u8[]" : proveRange(type).length === 2 ? "i32" : type
+
+/**
+ * Whether a type is the one array vector has a model of.
+ *
+ * @param type the Nish type
+ * @returns true for `u8[]` and `readonly u8[]`
+ */
+export const proveIsBytes = (type: string): boolean => proveBase(type) === "u8[]"
 
 /**
  * The condition that a term is in a type's range.
@@ -270,8 +297,19 @@ export const proveSort = (type: string): string => {
   if (type === "boolean") {
     return "Bool"
   }
+  if (proveIsBytes(type)) {
+    return "Bytes"
+  }
   const w = proveWidth(type)
   return w === 0 ? "" : `(_ BitVec ${w})`
+}
+
+/** Declares a sort that z3 does not have, before its first use. */
+const proveNeed = (c: ProveCtx, sort: string): void => {
+  if (sort === "Bytes" && !c.hasBytes) {
+    c.hasBytes = true
+    c.lines.push(PROVE_BYTES)
+  }
 }
 
 /**
@@ -283,24 +321,31 @@ export const proveSort = (type: string): string => {
  * @returns the name
  */
 export const proveDef = (c: ProveCtx, sort: string, term: string): string => {
+  proveNeed(c, sort)
   const name = `t${c.lines.length}`
   c.lines.push(`(define-fun ${name} () ${sort} ${term})`)
   return name
 }
 
 /**
- * Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range.
+ * Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range,
+ * and a `u8[]` has any length nish can count, which is an i32.
  *
  * @param c the evaluation
  * @param type the Nish type, which must have a sort
  * @returns the name of the constant
  */
 export const proveDeclare = (c: ProveCtx, type: string): string => {
+  const sort = proveSort(type)
+  proveNeed(c, sort)
   const name = `v${c.lines.length}`
-  c.lines.push(`(declare-const ${name} ${proveSort(type)})`)
+  c.lines.push(`(declare-const ${name} ${sort})`)
   const inRange = proveInRange(type, name)
   if (inRange.length > 0) {
     c.lines.push(`(assert ${inRange})`)
+  }
+  if (proveIsBytes(type)) {
+    c.lines.push(`(assert (bvsge (bytesLen ${name}) (_ bv0 32)))`)
   }
   return name
 }
@@ -541,6 +586,18 @@ const proveTypeOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
   if (k === "CONDITIONAL") {
     return proveJoinTypes(c, f, s, node.child(1), node.child(2))
   }
+  // An element and a length have one type each, whatever the array is made of; so an array literal has none of its own.
+  if (k === "ARRAY") {
+    return Ok("")
+  }
+  if (k === "INDEX") {
+    proveArrayType(c, f, s, node, node.child(0)).orReturn()
+    return Ok("u8")
+  }
+  if (k === "MEMBER" && node.text === "length") {
+    proveArrayType(c, f, s, node, node.child(0)).orReturn()
+    return Ok("i32")
+  }
   if (k === "CALL") {
     const callee = proveCallee(c, f, s, node).orReturn()
     const fn = callee.fn
@@ -555,6 +612,30 @@ const proveTypeOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
     return proveJoinTypes(c, f, s, node.child(1).child(0), node.child(1).child(1))
   }
   return Err(proveRefuse(c, f, node, proveForm(node)))
+}
+
+/** Refuses `node`, which reads the array `from`, unless nish types that as a `u8[]`. */
+const proveArrayType = (
+  c: ProveCtx,
+  f: ProveFrame,
+  s: ProveScope,
+  node: ProveNode,
+  from: ProveNode,
+): Result<string, string> => {
+  const type = proveTypeOf(c, f, s, from).orReturn()
+  return type === "u8[]" ? Ok(type) : Err(proveRefuse(c, f, node, proveForm(node)))
+}
+
+/** The array `from` that `node` reads. */
+const proveArrayOf = (
+  c: ProveCtx,
+  f: ProveFrame,
+  s: ProveScope,
+  node: ProveNode,
+  from: ProveNode,
+): Result<ProveVal, string> => {
+  const type = proveArrayType(c, f, s, node, from).orReturn()
+  return proveExprAs(c, f, s, from, type)
 }
 
 /** Records a panic reached when this point is and `cond` holds. */
@@ -622,7 +703,8 @@ const proveCompare = (
 ): Result<ProveVal, string> => {
   const op = node.text
   const pair = `${a.term} ${b.term}`
-  if (a.type !== b.type || proveSort(a.type) === "") {
+  // `===` on arrays asks whether they are one array, which their values do not say.
+  if (a.type !== b.type || proveSort(a.type) === "" || proveIsBytes(a.type)) {
     return Err(proveRefuse(c, f, node, `\`${op}\` on ${a.type} and ${b.type}`))
   }
   if (op === "===") {
@@ -744,7 +826,7 @@ const proveConditional = (
 ): Result<ProveVal, string> => {
   const cond = proveExprAs(c, f, s, node.child(0), "boolean").orReturn()
   const joined = proveJoinTypes(c, f, s, node.child(1), node.child(2)).orReturn()
-  const type = joined.length > 0 ? joined : want.length > 0 ? want : "i32"
+  const type = joined.length > 0 ? joined : want.length > 0 ? proveBase(want) : "i32"
   const before = s.live
   s.live = proveDef(c, "Bool", `(and ${before} ${cond.term})`)
   c.arm(proveArmKey(f, node, "yes"), s.live)
@@ -802,6 +884,45 @@ const proveBuiltin = (
   return Ok(
     proveVal(c, type, `(${name === "wrappingAdd" ? "bvadd" : name === "wrappingSub" ? "bvsub" : "bvmul"} ${pair})`),
   )
+}
+
+/** `xs.length`. */
+const proveLength = (c: ProveCtx, array: ProveVal): ProveVal => {
+  const v = proveVal(c, "i32", `(bytesLen ${array.term})`)
+  return array.known ? proveKnow(v, toI64(array.value)) : v
+}
+
+/** `xs[i]`, which panics unless `0 <= i < xs.length`. */
+const proveIndex = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<ProveVal, string> => {
+  const array = proveArrayOf(c, f, s, node, node.child(0)).orReturn()
+  const i = proveExpr(c, f, s, node.child(1), "i32").orReturn()
+  if (proveWidth(i.type) === 0) {
+    return Err(proveRefuse(c, f, node, `an array index of type ${i.type}`))
+  }
+  // Compared at 64 bits, where a negative index is above every length and none is cut down into the array.
+  const wide = proveConvert(c, i, "i64").term
+  provePanicWhen(
+    c,
+    f,
+    s,
+    node,
+    `(bvuge ${wide} ((_ zero_extend 32) (bytesLen ${array.term})))`,
+    "an index outside the array",
+  )
+  return Ok(proveVal(c, "u8", `(select (bytesAt ${array.term}) ((_ extract 31 0) ${wide}))`))
+}
+
+/** `[a, b]` where nish has a `u8[]`. */
+const proveArrayLiteral = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<ProveVal, string> => {
+  let at = "((as const (Array (_ BitVec 32) (_ BitVec 8))) #x00)"
+  let size: i32 = 0
+  for (const child of node.children) {
+    const v = proveExprAs(c, f, s, child, "u8").orReturn()
+    at = proveDef(c, "(Array (_ BitVec 32) (_ BitVec 8))", `(store ${at} (_ bv${size} 32) ${v.term})`)
+    size = toI32(toU32(size) + 1)
+  }
+  c.longest = Math.max(c.longest, size)
+  return Ok(proveKnow(proveVal(c, "u8[]", `(bytes (_ bv${size} 32) ${at})`), toI64(size)))
 }
 
 const proveCall = (
@@ -890,6 +1011,11 @@ const proveExpr = (
   if (k === "UNARY+prefix") return proveUnary(c, f, s, node, want)
   if (k === "CONDITIONAL") return proveConditional(c, f, s, node, want)
   if (k === "CALL") return proveCall(c, f, s, node, want)
+  if (k === "INDEX") return proveIndex(c, f, s, node)
+  if (k === "MEMBER" && node.text === "length") {
+    return Ok(proveLength(c, proveArrayOf(c, f, s, node, node.child(0)).orReturn()))
+  }
+  if (k === "ARRAY" && proveIsBytes(want)) return proveArrayLiteral(c, f, s, node)
   return Err(proveRefuse(c, f, node, proveForm(node)))
 }
 
@@ -903,13 +1029,19 @@ const proveDecls = (node: ProveNode, out: ProveNode[]): void => {
   }
 }
 
-const proveLocal = (c: ProveCtx, f: ProveFrame, s: ProveScope, decl: ProveNode): Result<boolean, string> => {
+/** The type nish gives the local `decl` declares; "" when it lists none. */
+const proveLocalType = (f: ProveFrame, decl: ProveNode): string => {
   let type = ""
   for (let i = 0; i < f.decls.length && i < f.fn.localTypes.length; i++) {
     if (f.decls[i].start === decl.start) {
       type = f.fn.localTypes[i]
     }
   }
+  return type
+}
+
+const proveLocal = (c: ProveCtx, f: ProveFrame, s: ProveScope, decl: ProveNode): Result<boolean, string> => {
+  const type = proveLocalType(f, decl)
   if (decl.child(0).kind !== "IDENT" || decl.child(2).kind === "EMPTY" || proveSort(type) === "") {
     return Err(proveRefuse(c, f, decl, type.length > 0 ? `a local of type ${type}` : "a local with no single value"))
   }
@@ -950,7 +1082,8 @@ const proveAssign = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
   const target = node.child(0)
   const at = target.kind === "IDENT" ? s.find(target.text) : -1
   if (at < 0 || at >= s.vals.length) {
-    return Err(proveRefuse(c, f, node, "a write to something other than a local"))
+    const what = target.kind === "INDEX" ? "a write to an array" : "a write to something other than a local"
+    return Err(proveRefuse(c, f, node, what))
   }
   const old = s.vals[at]
   const v = proveEnter(c, f, s, node, proveAssigned(c, f, s, node, old).orReturn(), old.type)
@@ -1009,7 +1142,7 @@ const proveStmt = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
   if (k === "EXPR_STMT") return proveAssign(c, f, s, node.child(0))
   if (k === "IF") return proveIf(c, f, s, node)
   if (k === "RETURN") return proveReturn(c, f, s, node.child(0))
-  if (k === "FOR" || k === "WHILE" || k === "DO") return proveLoop(c, f, s, node)
+  if (k === "FOR" || k === "WHILE" || k === "DO" || k === "FOR_OF") return proveLoop(c, f, s, node)
   if (k === "BREAK" || k === "CONTINUE") return proveJump(c, f, s, node)
   return Err(proveRefuse(c, f, node, proveForm(node)))
 }
@@ -1053,12 +1186,53 @@ const proveMayHold = (c: ProveCtx, term: string): boolean => {
 const proveClause = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> =>
   node.kind === "EMPTY" || node.kind.startsWith("VAR") ? proveStmt(c, f, s, node) : proveAssign(c, f, s, node)
 
+/** What a `for (const x of xs)` goes over: `xs`, evaluated once, and the name each byte gets. */
+class ProveEach {
+  name: string
+  array: ProveVal
+
+  constructor(name: string, array: ProveVal) {
+    this.name = name
+    this.array = array
+  }
+}
+
+/** What `node` goes over; null when it is another kind of loop. */
+const proveEachOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<ProveEach | null, string> => {
+  if (node.kind !== "FOR_OF") {
+    const none: ProveEach | null = null
+    return Ok(none)
+  }
+  const decl = node.child(0).child(0).child(0)
+  if (decl.child(0).kind !== "IDENT" || proveLocalType(f, decl) !== "u8") {
+    return Err(proveRefuse(c, f, node, proveForm(node)))
+  }
+  return Ok(new ProveEach(decl.child(0).text, proveArrayOf(c, f, s, node, node.child(1)).orReturn()))
+}
+
+/** A loop's condition before turn `turn`: the one it states, or that `each` has a byte left. */
+const proveGoesOn = (
+  c: ProveCtx,
+  f: ProveFrame,
+  s: ProveScope,
+  cond: ProveNode,
+  each: ProveEach | null,
+  turn: u32,
+): Result<ProveVal, string> => {
+  if (each === null) {
+    return proveExprAs(c, f, s, cond, "boolean")
+  }
+  const v = proveVal(c, "boolean", `(bvslt (_ bv${turn} 32) (bytesLen ${each.array.term}))`)
+  return Ok(each.array.known ? proveKnow(v, toI64(turn) < toI64(each.array.value) ? 1 : 0) : v)
+}
+
 /** A loop, one turn at a time, until no input is seen to need another or `PROVE_MAX_TURNS` is reached. */
 const proveLoop = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
   const isFor = node.kind === "FOR"
   const isDo = node.kind === "DO"
+  const each = proveEachOf(c, f, s, node).orReturn()
   const cond = node.child(isFor || isDo ? 1 : 0)
-  const body = node.child(isFor ? 3 : isDo ? 0 : 1)
+  const body = node.child(isFor ? 3 : isDo ? 0 : each !== null ? 2 : 1)
   const outer = s.names.length
   if (isFor) {
     proveClause(c, f, s, node.child(0)).orReturn()
@@ -1071,7 +1245,7 @@ const proveLoop = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
   while (s.live !== "false") {
     let known = -1
     if (cond.kind !== "EMPTY" && !(isDo && turn === 0)) {
-      const v = proveExprAs(c, f, s, cond, "boolean").orReturn()
+      const v = proveGoesOn(c, f, s, cond, each, turn).orReturn()
       const left = s.fork(proveDef(c, "Bool", `(and ${s.live} (not ${v.term}))`))
       loop.breaks.push(left)
       c.arm(proveArmKey(f, node, turn === 0 ? "never entered" : "left"), left.live)
@@ -1089,8 +1263,15 @@ const proveLoop = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
         proveOverrun(c, f, s, node)
         continue
       }
+      if (c.long && known !== 1 && turn >= PROVE_LONG_TURNS) {
+        return Err(proveRefuse(c, f, node, "a loop over an array of any length"))
+      }
     }
     c.arm(proveArmKey(f, node, turn === 0 ? "first turn" : "another turn"), s.live)
+    if (each !== null) {
+      s.names.push(each.name)
+      s.vals.push(proveVal(c, "u8", `(select (bytesAt ${each.array.term}) (_ bv${turn} 32))`))
+    }
     const returned = f.ret
     const jumps = loop.breaks.length
     proveStmt(c, f, s, body).orReturn()
@@ -1099,6 +1280,9 @@ const proveLoop = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
       proveMerge(c, s, from)
     }
     loop.continues = []
+    if (each !== null) {
+      proveClose(s, outer)
+    }
     if (isFor && s.live !== "false") {
       proveClause(c, f, s, node.child(2)).orReturn()
     }
@@ -1203,4 +1387,36 @@ export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: str
     return Err(proveRefuse(c, f, node, "no return value"))
   }
   return Ok(new ProveVal(proveBase(fn.returns), f.ret))
+}
+
+/**
+ * An arbitrary value for each parameter of `fn`. An array has at most
+ * `program.maxLength` bytes, or, in a `long` evaluation, any number of them
+ * with one array longer than that: the inputs the first kind leaves out.
+ *
+ * @param c the context to declare them in
+ * @param fn the function
+ * @returns the values, or `Err` for a type with no model
+ */
+export const proveInputs = (c: ProveCtx, fn: ProveFn): Result<ProveVal[], string> => {
+  const args: ProveVal[] = []
+  const longer: string[] = []
+  for (const type of fn.types) {
+    if (proveSort(type) === "") {
+      return Err(`${fn.name} takes ${type}, which vector cannot model yet`)
+    }
+    const v = new ProveVal(proveBase(type), proveDeclare(c, type))
+    if (proveIsBytes(type)) {
+      const over = `(bvsgt (bytesLen ${v.term}) (_ bv${c.program.maxLength} 32))`
+      longer.push(over)
+      if (!c.long) {
+        c.lines.push(`(assert (not ${over}))`)
+      }
+    }
+    args.push(v)
+  }
+  if (c.long) {
+    c.lines.push(`(assert (or false ${longer.join(" ")}))`)
+  }
+  return Ok(args)
 }
