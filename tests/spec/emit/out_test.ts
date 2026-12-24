@@ -170,6 +170,9 @@ const outCopyEnd = (lang: string, body: string, end: string): string => {
   if (lang === "rust") {
     return `${body === "" ? "" : `    ${body};\n`}    ${end}\n`
   }
+  if (lang === "java") {
+    return `${body === "" ? "" : `    ${body};\n`}    return ${end};\n`
+  }
   const tab = lang === "go" ? "\t" : "  "
   return `${body === "" ? "" : `${tab}${body}\n`}${tab}return ${end}\n`
 }
@@ -185,6 +188,8 @@ const outShapeBugs = (lang: string): ShapeBug[] => {
         ? "out[at] ^= !d.is_empty() as u8"
         : lang === "go"
           ? "out[at] ^= byte(min(len(d), 1))"
+          : lang === "java"
+            ? "out[at] ^= (byte) (d.length > 0 ? 1 : 0)"
           : "out[at] ^= d.length > 0 ? 1 : 0"
   const empty =
     lang === "python"
@@ -193,9 +198,11 @@ const outShapeBugs = (lang: string): ShapeBug[] => {
         ? "if d.is_empty() {"
         : lang === "go"
           ? "if len(d) == 0 {"
+          : lang === "java"
+            ? "if (d.length == 0) {"
           : "if (d.length === 0) {"
-  const always = lang === "python" ? "if True:" : lang === "typescript" ? "if (true) {" : "if true {"
-  const never = lang === "python" ? "if False:" : lang === "typescript" ? "if (false) {" : "if false {"
+  const always = lang === "python" ? "if True:" : lang === "typescript" || lang === "java" ? "if (true) {" : "if true {"
+  const never = lang === "python" ? "if False:" : lang === "typescript" || lang === "java" ? "if (false) {" : "if false {"
   const bugs: ShapeBug[] = [
     new ShapeBug(
       "an end past the capacity",
@@ -263,6 +270,16 @@ const outShapeBugs = (lang: string): ShapeBug[] => {
           "returned None, not the end it wrote to",
           "returned None, not the end it wrote to",
         ),
+      ),
+    )
+  }
+  if (lang === "java") {
+    bugs.push(
+      new ShapeBug(
+        "null for a refusal",
+        "return OptionalInt.empty();",
+        "return null;",
+        "V-MAYBE-NULL: outMaybe returned null, where a refusal is OptionalInt.empty()",
       ),
     )
   }

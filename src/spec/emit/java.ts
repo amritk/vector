@@ -11,7 +11,9 @@
  * name in lowerCamelCase (or the contract's java override), a static method
  * of the class its module names (`nish/crypto/hkdf` is `nish.crypto.Hkdf`).
  * A bytes value is `byte[]`, a string `String`, an optional input a nullable
- * reference, and a refusing result an `Optional`, empty for the refusal.
+ * reference, and a refusing result an `Optional`, empty for the refusal. An
+ * out function takes `byte[] out, int at` and returns the `int` end, or an
+ * `OptionalInt` when it can refuse.
  *
  * Java has no unsigned types, so u8 and u16 are passed as `int`, u32 as
  * `long`, and u64 as a `long` holding its 64 bits. Inside the test every
@@ -33,6 +35,8 @@ import {
   FnSig,
   Literal,
   LitKind,
+  OutBuffer,
+  Param,
   typesIsWords,
   typesWordsKey,
 } from "../contract/types"
@@ -53,7 +57,14 @@ import {
 } from "../contract/vocab"
 import { EmitOptions, emitClauseFn, emitClauseLines, emitHeaderLines, emitTestName, emitUndefinedWhy } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexPieces, emitWordDigits, emitWordsWant } from "./lit"
-import { emitTargetClassRefusal, emitTargetOutRefusal, emitTargetWindowArgs } from "./target"
+import {
+  emitTargetCapacity,
+  emitTargetClassRefusal,
+  emitTargetFirst,
+  emitTargetOutArgs,
+  emitTargetOutFns,
+  emitTargetWindowArgs,
+} from "./target"
 
 /** What emitting one Java test has gathered so far. */
 class EmitJavaContext {
@@ -227,10 +238,6 @@ export const emitJavaRefusals = (c: Contract): string[] => {
     const made = emitTargetClassRefusal(f, "Java")
     if (made !== null) {
       out.push(made)
-    }
-    const buffer = emitTargetOutRefusal(f, "Java")
-    if (buffer !== null) {
-      out.push(buffer)
     }
     const module = f.module ?? c.target.module
     const at = emitJavaModule(c, module)
@@ -584,21 +591,56 @@ const emitJavaMax = (t: string): string | null => {
   return t === "u32" || t === "words32" ? "0xffffffffL" : null
 }
 
+/** A function under test, by its class's full name. */
+const emitJavaQualified = (ctx: EmitJavaContext, sig: FnSig): string =>
+  `${emitJavaModule(ctx.c, sig.module ?? ctx.c.target.module)}.${emitJavaName(sig)}`
+
+/** Values the test holds, one per contract parameter, as the function under test takes them. */
+const emitJavaPassed = (sig: FnSig, args: string[]): string[] => {
+  const passed: string[] = []
+  const params = sig.params
+  for (let i = 0; i < args.length && i < params.length; i++) {
+    passed.push(emitJavaPass(args[i], params[i].type))
+  }
+  // Java evaluates arguments left to right, so _windowLen is this window's length.
+  return emitTargetWindowArgs(sig, passed, "_window(", "), 3, _windowLen")
+}
+
+/**
+ * The wrapper the test calls an out function through: `_OutFault.write` hands
+ * it a buffer between guard bytes and answers the bytes it wrote.
+ */
+const emitJavaOutFn = (ctx: EmitJavaContext, sig: FnSig, out: OutBuffer): string => {
+  const cap = emitTargetCapacity(
+    sig,
+    out.capacity,
+    (name: string): string => `(double) a_${name}.length`,
+    (text: string): string => `${text}.0`,
+    ctx.errors,
+  )
+  const names = sig.params.map((p: Param): string => `a_${p.name}`)
+  const typed = sig.params.map((p: Param): string => `${emitJavaHeld(p.type) ?? "Object"} a_${p.name}`)
+  const args = emitTargetOutArgs(out, emitJavaPassed(sig, names))
+  const write = vocabIsOptional(vocabValueType(sig.returns)) ? "writeOpt" : "write"
+  const lines: string[] = [
+    `  static byte[] _out_${sig.name}(${emitTargetFirst("_OutFault _of", typed)}) {`,
+    `    return _of.${write}(${emitJavaQuote(sig.name)}, ${cap},`,
+    `        (out, at) -> ${emitJavaQualified(ctx, sig)}(${args.join(", ")}));`,
+    "  }",
+  ]
+  return lines.join("\n")
+}
+
 /**
  * A call of a function under test on values the test holds, and its result
  * as the test holds one: a refusal null, a null that is no refusal refused,
  * and an integer outside its contract type refused.
  */
 const emitJavaCall = (ctx: EmitJavaContext, sig: FnSig, args: string[]): string => {
-  const passed: string[] = []
-  const params = sig.params
-  for (let i = 0; i < args.length && i < params.length; i++) {
-    passed.push(emitJavaPass(args[i], params[i].type))
+  if (sig.out !== null) {
+    return `_out_${sig.name}(${emitTargetFirst("_of", args)})`
   }
-  const at = emitJavaModule(ctx.c, sig.module ?? ctx.c.target.module)
-  // Java evaluates arguments left to right, so _windowLen is this window's length.
-  const all = emitTargetWindowArgs(sig, passed, "_window(", "), 3, _windowLen")
-  const call = `${at}.${emitJavaName(sig)}(${all.join(", ")})`
+  const call = `${emitJavaQualified(ctx, sig)}(${emitJavaPassed(sig, args).join(", ")})`
   const ret = vocabValueType(sig.returns)
   const base = vocabBaseOf(ret)
   const name = emitJavaQuote(sig.name)
@@ -831,8 +873,26 @@ const emitJavaVector = (ctx: EmitJavaContext, k: Clause): string[] => {
   for (let i = 0; i < k.args.length && i < params.length; i++) {
     args.push(emitJavaVecArg(ctx, k.args[i], params[i].type))
   }
-  const steps: string[] = it === null ? [] : emitJavaIterate(ctx, k, sig, args, name)
-  const call = it === null ? emitJavaCall(ctx, sig, args) : "it_r"
+  const steps: string[] = []
+  const writes = emitTargetOutFns(ctx.c.functions, [k]).length > 0
+  if (writes) {
+    steps.push("_OutFault _of = new _OutFault();")
+  }
+  if (it !== null) {
+    for (const step of emitJavaIterate(ctx, k, sig, args, name)) {
+      steps.push(step)
+    }
+  }
+  let call = it === null ? emitJavaCall(ctx, sig, args) : "it_r"
+  if (writes) {
+    if (it === null) {
+      steps.push(`${emitJavaHeld(sig.returns) ?? ""} o_r = ${call};`)
+      call = "o_r"
+    }
+    steps.push("if (!_of.why.isEmpty()) {")
+    steps.push(`  return _t.fail(${name}, _of.why);`)
+    steps.push("}")
+  }
   const ret = vocabValueType(sig.returns)
   const base = vocabBaseOf(ret)
   let body = ""
@@ -995,14 +1055,21 @@ const emitJavaProperty = (ctx: EmitJavaContext, k: Clause, samples: Sample[]): s
   if (undefinedWhy !== null) {
     out.push("  _Unwrap _u = new _Unwrap();")
   }
+  const writes = emitTargetOutFns(ctx.c.functions, [k]).length > 0
+  if (writes) {
+    out.push("  _OutFault _of = new _OutFault();")
+  }
   const body = emitJavaBindings(ctx, assert, "  ", out)
   out.push(`  boolean _holds = ${emitJavaExpr(ctx, body, null)};`)
+  // A write out of bounds is said first: what the sample then compared is not the function's.
+  const fault = writes ? "!_of.why.isEmpty() || " : ""
+  const why = writes ? "!_of.why.isEmpty() ? _of.why : " : ""
   if (undefinedWhy !== null) {
-    out.push("  if (_u.saw || !_holds) {")
-    out.push(`    String _why = _u.saw ? ${emitJavaQuote(undefinedWhy)} : "the assertion is false";`)
+    out.push(`  if (${fault}_u.saw || !_holds) {`)
+    out.push(`    String _why = ${why}_u.saw ? ${emitJavaQuote(undefinedWhy)} : "the assertion is false";`)
   } else {
-    out.push("  if (!_holds) {")
-    out.push('    String _why = "the assertion is false";')
+    out.push(`  if (${fault}!_holds) {`)
+    out.push(`    String _why = ${why}"the assertion is false";`)
   }
   out.push(`    String _where = ${shown.length === 0 ? '""' : shown.join(' + ", " + ')};`)
   out.push(`    return _t.fail(${name}, "sample " + (_i + 1) + " of ${count} (" + _where + "): " + _why);`)
@@ -1479,6 +1546,63 @@ const EMIT_JAVA_RUNTIME: string = `  // _Suite is one PASS, FAIL or SKIP line pe
       saw |= x == null;
       return x == null ? new long[0] : x;
     }
+  }
+
+  interface _Write {
+    int into(byte[] out, int at);
+  }
+
+  interface _WriteOpt {
+    java.util.OptionalInt into(byte[] out, int at);
+  }
+
+  // _OutFault is what the out buffers a check handed out showed wrong: the first fault, or "".
+  static final class _OutFault {
+    String why = "";
+
+    byte[] note(String why) {
+      if (this.why.isEmpty()) {
+        this.why = why;
+      }
+      return new byte[0];
+    }
+
+    // write is the bytes fn wrote.
+    byte[] write(String fn, double room, _Write call) {
+      return writeOpt(fn, room, (out, at) -> java.util.OptionalInt.of(call.into(out, at)));
+    }
+
+    // writeOpt is the bytes fn wrote, or null when it refused: call(out, at)
+    // with at = 5 and 5 more bytes after its capacity, all guards.
+    byte[] writeOpt(String fn, double room, _WriteOpt call) {
+      if (!(room <= 1048576)) {
+        String shown =
+            Double.isNaN(room) || Double.isInfinite(room)
+                ? Double.toString(room)
+                : java.math.BigDecimal.valueOf(room).stripTrailingZeros().toPlainString();
+        return note(fn + "'s capacity is " + shown + " on this sample, not at most 2^20");
+      }
+      int last = 5 + (int) room;
+      byte[] out = new byte[last + 5];
+      java.util.Arrays.fill(out, (byte) 0xa5);
+      java.util.OptionalInt got = call.into(out, 5);
+      if (got == null) {
+        throw new _Refused(fn + " returned null, where a refusal is OptionalInt.empty()");
+      }
+      if (!got.isPresent()) {
+        return null;
+      }
+      int end = got.getAsInt();
+      if (end < 5 || end > last) {
+        return note(fn + " returned end " + end + " outside [at, at + capacity] = [5, " + last + "]");
+      }
+      for (int i = 0; i < out.length; i++) {
+        if ((i < 5 || i >= end) && out[i] != (byte) 0xa5) {
+          return note(fn + " wrote outside [at, end) = [5, " + end + "), at " + i);
+        }
+      }
+      return java.util.Arrays.copyOfRange(out, 5, end);
+    }
   }`
 
 const EMIT_JAVA_JUNIT: string = `  // _junit is a clause's check as a JUnit test: a failure fails it with its
@@ -1564,6 +1688,12 @@ export const emitJavaProgram = (
     const body =
       k.kind === ClauseKind.Vector ? emitJavaVector(ctx, k) : emitJavaProperty(ctx, k, checkSamplesOf(table, k.id))
     parts.push(emitJavaClause(ctx, k, i, body))
+  }
+  for (const f of emitTargetOutFns(c.functions, c.clauses)) {
+    const buffer = f.out
+    if (buffer !== null) {
+      parts.push(emitJavaOutFn(ctx, f, buffer))
+    }
   }
   if (ctx.errors.length > 0) {
     return Err(ctx.errors)

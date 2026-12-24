@@ -250,8 +250,8 @@ export const shapeRight = (
   const ext = emitTargetExt(lang)
   const dir = makeTempDir("vector-shape-").expect("temp")
   mkdirSync(joinPath(dir, "fixture")).expect("mkdir")
-  const right = readFileSync(`tests/spec/emit/fixtures/${name}/${name}${ext}`).expect("the module")
-  writeFileSync(joinPath(dir, `fixture/${name}${ext}`), right, 0o600).expect("write")
+  const right = readFileSync(`tests/spec/emit/fixtures/${name}/${shapeFile(lang, name)}`).expect("the module")
+  writeFileSync(joinPath(dir, `fixture/${shapeFile(lang, name)}`), right, 0o600).expect("write")
   const program = shapeEmit(c, table, lang, "standalone", dir)
   if (program.isErr()) {
     t.eqStr(`${lang}: the test is emitted`, program.error, "")
