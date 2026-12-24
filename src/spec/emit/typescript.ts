@@ -52,6 +52,16 @@ import {
   vocabWriteOps,
 } from "../contract/vocab"
 import {
+  classesCallArgs,
+  classesFnName,
+  classesImport,
+  classesIn,
+  classesMakeArgs,
+  classesNull,
+  classesProjectArgs,
+  classesRefusals,
+} from "./classes"
+import {
   EmitOptions,
   emitClauseFn,
   emitClauseLines,
@@ -64,7 +74,6 @@ import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitQuote, emitWordsList,
 import {
   emitTargetCalled,
   emitTargetCapacity,
-  emitTargetClassRefusal,
   emitTargetFirst,
   emitTargetOutArgs,
   emitTargetOutFns,
@@ -151,6 +160,7 @@ const emitTsTaken = (): string[] => [
   "NaN",
   "Number",
   "Object",
+  "OutFault",
   "String",
   "Suite",
   "TextDecoder",
@@ -195,10 +205,9 @@ const emitTsFn = (ctx: EmitTsContext, name: string): FnSig | null => {
 }
 
 /** Why a function under test cannot keep its TypeScript name in the test, or null. */
-const emitTsNameRefusal = (f: FnSig): string | null => {
-  const n = emitTsName(f)
-  if (emitTsKeywords().indexOf(n) >= 0) {
-    return `${f.name}: its TypeScript name ${n} is a reserved word: give it a typescript name in the contract`
+const emitTsNameUse = (n: string, method: boolean): string | null => {
+  if (!method && emitTsKeywords().indexOf(n) >= 0) {
+    return "is a reserved word"
   }
   const reserved =
     emitTsTaken().indexOf(n) >= 0 ||
@@ -207,10 +216,7 @@ const emitTsNameRefusal = (f: FnSig): string | null => {
     n.startsWith("test_") ||
     n.startsWith("v_") ||
     n.startsWith("table_")
-  if (reserved) {
-    return `${f.name}: its TypeScript name ${n} is one the test uses for its own: give it a typescript name in the contract`
-  }
-  return null
+  return reserved && !method ? "is one the test uses for its own" : null
 }
 
 /**
@@ -227,19 +233,18 @@ export const emitTsRefusals = (c: Contract): string[] => {
   const out: string[] = []
   const names: string[] = []
   for (const f of c.functions) {
-    const made = emitTargetClassRefusal(f, "TypeScript")
-    if (made !== null) {
-      out.push(made)
-    }
-    const why = emitTsNameRefusal(f)
-    if (why !== null) {
-      out.push(why)
-    }
     const n = emitTsName(f)
+    const why = emitTsNameUse(n, false)
+    if (why !== null) {
+      out.push(`${f.name}: its TypeScript name ${n} ${why}: give it a typescript name in the contract`)
+    }
     if (names.indexOf(n) >= 0) {
       out.push(`${f.name}: its TypeScript name ${n} is another function's too`)
     }
     names.push(n)
+  }
+  for (const why of classesRefusals(c, "typescript", "TypeScript", false, emitTsNameUse)) {
+    out.push(why)
   }
   const fns: string[] = []
   for (const k of c.clauses) {
@@ -439,7 +444,11 @@ const emitTsCall = (sig: FnSig, args: string[]): string => {
   if (sig.out !== null) {
     return `_out_${sig.name}(${emitTargetFirst("of", args)})`
   }
-  const call = `${emitTsName(sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`
+  return emitTsNorm(sig, `${emitTsName(sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`)
+}
+
+/** A call's result as the test compares it: words and bytes are type-checked first. */
+const emitTsNorm = (sig: FnSig, call: string): string => {
   const ret = emitTsVt(sig.returns)
   if (vocabIsWordType(vocabBaseOf(ret))) {
     return `_w(${call}, ${vocabBaseOf(ret).substring(5, 7)})`
@@ -655,6 +664,38 @@ const emitTsComment = (c: Contract, k: Clause): string => {
   return lines.join("\n")
 }
 
+/**
+ * A class vector's call: `steps` builds each object, and the result a
+ * projection reads back, each failing the clause by name when it is null.
+ *
+ * @returns the text of the checked value
+ */
+const emitTsClassCall = (ctx: EmitTsContext, sig: FnSig, given: string[], name: string, steps: string[]): string => {
+  const args = emitTargetWindowArgs(sig, given, "_window(", ")")
+  for (const o of sig.objects ?? []) {
+    const make = o.make === "new" ? `new ${o.className}` : classesFnName(ctx.c, sig, "typescript", o.make)
+    steps.push(`  const _obj_${o.name} = ${make}(${classesMakeArgs(o, args).join(", ")})`)
+    steps.push(`  if (_obj_${o.name} == null) {`)
+    steps.push(`    return t.fail(${name}, ${emitQuote(classesNull(o))})`)
+    steps.push("  }")
+  }
+  const call = `${emitTsName(sig)}(${classesCallArgs(sig, args, "_obj_").join(", ")})`
+  const p = sig.project
+  if (p === null) {
+    return emitTsNorm(sig, call)
+  }
+  steps.push(`  const _proj = ${call}`)
+  steps.push("  if (_proj == null) {")
+  steps.push(`    return t.fail(${name}, "${sig.name} returned null")`)
+  steps.push("  }")
+  const own = classesProjectArgs(sig, args)
+  const fn = classesFnName(ctx.c, sig, "typescript", p.call)
+  return emitTsNorm(
+    sig,
+    p.call.startsWith(".") ? `_proj.${fn}(${own.join(", ")})` : `${fn}(${emitTargetFirst("_proj", own)})`,
+  )
+}
+
 /** A vector clause's check. */
 const emitTsVector = (ctx: EmitTsContext, k: Clause): string => {
   const sig = emitTsFn(ctx, k.call)
@@ -685,7 +726,10 @@ const emitTsVector = (ctx: EmitTsContext, k: Clause): string => {
   for (const s of emitTsIterate(k, sig, args, name)) {
     steps.push(s)
   }
-  let call = it === null ? emitTsCall(sig, args) : "it_r"
+  let call = "it_r"
+  if (it === null) {
+    call = classesIn(sig) ? emitTsClassCall(ctx, sig, args, name, steps) : emitTsCall(sig, args)
+  }
   if (sig.out !== null) {
     if (it === null) {
       steps.push(`  const o_r = ${call}`)
@@ -921,6 +965,11 @@ const emitTsImports = (ctx: EmitTsContext, called: string[]): string => {
     for (const f of fns) {
       if ((f.module ?? ctx.c.target.module) === mod) {
         names.push(emitTsName(f))
+      }
+    }
+    for (const f of fns) {
+      if ((f.module ?? ctx.c.target.module) === mod) {
+        classesImport(ctx.c, f, "typescript", names)
       }
     }
     const local = emitTsLocalImport(ctx.opts, mod)

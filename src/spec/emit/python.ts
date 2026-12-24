@@ -48,6 +48,16 @@ import {
   vocabWriteOps,
 } from "../contract/vocab"
 import {
+  classesCallArgs,
+  classesFnName,
+  classesImport,
+  classesIn,
+  classesMakeArgs,
+  classesNull,
+  classesProjectArgs,
+  classesRefusals,
+} from "./classes"
+import {
   EmitOptions,
   emitClauseFn,
   emitClauseLines,
@@ -69,7 +79,6 @@ import {
 import {
   emitTargetCalled,
   emitTargetCapacity,
-  emitTargetClassRefusal,
   emitTargetFirst,
   emitTargetOutArgs,
   emitTargetOutFns,
@@ -193,10 +202,9 @@ const emitPyFn = (ctx: EmitPyContext, name: string): FnSig | null => {
 }
 
 /** Why a function under test cannot keep its Python name in the test, or null. */
-const emitPyNameRefusal = (f: FnSig): string | null => {
-  const n = emitPyName(f)
+const emitPyNameUse = (n: string, method: boolean): string | null => {
   if (emitPyKeywords().indexOf(n) >= 0) {
-    return `${f.name}: its Python name ${n} is a keyword: give it a python name in the contract`
+    return "is a keyword"
   }
   const reserved =
     emitPyTaken().indexOf(n) >= 0 ||
@@ -205,10 +213,7 @@ const emitPyNameRefusal = (f: FnSig): string | null => {
     n.startsWith("test_") ||
     n.startsWith("v_") ||
     n.startsWith("table_")
-  if (reserved) {
-    return `${f.name}: its Python name ${n} is one the test uses for its own: give it a python name in the contract`
-  }
-  return null
+  return reserved && !method ? "is one the test uses for its own" : null
 }
 
 /**
@@ -225,19 +230,18 @@ export const emitPyRefusals = (c: Contract): string[] => {
   const out: string[] = []
   const names: string[] = []
   for (const f of c.functions) {
-    const made = emitTargetClassRefusal(f, "Python")
-    if (made !== null) {
-      out.push(made)
-    }
-    const why = emitPyNameRefusal(f)
-    if (why !== null) {
-      out.push(why)
-    }
     const n = emitPyName(f)
+    const why = emitPyNameUse(n, false)
+    if (why !== null) {
+      out.push(`${f.name}: its Python name ${n} ${why}: give it a python name in the contract`)
+    }
     if (names.indexOf(n) >= 0) {
       out.push(`${f.name}: its Python name ${n} is another function's too`)
     }
     names.push(n)
+  }
+  for (const why of classesRefusals(c, "python", "Python", false, emitPyNameUse)) {
+    out.push(why)
   }
   const fns: string[] = []
   for (const k of c.clauses) {
@@ -267,7 +271,11 @@ const emitPyCall = (sig: FnSig, args: string[]): string => {
   if (sig.out !== null) {
     return `_out_${sig.name}(${emitTargetFirst("of", args)})`
   }
-  const call = `${emitPyName(sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`
+  return emitPyNorm(sig, `${emitPyName(sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`)
+}
+
+/** A call's result as the test compares it: words and bytes are type-checked first. */
+const emitPyNorm = (sig: FnSig, call: string): string => {
   const ret = vocabValueType(sig.returns)
   if (vocabIsWordType(vocabBaseOf(ret))) {
     return `_w(${call}, ${vocabBaseOf(ret).substring(5, 7)})`
@@ -568,6 +576,36 @@ const emitPyVecArg = (ctx: EmitPyContext, lit: Literal): string => {
   )
 }
 
+/**
+ * A class vector's call: `steps` builds each object, and the result a
+ * projection reads back, each failing the clause by name when it is null.
+ *
+ * @returns the text of the checked value
+ */
+const emitPyClassCall = (ctx: EmitPyContext, sig: FnSig, given: string[], name: string, steps: string[]): string => {
+  const args = emitTargetWindowArgs(sig, given, "_window(", ")")
+  for (const o of sig.objects ?? []) {
+    const make = o.make === "new" ? o.className : classesFnName(ctx.c, sig, "python", o.make)
+    steps.push(`    _obj_${o.name} = ${make}(${classesMakeArgs(o, args).join(", ")})`)
+    steps.push(`    if _obj_${o.name} is None:`)
+    steps.push(`        return t.fail(${name}, ${emitQuote(classesNull(o))})`)
+  }
+  const call = `${emitPyName(sig)}(${classesCallArgs(sig, args, "_obj_").join(", ")})`
+  const p = sig.project
+  if (p === null) {
+    return emitPyNorm(sig, call)
+  }
+  steps.push(`    _proj = ${call}`)
+  steps.push("    if _proj is None:")
+  steps.push(`        return t.fail(${name}, "${sig.name} returned null")`)
+  const own = classesProjectArgs(sig, args)
+  const fn = classesFnName(ctx.c, sig, "python", p.call)
+  return emitPyNorm(
+    sig,
+    p.call.startsWith(".") ? `_proj.${fn}(${own.join(", ")})` : `${fn}(${emitTargetFirst("_proj", own)})`,
+  )
+}
+
 /** A vector clause's check. */
 const emitPyVector = (ctx: EmitPyContext, k: Clause): string => {
   const sig = emitPyFn(ctx, k.call)
@@ -592,7 +630,10 @@ const emitPyVector = (ctx: EmitPyContext, k: Clause): string => {
   for (const s of emitPyIterate(k, sig, args, name)) {
     steps.push(s)
   }
-  let call = it === null ? emitPyCall(sig, args) : "it_r"
+  let call = "it_r"
+  if (it === null) {
+    call = classesIn(sig) ? emitPyClassCall(ctx, sig, args, name, steps) : emitPyCall(sig, args)
+  }
   if (sig.out !== null) {
     if (it === null) {
       steps.push(`    o_r = ${call}`)
@@ -814,6 +855,11 @@ const emitPyImports = (ctx: EmitPyContext, called: string[]): string => {
     for (const f of fns) {
       if ((f.module ?? ctx.c.target.module) === mod) {
         names.push(emitPyName(f))
+      }
+    }
+    for (const f of fns) {
+      if ((f.module ?? ctx.c.target.module) === mod) {
+        classesImport(ctx.c, f, "python", names)
       }
     }
     const dotted = emitPyModule(ctx.c, mod)

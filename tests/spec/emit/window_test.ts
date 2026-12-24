@@ -5,7 +5,7 @@ import { contractParse } from "../../../src/spec/contract/read"
 import { Contract, FnSig, Literal, LitKind } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram } from "../../../src/spec/emit/emit"
 import { emitWriteFile } from "../../../src/spec/emit/file"
-import { emitTargetClassRefusal, emitTargetWindowArgs } from "../../../src/spec/emit/target"
+import { emitTargetWindowArgs } from "../../../src/spec/emit/target"
 import { runFormat } from "../../../src/spec/run/command"
 import { RunOutcome, runTestFile } from "../../../src/spec/run/run"
 import { ShapeBug, shapeLangs, shapeLive } from "./shapes"
@@ -162,7 +162,7 @@ const windowEmitBugs = (lang: string): ShapeBug[] => {
   ]
 }
 
-/** Which arguments go through `_window`, a class beside it being refused by name. */
+/** Which arguments go through `_window`. */
 const windowEmitArgs = (t: Suite): void => {
   const win = '{"name": "d", "type": "bytes", "form": "window"}'
   const params: string[] = [
@@ -175,7 +175,6 @@ const windowEmitArgs = (t: Suite): void => {
   for (let i = 0; i < params.length; i++) {
     const f = windowEmitSig(params[i], "u32")
     t.eqStr(`(${params[i]})`, emitTargetWindowArgs(f, ["x", "y", "z"], "<", ">").join(", "), want[i])
-    t.ok("a window is no class", emitTargetClassRefusal(f, "Rust") === null)
   }
 }
 

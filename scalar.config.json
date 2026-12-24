@@ -482,6 +482,11 @@
                     "title": "spec/contract/write",
                     "filepath": "docs/reference/modules/spec/contract/write.md"
                   },
+                  "/spec-emit-classes": {
+                    "type": "page",
+                    "title": "spec/emit/classes",
+                    "filepath": "docs/reference/modules/spec/emit/classes.md"
+                  },
                   "/spec-emit-emit": {
                     "type": "page",
                     "title": "spec/emit/emit",

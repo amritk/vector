@@ -506,9 +506,10 @@ which are which.
 The signatures gate checks the make, the constructor, the method or the
 function against the module. The Nish test builds each object, fails the
 clause when a make or the class result is `null`, and reads the result
-back. Only vectors may call such a function: a property is refused. Only
-the Nish emitter writes one; the others refuse the function, naming the
-class.
+back. So do the Python, Rust, Go and TypeScript tests, each in its language's
+idiom (see [Classes in each language](testing.md#classes-in-each-language)).
+Only vectors may call such a function: a property is refused, and so is an
+iterated vector.
 
 Extract refuses a class parameter with no make, a make or projection that
 takes a class, `new` of another class, and a projection that returns a
