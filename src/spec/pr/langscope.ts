@@ -62,8 +62,15 @@ const langscopeFlush = (toks: LexToken[], i: i32, text: string): boolean => {
   return i === 0 || t.start === 0 || text.substring(0, t.start).endsWith("\n")
 }
 
-/** The names an assignment of tokens `[from, to)` binds, or none when a target is not a plain name. */
-const langscopePythonTargets = (toks: LexToken[], from: i32, to: i32): string[] => {
+/**
+ * The names an assignment binds.
+ *
+ * @param toks a Python module's tokens
+ * @param from the statement's first token
+ * @param to the index after its last
+ * @returns the names, or none when a target is not a plain name or nothing is assigned
+ */
+export const langscopePythonTargets = (toks: LexToken[], from: i32, to: i32): string[] => {
   const names: string[] = []
   let end = -1
   const assigns = ["=", "+=", "-=", "*=", "/=", "//=", "%=", "**=", ">>=", "<<=", "&=", "^=", "|=", "@="]
@@ -106,9 +113,10 @@ const langscopePythonMain = (toks: LexToken[], i: i32): boolean => {
   )
 }
 
-/** Whether tokens from `i` start a compound statement, whose block a `;` never ends. */
+/** Whether tokens from `i` start a compound statement, whose block a `;` never ends; `match = 1` assigns a name. */
 const langscopePythonCompound = (toks: LexToken[], i: i32): boolean =>
-  langscopeAny(toks, i, ["@", "def", "class", "async", "if", "for", "while", "try", "with", "match"])
+  langscopeAny(toks, i, ["@", "def", "class", "async", "if", "for", "while", "try", "with"]) ||
+  (langlexIs(toks, i, "match") && !langscopeAny(toks, langlexInc(i), ["=", ":", ",", "."]))
 
 /** The top-level statement of Python tokens `[from, to)`, or null for an import, which declares no code. */
 const langscopePythonStatement = (toks: LexToken[], from: i32, to: i32, out: ScopeDecl[]): Result<boolean, string> => {

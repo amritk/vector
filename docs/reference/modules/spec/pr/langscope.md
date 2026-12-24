@@ -14,6 +14,7 @@ Generated from [src/spec/pr/langscope.ts](https://github.com/amritk/vector/blob/
 
 - [`langscopeAny`](#langscopeany)
 - [`langscopePast`](#langscopepast)
+- [`langscopePythonTargets`](#langscopepythontargets)
 - [`langscopeGoEnds`](#langscopegoends)
 - [`langscopeGoReceiver`](#langscopegoreceiver)
 - [`langscopeRustAttributes`](#langscoperustattributes)
@@ -78,6 +79,38 @@ an opening bracket
 <scalar-field name="returns" type="i32">
 
 the index after its closer
+
+</scalar-field>
+
+### langscopePythonTargets
+
+The names an assignment binds.
+
+```ts
+function langscopePythonTargets(toks: LexToken[], from: i32, to: i32): string[]
+```
+
+<scalar-field name="toks" type="LexToken[]" required>
+
+a Python module's tokens
+
+</scalar-field>
+
+<scalar-field name="from" type="i32" required>
+
+the statement's first token
+
+</scalar-field>
+
+<scalar-field name="to" type="i32" required>
+
+the index after its last
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+the names, or none when a target is not a plain name or nothing is assigned
 
 </scalar-field>
 

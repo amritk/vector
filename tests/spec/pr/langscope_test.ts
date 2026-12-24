@@ -10,6 +10,7 @@ import {
   langscopeGoEnds,
   langscopeGoReceiver,
   langscopePast,
+  langscopePythonTargets,
   langscopeReach,
   langscopeRustAttributes,
   langscopeRustItem,
@@ -188,6 +189,25 @@ const langscopeTestHelpers = (t: Suite): void => {
     }
   }
   t.eqStr("what a line break ends a Go statement after", ends.join(" "), "r T K ] ) m ) return x 1 ; break }")
+  const targets: string[][] = [
+    ["a = 1", "a"],
+    ["a = b = 1", "a b"],
+    ["a, b = 1, 2", "a b"],
+    ["a: int = 1", "a"],
+    ["a += 1", "a"],
+    ["a.b = 1", ""],
+    ["f(a=1)", ""],
+    ["a == b", ""],
+  ]
+  for (const row of targets) {
+    const text = row.length > 0 ? row[0] : ""
+    const line = langscopeTestTokens("python", text)
+    t.eqStr(
+      `python binds: ${text}`,
+      langscopePythonTargets(line, 0, line.length).join(" "),
+      row.length > 1 ? row[1] : "",
+    )
+  }
   const toks = langscopeTestTokens("python", "a = 1")
   t.ok("one declaration", langscopeSplit("python", toks, "a = 1").unwrapOr(none).length === 1)
 }

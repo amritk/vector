@@ -442,8 +442,8 @@ as `.nish/`, else a checkout's `build/seed`) and its own `std/` overlaid. `--nis
 ./dist/vector spec exports contracts/<name>.json --nish-root ../nish --base origin/main
 ```
 
-Every export the diff adds to or changes in the target module must be a
-function the contract tests. Exit 1 names each one that is not.
+Every export the diff adds or changes in the module must be a function
+the contract tests. Exit 1 names the rest. `--lang` as below.
 
 When `exports` fails, do one of these in a spec-side PR:
 

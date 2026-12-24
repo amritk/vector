@@ -642,6 +642,11 @@
                     "title": "spec/pr/gitdiff",
                     "filepath": "docs/reference/modules/spec/pr/gitdiff.md"
                   },
+                  "/spec-pr-langexports": {
+                    "type": "page",
+                    "title": "spec/pr/langexports",
+                    "filepath": "docs/reference/modules/spec/pr/langexports.md"
+                  },
                   "/spec-pr-langlex": {
                     "type": "page",
                     "title": "spec/pr/langlex",

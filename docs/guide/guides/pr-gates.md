@@ -264,6 +264,47 @@ would refuse the exports only the other tests. With contracts for more than
 one module, each module is judged on its own contracts, and every line of the
 report starts with the module's file (`std/g.ts: export g2 is added, …`).
 
+### Check a module in another language
+
+`--lang <id>` checks a module written in `typescript`, `python`, `go` or `rust`
+(`nish` is the default). As for
+[mutate](#mutate-a-module-in-another-language), the module `<name>/<path>` is
+the file `<dir>/<path>` with the language's extension, so `--package` is
+required and `--nish-root` is refused. Any other language is refused by name
+(exit 2).
+
+<!-- exit 1 -->
+```sh
+printf '\n\ndef twice(n):\n    return n * 2\n' >> tests/fixtures/python/vector/core/hex.py
+./dist/vector spec exports contracts/vector-core-hex.json --lang python --package vector=tests/fixtures/python/vector --base HEAD
+```
+
+```text
+spec exports of tests/fixtures/python/vector/core/hex.py against HEAD: FAILED
+
+  added twice
+
+problems:
+  ✗ export twice is added, but the contract neither tests it nor lists it in outOfScope with a reason
+```
+
+A function counts as tested, or as out of scope, under the name the contract
+gives it (`toHex`) or that name as the language spells it (`to_hex`, `ToHex`).
+What a module exports is read from its text:
+
+- `typescript`: what it declares with `export`.
+- `python`: the names a literal `__all__` lists, or without one the top-level
+  names that start with no `_`. An import is no export, except
+  `from a import *` and `import a as a`.
+- `go`: the top-level names that start with a capital. A type changes when one
+  of its exported methods does.
+- `rust`: the `pub` items, but not `pub(crate)` ones. A type changes when one of
+  its `impl` blocks does. Unit tests (`#[cfg(test)]`) are ignored.
+
+An export it cannot name is refused, not passed over: a re-export from another
+module, a method whose type another file declares, or an `__all__` built any
+other way.
+
 ## mutate
 
 `spec mutate <contract.json> --nish-root <dir> --base <ref>` (or `--lang <id>`

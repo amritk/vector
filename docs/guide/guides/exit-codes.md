@@ -26,7 +26,7 @@ output: `vector spec check … | tail` exits with `tail`'s status, 0.
 | `spec run` | `SATISFIED` | `VIOLATED`, `ERROR`, or the contract does not check | bad usage, no nish for a Nish test, a z3 failure |
 | `spec frozen` | OK | both sides touched, or a source changed | bad usage, a git failure |
 | `spec stale` | OK | stale, or no marker line | bad usage, an unreadable file |
-| `spec exports` | OK | an export the contract does not cover | bad usage (`--nish-root` is required), a git failure |
+| `spec exports` | OK | an export the contract does not cover | bad usage (`--nish-root` is required for Nish, `--package` for another `--lang`), a git failure |
 | `spec mutate` | OK | a survivor, no mutants (none in the tested code), none built, too many timeouts | bad usage, a module outside `nish/` that no `--package` places, a `--lang` it does not mutate, no seed and no `--nish`, a git failure, a compiler failure the mutant did not cause, a z3 failure |
 
 [Proving a function](proving.md), [Proving Nish functions](proving-nish.md), [From a spec to a
