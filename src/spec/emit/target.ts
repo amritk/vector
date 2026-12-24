@@ -9,7 +9,9 @@
  * so the same file also runs under that framework.
  */
 
-import { FnSig, typesIsWindow } from "../contract/types"
+import { capacityIn, capacityParse } from "../contract/capacity"
+import { Clause, ClauseKind, FnSig, LitKind, OutBuffer, typesIsWindow } from "../contract/types"
+import { typeCallsIn } from "../contract/typing"
 import { vocabLanguages } from "../contract/vocab"
 
 /** A test's language and harness, and whether its slow vectors run. */
@@ -170,15 +172,104 @@ export const emitTargetWindowArgs = (f: FnSig, args: string[], open: string, clo
 }
 
 /**
- * Why a function cannot be tested in a language whose emitter has no out
- * buffers yet: the function writes its result into `(out, at)` and returns
- * where it stopped. Only the Nish emitter guards one.
+ * The contract functions a clause's check calls: a vector's own and each one a
+ * computed argument calls, or every call in a property's assertion.
  *
- * @param f the function
- * @param language the language's name, as a message spells it (`Rust`)
- * @returns the refusal, or null when the function has no out buffer
+ * @param k the clause
+ * @returns their contract names, repeated as they are called
  */
-export const emitTargetOutRefusal = (f: FnSig, language: string): string | null =>
-  f.out === null
-    ? null
-    : `${f.name}: its result is an out buffer (out, at) -> end, which is not emitted for ${language} yet; emit the Nish test`
+export const emitTargetCalled = (k: Clause): string[] => {
+  const assert = k.assert
+  if (k.kind !== ClauseKind.Vector) {
+    return assert === null ? [] : typeCallsIn(assert)
+  }
+  const out: string[] = [k.call]
+  for (const a of k.args) {
+    if (a.kind === LitKind.Call) {
+      out.push(a.text)
+    }
+  }
+  return out
+}
+
+/**
+ * The functions some clause calls that write into `(out, at)`, each once: the
+ * test wraps each in an `_out_<name>` that hands it a guarded buffer.
+ *
+ * @param functions the contract's functions
+ * @param clauses the clauses to look in
+ * @returns those functions, in the contract's order
+ */
+export const emitTargetOutFns = (functions: FnSig[], clauses: Clause[]): FnSig[] => {
+  const called: string[] = []
+  for (const k of clauses) {
+    for (const n of emitTargetCalled(k)) {
+      called.push(n)
+    }
+  }
+  return functions.filter((f: FnSig): boolean => f.out !== null && called.indexOf(f.name) >= 0)
+}
+
+/**
+ * The arguments an out function is called with inside its wrapper: the
+ * wrapper's own, with `out` and `at` where the function takes them.
+ *
+ * @param out where the buffer goes and how much it holds
+ * @param args the other arguments, one per contract parameter
+ * @returns the real call's arguments
+ */
+export const emitTargetOutArgs = (out: OutBuffer, args: string[]): string[] => {
+  const all: string[] = []
+  for (const a of args) {
+    if (all.length === out.at) {
+      all.push("out")
+      all.push("at")
+    }
+    all.push(a)
+  }
+  if (all.length === out.at) {
+    all.push("out")
+    all.push("at")
+  }
+  return all
+}
+
+/**
+ * An out function's capacity in a language's own spelling.
+ *
+ * @param f the function, for the message
+ * @param capacity the capacity as the contract has it
+ * @param len a `bytes` parameter's length as a double, given its name
+ * @param num a whole number as a double, given its digits
+ * @param errors where a capacity that cannot be read is said
+ * @returns the expression, or "" once the error is recorded
+ */
+export const emitTargetCapacity = (
+  f: FnSig,
+  capacity: string,
+  len: (name: string) => string,
+  num: (text: string) => string,
+  errors: string[],
+): string => {
+  const cap = capacityParse(capacity)
+  if (cap.isErr()) {
+    errors.push(`${f.name}: its capacity \`${capacity}\` ${cap.error}`)
+    return ""
+  }
+  return capacityIn(cap.value, len, num)
+}
+
+/**
+ * An argument or parameter list with one put before the rest.
+ *
+ * @param first the entry to put first
+ * @param rest the others, in order
+ * @returns the list, separated by commas
+ */
+export const emitTargetFirst = (first: string, rest: string[]): string => {
+  const all: string[] = [first]
+  for (const r of rest) {
+    all.push(r)
+  }
+  return all.join(", ")
+}

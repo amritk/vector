@@ -30,10 +30,12 @@ import {
   FnSig,
   Literal,
   LitKind,
+  OutBuffer,
+  Param,
   typesIsWords,
   typesWordsKey,
 } from "../contract/types"
-import { TypeEnv, typeCallsIn, typeEnvBind, typeIntBase, typeOf, typeOfInt } from "../contract/typing"
+import { TypeEnv, typeEnvBind, typeIntBase, typeOf, typeOfInt } from "../contract/typing"
 import {
   vocabBaseOf,
   vocabBigEndian,
@@ -59,7 +61,15 @@ import {
   emitUndefinedWhy,
 } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitQuote, emitWordsList, emitWordsWant } from "./lit"
-import { emitTargetClassRefusal, emitTargetOutRefusal, emitTargetWindowArgs } from "./target"
+import {
+  emitTargetCalled,
+  emitTargetCapacity,
+  emitTargetClassRefusal,
+  emitTargetFirst,
+  emitTargetOutArgs,
+  emitTargetOutFns,
+  emitTargetWindowArgs,
+} from "./target"
 
 /** What emitting one TypeScript test has gathered so far. */
 class EmitTsContext {
@@ -220,10 +230,6 @@ export const emitTsRefusals = (c: Contract): string[] => {
     const made = emitTargetClassRefusal(f, "TypeScript")
     if (made !== null) {
       out.push(made)
-    }
-    const buffer = emitTargetOutRefusal(f, "TypeScript")
-    if (buffer !== null) {
-      out.push(buffer)
     }
     const why = emitTsNameRefusal(f)
     if (why !== null) {
@@ -424,14 +430,57 @@ const emitTsCallArg = (ctx: EmitTsContext, e: Expr, ty: string): string => {
   return emitTsExpr(ctx, e, t)
 }
 
-/** A call of a function under test; a bytes result is made a `Uint8Array` whatever view it came back as. */
+/**
+ * A call of a function under test; a bytes result is made a `Uint8Array`
+ * whatever view it came back as. A function that writes into `(out, at)` is
+ * called through its wrapper, which answers the bytes.
+ */
 const emitTsCall = (sig: FnSig, args: string[]): string => {
+  if (sig.out !== null) {
+    return `_out_${sig.name}(${emitTargetFirst("of", args)})`
+  }
   const call = `${emitTsName(sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`
   const ret = emitTsVt(sig.returns)
   if (vocabIsWordType(vocabBaseOf(ret))) {
     return `_w(${call}, ${vocabBaseOf(ret).substring(5, 7)})`
   }
   return ret === "bytes" || ret === "bytes?" ? `_b(${call})` : call
+}
+
+/** The type a parameter of an out function's wrapper has, for the contract type `ty`. */
+const emitTsParamType = (ty: string): string => {
+  const t = emitTsVt(ty)
+  const base = vocabBaseOf(t)
+  let of = base === "bool" ? "boolean" : base
+  if (base === "bytes") {
+    of = "Uint8Array"
+  } else if (vocabIsWordType(base)) {
+    of = base === "words64" ? "BigUint64Array" : `Uint${base.substring(5, 7)}Array`
+  } else if (vocabIsIntType(base) || base === "f64") {
+    of = emitTsIsBig(base) ? "bigint" : "number"
+  }
+  return vocabIsOptional(t) ? `${of} | undefined` : of
+}
+
+/**
+ * The wrapper the test calls an out function through: `OutFault.write` hands
+ * it a buffer between guard bytes and answers the bytes it wrote.
+ */
+const emitTsOutFn = (ctx: EmitTsContext, sig: FnSig, out: OutBuffer): string => {
+  const cap = emitTargetCapacity(
+    sig,
+    out.capacity,
+    (name: string): string => `a_${name}.length`,
+    (text: string): string => text,
+    ctx.errors,
+  )
+  const names = sig.params.map((p: Param): string => `a_${p.name}`)
+  const typed = sig.params.map((p: Param): string => `a_${p.name}: ${emitTsParamType(p.type)}`)
+  const args = emitTargetOutArgs(out, emitTargetWindowArgs(sig, names, "_window(", ")"))
+  const optional = vocabIsOptional(emitTsVt(sig.returns))
+  const open = `function _out_${sig.name}(${emitTargetFirst("of: OutFault", typed)}): Uint8Array${optional ? " | null" : ""} {`
+  const write = `of.${optional ? "write_opt" : "write"}("${sig.name}", ${cap}, (out, at) => ${emitTsName(sig)}(${args.join(", ")}))`
+  return `${open}\n  return ${write}\n}`
 }
 
 /** An expression where a value of type `want` goes (null: its own type). */
@@ -629,8 +678,23 @@ const emitTsVector = (ctx: EmitTsContext, k: Clause): string => {
   if ((it?.slow ?? false) && !ctx.opts.slow) {
     return `function ${emitClauseFn(k)}(t: Suite): boolean {\n  return t.skip(${name}, "${EMIT_SLOW_SKIP}")\n}`
   }
-  const steps = emitTsIterate(k, sig, args, name)
-  const call = it === null ? emitTsCall(sig, args) : "it_r"
+  const steps: string[] = []
+  if (sig.out !== null) {
+    steps.push("  const of = new OutFault()")
+  }
+  for (const s of emitTsIterate(k, sig, args, name)) {
+    steps.push(s)
+  }
+  let call = it === null ? emitTsCall(sig, args) : "it_r"
+  if (sig.out !== null) {
+    if (it === null) {
+      steps.push(`  const o_r = ${call}`)
+      call = "o_r"
+    }
+    steps.push('  if (of.why !== "") {')
+    steps.push(`    return t.fail(${name}, of.why)`)
+    steps.push("  }")
+  }
   const ret = emitTsVt(sig.returns)
   let body = ""
   const tr = k.truncate
@@ -797,9 +861,18 @@ const emitTsProperty = (ctx: EmitTsContext, k: Clause, samples: Sample[]): strin
   if (usesUnwrap) {
     out.push("    const u = new Unwrap()")
   }
+  const writes = emitTargetOutFns(ctx.c.functions, [k]).length > 0
+  if (writes) {
+    out.push("    const of = new OutFault()")
+  }
   const body = emitTsBindings(ctx, assert, "    ", out)
   out.push(`    const holds = ${emitTsExpr(ctx, body, null)}`)
   const where = `"sample " + (i + 1) + " of ${count} (" + ${shown.join(` + ", " + `)} + "): "`
+  if (writes) {
+    out.push('    if (of.why !== "") {')
+    out.push(`      return t.fail(${name}, ${where} + of.why)`)
+    out.push("    }")
+  }
   if (usesUnwrap) {
     out.push("    if (u.saw_null || holds !== true) {")
     out.push(`      const why = u.saw_null ? ${emitQuote(undefinedWhy ?? "")} : "the assertion is false"`)
@@ -1228,6 +1301,54 @@ class Unwrap {
     }
     return x
   }
+}
+
+/** What the out buffers a check handed out showed wrong: the first fault, or "". */
+class OutFault {
+  why = ""
+
+  note(why: string): Uint8Array {
+    this.why = this.why === "" ? why : this.why
+    return new Uint8Array(0)
+  }
+
+  /** The bytes fn wrote, or null when it answered null. */
+  write_opt(fn: string, cap: number, call: (out: Uint8Array, at: number) => number | null | undefined): Uint8Array | null {
+    return this.run(fn, cap, true, call)
+  }
+
+  /** The bytes fn wrote. */
+  write(fn: string, cap: number, call: (out: Uint8Array, at: number) => number): Uint8Array {
+    return this.run(fn, cap, false, call) as Uint8Array
+  }
+
+  /**
+   * call(out, at) with at = 5 and 5 more bytes after the capacity, all guards.
+   * out is a view 8 bytes into its ArrayBuffer, and those are guards too.
+   */
+  run(fn: string, cap: number, optional: boolean, call: (out: Uint8Array, at: number) => number | null | undefined): Uint8Array | null {
+    if (!(cap <= 1048576)) {
+      return this.note(fn + "'s capacity is " + cap + " on this sample, not at most 2^20")
+    }
+    const last = 5 + cap
+    const all = new Uint8Array(8 + last + 5).fill(0xa5)
+    const end = call(all.subarray(8), 5)
+    if (optional && (end === null || end === undefined)) {
+      return null
+    }
+    if (typeof end !== "number" || !Number.isInteger(end)) {
+      return this.note(fn + " returned " + String(end) + ", not the end it wrote to")
+    }
+    if (end < 5 || end > last) {
+      return this.note(fn + " returned end " + end + " outside [at, at + capacity] = [5, " + last + "]")
+    }
+    for (let i = -8; i < last + 5; i++) {
+      if ((i < 5 || i >= end) && all[8 + i] !== 0xa5) {
+        return this.note(fn + " wrote outside [at, end) = [5, " + end + "), at " + i)
+      }
+    }
+    return all.slice(13, 8 + end)
+  }
 }`
 
 /** The hook every `node:test` test calls. */
@@ -1317,17 +1438,19 @@ export const emitTsProgram = (
   const ctx = new EmitTsContext(c, opts)
   const bodies: string[] = []
   const called: string[] = []
+  for (const f of emitTargetOutFns(c.functions, c.clauses)) {
+    const out = f.out
+    if (out !== null) {
+      bodies.push(emitTsOutFn(ctx, f, out))
+    }
+  }
   for (const k of c.clauses) {
+    for (const n of emitTargetCalled(k)) {
+      called.push(n)
+    }
     if (k.kind === ClauseKind.Vector) {
-      called.push(k.call)
       bodies.push(`${emitTsComment(c, k)}\n${emitTsVector(ctx, k)}`)
     } else {
-      const assert = k.assert
-      if (assert !== null) {
-        for (const n of typeCallsIn(assert)) {
-          called.push(n)
-        }
-      }
       bodies.push(`${emitTsComment(c, k)}\n${emitTsProperty(ctx, k, checkSamplesOf(table, k.id))}`)
     }
   }

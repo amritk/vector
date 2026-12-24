@@ -13,6 +13,7 @@ Generated from [src/spec/contract/capacity.ts](https://github.com/amritk/vector/
 
 - [`CapacityExpr`](#capacityexpr)
 - [`capacityParse`](#capacityparse)
+- [`capacityIn`](#capacityin)
 - [`capacityShow`](#capacityshow)
 - [`capacityNish`](#capacitynish)
 - [`capacityNames`](#capacitynames)
@@ -103,6 +104,43 @@ the expression, or why not: `has more than 256 tokens (…)`,
   `stops at <token>` (`` `-` ``, or `the end`), `nests parentheses deeper
   than 16`, `multiplies 0 by a product past what an f64 holds`, or `is
   over 1048576 (2^20) even with every length 0`
+
+</scalar-field>
+
+### capacityIn
+
+A capacity in a language's own spelling: `+`, `*` and parentheses as the
+contract has them, with the lengths and numbers the caller writes.
+
+```ts
+function capacityIn(
+  e: CapacityExpr,
+  len: (name: string) => string,
+  num: (text: string) => string,
+): string
+```
+
+<scalar-field name="e" type="CapacityExpr" required>
+
+the expression
+
+</scalar-field>
+
+<scalar-field name="len" type="(name: string) =&gt; string" required>
+
+a parameter's length, given its name
+
+</scalar-field>
+
+<scalar-field name="num" type="(text: string) =&gt; string" required>
+
+a decimal number, given its text
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the expression's text
 
 </scalar-field>
 

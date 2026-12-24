@@ -251,6 +251,9 @@ language has its own idiom for them:
 | `u32[]` returned | any iterable of `int` | anything that derefs to `[u32]` | `[]uint32` | a `Uint32Array` or an array |
 | `u32[] \| null` returned | that or `None` | an `Option` of that | `([]uint32, error)` | that, `null` or `undefined` |
 | `u8[] /* window */` | a `memoryview` | `&[u8]` | `[]byte` | a `Uint8Array` |
+| `u8[] /* out CAP */` passed | `out: bytearray, at: int` | `out: &mut [u8], at: usize` | `out []byte, at int` | `out: Uint8Array, at: number` |
+| its end returned | an `int` | a `usize` | an `int` | a `number` |
+| its end, or `null` | that or `None` | `Option<usize>` | `(int, error)` | that, `null` or `undefined` |
 
 `u16[]` and `u64[]` follow the same pattern. A `u64[]` in TypeScript is a
 `BigUint64Array`, and its words are `bigint`s: a `number` in a 64-bit result
@@ -265,6 +268,26 @@ test lays the bytes between three guard bytes on each side of a larger buffer,
 so a function that looks past its view, through a slice's capacity in Go, the
 view's `.buffer` in TypeScript or its `.obj` in Python, gives a wrong answer. A
 port that needs `bytes` in Python copies the view with `bytes(buf)`.
+
+An out buffer stays the two arguments it is in Nish, in the place the contract
+gives them, and the function returns the index after the last byte it wrote.
+The test hands it the capacity plus ten guard bytes, with `at` = 5, and checks
+the end, every byte outside `[at, end)` and then the bytes written:
+
+```sh
+./dist/vector spec run tests/fixtures/base64-out/contracts/base64-out.json --lang python --package nish=tests/fixtures/python/nish
+```
+
+```text
+SATISFIED: base64-out (exit 0)
+  pass  R-B64-ENCODE
+  pass  R-B64-END
+```
+
+A port that adds a NUL terminator fails with `base64EncodeInto wrote outside
+[at, end) = [5, 13), at 13`. A Python port that resizes the `bytearray` fails
+too, and in TypeScript `out` starts 8 bytes into its `ArrayBuffer`, so one that
+writes through `out.buffer` and ignores `byteOffset` is caught.
 
 ### Rust
 

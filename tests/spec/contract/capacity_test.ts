@@ -1,5 +1,11 @@
 import { Suite } from "nish/testing"
-import { capacityNames, capacityNish, capacityParse, capacityShow } from "../../../src/spec/contract/capacity"
+import {
+  capacityIn,
+  capacityNames,
+  capacityNish,
+  capacityParse,
+  capacityShow,
+} from "../../../src/spec/contract/capacity"
 import { specTestRepeat } from "../repeat"
 
 /** A capacity in its one spelling, then the names it reads; or why it is refused. */
@@ -99,5 +105,15 @@ export const main = (): i32 => {
       t.fail(`\`${n[0]}\` in Nish`, "did not parse")
     }
   }
+  const spelled = capacityParse("(d.length + 1) * 2 * (3 * e.length)").expect("parse a capacity")
+  t.eqStr(
+    "a language's own lengths and numbers, with the parentheses kept",
+    capacityIn(
+      spelled,
+      (name: string): string => `len(${name})`,
+      (text: string): string => `${text}.0`,
+    ),
+    "(len(d) + 1.0) * 2.0 * (3.0 * len(e))",
+  )
   return t.done()
 }

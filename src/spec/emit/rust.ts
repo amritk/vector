@@ -31,10 +31,12 @@ import {
   FnSig,
   Literal,
   LitKind,
+  OutBuffer,
+  Param,
   typesIsWords,
   typesWordsKey,
 } from "../contract/types"
-import { TypeEnv, typeCallsIn, typeEnvBind, typeIntBase, typeOf, typeOfInt } from "../contract/typing"
+import { TypeEnv, typeEnvBind, typeIntBase, typeOf, typeOfInt } from "../contract/typing"
 import {
   vocabBaseOf,
   vocabBigEndian,
@@ -59,7 +61,15 @@ import {
   emitUndefinedWhy,
 } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexPieces, emitHexText, emitWordsList, emitWordsWant } from "./lit"
-import { emitTargetClassRefusal, emitTargetOutRefusal, emitTargetWindowArgs } from "./target"
+import {
+  emitTargetCalled,
+  emitTargetCapacity,
+  emitTargetClassRefusal,
+  emitTargetFirst,
+  emitTargetOutArgs,
+  emitTargetOutFns,
+  emitTargetWindowArgs,
+} from "./target"
 
 /** What emitting one Rust test has gathered so far. */
 class EmitRsContext {
@@ -214,10 +224,6 @@ export const emitRsRefusals = (c: Contract): string[] => {
     const made = emitTargetClassRefusal(f, "Rust")
     if (made !== null) {
       out.push(made)
-    }
-    const buffer = emitTargetOutRefusal(f, "Rust")
-    if (buffer !== null) {
-      out.push(buffer)
     }
     const why = emitRsNameRefusal(f)
     if (why !== null) {
@@ -511,8 +517,52 @@ const emitRsCallArg = (ctx: EmitRsContext, e: Expr, ty: string): string => {
   return emitRsExpr(ctx, e, t)
 }
 
-/** A call of a function under test; a bytes or string result is made owned whatever form it came back in. */
+/** The wrapper a function that writes into `(out, at)` is called through. */
+const emitRsOutName = (sig: FnSig): string => `_out_${sig.name}`
+
+/** The Rust type a function under test takes a parameter of type `t` as: borrowed, a borrowed option, or by value. */
+const emitRsParamType = (t: string): string => {
+  const base = vocabBaseOf(t)
+  if (base !== "bytes" && base !== "string" && !vocabIsWordType(base)) {
+    return emitRsVt(t)
+  }
+  const ref = base === "bytes" ? "&[u8]" : base === "string" ? "&str" : `&[${emitRsWordType(base)}]`
+  return vocabIsOptional(t) ? `Option<${ref}>` : ref
+}
+
+/**
+ * The wrapper the test calls an out function through: `OutFault::write` hands
+ * it a buffer between guard bytes and answers the bytes it wrote.
+ */
+const emitRsOutFn = (ctx: EmitRsContext, sig: FnSig, out: OutBuffer): string => {
+  const cap = emitTargetCapacity(
+    sig,
+    out.capacity,
+    (name: string): string => `a_${name}.len() as f64`,
+    (text: string): string => `${text}_f64`,
+    ctx.errors,
+  )
+  const names = sig.params.map((p: Param): string => `a_${p.name}`)
+  const typed = sig.params.map((p: Param): string => `a_${p.name}: ${emitRsParamType(emitRsVt(p.type))}`)
+  const args = emitTargetOutArgs(out, emitTargetWindowArgs(sig, names, "&_window(", ")[..]"))
+  const optional = vocabIsOptional(emitRsVt(sig.returns))
+  const lines: string[] = [
+    `fn ${emitRsOutName(sig)}(${emitTargetFirst("of: &OutFault", typed)}) -> ${optional ? "Option<Vec<u8>>" : "Vec<u8>"} {`,
+    `    of.${optional ? "write_opt" : "write"}("${sig.name}", ${cap}, |out: &mut [u8], at: usize| ${emitRsName(sig)}(${args.join(", ")}))`,
+    "}",
+  ]
+  return lines.join("\n")
+}
+
+/**
+ * A call of a function under test; a bytes or string result is made owned
+ * whatever form it came back in. A function that writes into `(out, at)` is
+ * called through its wrapper, which answers the bytes.
+ */
 const emitRsCall = (sig: FnSig, args: string[]): string => {
+  if (sig.out !== null) {
+    return `${emitRsOutName(sig)}(${emitTargetFirst("&of", args)})`
+  }
   const call = `${emitRsName(sig)}(${emitTargetWindowArgs(sig, args, "&_window(", ")[..]").join(", ")})`
   const ret = emitRsVt(sig.returns)
   if (ret === "bytes") {
@@ -740,8 +790,25 @@ const emitRsVector = (ctx: EmitRsContext, k: Clause): string => {
   for (let i = 0; i < k.args.length && i < params.length; i++) {
     args.push(emitRsVecArg(ctx, k.args[i], params[i].type, true))
   }
-  const steps: string[] = it === null ? [] : emitRsIterate(ctx, k, sig, name)
-  const call = it === null ? emitRsCall(sig, args) : "it_r"
+  const steps: string[] = []
+  if (sig.out !== null) {
+    steps.push("    let of = OutFault::new();")
+  }
+  if (it !== null) {
+    for (const s of emitRsIterate(ctx, k, sig, name)) {
+      steps.push(s)
+    }
+  }
+  let call = it === null ? emitRsCall(sig, args) : "it_r"
+  if (sig.out !== null) {
+    if (it === null) {
+      steps.push(`    let o_r = ${call};`)
+      call = "o_r"
+    }
+    steps.push("    if of.faulted() {")
+    steps.push(`        return t.fail(${name}, &of.why());`)
+    steps.push("    }")
+  }
   const ret = emitRsVt(sig.returns)
   let body = ""
   const tr = k.truncate
@@ -969,10 +1036,19 @@ const emitRsProperty = (ctx: EmitRsContext, k: Clause, samples: Sample[]): strin
   if (usesUnwrap) {
     out.push("        let u = Unwrap::new();")
   }
+  const writes = emitTargetOutFns(ctx.c.functions, [k]).length > 0
+  if (writes) {
+    out.push("        let of = OutFault::new();")
+  }
   const body = emitRsBindings(ctx, assert, "        ", out)
   out.push(`        let holds: bool = ${emitRsExpr(ctx, body, null)};`)
   const where = `sample {} of ${count} (${shown.join(", ")}): {}`
   const whereArgs = `i + 1, ${shownArgs.join(", ")}`
+  if (writes) {
+    out.push("        if of.faulted() {")
+    out.push(`            return t.fail(${name}, &format!("${where}", ${whereArgs}, of.why()));`)
+    out.push("        }")
+  }
   if (usesUnwrap) {
     out.push("        if u.saw_null() || !holds {")
     out.push(
@@ -1372,6 +1448,61 @@ impl Unwrap {
     fn saw_null(&self) -> bool {
         self.saw.get()
     }
+}
+
+/// What the out buffers a check handed out showed wrong: the first fault, or "".
+struct OutFault {
+    why: std::cell::RefCell<String>,
+}
+
+impl OutFault {
+    fn new() -> OutFault {
+        OutFault { why: std::cell::RefCell::new(String::new()) }
+    }
+
+    fn faulted(&self) -> bool {
+        !self.why.borrow().is_empty()
+    }
+
+    fn why(&self) -> String {
+        self.why.borrow().clone()
+    }
+
+    fn note(&self, why: String) -> Option<Vec<u8>> {
+        if !self.faulted() {
+            *self.why.borrow_mut() = why;
+        }
+        Some(Vec::new())
+    }
+
+    /// The bytes name wrote.
+    fn write<F: FnOnce(&mut [u8], usize) -> usize>(&self, name: &str, cap: f64, call: F) -> Vec<u8> {
+        self.write_opt(name, cap, |out: &mut [u8], at: usize| Some(call(out, at))).unwrap_or_default()
+    }
+
+    /// The bytes name wrote, or None when it refused: call(out, at) with at = 5
+    /// and 5 more bytes after its capacity, all guards.
+    fn write_opt<F: FnOnce(&mut [u8], usize) -> Option<usize>>(&self, name: &str, cap: f64, call: F) -> Option<Vec<u8>> {
+        if !(cap <= 1048576.0) {
+            let shown = if cap.is_infinite() { "Infinity".to_string() } else { cap.to_string() };
+            return self.note(format!("{}'s capacity is {} on this sample, not at most 2^20", name, shown));
+        }
+        let last = 5 + cap as usize;
+        let mut out = vec![0xa5u8; last + 5];
+        let end = call(&mut out, 5)?;
+        if end < 5 || end > last {
+            return self.note(format!(
+                "{} returned end {} outside [at, at + capacity] = [5, {}]",
+                name, end, last
+            ));
+        }
+        for (i, x) in out.iter().enumerate() {
+            if (i < 5 || i >= end) && *x != 0xa5 {
+                return self.note(format!("{} wrote outside [at, end) = [5, {}), at {}", name, end, i));
+            }
+        }
+        Some(out[5..end].to_vec())
+    }
 }`
 
 /** The hook every cargo `#[test]` calls. */
@@ -1448,17 +1579,19 @@ export const emitRsProgram = (
   const ctx = new EmitRsContext(c, opts)
   const bodies: string[] = []
   const called: string[] = []
+  for (const f of emitTargetOutFns(c.functions, c.clauses)) {
+    const out = f.out
+    if (out !== null) {
+      bodies.push(emitRsOutFn(ctx, f, out))
+    }
+  }
   for (const k of c.clauses) {
+    for (const n of emitTargetCalled(k)) {
+      called.push(n)
+    }
     if (k.kind === ClauseKind.Vector) {
-      called.push(k.call)
       bodies.push(`${emitRsComment(c, k)}\n${emitRsVector(ctx, k)}`)
     } else {
-      const assert = k.assert
-      if (assert !== null) {
-        for (const n of typeCallsIn(assert)) {
-          called.push(n)
-        }
-      }
       bodies.push(`${emitRsComment(c, k)}\n${emitRsProperty(ctx, k, checkSamplesOf(table, k.id))}`)
     }
   }

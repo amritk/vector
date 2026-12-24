@@ -184,3 +184,31 @@ export const shapeLive = (t: Suite, name: string, lang: string, table: SampleTab
   }
   runProcess(["rm", "-rf", dir], "", 10000).expect("rm")
 }
+
+/** Runs another contract, `c`, in `lang` against the right `fixtures/<name>/<name>.<ext>`: its report must be `want`. */
+export const shapeRight = (
+  t: Suite,
+  name: string,
+  lang: string,
+  c: Contract,
+  table: SampleTable,
+  want: string,
+): void => {
+  if (!shapeHas(t, lang)) {
+    return
+  }
+  const ext = emitTargetExt(lang)
+  const dir = makeTempDir("vector-shape-").expect("temp")
+  mkdirSync(joinPath(dir, "fixture")).expect("mkdir")
+  const right = readFileSync(`tests/spec/emit/fixtures/${name}/${name}${ext}`).expect("the module")
+  writeFileSync(joinPath(dir, `fixture/${name}${ext}`), right, 0o600).expect("write")
+  const program = shapeEmit(c, table, lang, "standalone", dir)
+  if (program.isErr()) {
+    t.eqStr(`${lang}: the test is emitted`, program.error, "")
+    return
+  }
+  const file = joinPath(dir, `check_test${ext}`)
+  writeFileSync(file, program.value, 0o600).expect("write")
+  t.eqStr(`${lang}: the right module over ${c.contract}`, shapeVerdict(c, lang, dir, file), want)
+  runProcess(["rm", "-rf", dir], "", 10000).expect("rm")
+}

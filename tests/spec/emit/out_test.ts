@@ -1,14 +1,22 @@
+import { readFileSync } from "nish:fs"
 import { Suite } from "nish/testing"
 import { makeTempDir } from "../../../src/core/fs"
 import { checkAddSample, Sample, SampleTable } from "../../../src/spec/check"
 import { contractParse } from "../../../src/spec/contract/read"
-import { Contract, FnSig, Literal, LitKind } from "../../../src/spec/contract/types"
+import { Contract, FnSig, Literal, LitKind, OutBuffer } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram } from "../../../src/spec/emit/emit"
 import { emitWriteFile } from "../../../src/spec/emit/file"
-import { emitTargetOutRefusal } from "../../../src/spec/emit/target"
+import {
+  emitTargetCalled,
+  emitTargetCapacity,
+  emitTargetFirst,
+  emitTargetOutArgs,
+  emitTargetOutFns,
+} from "../../../src/spec/emit/target"
 import { runFormat } from "../../../src/spec/run/command"
 import { RunOutcome, runTestFile } from "../../../src/spec/run/run"
 import { specTestRepeat } from "../repeat"
+import { ShapeBug, shapeLangs, shapeLive, shapeRight } from "./shapes"
 
 /**
  * A contract over out buffers: outCopy writes its bytes back (vector, iterated
@@ -129,14 +137,167 @@ const outEmitRun = (c: Contract, dir: string, program: string, bug: string): str
   return out
 }
 
-/** A function `f` with these parameters and this out buffer (JSON, or "" for none), as the contract reads it. */
-const outEmitSig = (params: string, out: string): FnSig => {
-  const c = contractParse(
-    `{"contract": "s", "source": {"title": "T", "rfc": 9999}, "target": {"module": "m"}, "requirements": [],
-      "functions": [{"name": "f", "params": [${params}], "returns": "bytes"${out}}], "clauses": []}`,
-    "s",
-  ).expect("parse a signature")
-  return c.functions[0]
+/** What the test says when outCopy fails at every length: `three`, `none` and `two` are its words at 3, 0 and 2 bytes, and `seed` whether the contract has V-SEED, which copies 3. */
+const outCopyFails = (seed: boolean, three: string, none: string, two: string): string => {
+  const v = `V-COPY: outCopy ${three}\nV-COPY-EMPTY: outCopy ${none}\nV-COPY-IT: outCopy ${two}`
+  const s = seed ? `\nV-SEED: outCopy ${three}` : ""
+  return `${v}${s}\nP-COPY: sample 1 of 2 (len(d) = 0): outCopy ${none}`
+}
+
+/** outCopyFails for an end outside the capacity: the end at 3, 0 and 2 bytes. */
+const outEndFails = (seed: boolean, three: i32, none: i32, two: i32): string =>
+  outCopyFails(
+    seed,
+    `returned end ${three} outside [at, at + capacity] = [5, 8]`,
+    `returned end ${none} outside [at, at + capacity] = [5, 5]`,
+    `returned end ${two} outside [at, at + capacity] = [5, 7]`,
+  )
+
+/** outCopyFails for a byte written outside, at these indexes at 3, 0 and 2 bytes. */
+const outWriteFails = (seed: boolean, three: i32, none: i32, two: i32): string =>
+  outCopyFails(
+    seed,
+    `wrote outside [at, end) = [5, 8), at ${three}`,
+    `wrote outside [at, end) = [5, 5), at ${none}`,
+    `wrote outside [at, end) = [5, 7), at ${two}`,
+  )
+
+/** The end of outCopy in `lang`'s right module, `body` run before it and `end` returned. */
+const outCopyEnd = (lang: string, body: string, end: string): string => {
+  if (lang === "python") {
+    return `${body === "" ? "" : `    ${body}\n`}    return ${end}\n`
+  }
+  if (lang === "rust") {
+    return `${body === "" ? "" : `    ${body};\n`}    ${end}\n`
+  }
+  const tab = lang === "go" ? "\t" : "  "
+  return `${body === "" ? "" : `${tab}${body}\n`}${tab}return ${end}\n`
+}
+
+/** The ways an out function goes wrong in `lang`, each one edit of the right module. */
+const outShapeBugs = (lang: string): ShapeBug[] => {
+  const len = lang === "python" || lang === "go" ? "len(d)" : lang === "rust" ? "d.len()" : "d.length"
+  const right = outCopyEnd(lang, "", `at + ${len}`)
+  const flip =
+    lang === "python"
+      ? "out[at] ^= len(d) > 0"
+      : lang === "rust"
+        ? "out[at] ^= !d.is_empty() as u8"
+        : lang === "go"
+          ? "out[at] ^= byte(min(len(d), 1))"
+          : "out[at] ^= d.length > 0 ? 1 : 0"
+  const empty =
+    lang === "python"
+      ? "if len(d) == 0:"
+      : lang === "rust"
+        ? "if d.is_empty() {"
+        : lang === "go"
+          ? "if len(d) == 0 {"
+          : "if (d.length === 0) {"
+  const always = lang === "python" ? "if True:" : lang === "typescript" ? "if (true) {" : "if true {"
+  const never = lang === "python" ? "if False:" : lang === "typescript" ? "if (false) {" : "if false {"
+  const bugs: ShapeBug[] = [
+    new ShapeBug(
+      "an end past the capacity",
+      right,
+      outCopyEnd(lang, "", `at + ${len} + 1`),
+      outEndFails(true, 9, 6, 8),
+    ),
+    new ShapeBug("an end before at", right, outCopyEnd(lang, "", "at - 1"), outEndFails(true, 4, 4, 4)),
+    new ShapeBug(
+      "the byte before at",
+      right,
+      outCopyEnd(lang, "out[at - 1] = 0", `at + ${len}`),
+      outWriteFails(true, 4, 4, 4),
+    ),
+    new ShapeBug(
+      "the byte at the end",
+      right,
+      outCopyEnd(lang, `out[at + ${len}] = 0`, `at + ${len}`),
+      outWriteFails(true, 8, 5, 7),
+    ),
+    new ShapeBug(
+      "the last guard byte",
+      right,
+      outCopyEnd(lang, `out[at + ${len} + 4] = 0`, `at + ${len}`),
+      outWriteFails(true, 12, 9, 11),
+    ),
+    new ShapeBug(
+      "the first guard byte",
+      right,
+      outCopyEnd(lang, "out[0] = 0", `at + ${len}`),
+      outWriteFails(true, 0, 0, 0),
+    ),
+    new ShapeBug(
+      "a wrong byte",
+      right,
+      outCopyEnd(lang, flip, `at + ${len}`),
+      'V-COPY: expected "010203", got "000203"\nV-COPY-IT: expected "0a0b", got "0b0b"\n' +
+        'V-SEED: expected "000102", got "010102"\nP-COPY: sample 2 of 2 (len(d) = 4): the assertion is false',
+    ),
+    new ShapeBug("always null", empty, always, 'V-MAYBE: expected "0700", got "null"'),
+    new ShapeBug("never null", empty, never, 'V-MAYBE-NULL: expected "null", got "00"'),
+  ]
+  if (lang === "python") {
+    bugs.push(
+      new ShapeBug(
+        "a bytearray resized",
+        right,
+        outCopyEnd(lang, "out.append(0)", `at + ${len}`),
+        outCopyFails(
+          true,
+          "resized out from 13 bytes to 14",
+          "resized out from 10 bytes to 11",
+          "resized out from 12 bytes to 13",
+        ),
+      ),
+    )
+    bugs.push(
+      new ShapeBug(
+        "no end",
+        right,
+        outCopyEnd(lang, "", "None"),
+        outCopyFails(
+          true,
+          "returned None, not the end it wrote to",
+          "returned None, not the end it wrote to",
+          "returned None, not the end it wrote to",
+        ),
+      ),
+    )
+  }
+  if (lang === "typescript") {
+    bugs.push(
+      new ShapeBug(
+        "the view's byteOffset ignored",
+        right,
+        outCopyEnd(lang, "new Uint8Array(out.buffer)[at] = 0", `at + ${len}`),
+        outWriteFails(true, -3, -3, -3),
+      ),
+    )
+    bugs.push(
+      new ShapeBug(
+        "half an end",
+        right,
+        outCopyEnd(lang, "", "at + 0.5"),
+        outCopyFails(
+          true,
+          "returned 5.5, not the end it wrote to",
+          "returned 5.5, not the end it wrote to",
+          "returned 5.5, not the end it wrote to",
+        ),
+      ),
+    )
+  }
+  return bugs
+}
+
+/** P-COPY's samples: no bytes, and the longest. */
+const outSamples = (): SampleTable => {
+  const samples = new SampleTable()
+  checkAddSample(samples, new Sample("P-COPY", [new Literal(LitKind.Hex, "")], "no bytes"))
+  checkAddSample(samples, new Sample("P-COPY", [new Literal(LitKind.Hex, "ff00ff00")], "the longest"))
+  return samples
 }
 
 /** The contract emitted for the local module, with P-COPY's samples, or the refusal's lines. */
@@ -144,11 +305,56 @@ const outEmitProgram = (c: Contract): string => {
   const opts = new EmitOptions("0000000000000000000000000000000000000000000000000000000000000000")
   opts.localModules = ["fixture/out"]
   opts.localImports = ["./out"]
-  const samples = new SampleTable()
-  checkAddSample(samples, new Sample("P-COPY", [new Literal(LitKind.Hex, "")], "no bytes"))
-  checkAddSample(samples, new Sample("P-COPY", [new Literal(LitKind.Hex, "ff00ff00")], "the longest"))
-  const p = emitProgram(c, samples, opts)
+  const p = emitProgram(c, outSamples(), opts)
   return p.isOk() ? p.value : `REFUSED\n${p.error.join("\n")}`
+}
+
+/** An out buffer passed at `at`. */
+const outAt = (at: i32): OutBuffer => {
+  const out = new OutBuffer()
+  out.at = at
+  return out
+}
+
+/** These functions' names. */
+const outNames = (fns: FnSig[]): string => fns.map((g: FnSig): string => g.name).join(" ")
+
+/** Which functions an emitted test wraps, how each is called, and how a capacity is spelled. */
+const outHelpers = (t: Suite, c: Contract): void => {
+  const at: i32[] = [0, 1, 2]
+  const want: string[] = ["out, at, x, y", "x, out, at, y", "x, y, out, at"]
+  for (let i = 0; i < at.length; i++) {
+    t.eqStr(`out at ${at[i]}`, emitTargetOutArgs(outAt(at[i]), ["x", "y"]).join(", "), want[i])
+  }
+  t.eqStr("out alone", emitTargetOutArgs(outAt(0), []).join(", "), "out, at")
+  t.eqStr("an entry before the rest", emitTargetFirst("of", ["a", "b"]), "of, a, b")
+  t.eqStr("an entry alone", emitTargetFirst("of", []), "of")
+
+  const errors: string[] = []
+  const len = (n: string): string => `<${n}>`
+  const num = (n: string): string => `#${n}`
+  const f = c.functions[0]
+  t.eqStr("a capacity", emitTargetCapacity(f, "(d.length + 2) * 4", len, num, errors), "(<d> + #2) * #4")
+  t.eqI32("a capacity that is read is no error", toI32(errors.length), 0)
+  t.eqStr("a capacity that is not read", emitTargetCapacity(f, "d.length -", len, num, errors), "")
+  t.ok("is said, by name", errors.length === 1 && errors[0].startsWith("outCopy: its capacity `d.length -` "))
+
+  const calls: string[] = []
+  for (const k of c.clauses) {
+    calls.push(`${k.id} ${emitTargetCalled(k).join(" ")}`)
+  }
+  t.eqStr(
+    "what each clause calls",
+    calls.join("\n"),
+    "V-COPY outCopy\nV-COPY-EMPTY outCopy\nV-COPY-IT outCopy\nV-MAYBE outMaybe\nV-MAYBE-NULL outMaybe\nV-WIN outWin\n" +
+      "V-MIX outMix\nV-MIX-NULL outMix\nV-SEED outCopy outSeed\nP-COPY outCopy",
+  )
+  t.eqStr(
+    "each out function once, in the contract's order",
+    outNames(emitTargetOutFns(c.functions, c.clauses)),
+    "outCopy outMaybe outWin outMix",
+  )
+  t.eqStr("only what is called", outNames(emitTargetOutFns(c.functions, c.clauses.slice(8, 10))), "outCopy")
 }
 
 /** `n` bytes counting up from 0, as hex. */
@@ -170,28 +376,9 @@ export const main = (): i32 => {
     return t.done()
   }
 
-  const outs: string[] = [
-    ', "out": {"at": 1, "capacity": "d.length"}',
-    ', "out": {"at": 0, "capacity": "8"}',
-    "",
-    ', "out": {"at": 0, "capacity": "d.length"}',
-  ]
-  const params: string[] = [
-    '{"name": "d", "type": "bytes"}',
-    "",
-    '{"name": "d", "type": "bytes"}',
-    '{"name": "d", "type": "bytes", "form": "window"}',
-  ]
-  const refused =
-    "f: its result is an out buffer (out, at) -> end, which is not emitted for Rust yet; emit the Nish test"
-  const want: string[] = [refused, refused, "", refused]
-  for (let i = 0; i < outs.length; i++) {
-    t.eqStr(`(${params[i]})${outs[i]}`, emitTargetOutRefusal(outEmitSig(params[i], outs[i]), "Rust") ?? "", want[i])
-  }
-  t.contains(
-    "the language is named",
-    emitTargetOutRefusal(outEmitSig("", outs[1]), "Python") ?? "",
-    "not emitted for Python yet",
+  outHelpers(
+    t,
+    contractParse(readFileSync("tests/spec/emit/fixtures/out/out.json").expect("the contract"), "out").expect("parse"),
   )
 
   const parsed = contractParse(outEmitContract("", ""), "out-emit")
@@ -256,26 +443,11 @@ export const main = (): i32 => {
   t.eqStr("the right module satisfies it", outEmitRun(c, dir, program, ""), "SATISFIED")
   const bugs: string[] = ["over", "under", "before", "past", "tail", "byte", "null", "window"]
   const failed: string[] = [
-    "V-COPY: outCopy returned end 9 outside [at, at + capacity] = [5, 8]\n" +
-      "V-COPY-EMPTY: outCopy returned end 6 outside [at, at + capacity] = [5, 5]\n" +
-      "V-COPY-IT: outCopy returned end 8 outside [at, at + capacity] = [5, 7]\n" +
-      "P-COPY: sample 1 of 2 (len(d) = 0): outCopy returned end 6 outside [at, at + capacity] = [5, 5]",
-    "V-COPY: outCopy returned end 4 outside [at, at + capacity] = [5, 8]\n" +
-      "V-COPY-EMPTY: outCopy returned end 4 outside [at, at + capacity] = [5, 5]\n" +
-      "V-COPY-IT: outCopy returned end 4 outside [at, at + capacity] = [5, 7]\n" +
-      "P-COPY: sample 1 of 2 (len(d) = 0): outCopy returned end 4 outside [at, at + capacity] = [5, 5]",
-    "V-COPY: outCopy wrote outside [at, end) = [5, 8), at 4\n" +
-      "V-COPY-EMPTY: outCopy wrote outside [at, end) = [5, 5), at 4\n" +
-      "V-COPY-IT: outCopy wrote outside [at, end) = [5, 7), at 4\n" +
-      "P-COPY: sample 1 of 2 (len(d) = 0): outCopy wrote outside [at, end) = [5, 5), at 4",
-    "V-COPY: outCopy wrote outside [at, end) = [5, 8), at 8\n" +
-      "V-COPY-EMPTY: outCopy wrote outside [at, end) = [5, 5), at 5\n" +
-      "V-COPY-IT: outCopy wrote outside [at, end) = [5, 7), at 7\n" +
-      "P-COPY: sample 1 of 2 (len(d) = 0): outCopy wrote outside [at, end) = [5, 5), at 5",
-    "V-COPY: outCopy wrote outside [at, end) = [5, 8), at 12\n" +
-      "V-COPY-EMPTY: outCopy wrote outside [at, end) = [5, 5), at 9\n" +
-      "V-COPY-IT: outCopy wrote outside [at, end) = [5, 7), at 11\n" +
-      "P-COPY: sample 1 of 2 (len(d) = 0): outCopy wrote outside [at, end) = [5, 5), at 9",
+    outEndFails(false, 9, 6, 8),
+    outEndFails(false, 4, 4, 4),
+    outWriteFails(false, 4, 4, 4),
+    outWriteFails(false, 8, 5, 7),
+    outWriteFails(false, 12, 9, 11),
     'V-COPY: expected "010203", got "000203"\nV-COPY-IT: expected "0a0b", got "0b0b"\n' +
       "P-COPY: sample 2 of 2 (len(d) = 4): the assertion is false",
     'V-MAYBE: expected "0700", got "null"',
@@ -312,13 +484,19 @@ export const main = (): i32 => {
     bigProgram,
     'const o_cap: i32 = of.cap("outBig", toF64(a_d.length) * toF64(a_d.length) * toF64(16));\n  if (o_cap < 0 || o_cap > 1048576) {\n    return fillBytes(0, 0);\n  }',
   )
+  const over =
+    "VIOLATED\nV-BIG-PAST: outBig's capacity is 1056784 on this sample, not at most 2^20\n" +
+    "V-HUGE: outHuge's capacity is 8796093022208 on this sample, not at most 2^20\n" +
+    "V-INF: outInf's capacity is Infinity on this sample, not at most 2^20\n" +
+    "V-NAN: outNan's capacity is NaN on this sample, not at most 2^20"
   t.eqStr(
     "a capacity not at most 2^20, NaN included, fails its clause, naming the function",
     outEmitRun(big, dir, bigProgram, ""),
-    "VIOLATED\nV-BIG-PAST: outBig's capacity is 1056784 on this sample, not at most 2^20\n" +
-      "V-HUGE: outHuge's capacity is 8796093022208 on this sample, not at most 2^20\n" +
-      "V-INF: outInf's capacity is Infinity on this sample, not at most 2^20\n" +
-      "V-NAN: outNan's capacity is NaN on this sample, not at most 2^20",
+    over,
   )
+  for (const lang of shapeLangs()) {
+    shapeLive(t, "out", lang, outSamples(), outShapeBugs(lang))
+    shapeRight(t, "out", lang, big, outSamples(), over)
+  }
   return t.done()
 }
