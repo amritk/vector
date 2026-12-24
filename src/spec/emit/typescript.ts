@@ -21,18 +21,32 @@
 import { langModuleIn, langNameIn } from "../../lang/names"
 import { checkSamplesOf, Sample, SampleTable } from "../check"
 import { contractF64Bits, contractF64Parse } from "../contract/f64"
-import { Clause, ClauseKind, Contract, Expr, ExprKind, FnSig, Literal, LitKind } from "../contract/types"
+import {
+  Clause,
+  ClauseKind,
+  Contract,
+  Expr,
+  ExprKind,
+  FnSig,
+  Literal,
+  LitKind,
+  typesIsWords,
+  typesWordsKey,
+} from "../contract/types"
 import { TypeEnv, typeCallsIn, typeEnvBind, typeIntBase, typeOf, typeOfInt } from "../contract/typing"
 import {
+  vocabBaseOf,
   vocabBigEndian,
   vocabByteWidth,
   vocabFitsInt,
   vocabHas,
   vocabIsIntType,
   vocabIsOptional,
+  vocabIsWordType,
   vocabReadOps,
   vocabReadType,
   vocabValueType,
+  vocabWordDigits,
   vocabWriteOps,
 } from "../contract/vocab"
 import {
@@ -44,8 +58,8 @@ import {
   emitTestName,
   emitUndefinedWhy,
 } from "./emit"
-import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitQuote } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
+import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitQuote, emitWordsList, emitWordsWant } from "./lit"
+import { emitTargetOutRefusal, emitTargetWindowRefusal } from "./target"
 
 /** What emitting one TypeScript test has gathered so far. */
 class EmitTsContext {
@@ -203,10 +217,6 @@ export const emitTsRefusals = (c: Contract): string[] => {
   const out: string[] = []
   const names: string[] = []
   for (const f of c.functions) {
-    const words = emitTargetWordsRefusal(f, "TypeScript")
-    if (words !== null) {
-      out.push(words)
-    }
     const window = emitTargetWindowRefusal(f, "TypeScript")
     if (window !== null) {
       out.push(window)
@@ -297,6 +307,12 @@ const emitTsLiteral = (lit: Literal, want: string | null): string => {
   }
   if (lit.kind === LitKind.Str) {
     return emitQuote(lit.text)
+  }
+  if (typesIsWords(lit.kind)) {
+    const bits = typesWordsKey(lit.kind).substring(5, 7)
+    return bits === "64"
+      ? `BigUint64Array.of(${emitWordsList(lit, "n")})`
+      : `Uint${bits}Array.of(${emitWordsList(lit, "")})`
   }
   return `_h(${emitTsHexText(lit)})`
 }
@@ -412,6 +428,9 @@ const emitTsCallArg = (ctx: EmitTsContext, e: Expr, ty: string): string => {
 const emitTsCall = (sig: FnSig, args: string[]): string => {
   const call = `${emitTsName(sig)}(${args.join(", ")})`
   const ret = emitTsVt(sig.returns)
+  if (vocabIsWordType(vocabBaseOf(ret))) {
+    return `_w(${call}, ${vocabBaseOf(ret).substring(5, 7)})`
+  }
   return ret === "bytes" || ret === "bytes?" ? `_b(${call})` : call
 }
 
@@ -633,6 +652,9 @@ const emitTsVector = (ctx: EmitTsContext, k: Clause): string => {
   } else if (ret === "string?") {
     const want = expect.kind === LitKind.Null ? "null" : `"${expect.text}"`
     body = `t.eq_str(${name}, _str_or_null(${call}), ${emitQuote(want)})`
+  } else if (vocabIsWordType(vocabBaseOf(ret))) {
+    const want = expect.kind === LitKind.Null ? "null" : emitWordsWant(expect)
+    body = `t.eq_str(${name}, _words_of(${call}, ${vocabWordDigits(vocabBaseOf(ret))}), "${want}")`
   } else {
     ctx.errors.push(`${k.id}: TypeScript cannot check a ${sig.returns} result`)
   }
@@ -996,6 +1018,37 @@ function _b<T>(x: T): T {
     return new Uint8Array(x.buffer.slice(x.byteOffset, x.byteOffset + x.byteLength)) as T
   }
   return x
+}
+
+/**
+ * A word-array result as a typed array of its own, from one or from a plain
+ * array; a word that is no unsigned integer of its width throws, and so does
+ * a number where a 64-bit word is a bigint. Anything else as it is.
+ */
+function _w<T>(x: T, bits: number): T {
+  if (!Array.isArray(x) && (!ArrayBuffer.isView(x) || x instanceof DataView)) {
+    return x
+  }
+  const words = Array.from(x as unknown as ArrayLike<unknown>)
+  words.forEach((v, i) => {
+    const fits = bits === 64 ? typeof v === "bigint" && BigInt.asUintN(64, v) === v : Number.isInteger(v) && (v as number) >= 0 && (v as number) < 2 ** bits
+    if (!fits) {
+      throw new RangeError("word " + i + " of the result is the " + typeof v + " " + String(v) + ", not an unsigned " + bits + "-bit " + (bits === 64 ? "bigint" : "integer"))
+    }
+  })
+  const own = bits === 64 ? BigUint64Array.from(words as bigint[]) : bits === 32 ? Uint32Array.from(words as number[]) : Uint16Array.from(words as number[])
+  return own as T
+}
+
+/** A word array as its failure shows it, each word at its full width in hex. */
+function _words_of(w: unknown, digits: number): string {
+  if (w === null) {
+    return "null"
+  }
+  if (w instanceof Uint16Array || w instanceof Uint32Array || w instanceof BigUint64Array) {
+    return "[" + Array.from(w as ArrayLike<number | bigint>, (x) => x.toString(16).padStart(digits, "0")).join(" ") + "]"
+  }
+  return String(w)
 }
 
 function _hex_of(b: unknown): string {

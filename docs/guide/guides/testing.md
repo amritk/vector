@@ -164,9 +164,8 @@ A function is called by its name in the language, from the contract's
 language table: a contract's `toHex` is Python's `to_hex`, unless the contract
 names it for Python itself. A name the language cannot use, such as a
 keyword, or two functions that would share one name, is refused (exit 1).
-Word arrays (`u16[]`, `u32[]`, `u64[]`) are emitted for Nish only: another
-language refuses a function that takes or returns one, naming it and the
-word type (exit 1), so emit the Nish test for it.
+What an implementation takes and returns for each shape is in
+[Shapes in each language](#shapes-in-each-language).
 
 A segment of a module path may join words with `-`
 (`nish/net/quic-packet`). A file keeps the `-` (`std/net/quic-packet.ts`,
@@ -239,6 +238,25 @@ when they are not the defaults. A harness the language has not is bad usage:
 ```text
 vector: spec run: --harness junit: python tests run standalone or pytest
 ```
+
+### Shapes in each language
+
+Beside scalars, bytes and strings, a signature may hold these shapes, and each
+language has its own idiom for them:
+
+| Contract | Python | Rust | Go | TypeScript |
+| --- | --- | --- | --- | --- |
+| `u32[]` passed | a `list` of `int` | `&[u32]` | `[]uint32` | `Uint32Array` |
+| `u32[] \| null` passed | the list or `None` | `Option<&[u32]>` | `*[]uint32` | `Uint32Array \| undefined` |
+| `u32[]` returned | any iterable of `int` | anything that derefs to `[u32]` | `[]uint32` | a `Uint32Array` or an array |
+| `u32[] \| null` returned | that or `None` | an `Option` of that | `([]uint32, error)` | that, `null` or `undefined` |
+
+`u16[]` and `u64[]` follow the same pattern. A `u64[]` in TypeScript is a
+`BigUint64Array`, and its words are `bigint`s: a `number` in a 64-bit result
+fails, since it cannot hold every value. In Python and TypeScript, where the
+type does not fix a word's width, a result with a word outside its unsigned
+range fails with that word's index and value. A failure prints both arrays in
+hex, as the Nish test does (`expected "[ffff 00ff]", got "[00ff ffff]"`).
 
 ### Rust
 

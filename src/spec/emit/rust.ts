@@ -22,7 +22,18 @@ import { langModuleIn, langNameIn } from "../../lang/names"
 import { checkSamplesOf, Sample, SampleTable } from "../check"
 import { charsCodePointAt, charsSequenceLength } from "../contract/chars"
 import { contractF64Bits, contractF64Parse } from "../contract/f64"
-import { Clause, ClauseKind, Contract, Expr, ExprKind, FnSig, Literal, LitKind } from "../contract/types"
+import {
+  Clause,
+  ClauseKind,
+  Contract,
+  Expr,
+  ExprKind,
+  FnSig,
+  Literal,
+  LitKind,
+  typesIsWords,
+  typesWordsKey,
+} from "../contract/types"
 import { TypeEnv, typeCallsIn, typeEnvBind, typeIntBase, typeOf, typeOfInt } from "../contract/typing"
 import {
   vocabBaseOf,
@@ -32,6 +43,7 @@ import {
   vocabHas,
   vocabIsIntType,
   vocabIsOptional,
+  vocabIsWordType,
   vocabReadOps,
   vocabReadType,
   vocabValueType,
@@ -46,8 +58,8 @@ import {
   emitTestName,
   emitUndefinedWhy,
 } from "./emit"
-import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexPieces, emitHexText } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
+import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexPieces, emitHexText, emitWordsList, emitWordsWant } from "./lit"
+import { emitTargetOutRefusal, emitTargetWindowRefusal } from "./target"
 
 /** What emitting one Rust test has gathered so far. */
 class EmitRsContext {
@@ -199,10 +211,6 @@ export const emitRsRefusals = (c: Contract): string[] => {
   const out: string[] = []
   const names: string[] = []
   for (const f of c.functions) {
-    const words = emitTargetWordsRefusal(f, "Rust")
-    if (words !== null) {
-      out.push(words)
-    }
     const window = emitTargetWindowRefusal(f, "Rust")
     if (window !== null) {
       out.push(window)
@@ -338,8 +346,17 @@ const emitRsLiteral = (lit: Literal, want: string | null): string => {
   if (lit.kind === LitKind.Str) {
     return `String::from(${emitRsQuote(lit.text)})`
   }
+  if (typesIsWords(lit.kind)) {
+    return `Vec::from([${emitRsWords(lit)}])`
+  }
   return `_h(${emitRsHexText(lit)})`
 }
+
+/** A word-array literal's words, each at its type. */
+const emitRsWords = (lit: Literal): string => emitWordsList(lit, emitRsWordType(typesWordsKey(lit.kind)))
+
+/** A word-array type's element, such as `u32` for `words32`, whether the array is optional or not. */
+const emitRsWordType = (t: string): string => `u${vocabBaseOf(t).substring(5, 7)}`
 
 /** A literal passed straight to a parameter of type `ty`: borrowed where the parameter borrows. */
 const emitRsLitArg = (lit: Literal, ty: string): string => {
@@ -358,6 +375,9 @@ const emitRsLitArg = (lit: Literal, ty: string): string => {
   }
   if (t === "string?") {
     return `Some(${emitRsQuote(lit.text)})`
+  }
+  if (typesIsWords(lit.kind)) {
+    return vocabIsOptional(t) ? `Some(&[${emitRsWords(lit)}][..])` : `&[${emitRsWords(lit)}]`
   }
   return emitRsLiteral(lit, t)
 }
@@ -383,7 +403,7 @@ const emitRsVecArg = (ctx: EmitRsContext, lit: Literal, ty: string, borrow: bool
   }
   const call = emitRsCall(g, inner)
   const t = emitRsVt(ty)
-  return borrow && (t === "bytes" || t === "string") ? `&${call}` : call
+  return borrow && emitRsIsOwned(t) ? `&${call}` : call
 }
 
 const emitRsTypeOf = (ctx: EmitRsContext, e: Expr): string => {
@@ -503,6 +523,9 @@ const emitRsCall = (sig: FnSig, args: string[]): string => {
   }
   if (ret === "string") {
     return `_s(${call})`
+  }
+  if (vocabIsWordType(vocabBaseOf(ret))) {
+    return `${vocabIsOptional(ret) ? "_ow" : "_w"}::<${emitRsWordType(ret)}, _>(${call})`
   }
   return ret === "string?" ? `_os(${call})` : call
 }
@@ -740,6 +763,9 @@ const emitRsVector = (ctx: EmitRsContext, k: Clause): string => {
   } else if (ret === "string?") {
     const want = expect.kind === LitKind.Null ? "null" : `"${expect.text}"`
     body = `t.eq_str(${name}, &_str_or_null(${call}), ${emitRsQuote(want)})`
+  } else if (vocabIsWordType(vocabBaseOf(ret))) {
+    const want = expect.kind === LitKind.Null ? "null" : emitWordsWant(expect)
+    body = `t.eq_str(${name}, &${vocabIsOptional(ret) ? `_owords_of(${call})` : `_words_of(&${call})`}, "${want}")`
   } else {
     ctx.errors.push(`${k.id}: Rust cannot check a ${sig.returns} result`)
   }
@@ -757,18 +783,25 @@ const emitRsOwnedType = (t: string): string => {
   if (t === "bytes?") {
     return "Option<Vec<u8>>"
   }
+  if (vocabIsWordType(vocabBaseOf(t))) {
+    const words = `Vec<${emitRsWordType(t)}>`
+    return vocabIsOptional(t) ? `Option<${words}>` : words
+  }
   return t === "string?" ? "Option<String>" : t
 }
 
 /** Whether a value of type `t` is moved rather than copied, so a second use clones it. */
-const emitRsIsOwned = (t: string): boolean => t === "bytes" || t === "string" || t === "bytes?" || t === "string?"
+const emitRsIsOwned = (t: string): boolean => {
+  const base = vocabBaseOf(t)
+  return base === "bytes" || base === "string" || vocabIsWordType(base)
+}
 
 /** An owned variable passed to a parameter of type `t`: borrowed, as a borrowed option, or by value. */
 const emitRsVarArg = (v: string, t: string): string => {
-  if (t === "bytes" || t === "string") {
-    return `&${v}`
+  if (!emitRsIsOwned(t)) {
+    return v
   }
-  return t === "bytes?" || t === "string?" ? `${v}.as_deref()` : v
+  return vocabIsOptional(t) ? `${v}.as_deref()` : `&${v}`
 }
 
 /**
@@ -1171,6 +1204,29 @@ fn _os<T: AsRef<str>>(x: Option<T>) -> Option<String> {
 }
 
 /// The contract's a % b: truncating, and 0 when b is 0.
+/// A word-array result as Vec, whatever form (Vec, array, slice) it came back in.
+fn _w<W: Clone, T: AsRef<[W]>>(x: T) -> Vec<W> {
+    x.as_ref().to_vec()
+}
+
+fn _ow<W: Clone, T: AsRef<[W]>>(x: Option<T>) -> Option<Vec<W>> {
+    x.map(|v| v.as_ref().to_vec())
+}
+
+/// A word array as its failure shows it, each word at its full width in hex.
+fn _words_of<W: std::fmt::LowerHex>(w: &[W]) -> String {
+    let digits = 2 * std::mem::size_of::<W>();
+    let words: Vec<String> = w.iter().map(|x| format!("{:0digits$x}", x)).collect();
+    format!("[{}]", words.join(" "))
+}
+
+fn _owords_of<W: std::fmt::LowerHex>(w: Option<Vec<W>>) -> String {
+    match w {
+        Some(v) => _words_of(&v),
+        None => "null".to_string(),
+    }
+}
+
 fn _rem(a: i128, b: i128) -> i128 {
     if b == 0 { 0 } else { a % b }
 }

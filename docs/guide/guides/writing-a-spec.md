@@ -563,9 +563,9 @@ lives ([Test your own modules](testing.md#test-your-own-modules)).
   2^53; an `i64` builds those bits in `u64` and reads them back with `toI64`.
 - A word is a typed literal (`toU32(0) + 0x01020304`); a `u64` word past 32
   bits is its two halves, shifted and joined. A word-array result is
-  compared as its words in hex, so a failure prints both arrays. Only the
-  Nish test holds word arrays: `--lang rust`, `go`, `python` and
-  `typescript` refuse a function that takes or returns one.
+  compared as its words in hex, so a failure prints both arrays. What the
+  other languages pass is in [Shapes in each
+  language](testing.md#shapes-in-each-language).
 - An f64 is its shortest round-tripping decimal, or, for `-0`, `NaN` and the
   infinities, its bits.
 - `i32` and `i64` `+ - *` are emitted as `wrappingAdd`, `wrappingSub` and

@@ -19,17 +19,20 @@
 import { langModuleIn, langNameIn } from "../../lang/names"
 import { checkSamplesOf, Sample, SampleTable } from "../check"
 import { contractF64Bits, contractF64Parse } from "../contract/f64"
-import { Clause, ClauseKind, Contract, Expr, ExprKind, FnSig, Literal, LitKind } from "../contract/types"
+import { Clause, ClauseKind, Contract, Expr, ExprKind, FnSig, Literal, LitKind, typesIsWords } from "../contract/types"
 import { TypeEnv, typeCallsIn, typeEnvBind, typeIntBase, typeOf } from "../contract/typing"
 import {
+  vocabBaseOf,
   vocabBigEndian,
   vocabByteWidth,
   vocabHas,
   vocabIsIntType,
   vocabIsOptional,
+  vocabIsWordType,
   vocabReadOps,
   vocabReadType,
   vocabValueType,
+  vocabWordDigits,
   vocabWriteOps,
 } from "../contract/vocab"
 import {
@@ -41,8 +44,17 @@ import {
   emitTestName,
   emitUndefinedWhy,
 } from "./emit"
-import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitQuote, emitRepeatLong, emitRunHex } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
+import {
+  EMIT_SLOW_SKIP,
+  emitF64IsFinite,
+  emitHexText,
+  emitQuote,
+  emitRepeatLong,
+  emitRunHex,
+  emitWordsList,
+  emitWordsWant,
+} from "./lit"
+import { emitTargetOutRefusal, emitTargetWindowRefusal } from "./target"
 
 /** What emitting one Python test has gathered so far. */
 class EmitPyContext {
@@ -193,10 +205,6 @@ export const emitPyRefusals = (c: Contract): string[] => {
   const out: string[] = []
   const names: string[] = []
   for (const f of c.functions) {
-    const words = emitTargetWordsRefusal(f, "Python")
-    if (words !== null) {
-      out.push(words)
-    }
     const window = emitTargetWindowRefusal(f, "Python")
     if (window !== null) {
       out.push(window)
@@ -234,10 +242,14 @@ export const emitPyRefusals = (c: Contract): string[] => {
 /** Whether a value type holds bytes, which a call's result is normalized to. */
 const emitPyIsBytes = (t: string): boolean => t === "bytes" || t === "bytes?"
 
-/** A call of a function under test; a bytes result is made `bytes` whatever buffer it came back as. */
+/** A call of a function under test; a bytes result is made `bytes` and a word array a list, whatever they came back as. */
 const emitPyCall = (sig: FnSig, args: string[]): string => {
   const call = `${emitPyName(sig)}(${args.join(", ")})`
-  return emitPyIsBytes(vocabValueType(sig.returns)) ? `_b(${call})` : call
+  const ret = vocabValueType(sig.returns)
+  if (vocabIsWordType(vocabBaseOf(ret))) {
+    return `_w(${call}, ${vocabBaseOf(ret).substring(5, 7)})`
+  }
+  return emitPyIsBytes(ret) ? `_b(${call})` : call
 }
 
 /** An integer literal: its decimal text, in parentheses when negative. */
@@ -270,6 +282,9 @@ const emitPyLiteral = (lit: Literal): string => {
   }
   if (lit.kind === LitKind.Str) {
     return emitQuote(lit.text)
+  }
+  if (typesIsWords(lit.kind)) {
+    return `[${emitWordsList(lit, "")}]`
   }
   if (emitRepeatLong(lit)) {
     return `(bytes.fromhex("${emitRunHex(lit)}") * ${lit.repeat})`
@@ -550,6 +565,9 @@ const emitPyVector = (ctx: EmitPyContext, k: Clause): string => {
   } else if (ret === "string?") {
     const want = expect.kind === LitKind.Null ? "null" : `"${expect.text}"`
     body = `t.eq_str(${name}, _str_or_null(${call}), ${emitQuote(want)})`
+  } else if (vocabIsWordType(vocabBaseOf(ret))) {
+    const want = expect.kind === LitKind.Null ? "null" : emitWordsWant(expect)
+    body = `t.eq_str(${name}, _words_of(${call}, ${vocabWordDigits(vocabBaseOf(ret))}), "${want}")`
   } else {
     ctx.errors.push(`${k.id}: Python cannot check a ${sig.returns} result`)
   }
@@ -876,6 +894,26 @@ def _b(x):
     if isinstance(x, list) and all(type(v) is int and 0 <= v < 256 for v in x):
         return bytes(x)
     return x
+
+
+def _w(x, bits):
+    """A word-array result as a list of ints; a word that is no unsigned int of its width raises."""
+    if x is None or isinstance(x, (str, bytes, bytearray)) or not hasattr(x, "__iter__"):
+        return x
+    out = list(x)
+    for i, v in enumerate(out):
+        if type(v) is not int or not 0 <= v < 1 << bits:
+            raise ValueError(f"word {i} of the result is {v!r}, not an unsigned {bits}-bit integer")
+    return out
+
+
+def _words_of(w, digits):
+    """A word array as its failure shows it, each word at its full width in hex."""
+    if w is None:
+        return "null"
+    if type(w) is list:
+        return "[" + " ".join(f"{v:0{digits}x}" for v in w) + "]"
+    return repr(w)
 
 
 def _hex_of(b):

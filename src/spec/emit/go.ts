@@ -20,15 +20,28 @@ import { langModuleIn, langNameIn } from "../../lang/names"
 import { checkSamplesOf, Sample, SampleTable } from "../check"
 import { charsCodePointAt, charsSequenceLength } from "../contract/chars"
 import { contractF64Bits, contractF64Parse } from "../contract/f64"
-import { Clause, ClauseKind, Contract, Expr, ExprKind, FnSig, Literal, LitKind } from "../contract/types"
+import {
+  Clause,
+  ClauseKind,
+  Contract,
+  Expr,
+  ExprKind,
+  FnSig,
+  Literal,
+  LitKind,
+  typesIsWords,
+  typesWordsKey,
+} from "../contract/types"
 import { TypeEnv, typeCallsIn, typeEnvBind, typeIntBase, typeOf, typeOfInt } from "../contract/typing"
 import {
+  vocabBaseOf,
   vocabBigEndian,
   vocabByteWidth,
   vocabFitsInt,
   vocabHas,
   vocabIsIntType,
   vocabIsOptional,
+  vocabIsWordType,
   vocabReadOps,
   vocabReadType,
   vocabValueType,
@@ -43,8 +56,8 @@ import {
   emitTestName,
   emitUndefinedWhy,
 } from "./emit"
-import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
+import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitWordsList, emitWordsWant } from "./lit"
+import { emitTargetOutRefusal, emitTargetWindowRefusal } from "./target"
 
 /** What emitting one Go test has gathered so far. */
 class EmitGoContext {
@@ -120,10 +133,6 @@ export const emitGoRefusals = (c: Contract): string[] => {
   const out: string[] = []
   const names: string[] = []
   for (const f of c.functions) {
-    const words = emitTargetWordsRefusal(f, "Go")
-    if (words !== null) {
-      out.push(words)
-    }
     const window = emitTargetWindowRefusal(f, "Go")
     if (window !== null) {
       out.push(window)
@@ -233,6 +242,9 @@ const emitGoType = (t: string): string | null => {
   if (vt === "f64") {
     return "float64"
   }
+  if (vocabIsWordType(vocabBaseOf(vt))) {
+    return `${vocabIsOptional(vt) ? "*" : ""}[]uint${vocabBaseOf(vt).substring(5, 7)}`
+  }
   if (vocabIsIntType(vt)) {
     return vt.startsWith("u") ? `uint${vt.substring(1, vt.length)}` : `int${vt.substring(1, vt.length)}`
   }
@@ -296,6 +308,9 @@ const emitGoLiteral = (lit: Literal, want: string | null): string => {
   if (lit.kind === LitKind.Str) {
     return emitGoQuote(lit.text)
   }
+  if (typesIsWords(lit.kind)) {
+    return `${emitGoType(typesWordsKey(lit.kind)) ?? ""}{${emitWordsList(lit, "")}}`
+  }
   return `_h(${emitGoHexText(lit)})`
 }
 
@@ -305,7 +320,7 @@ const emitGoLitArg = (lit: Literal, ty: string): string => {
   if (lit.kind === LitKind.Null) {
     return "nil"
   }
-  if (t === "bytes?" || t === "string?") {
+  if (t === "bytes?" || t === "string?" || (typesIsWords(lit.kind) && vocabIsOptional(t))) {
     return `_some(${emitGoLiteral(lit, null)})`
   }
   return emitGoLiteral(lit, t)
@@ -407,6 +422,9 @@ const emitGoCall = (ctx: EmitGoContext, sig: FnSig, args: string[]): string => {
   const ret = emitGoVt(sig.returns)
   if (ret === "bytes?") {
     return `_ob(${call})`
+  }
+  if (vocabIsOptional(ret) && vocabIsWordType(vocabBaseOf(ret))) {
+    return `_ow(${call})`
   }
   return ret === "string?" ? `_os(${call})` : call
 }
@@ -660,6 +678,9 @@ const emitGoVector = (ctx: EmitGoContext, k: Clause): string => {
   } else if (ret === "string?") {
     const want = expect.kind === LitKind.Null ? "null" : `"${expect.text}"`
     body = `t.eqStr(${name}, _strOrNull(${call}), ${emitGoQuote(want)})`
+  } else if (vocabIsWordType(vocabBaseOf(ret))) {
+    const want = expect.kind === LitKind.Null ? "null" : emitWordsWant(expect)
+    body = `t.eqStr(${name}, ${vocabIsOptional(ret) ? "_owordsOf" : "_wordsOf"}(${call}), "${want}")`
   } else {
     ctx.errors.push(`${k.id}: Go cannot check a ${sig.returns} result`)
   }
@@ -1072,6 +1093,38 @@ func _os(s string, err error) *string {
 		return nil
 	}
 	return &s
+}
+
+// _ow is a refusing word-array result as a pointer: nil for the refusal.
+func _ow[T _word](w []T, err error) *[]T {
+	if err != nil {
+		return nil
+	}
+	return &w
+}
+
+type _word interface {
+	uint16 | uint32 | uint64
+}
+
+// _wordsOf is a word array as its failure shows it, each word at its full width in hex.
+func _wordsOf[T _word](w []T) string {
+	digits := 0
+	for x := ^T(0); x != 0; x >>= 4 {
+		digits++
+	}
+	out := make([]string, len(w))
+	for i, x := range w {
+		out[i] = fmt.Sprintf("%0*x", digits, x)
+	}
+	return "[" + strings.Join(out, " ") + "]"
+}
+
+func _owordsOf[T _word](w *[]T) string {
+	if w == nil {
+		return "null"
+	}
+	return _wordsOf(*w)
 }
 
 func _some[T any](x T) *T {

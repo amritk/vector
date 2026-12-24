@@ -64,6 +64,8 @@ import {
   emitRepeatLong,
   emitRunHex,
   emitToInt,
+  emitWordDigits,
+  emitWordsWant,
 } from "./lit"
 
 const EMIT_NO_F64_FORALL: string = "the sampler has no f64 forall variable yet, so Nish has no samples to check"
@@ -490,9 +492,6 @@ const emitCall = (ctx: EmitContext, sig: FnSig, args: string[]): string => {
   return `${name}(${args.join(", ")})`
 }
 
-/** A word's hex digits: the word as printed, without its `0x` (the literal is lowercase). */
-const emitWordDigits = (w: string): string => (w.startsWith("0x") ? w.substring(2, w.length) : w)
-
 /**
  * One word as a Nish value of its width. Each is typed on its own, from zero,
  * since an array literal in an optional parameter's place is read as i32[]
@@ -517,15 +516,6 @@ const emitWordsLit = (lit: Literal): string => {
     words.push(emitWord(emitWordDigits(w)))
   }
   return `[${words.join(", ")}]`
-}
-
-/** A word-array literal's words as the wordsHex helpers print them. */
-const emitWordsWant = (lit: Literal): string => {
-  const words: string[] = []
-  for (const w of lit.words) {
-    words.push(emitWordDigits(w))
-  }
-  return `[${words.join(" ")}]`
 }
 
 /** A literal where a value of type `ty` goes. */
