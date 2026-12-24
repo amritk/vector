@@ -8,6 +8,7 @@
 
 import { splitLines, trim } from "nish/text"
 import { CheckContext, CheckReport } from "../check"
+import { vectorFileCounts } from "../source/vectorfile"
 import {
   reportByteParts,
   reportCite,
@@ -20,6 +21,7 @@ import {
   reportSourceRuns,
   reportSourceTitle,
   reportStatus,
+  reportVectorFiles,
   reportWarnings,
 } from "./common"
 
@@ -171,6 +173,17 @@ export const reportMarkdown = (ctx: CheckContext, report: CheckReport): string =
         out.push(
           `| ${reportCodeCell(r.clause)} | ${reportCodeCell(r.command)} | ${reportMdMark(r.outcome)} | ${reportCell(r.detail)} |`,
         )
+      }
+      out.push("")
+    }
+    const files = reportVectorFiles(c)
+    if (files.length > 0) {
+      reportMdAdd(out, ["### Vector files", ""])
+      for (const f of files) {
+        const lines = vectorFileCounts(f)
+        for (let i = 0; i < lines.length; i++) {
+          out.push(`${i === 0 ? "" : "  "}- ${reportCell(lines[i])}`)
+        }
       }
       out.push("")
     }

@@ -1,0 +1,1 @@
+vector spec check tests/fixtures/wycheproof/contracts/x25519.json --format markdown

@@ -5,7 +5,7 @@
 `spec/profile/profile` — the vector profile: what an RFC XML v3 spec, built
 by kramdown-rfc and `xml2rfc --v2v3`, must say for vector to read a
 contract from it, and the reading. A pure function of the parsed document
-and of the RFCs it cites (handed over in a ProfileRfcs): no files, no
+and of the RFCs and vector files it reads (handed over in a ProfileRfcs): no files, no
 clock, the same contract or the same refusals for the same input.
 
   contract      `docName` draft-&lt;name&gt;-NN; &lt;name&gt; is the file's basename
@@ -26,6 +26,11 @@ clock, the same contract or the same refusals for the same input.
                 `Iterate: V1 1,000 times, [slow, ](k, u) <- (f(k, u), k)`:
                 the row's call runs that many times, each run's arguments
                 the previous run's names, and its Expected is the last result
+  file row      a vector row whose Source is a reference that is no RFC: it
+                brings in a file of test vectors, whose member names its Call
+                and Expected hold. After the table, `Cases: W reads f.json,
+                invalid is null` names the file and what a result expects;
+                `Skip: `, `Take: ` and `Limit: ` choose cases, with a reason
   out of scope  a `<t>` anywhere reading `Out of scope: <export>, <reason>`:
                 an export of the target the contract does not test
 
@@ -330,12 +335,28 @@ The RFCs read, by number.
 docs: Map<i32, RfcDocument>
 ```
 
+#### ProfileRfcs.files
+
+The text of each file of test vectors read, by the name the spec gives it.
+
+```ts
+files: Map<string, string>
+```
+
 #### ProfileRfcs.missing
 
 The RFCs asked for and not in `docs`, each once, in the order asked.
 
 ```ts
 missing: i32[]
+```
+
+#### ProfileRfcs.missingFiles
+
+The files of test vectors asked for and not in `files`, each once, in the order asked.
+
+```ts
+missingFiles: string[]
 ```
 
 ### ProfileLocator

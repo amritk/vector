@@ -29,6 +29,7 @@ import {
   Exclusion,
   Expr,
   ExprKind,
+  FileCase,
   FnSig,
   ForallVar,
   Iterate,
@@ -46,6 +47,8 @@ import {
   Tail,
   Tolerance,
   Truncate,
+  VectorFile,
+  VectorFilter,
   VectorSource,
   VectorSourceKind,
 } from "./types"
@@ -678,7 +681,7 @@ const readCitation = (r: ContractReader, v: JsonValue, at: string): Citation | n
 }
 
 const readVectorSource = (r: ContractReader, v: JsonValue, at: string): VectorSource | null => {
-  const want = `where the expected value comes from: {"cite": {"section": …}}, {"command": "…"} or {"spec": "<section>"}`
+  const want = `where the expected value comes from: {"cite": {"section": …}}, {"command": "…"}, {"spec": "<section>"} or {"file": {"set": …, "group": …, "tcId": …}}`
   if (!readIsKind(r, v, JSON_VALUE_OBJECT)) {
     readFail(r, at, want)
     return null
@@ -686,9 +689,10 @@ const readVectorSource = (r: ContractReader, v: JsonValue, at: string): VectorSo
   const n =
     toU32(readHas(r, v, "cite") ? 1 : 0) +
     toU32(readHas(r, v, "command") ? 1 : 0) +
-    toU32(readHas(r, v, "spec") ? 1 : 0)
+    toU32(readHas(r, v, "spec") ? 1 : 0) +
+    toU32(readHas(r, v, "file") ? 1 : 0)
   if (n !== 1) {
-    readFail(r, at, `exactly one of "cite", "command", "spec"`)
+    readFail(r, at, `exactly one of "cite", "command", "spec", "file"`)
     return null
   }
   if (readHas(r, v, "cite")) {
@@ -701,6 +705,19 @@ const readVectorSource = (r: ContractReader, v: JsonValue, at: string): VectorSo
     s.cite = cite
     return s
   }
+  if (readHas(r, v, "file")) {
+    readObject(r, v, at, ["file"])
+    const f = r.doc.get(v, "file")
+    if (!readObject(r, f, `${at}.file`, ["set", "group", "tcId"])) {
+      return null
+    }
+    const of = new FileCase(readRequiredString(r, f, "set", `${at}.file`))
+    of.group = readCount(r, f, "group", `${at}.file`, 0, READ_SAFE_MAX, true)
+    of.tcId = readCount(r, f, "tcId", `${at}.file`, 0, READ_SAFE_MAX, true)
+    const s = new VectorSource(VectorSourceKind.File)
+    s.file = of
+    return s
+  }
   const isCommand = readHas(r, v, "command")
   const key = isCommand ? "command" : "spec"
   readObject(r, v, at, [key])
@@ -711,6 +728,101 @@ const readVectorSource = (r: ContractReader, v: JsonValue, at: string): VectorSo
   const s = new VectorSource(isCommand ? VectorSourceKind.Command : VectorSourceKind.Spec)
   s.text = text
   return s
+}
+
+/** The largest integer a contract writes as a number: 2^53 - 1. */
+const READ_SAFE_MAX: i64 = 9007199254740991
+
+/** One filter of a vector file: `{"skip": {"flag": …}, …}` or `{"take": …}`. */
+const readVectorFilter = (r: ContractReader, v: JsonValue, at: string): VectorFilter | null => {
+  const take = readIsKind(r, v, JSON_VALUE_OBJECT) && readHas(r, v, "take")
+  if (!readIsKind(r, v, JSON_VALUE_OBJECT) || take === readHas(r, v, "skip")) {
+    readFail(r, at, `an object with one of "take" or "skip"`)
+    return null
+  }
+  const verb = take ? "take" : "skip"
+  readObject(r, v, at, [verb, "reason", "count"])
+  const w = r.doc.get(v, verb)
+  if (!readObject(r, w, `${at}.${verb}`, ["on", "name", "value"])) {
+    return null
+  }
+  const f = new VectorFilter(
+    take,
+    readRequiredString(r, w, "on", `${at}.${verb}`),
+    readRequiredString(r, w, "value", `${at}.${verb}`),
+  )
+  f.name = readString(r, w, "name", `${at}.${verb}`, false)
+  f.reason = readRequiredString(r, v, "reason", at)
+  f.count = readCount(r, v, "count", at, 1, READ_SAFE_MAX, true)
+  return f
+}
+
+const readVectorFile = (r: ContractReader, v: JsonValue, at: string): VectorFile | null => {
+  if (
+    !readObject(r, v, at, [
+      "id",
+      "source",
+      "title",
+      "covers",
+      "call",
+      "args",
+      "expect",
+      "invalid",
+      "acceptable",
+      "filters",
+      "limit",
+      "counts",
+    ])
+  ) {
+    return null
+  }
+  const f = new VectorFile()
+  f.id = readRequiredString(r, v, "id", at)
+  f.source = readRequiredString(r, v, "source", at)
+  f.title = readRequiredString(r, v, "title", at)
+  f.covers = readStrings(r, v, "covers", at, true) ?? []
+  f.call = readRequiredString(r, v, "call", at)
+  f.args = readStrings(r, v, "args", at, true) ?? []
+  f.expect = readRequiredString(r, v, "expect", at)
+  f.invalid = readString(r, v, "invalid", at, false)
+  f.acceptable = readString(r, v, "acceptable", at, false)
+  const filters: JsonValue[] = readArray(r, v, "filters", at, false) ?? []
+  for (let i = 0; i < filters.length; i++) {
+    const x = readVectorFilter(r, filters[i], `${at}.filters[${i}]`)
+    if (x !== null) {
+      f.filters.push(x)
+    }
+  }
+  if (readHas(r, v, "limit")) {
+    const l = r.doc.get(v, "limit")
+    if (readObject(r, l, `${at}.limit`, ["count", "reason", "over"])) {
+      f.limit = readCount(r, l, "count", `${at}.limit`, 1, READ_SAFE_MAX, true)
+      f.limitReason = readRequiredString(r, l, "reason", `${at}.limit`)
+      f.over = readCount(r, l, "over", `${at}.limit`, 0, READ_SAFE_MAX, true)
+    }
+  }
+  const n = r.doc.get(v, "counts")
+  if (readObject(r, n, `${at}.counts`, ["total", "taken"])) {
+    f.total = readCount(r, n, "total", `${at}.counts`, 1, READ_SAFE_MAX, true)
+    f.taken = readCount(r, n, "taken", `${at}.counts`, 1, READ_SAFE_MAX, true)
+  }
+  return f
+}
+
+const readVectorFiles = (r: ContractReader, root: JsonValue, c: Contract): void => {
+  const list: JsonValue[] | null = readArray(r, root, "vectorFiles", "contract", false)
+  if (list === null) {
+    return
+  }
+  const out: VectorFile[] = []
+  const items: JsonValue[] = list
+  for (let i = 0; i < items.length; i++) {
+    const f = readVectorFile(r, items[i], `vectorFiles[${i}]`)
+    if (f !== null) {
+      out.push(f)
+    }
+  }
+  c.vectorFiles = out
 }
 
 const readTolerance = (r: ContractReader, v: JsonValue, at: string): Tolerance | null => {
@@ -1020,6 +1132,7 @@ export const contractFromJson = (doc: JsonDocument, root: JsonValue): Result<Con
       "contract",
       "source",
       "sources",
+      "vectorFiles",
       "target",
       "requirements",
       "functions",
@@ -1035,6 +1148,7 @@ export const contractFromJson = (doc: JsonDocument, root: JsonValue): Result<Con
   c.contract = readRequiredString(r, root, "contract", "contract")
   readSource(r, root, c)
   readSources(r, root, c)
+  readVectorFiles(r, root, c)
   readTarget(r, root, c)
   readRequirements(r, root, c)
   readExclusions(r, root, c)

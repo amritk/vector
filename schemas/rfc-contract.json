@@ -44,6 +44,14 @@
       },
       "description": "The documents the contract cites, by id. Citations name one with `source` (default: the main one)."
     },
+    "vectorFiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/vectorFile"
+      },
+      "description": "The test-vector files (Wycheproof JSON) whose cases are vectors of the contract, one entry per spec row."
+    },
     "target": {
       "type": "object",
       "additionalProperties": false,
@@ -1201,6 +1209,146 @@
       },
       "required": ["id"]
     },
+    "vectorFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a pinned test-vector file's cases become vectors `<id>-TC<tcId>`. `vector spec check` recomputes them, and every count, from the file.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "source": {
+          "$ref": "#/$defs/id",
+          "description": "The file's entry in `sources`, which gives its path and sha256."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "covers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "call": {
+          "type": "string",
+          "minLength": 1
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The member of a case, or of its group, each argument is read from."
+        },
+        "expect": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What a `valid` case expects: a member's value, or `true`, `false` or `null`."
+        },
+        "invalid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What an `invalid` case expects, likewise. Required when one is taken."
+        },
+        "acceptable": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What an `acceptable` case expects, likewise. Required when one is taken."
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/vectorFilter"
+          },
+          "description": "The cases left out, in order; each filter sees what the ones before it kept."
+        },
+        "limit": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The most cases taken of each kind: one group, result and set of flags."
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "over": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many cases it leaves out."
+            }
+          },
+          "required": ["count", "reason", "over"]
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The cases in the file."
+            },
+            "taken": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The cases that are vectors of the contract."
+            }
+          },
+          "required": ["total", "taken"]
+        }
+      },
+      "required": ["id", "source", "title", "covers", "call", "args", "expect", "counts"]
+    },
+    "vectorFilter": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Cases left out of a vector file: those `skip` matches, or those `take` does not.",
+      "properties": {
+        "skip": {
+          "$ref": "#/$defs/vectorMatch"
+        },
+        "take": {
+          "$ref": "#/$defs/vectorMatch"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many cases it leaves out."
+        }
+      },
+      "required": ["reason", "count"]
+    },
+    "vectorMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "enum": ["flag", "group", "result", "tcId"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The group member a `group` match reads, such as `keySize`."
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["on", "value"]
+    },
     "citation": {
       "type": "object",
       "additionalProperties": false,
@@ -1221,7 +1369,7 @@
       "required": ["section"]
     },
     "vectorSource": {
-      "description": "Where the expected value comes from: printed in a cited section; the stdout of a command (run under --run-sources), which prints bytes as hex, a string, an integer in decimal, or true, false or null; or, for an expected null or bool, a section that states it.",
+      "description": "Where the expected value comes from: printed in a cited section; the stdout of a command (run under --run-sources), which prints bytes as hex, a string, an integer in decimal, or true, false or null; or, for an expected null or bool, a section that states it; or one case of a pinned test-vector file, by its `tcId`.",
       "anyOf": [
         {
           "type": "object",
@@ -1252,6 +1400,34 @@
             }
           },
           "required": ["spec"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "set": {
+                  "$ref": "#/$defs/id",
+                  "description": "The id of the `vectorFiles` entry that takes the case."
+                },
+                "group": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The index of the case's group in the file's `testGroups`, from 0."
+                },
+                "tcId": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The case's `tcId` in the file."
+                }
+              },
+              "required": ["set", "group", "tcId"]
+            }
+          },
+          "required": ["file"]
         }
       ]
     },

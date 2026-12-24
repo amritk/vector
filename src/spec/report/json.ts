@@ -1,12 +1,13 @@
 /**
  * `spec/report/json` — the check's report as one JSON object, for tools:
  * `{status, contract, issues, warnings, coverage, samples, sources,
- * truncations, byteParts}`.
+ * truncations, byteParts, vectorFiles}`.
  */
 
 import { jsonStringifyString } from "nish/json"
 import { CheckContext, CheckNote, CheckReport, CheckSampleStat } from "../check"
-import { Citation } from "../contract/types"
+import { Citation, VectorFile, VectorFilter } from "../contract/types"
+import { vectorFilterText } from "../source/vectorfile"
 import {
   ReportFormat,
   reportFormats,
@@ -14,6 +15,7 @@ import {
   reportSampleCount,
   reportSourceRuns,
   reportStatus,
+  reportVectorFiles,
   reportWarnings,
 } from "./common"
 
@@ -38,7 +40,8 @@ const reportFormatCite = (cite: Citation | null): string => {
  * sampling, each source command's run, and each vector held to its result's
  * first bytes (`{"bits": 128}` or `{"bytes": 16}`, as the contract writes it),
  * and each vector's format constants and tail with their reasons (a cited
- * constant's section as `cite`).
+ * constant's section as `cite`), and how many cases each `vectorFiles` entry
+ * takes from its file and leaves out, with each reason.
  *
  * @param ctx the check's context, after the gates ran
  * @param report what the gates found
@@ -83,5 +86,15 @@ export const reportJson = (ctx: CheckContext, report: CheckReport): string => {
       parts.push(`${reportQ(k.id)}:{"formats":[${formats.join(",")}],"tail":${tail}}`)
     }
   }
-  return `{"status":${reportQ(reportStatus(report))},"contract":${reportQ(ctx.contract.contract)},"issues":[${issues.join(",")}],"warnings":[${warnings.join(",")}],"coverage":{${coverage.join(",")}},"samples":{${samples.join(",")}},"sources":{${sources.join(",")}},"truncations":{${truncations.join(",")}},"byteParts":{${parts.join(",")}}}`
+  const files = reportVectorFiles(ctx.contract).map((f: VectorFile): string => {
+    const left = f.filters.map(
+      (x: VectorFilter): string =>
+        `{"by":${reportQ(vectorFilterText(x))},"count":${x.count},"reason":${reportQ(x.reason)}}`,
+    )
+    if (f.limit >= 0) {
+      left.push(`{"by":"Limit ${f.limit} of a kind","count":${f.over},"reason":${reportQ(f.limitReason)}}`)
+    }
+    return `${reportQ(f.id)}:{"source":${reportQ(f.source)},"total":${f.total},"taken":${f.taken},"left":[${left.join(",")}]}`
+  })
+  return `{"status":${reportQ(reportStatus(report))},"contract":${reportQ(ctx.contract.contract)},"issues":[${issues.join(",")}],"warnings":[${warnings.join(",")}],"coverage":{${coverage.join(",")}},"samples":{${samples.join(",")}},"sources":{${sources.join(",")}},"truncations":{${truncations.join(",")}},"byteParts":{${parts.join(",")}},"vectorFiles":{${files.join(",")}}}`
 }

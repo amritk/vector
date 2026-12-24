@@ -377,6 +377,26 @@ export enum VectorSourceKind {
   Command = 1,
   /** Stated by a section of the main source. */
   Spec = 2,
+  /** One case of a pinned test-vector file, taken by a `vectorFiles` entry. */
+  File = 3,
+}
+
+/** One case of a vector file: the entry that takes it, and where it is in the file. */
+export class FileCase {
+  /** The id of the `vectorFiles` entry. */
+  set: string
+  /** The index of the case's group in the file's `testGroups`, from 0. */
+  group: i64 = -1
+  /** The case's `tcId`. */
+  tcId: i64 = -1
+  /**
+   * Makes a case of an entry, at no place yet.
+   *
+   * @param set the entry's id
+   */
+  constructor(set: string) {
+    this.set = set
+  }
 }
 
 /** A vector's provenance. */
@@ -387,6 +407,8 @@ export class VectorSource {
   cite: Citation | null = null
   /** The command, or the spec's section. */
   text: string
+  /** A file vector's case. */
+  file: FileCase | null = null
   /**
    * Starts a provenance of one kind, with no text.
    *
@@ -395,6 +417,86 @@ export class VectorSource {
   constructor(kind: VectorSourceKind) {
     this.text = ""
     this.kind = kind
+  }
+}
+
+/** Which of a vector file's cases an entry leaves out, why, and how many. */
+export class VectorFilter {
+  /** True to leave out the cases that do not match, false to leave out those that do. */
+  take: boolean
+  /** What it matches on: `flag`, `result`, `tcId` or `group`. */
+  on: string
+  /** The group member a `group` filter reads; null for the others. */
+  name: string | null = null
+  /** The value matched: a flag, a result, a tcId, or a group member's value as text. */
+  value: string
+  /** Why these cases are left out. */
+  reason: string
+  /** How many cases it leaves out, of those the filters before it kept. */
+  count: i64 = -1
+  /**
+   * Makes a filter that has counted nothing.
+   *
+   * @param take true to keep the cases that match, false to leave them out
+   * @param on what it matches on
+   * @param value the value matched
+   */
+  constructor(take: boolean, on: string, value: string) {
+    this.take = take
+    this.on = on
+    this.value = value
+    this.reason = ""
+  }
+}
+
+/**
+ * How the cases of a pinned test-vector file become vectors: which members of
+ * a case are the call's arguments, what each `result` expects, and which
+ * cases are left out, each counted. Every case taken is a vector clause
+ * whose source names this entry.
+ */
+export class VectorFile {
+  /** The entry's id; its vectors are `<id>-TC<tcId>`. */
+  id: string
+  /** The id of the file's entry in `sources`. */
+  source: string
+  /** What the cases are, for a test's name. */
+  title: string
+  /** The requirements each case covers. */
+  covers: string[]
+  /** The function each case calls. */
+  call: string
+  /** The case or group member each argument is read from, in order. */
+  args: string[]
+  /** What a `valid` case expects: a member, or `true`, `false` or `null`. */
+  expect: string
+  /** What an `invalid` case expects, likewise; null when none is taken. */
+  invalid: string | null = null
+  /** What an `acceptable` case expects, likewise; null when none is taken. */
+  acceptable: string | null = null
+  /** The filters, applied in order. */
+  filters: VectorFilter[]
+  /** The most cases taken of each kind (group, result and flags); -1 for all. */
+  limit: i64 = -1
+  /** Why there is a limit. */
+  limitReason: string
+  /** How many cases the file holds. */
+  total: i64 = -1
+  /** How many are vectors of the contract. */
+  taken: i64 = -1
+  /** How many the limit leaves out. */
+  over: i64 = 0
+  /** Starts with every part empty. */
+  constructor() {
+    this.id = ""
+    this.source = ""
+    this.title = ""
+    this.covers = []
+    this.call = ""
+    this.args = []
+    this.expect = ""
+    this.filters = []
+    this.limitReason = ""
   }
 }
 
@@ -640,6 +742,8 @@ export class Contract {
   source: ContractSource
   /** The documents cited, by id; null when only `source.rfc` is used. */
   sources: SourceDecl[] | null = null
+  /** The test-vector files whose cases are vectors; null when there is none. */
+  vectorFiles: VectorFile[] | null = null
   /** The module under test. */
   target: Target
   /** The quoted requirements. */

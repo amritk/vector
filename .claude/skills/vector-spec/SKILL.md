@@ -250,9 +250,8 @@ profile extracts to, run
     and is spelled as the section prints it, `0x` and all.
 - **Source** says where the expected value comes from:
   - `{{Section N of RFCx}}`: the value is printed there. Prefer this.
-  - `{{Section N of RFCx}}, Test Vector #K`: the values are all printed in
-    that case of the section, under its `Test Vector #K:` heading. Use
-    it when a plain cite is refused as unclear.
+  - `{{Section N of RFCx}}, Test Vector #K`: all printed under that
+    heading. Use it when a plain cite is unclear.
   - `{{Section N of RFCx}}; result {{Section M of RFCx}}`: for a `null`,
     `true` or `false` result, the inputs are printed in section N and the
     result is supported by section M of the main RFC: a covered requirement
@@ -272,6 +271,7 @@ profile extracts to, run
     expected value it is a `spec` source (the covered requirement states it);
     for any other value it is a `cite` of that section, which must print the
     value.
+  - `{{WYCHEPROOF}}`: a pinned Wycheproof file's cases (see guide).
   - A code span holding a command: its trimmed stdout, as hex bytes, a
     string, a decimal int, `true`, `false` or `null` (no f64 or words).
 - **Values from an RFC:**

@@ -30,7 +30,10 @@ Generated from [src/spec/contract/types.ts](https://github.com/amritk/vector/blo
 - [`FnSig`](#fnsig)
 - [`Citation`](#citation)
 - [`VectorSourceKind`](#vectorsourcekind)
+- [`FileCase`](#filecase)
 - [`VectorSource`](#vectorsource)
+- [`VectorFilter`](#vectorfilter)
+- [`VectorFile`](#vectorfile)
 - [`Tolerance`](#tolerance)
 - [`Iterate`](#iterate)
 - [`Truncate`](#truncate)
@@ -1031,11 +1034,63 @@ Printed by a shell command.
 
 </scalar-field>
 
+<scalar-field name="File" type="3">
+
+One case of a pinned test-vector file, taken by a `vectorFiles` entry.
+
+</scalar-field>
+
 <scalar-field name="Spec" type="2">
 
 Stated by a section of the main source.
 
 </scalar-field>
+
+### FileCase
+
+One case of a vector file: the entry that takes it, and where it is in the file.
+
+```ts
+class FileCase
+```
+
+#### new FileCase
+
+Makes a case of an entry, at no place yet.
+
+```ts
+new FileCase(set: string): FileCase
+```
+
+<scalar-field name="set" type="string" required>
+
+the entry's id
+
+</scalar-field>
+
+#### FileCase.group
+
+The index of the case's group in the file's `testGroups`, from 0.
+
+```ts
+group: i64
+```
+
+#### FileCase.set
+
+The id of the `vectorFiles` entry.
+
+```ts
+set: string
+```
+
+#### FileCase.tcId
+
+The case's `tcId`.
+
+```ts
+tcId: i64
+```
 
 ### VectorSource
 
@@ -1067,6 +1122,14 @@ A cited vector's citation.
 cite: Citation | null
 ```
 
+#### VectorSource.file
+
+A file vector's case.
+
+```ts
+file: FileCase | null
+```
+
 #### VectorSource.kind
 
 Which provenance it is.
@@ -1081,6 +1144,227 @@ The command, or the spec's section.
 
 ```ts
 text: string
+```
+
+### VectorFilter
+
+Which of a vector file's cases an entry leaves out, why, and how many.
+
+```ts
+class VectorFilter
+```
+
+#### new VectorFilter
+
+Makes a filter that has counted nothing.
+
+```ts
+new VectorFilter(take: boolean, on: string, value: string): VectorFilter
+```
+
+<scalar-field name="take" type="boolean" required>
+
+true to keep the cases that match, false to leave them out
+
+</scalar-field>
+
+<scalar-field name="on" type="string" required>
+
+what it matches on
+
+</scalar-field>
+
+<scalar-field name="value" type="string" required>
+
+the value matched
+
+</scalar-field>
+
+#### VectorFilter.count
+
+How many cases it leaves out, of those the filters before it kept.
+
+```ts
+count: i64
+```
+
+#### VectorFilter.name
+
+The group member a `group` filter reads; null for the others.
+
+```ts
+name: string | null
+```
+
+#### VectorFilter.on
+
+What it matches on: `flag`, `result`, `tcId` or `group`.
+
+```ts
+on: string
+```
+
+#### VectorFilter.reason
+
+Why these cases are left out.
+
+```ts
+reason: string
+```
+
+#### VectorFilter.take
+
+True to leave out the cases that do not match, false to leave out those that do.
+
+```ts
+take: boolean
+```
+
+#### VectorFilter.value
+
+The value matched: a flag, a result, a tcId, or a group member's value as text.
+
+```ts
+value: string
+```
+
+### VectorFile
+
+How the cases of a pinned test-vector file become vectors: which members of
+a case are the call's arguments, what each `result` expects, and which
+cases are left out, each counted. Every case taken is a vector clause
+whose source names this entry.
+
+```ts
+class VectorFile
+```
+
+#### new VectorFile
+
+Starts with every part empty.
+
+```ts
+new VectorFile(): VectorFile
+```
+
+#### VectorFile.acceptable
+
+What an `acceptable` case expects, likewise; null when none is taken.
+
+```ts
+acceptable: string | null
+```
+
+#### VectorFile.args
+
+The case or group member each argument is read from, in order.
+
+```ts
+args: string[]
+```
+
+#### VectorFile.call
+
+The function each case calls.
+
+```ts
+call: string
+```
+
+#### VectorFile.covers
+
+The requirements each case covers.
+
+```ts
+covers: string[]
+```
+
+#### VectorFile.expect
+
+What a `valid` case expects: a member, or `true`, `false` or `null`.
+
+```ts
+expect: string
+```
+
+#### VectorFile.filters
+
+The filters, applied in order.
+
+```ts
+filters: VectorFilter[]
+```
+
+#### VectorFile.id
+
+The entry's id; its vectors are `<id>-TC<tcId>`.
+
+```ts
+id: string
+```
+
+#### VectorFile.invalid
+
+What an `invalid` case expects, likewise; null when none is taken.
+
+```ts
+invalid: string | null
+```
+
+#### VectorFile.limit
+
+The most cases taken of each kind (group, result and flags); -1 for all.
+
+```ts
+limit: i64
+```
+
+#### VectorFile.limitReason
+
+Why there is a limit.
+
+```ts
+limitReason: string
+```
+
+#### VectorFile.over
+
+How many the limit leaves out.
+
+```ts
+over: i64
+```
+
+#### VectorFile.source
+
+The id of the file's entry in `sources`.
+
+```ts
+source: string
+```
+
+#### VectorFile.taken
+
+How many are vectors of the contract.
+
+```ts
+taken: i64
+```
+
+#### VectorFile.title
+
+What the cases are, for a test's name.
+
+```ts
+title: string
+```
+
+#### VectorFile.total
+
+How many cases the file holds.
+
+```ts
+total: i64
 ```
 
 ### Tolerance
@@ -1785,6 +2069,14 @@ The module under test.
 
 ```ts
 target: Target
+```
+
+#### Contract.vectorFiles
+
+The test-vector files whose cases are vectors; null when there is none.
+
+```ts
+vectorFiles: VectorFile[] | null
 ```
 
 ### typesIsWords

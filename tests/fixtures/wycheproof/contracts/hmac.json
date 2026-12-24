@@ -1,0 +1,256 @@
+{
+  "$schema": "../../../../schemas/rfc-contract.json",
+  "contract": "hmac",
+  "source": {
+    "title": "HMAC-SHA-256 Verification, Tested Against Wycheproof",
+    "main": "hmac",
+    "sha256": "002789f47d6072866b233c977e2f09be3dfca763c111498091c64c08528a842c"
+  },
+  "sources": [
+    {
+      "id": "hmac",
+      "path": "../specs/hmac.xml"
+    },
+    {
+      "id": "wycheproof",
+      "path": "../specs/hmac_sha256_test.json",
+      "file": "specs/hmac_sha256_test.json",
+      "sha256": "9825cdb78285dedbd9e34af8e0fd69cbabaf97edfb97448e02d60d286aa7f396"
+    }
+  ],
+  "vectorFiles": [
+    {
+      "id": "WMAC",
+      "source": "wycheproof",
+      "title": "Wycheproof HMAC-SHA-256",
+      "covers": ["R-TRUE", "R-FALSE"],
+      "call": "hmacVerify",
+      "args": ["key", "msg", "tag"],
+      "expect": "true",
+      "invalid": "false",
+      "filters": [
+        {
+          "take": {
+            "on": "group",
+            "name": "keySize",
+            "value": "256"
+          },
+          "reason": "the 128-bit keys are another profile's",
+          "count": 2
+        }
+      ],
+      "counts": {
+        "total": 8,
+        "taken": 6
+      }
+    }
+  ],
+  "target": {
+    "module": "mac/hmac"
+  },
+  "requirements": [
+    {
+      "id": "R-TRUE",
+      "section": "3",
+      "level": "MUST",
+      "quote": "hmacVerify MUST return true for the tag of msg under key, whole or truncated to its first 16 octets."
+    },
+    {
+      "id": "R-FALSE",
+      "section": "3",
+      "level": "MUST",
+      "quote": "hmacVerify MUST return false for any other tag."
+    }
+  ],
+  "exclusions": [],
+  "functions": [
+    {
+      "name": "hmacVerify",
+      "params": [
+        {
+          "name": "key",
+          "type": "bytes"
+        },
+        {
+          "name": "msg",
+          "type": "bytes"
+        },
+        {
+          "name": "tag",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bool"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "WMAC-TC1",
+      "title": "Wycheproof HMAC-SHA-256: tcId 1, \"empty message\" [Pseudorandom]",
+      "covers": ["R-TRUE", "R-FALSE"],
+      "source": {
+        "file": {
+          "set": "WMAC",
+          "group": 0,
+          "tcId": 1
+        }
+      },
+      "call": "hmacVerify",
+      "args": [
+        {
+          "hex": "1e225cafb90339bba1b24076d4206c3e79c355805d851682bc818baa4f5a7779"
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "hex": "b175b57d89ea6cb606fb3363f2538abd73a4c00b4a1386905bac809004cf1933"
+        }
+      ],
+      "expect": {
+        "bool": true
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WMAC-TC2",
+      "title": "Wycheproof HMAC-SHA-256: tcId 2, \"short message\" [Pseudorandom]",
+      "covers": ["R-TRUE", "R-FALSE"],
+      "source": {
+        "file": {
+          "set": "WMAC",
+          "group": 0,
+          "tcId": 2
+        }
+      },
+      "call": "hmacVerify",
+      "args": [
+        {
+          "hex": "8159fd15133cd964c9a6964c94f0ea269a806fd9f43f0da58b6cd1b33d189b2a"
+        },
+        {
+          "hex": "77"
+        },
+        {
+          "hex": "dfc5105d5eecf7ae7b8b8de3930e7659e84c4172f2555142f1e568fc1872ad93"
+        }
+      ],
+      "expect": {
+        "bool": true
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WMAC-TC28",
+      "title": "Wycheproof HMAC-SHA-256: tcId 28, \"Flipped bit 0 in tag\" [ModifiedTag]",
+      "covers": ["R-TRUE", "R-FALSE"],
+      "source": {
+        "file": {
+          "set": "WMAC",
+          "group": 0,
+          "tcId": 28
+        }
+      },
+      "call": "hmacVerify",
+      "args": [
+        {
+          "hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "hex": "d28b42096d80f45f826b44a9d5607de72496a415d3f4a1a8c88e3bb9da8dc1cb"
+        }
+      ],
+      "expect": {
+        "bool": false
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WMAC-TC29",
+      "title": "Wycheproof HMAC-SHA-256: tcId 29, \"Flipped bit 0 in tag\" [ModifiedTag]",
+      "covers": ["R-TRUE", "R-FALSE"],
+      "source": {
+        "file": {
+          "set": "WMAC",
+          "group": 0,
+          "tcId": 29
+        }
+      },
+      "call": "hmacVerify",
+      "args": [
+        {
+          "hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        },
+        {
+          "hex": "000102030405060708090a0b0c0d0e0f"
+        },
+        {
+          "hex": "d9b99f2709a3ca74172cbe93824c1f29b23a0c1e9c21bd851ff2d2c39dbef14e"
+        }
+      ],
+      "expect": {
+        "bool": false
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WMAC-TC82",
+      "title": "Wycheproof HMAC-SHA-256: tcId 82, \"empty message\" [Pseudorandom]",
+      "covers": ["R-TRUE", "R-FALSE"],
+      "source": {
+        "file": {
+          "set": "WMAC",
+          "group": 1,
+          "tcId": 82
+        }
+      },
+      "call": "hmacVerify",
+      "args": [
+        {
+          "hex": "7bf9e536b66a215c22233fe2daaa743a898b9acb9f7802de70b40e3d6e43ef97"
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "hex": "f4605585949747de26f3ee98a738b172"
+        }
+      ],
+      "expect": {
+        "bool": true
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WMAC-TC109",
+      "title": "Wycheproof HMAC-SHA-256: tcId 109, \"Flipped bit 0 in tag\" [ModifiedTag]",
+      "covers": ["R-TRUE", "R-FALSE"],
+      "source": {
+        "file": {
+          "set": "WMAC",
+          "group": 1,
+          "tcId": 109
+        }
+      },
+      "call": "hmacVerify",
+      "args": [
+        {
+          "hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "hex": "d28b42096d80f45f826b44a9d5607de7"
+        }
+      ],
+      "expect": {
+        "bool": false
+      }
+    }
+  ]
+}

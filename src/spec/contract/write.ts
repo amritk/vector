@@ -31,6 +31,7 @@ import {
   Truncate,
   typesIsWords,
   typesWordsKey,
+  VectorFile,
   VectorSource,
   VectorSourceKind,
 } from "./types"
@@ -215,8 +216,15 @@ const writeCitation = (cite: Citation): WriteNode => {
 const writeVectorSource = (s: VectorSource): WriteNode => {
   const o = writeObj()
   const cite = s.cite
+  const file = s.file
   if (s.kind === VectorSourceKind.Cite && cite !== null) {
     writeSet(o, "cite", writeCitation(cite))
+  } else if (s.kind === VectorSourceKind.File && file !== null) {
+    const f = writeObj()
+    writeSet(f, "set", writeStr(file.set))
+    writeSet(f, "group", writeRaw(`${file.group}`))
+    writeSet(f, "tcId", writeRaw(`${file.tcId}`))
+    writeSet(o, "file", f)
   } else {
     writeSet(o, s.kind === VectorSourceKind.Command ? "command" : "spec", writeStr(s.text))
   }
@@ -356,6 +364,46 @@ const writeSurvivor = (s: AllowedSurvivor): WriteNode => {
   return o
 }
 
+const writeVectorFile = (f: VectorFile): WriteNode => {
+  const o = writeObj()
+  writeSet(o, "id", writeStr(f.id))
+  writeSet(o, "source", writeStr(f.source))
+  writeSet(o, "title", writeStr(f.title))
+  writeSet(o, "covers", writeStrings(f.covers))
+  writeSet(o, "call", writeStr(f.call))
+  writeSet(o, "args", writeStrings(f.args))
+  writeSet(o, "expect", writeStr(f.expect))
+  writeSetStr(o, "invalid", f.invalid)
+  writeSetStr(o, "acceptable", f.acceptable)
+  if (f.filters.length > 0) {
+    const a = writeArr()
+    for (const x of f.filters) {
+      const w = writeObj()
+      writeSet(w, "on", writeStr(x.on))
+      writeSetStr(w, "name", x.name)
+      writeSet(w, "value", writeStr(x.value))
+      const e = writeObj()
+      writeSet(e, x.take ? "take" : "skip", w)
+      writeSet(e, "reason", writeStr(x.reason))
+      writeSet(e, "count", writeRaw(`${x.count}`))
+      writePush(a, e)
+    }
+    writeSet(o, "filters", a)
+  }
+  if (f.limit >= 0) {
+    const l = writeObj()
+    writeSet(l, "count", writeRaw(`${f.limit}`))
+    writeSet(l, "reason", writeStr(f.limitReason))
+    writeSet(l, "over", writeRaw(`${f.over}`))
+    writeSet(o, "limit", l)
+  }
+  const n = writeObj()
+  writeSet(n, "total", writeRaw(`${f.total}`))
+  writeSet(n, "taken", writeRaw(`${f.taken}`))
+  writeSet(o, "counts", n)
+  return o
+}
+
 /** The contract as a tree of nodes, each object's keys in canonical order. */
 const writeTree = (c: Contract): WriteNode => {
   const root = writeObj()
@@ -386,6 +434,15 @@ const writeTree = (c: Contract): WriteNode => {
       writePush(a, d)
     }
     writeSet(root, "sources", a)
+  }
+  const vectorFiles = c.vectorFiles
+  if (vectorFiles !== null) {
+    const a = writeArr()
+    const files: VectorFile[] = vectorFiles
+    for (const f of files) {
+      writePush(a, writeVectorFile(f))
+    }
+    writeSet(root, "vectorFiles", a)
   }
   const target = writeObj()
   writeSet(target, "module", writeStr(c.target.module))
@@ -570,3 +627,20 @@ const writeFormat = (n: WriteNode, indent: string, used: u32): string => {
  * @returns the JSON text, with a trailing newline
  */
 export const contractWrite = (c: Contract): string => `${writeFormat(writeTree(c), "", 0)}\n`
+
+/**
+ * A literal as a contract writes it, so two can be compared, and a message can
+ * show how they differ.
+ *
+ * @param lit the literal
+ * @returns its canonical JSON
+ */
+export const contractLiteralText = (lit: Literal): string => writeFormat(writeLiteral(lit), "", 0)
+
+/**
+ * A clause as a contract writes it: two clauses are the same when these are.
+ *
+ * @param c the clause
+ * @returns its canonical JSON
+ */
+export const contractClauseText = (c: Clause): string => writeFormat(writeClause(c), "", 0)

@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/wycheproof/contracts/hmac.json --lang python --package mac=tests/fixtures/wycheproof/good/python/mac

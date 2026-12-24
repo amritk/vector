@@ -1,0 +1,499 @@
+{
+  "$schema": "../../../../schemas/rfc-contract.json",
+  "contract": "hkdf",
+  "source": {
+    "title": "HKDF with SHA-256, Tested Against Wycheproof",
+    "main": "hkdf",
+    "sha256": "f8e95095e5a6fefa254448c8c0e257690536eadb960e0fd10bc166efb90d8a61"
+  },
+  "sources": [
+    {
+      "id": "hkdf",
+      "path": "../specs/hkdf.xml"
+    },
+    {
+      "id": "wycheproof",
+      "path": "../specs/hkdf_sha256_test.json",
+      "file": "specs/hkdf_sha256_test.json",
+      "sha256": "a9bb2f8025e65ed17e5620adf31189878ee23324149b2000171e3ffa5a9b4dfc"
+    }
+  ],
+  "vectorFiles": [
+    {
+      "id": "WHKDF",
+      "source": "wycheproof",
+      "title": "Wycheproof HKDF-SHA-256",
+      "covers": ["R-OKM", "R-SIZE"],
+      "call": "hkdfSha256",
+      "args": ["ikm", "salt", "info", "size"],
+      "expect": "okm",
+      "invalid": "null",
+      "filters": [
+        {
+          "skip": {
+            "on": "flag",
+            "value": "MaximalOutputSize"
+          },
+          "reason": "8160 octets of output each is more than a test should print",
+          "count": 1
+        }
+      ],
+      "limit": {
+        "count": 1,
+        "reason": "one of each kind of case is enough for a fixture",
+        "over": 2
+      },
+      "counts": {
+        "total": 16,
+        "taken": 13
+      }
+    }
+  ],
+  "target": {
+    "module": "kdf/hkdf"
+  },
+  "requirements": [
+    {
+      "id": "R-OKM",
+      "section": "3",
+      "level": "MUST",
+      "quote": "hkdfSha256 MUST return the first size octets of the HKDF-SHA-256 output keying material."
+    },
+    {
+      "id": "R-SIZE",
+      "section": "3",
+      "level": "MUST",
+      "quote": "hkdfSha256 MUST return null when size is more than 255 times 32."
+    }
+  ],
+  "exclusions": [],
+  "functions": [
+    {
+      "name": "hkdfSha256",
+      "params": [
+        {
+          "name": "ikm",
+          "type": "bytes"
+        },
+        {
+          "name": "salt",
+          "type": "bytes"
+        },
+        {
+          "name": "info",
+          "type": "bytes"
+        },
+        {
+          "name": "size",
+          "type": "i32"
+        }
+      ],
+      "returns": "bytes?"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC1",
+      "title": "Wycheproof HKDF-SHA-256: tcId 1, \"RFC 5869\"",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 0,
+          "tcId": 1
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+        },
+        {
+          "hex": "000102030405060708090a0b0c"
+        },
+        {
+          "hex": "f0f1f2f3f4f5f6f7f8f9"
+        },
+        {
+          "int": 42
+        }
+      ],
+      "expect": {
+        "hex": "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC2",
+      "title": "Wycheproof HKDF-SHA-256: tcId 2, \"RFC 5869\" [EmptySalt]",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 0,
+          "tcId": 2
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "int": 42
+        }
+      ],
+      "expect": {
+        "hex": "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC3",
+      "title": "Wycheproof HKDF-SHA-256: tcId 3, \"RFC 5869\"",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 1,
+          "tcId": 3
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f"
+        },
+        {
+          "hex": "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+        },
+        {
+          "hex": "b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+        },
+        {
+          "int": 82
+        }
+      ],
+      "expect": {
+        "hex": "b11e398dc80327a1c8e7f78c596a49344f012eda2d4efad8a050cc4c19afa97c59045a99cac7827271cb41c65e590e09da3275600c2f09b8367793a9aca3db71cc30c58179ec3e87c14c01d5c1f3434f1d87"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC4",
+      "title": "Wycheproof HKDF-SHA-256: tcId 4 [Normal, EmptySalt]",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 2,
+          "tcId": 4
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "24aeff2645e3e0f5494a9a102778c43a"
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "int": 20
+        }
+      ],
+      "expect": {
+        "hex": "d4cca5e416c3d9eb58bd562e922691daff76aa4d"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC10",
+      "title": "Wycheproof HKDF-SHA-256: tcId 10 [Normal]",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 2,
+          "tcId": 10
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "c27718560fae2515acb17a874991d357"
+        },
+        {
+          "hex": "4487f538b65c9058625057b4bbdd93e7"
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "int": 20
+        }
+      ],
+      "expect": {
+        "hex": "19eb8ba1cc7e10498d8c3b3256f66d6ee6b2296f"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC25",
+      "title": "Wycheproof HKDF-SHA-256: tcId 25, \"invalid output size\" [SizeTooLarge]",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 2,
+          "tcId": 25
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "db89f54af757f8c7e57248a1718105b1"
+        },
+        {
+          "hex": "d5efc88adf3d5afc970284aab51690bdfedfa40be98e374efa3060ccf97fc650"
+        },
+        {
+          "hex": "134f085797b1ae2e"
+        },
+        {
+          "int": 8161
+        }
+      ],
+      "expect": {
+        "null": true
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC27",
+      "title": "Wycheproof HKDF-SHA-256: tcId 27 [Normal, EmptySalt]",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 3,
+          "tcId": 27
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "fa4f94e9cdbf725c1ee98decddbe42ec06196116"
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "int": 20
+        }
+      ],
+      "expect": {
+        "hex": "f32a552257d372b16c5d8c46e6c07dc9c33be9bc"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC33",
+      "title": "Wycheproof HKDF-SHA-256: tcId 33 [Normal]",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 3,
+          "tcId": 33
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "e1dfecb28787a93133763ba4760a55a2c20ab407"
+        },
+        {
+          "hex": "0b86a968f9d45bd38ffc2369a92bc66d"
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "int": 20
+        }
+      ],
+      "expect": {
+        "hex": "f41d88008ed2ef14699bd6d0bfb19bdade26106d"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC48",
+      "title": "Wycheproof HKDF-SHA-256: tcId 48, \"invalid output size\" [SizeTooLarge]",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 3,
+          "tcId": 48
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "b9e48330280338d38dc0d52493d0c83c2f705e73"
+        },
+        {
+          "hex": "32aaa81e238e101845eb2698ee271b9bbb832fc5c94f426fb65dbef3fd267dc1"
+        },
+        {
+          "hex": "8c5bce0a3200271a"
+        },
+        {
+          "int": 8161
+        }
+      ],
+      "expect": {
+        "null": true
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC50",
+      "title": "Wycheproof HKDF-SHA-256: tcId 50 [Normal, EmptySalt]",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 4,
+          "tcId": 50
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "7ef7d4f8c11d940471cf9a3048d66b3b3a3d9db9fed5f81419fe75dd50116f4e"
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "int": 20
+        }
+      ],
+      "expect": {
+        "hex": "a370de1c822b8eb00645c18e32ad6a1f4bb17c9b"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC74",
+      "title": "Wycheproof HKDF-SHA-256: tcId 74, \"invalid output size\" [SizeTooLarge]",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 4,
+          "tcId": 74
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "ec106ebf89b6f25180d59b38861f2ad71b68957dc19098dbccffe888b67eebe6"
+        },
+        {
+          "hex": "b1d1b4ab7025f412dd46fedd0b9ae1c82d45796f1d9ec7ed9ae2c5c6cf9adad8"
+        },
+        {
+          "hex": "37f1b3e4f615a76f"
+        },
+        {
+          "int": 8161
+        }
+      ],
+      "expect": {
+        "null": true
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC76",
+      "title": "Wycheproof HKDF-SHA-256: tcId 76, \"output collision for different salts\" [OutputCollision, EmptySalt]",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 4,
+          "tcId": 76
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "3ee1fc0d8fac49d494c4a1b8cf6bf290a4a2c19a27c3ab1914d0d21c841577e0"
+        },
+        {
+          "ascii": ""
+        },
+        {
+          "hex": "4dc991623624fadef207587e42776cf3e0fdf4e5"
+        },
+        {
+          "int": 32
+        }
+      ],
+      "expect": {
+        "hex": "f41f703259063d401de67cea9192038ddddc71ede5cdb383aad71894c1a39e8c"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WHKDF-TC77",
+      "title": "Wycheproof HKDF-SHA-256: tcId 77, \"output collision for different salts\" [OutputCollision]",
+      "covers": ["R-OKM", "R-SIZE"],
+      "source": {
+        "file": {
+          "set": "WHKDF",
+          "group": 4,
+          "tcId": 77
+        }
+      },
+      "call": "hkdfSha256",
+      "args": [
+        {
+          "hex": "3ee1fc0d8fac49d494c4a1b8cf6bf290a4a2c19a27c3ab1914d0d21c841577e0"
+        },
+        {
+          "hex": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "hex": "4dc991623624fadef207587e42776cf3e0fdf4e5"
+        },
+        {
+          "int": 32
+        }
+      ],
+      "expect": {
+        "hex": "f41f703259063d401de67cea9192038ddddc71ede5cdb383aad71894c1a39e8c"
+      }
+    }
+  ]
+}

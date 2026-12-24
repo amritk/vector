@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/wycheproof/contracts/hkdf.json --package kdf=tests/fixtures/wycheproof/broken/nish/kdf --nish-root .nish

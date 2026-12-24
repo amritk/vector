@@ -1,0 +1,20 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ hkdf · hkdf (HKDF with SHA-256, Tested Against Wycheproof) · kdf/hkdf
+ Status: CONTRACT_VALID
+
+ Requirements
+  ○ R-OKM  §3 MUST  "hkdfSha256 MUST return the first size octets of the HKDF-SHA-25…"
+      ○ WHKDF-TC1  ○ WHKDF-TC2  ○ WHKDF-TC3  ○ WHKDF-TC4  ○ WHKDF-TC10  ○ WHKDF-TC25  ○ WHKDF-TC27  ○ WHKDF-TC33  ○ WHKDF-TC48  ○ WHKDF-TC50  ○ WHKDF-TC74  ○ WHKDF-TC76  ○ WHKDF-TC77
+  ○ R-SIZE  §3 MUST  "hkdfSha256 MUST return null when size is more than 255 times 32."
+      ○ WHKDF-TC1  ○ WHKDF-TC2  ○ WHKDF-TC3  ○ WHKDF-TC4  ○ WHKDF-TC10  ○ WHKDF-TC25  ○ WHKDF-TC27  ○ WHKDF-TC33  ○ WHKDF-TC48  ○ WHKDF-TC50  ○ WHKDF-TC74  ○ WHKDF-TC76  ○ WHKDF-TC77
+
+ Vector files
+  WHKDF: 13 of 16 cases of wycheproof
+      left out 1 by Skip flag MaximalOutputSize: 8160 octets of output each is more than a test should print
+      left out 2 by Limit 1 of a kind: one of each kind of case is enough for a fixture
+
+ Warnings
+  ! clauses: no property clauses: the contract checks only its vectors
+  ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

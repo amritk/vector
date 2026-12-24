@@ -6,7 +6,16 @@
 
 import { splitWhitespace } from "nish/text"
 import { CheckContext, CheckNote, CheckReport, CheckSampleStat, CheckSourceRun, checkSamplesOf } from "../check"
-import { Citation, Clause, ClauseKind, Contract, Literal, LitKind, VectorSourceKind } from "../contract/types"
+import {
+  Citation,
+  Clause,
+  ClauseKind,
+  Contract,
+  Literal,
+  LitKind,
+  VectorFile,
+  VectorSourceKind,
+} from "../contract/types"
 import { gateResultApart } from "../gates/provenance"
 import { gateRunCommands } from "../gates/run"
 import { sourceDecls, sourceMainId } from "../source/load"
@@ -258,6 +267,10 @@ export const reportEvidence = (ctx: CheckContext, k: Clause): string => {
     if (s.kind === VectorSourceKind.Command) {
       return `vector, expected from ${s.text}`
     }
+    const of = s.file
+    if (s.kind === VectorSourceKind.File && of !== null) {
+      return `vector, tcId ${of.tcId} by ${of.set}`
+    }
     const inputs = k.section
     const c = ctx.contract
     if (inputs !== null && gateResultApart(c, k)) {
@@ -395,4 +408,16 @@ export const reportSourceRuns = (ctx: CheckContext): CheckSourceRun[] => {
     out.push(run)
   }
   return out
+}
+
+/**
+ * The contract's `vectorFiles` entries, which the report lists with how many
+ * cases each leaves out and why, so that no case is left out unseen.
+ *
+ * @param c the contract
+ * @returns the entries; empty when the contract reads no vector file
+ */
+export const reportVectorFiles = (c: Contract): VectorFile[] => {
+  const list = c.vectorFiles
+  return list === null ? [] : list
 }

@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/wycheproof/contracts/hkdf.json --lang rust --package kdf=tests/fixtures/wycheproof/good/rust/kdf

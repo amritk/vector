@@ -18,6 +18,7 @@ import { AllowedSurvivor, Contract, SourceDecl } from "./contract/types"
 import { contractWrite } from "./contract/write"
 import {
   ProfileLocator,
+  ProfileMd,
   ProfileRead,
   ProfileRefusal,
   ProfileRfcs,
@@ -33,7 +34,8 @@ import { hiddenDropBreaks, hiddenProblem } from "./source/hidden"
 import { SourceReaderKind, SourceReaders, sourceReaderFor, sourceReadersAdd, sourceReadersDefault } from "./source/load"
 import { SourceRead, sourceCandidate, sourceLabel, sourceReadConfined } from "./source/path"
 import { RfcDocument } from "./source/rfc"
-import { xmlDocParse } from "./xml/doc"
+import { vectorFileIsSource } from "./source/vectorfile"
+import { XmlDocument, xmlDocParse } from "./xml/doc"
 
 /** The suffix of the file beside a contract that holds its allowSurvivors. */
 export const EXTRACT_SIDECAR_SUFFIX: string = ".survivors.json"
@@ -60,6 +62,16 @@ export class ExtractOutcome {
   }
 }
 
+/** A file of test vectors read for the profile, and how messages name it. */
+class ExtractFile {
+  read: SourceRead
+  label: string
+  constructor(read: SourceRead, label: string) {
+    this.read = read
+    this.label = label
+  }
+}
+
 /** An RFC read for the profile: its document, where it was read, and its bytes' hash. */
 class ExtractRfc {
   doc: RfcDocument
@@ -81,6 +93,8 @@ class ExtractContext {
   rfcs: Map<i32, ExtractRfc>
   /** Why an RFC could not be read, by number. */
   rfcProblems: Map<i32, string>
+  /** Each file of test vectors read, by the name the spec gives it. */
+  files: Map<string, ExtractFile>
   out: ExtractOutcome
   constructor(xmlPath: string, contractPath: string, root: string, readers: SourceReaders) {
     this.xmlPath = xmlPath
@@ -89,6 +103,7 @@ class ExtractContext {
     this.readers = readers
     this.rfcs = new Map<i32, ExtractRfc>()
     this.rfcProblems = new Map<i32, string>()
+    this.files = new Map<string, ExtractFile>()
     this.out = new ExtractOutcome()
   }
 }
@@ -309,6 +324,25 @@ const extractSurvivors = (path: string): Result<AllowedSurvivor[] | null, string
   return Ok(out)
 }
 
+/** A path from the contract's directory to a file the spec names, beside the spec. */
+const extractBeside = (ctx: ExtractContext, name: string): string =>
+  extractRelative(extractAbsolute(dirname(ctx.contractPath)), extractAbsolute(joinPath(dirname(ctx.xmlPath), name)))
+
+/** Reads the file of test vectors a spec names, as the contract's gates will. */
+const extractReadFile = (ctx: ExtractContext, name: string): Result<ExtractFile, string> => {
+  const decl = new SourceDecl()
+  decl.id = name
+  decl.path = extractBeside(ctx, name)
+  const candidate = sourceCandidate(decl, ctx.contractPath, ctx.root, []).orReturn()
+  const read = sourceReadConfined(decl, candidate, ctx.contractPath, ctx.root).orReturn()
+  const label = sourceLabel(read.real, ctx.contractPath, ctx.root)
+  if (label === null) {
+    return Err(`source ${name}: ${read.real} is in no place a contract at ${ctx.contractPath} can name it from`)
+  }
+  const hidden = hiddenProblem(read.text, label)
+  return hidden !== null ? Err(`source ${name}: ${hidden}`) : Ok(new ExtractFile(read, label))
+}
+
 /** Fills in what the profile cannot know: `$schema`, the hashes, paths and files read, and the sidecar. */
 const extractComplete = (ctx: ExtractContext, c: Contract, specSha: string): Result<boolean, string> => {
   const dirReal = realpathOrNull(dirname(ctx.contractPath))
@@ -325,6 +359,18 @@ const extractComplete = (ctx: ExtractContext, c: Contract, specSha: string): Res
   const sources = c.sources
   if (sources !== null) {
     for (const d of sources) {
+      if (vectorFileIsSource(c, d.id)) {
+        // The profile gives the name the spec writes; the contract's path starts from its own directory.
+        const name = d.path ?? ""
+        const file = ctx.files.get(name)
+        if (file === undefined) {
+          return Err(`${name} was named but not read`)
+        }
+        d.path = extractBeside(ctx, name)
+        d.file = file.label
+        d.sha256 = file.read.sha256
+        continue
+      }
       if (d.rfc < 1) {
         // Lexical, as the old extractor was, so a symlinked specs/ names the spec where the contract sees it.
         d.path = extractRelative(dirLex, extractAbsolute(ctx.xmlPath))
@@ -355,6 +401,33 @@ const extractComplete = (ctx: ExtractContext, c: Contract, specSha: string): Res
   }
   c.allowSurvivors = extractSurvivors(extractSurvivorsPath(ctx.contractPath)).orReturn()
   return Ok(true)
+}
+
+/**
+ * Reads the contract under the profile. The spec's text names its files of
+ * test vectors, so the first reading says which to load, and a second reads
+ * their cases; a file that cannot be read is an error of the extraction.
+ */
+const extractProfile = (
+  ctx: ExtractContext,
+  doc: XmlDocument,
+  md: ProfileMd | null,
+  rfcs: ProfileRfcs,
+): Result<ProfileRead, ProfileRefusal[]> => {
+  const first = profileRead(doc, ctx.xmlPath, md, rfcs)
+  if (rfcs.missing.length > 0 || rfcs.missingFiles.length === 0) {
+    return first
+  }
+  for (const name of rfcs.missingFiles) {
+    const got = extractReadFile(ctx, name)
+    if (got.isErr()) {
+      ctx.out.errors.push(got.error)
+    } else {
+      ctx.files.set(name, got.value)
+      rfcs.files.set(name, got.value.read.text)
+    }
+  }
+  return ctx.out.errors.length > 0 ? first : profileRead(doc, ctx.xmlPath, md, rfcs)
 }
 
 /**
@@ -411,7 +484,10 @@ export const extractContract = (
       }
     }
   }
-  const read = profileRead(doc, xmlPath, md, rfcs)
+  const read = extractProfile(ctx, doc, md, rfcs)
+  if (out.errors.length > 0) {
+    return out
+  }
   if (rfcs.missing.length > 0) {
     for (const n of rfcs.missing) {
       extractLoadRfc(ctx, n)

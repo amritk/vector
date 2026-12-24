@@ -15,6 +15,8 @@ Generated from [src/spec/contract/write.ts](https://github.com/amritk/vector/blo
 ## Exports
 
 - [`contractWrite`](#contractwrite)
+- [`contractLiteralText`](#contractliteraltext)
+- [`contractClauseText`](#contractclausetext)
 
 ## Declarations
 
@@ -38,5 +40,46 @@ the contract to write
 <scalar-field name="returns" type="string">
 
 the JSON text, with a trailing newline
+
+</scalar-field>
+
+### contractLiteralText
+
+A literal as a contract writes it, so two can be compared, and a message can
+show how they differ.
+
+```ts
+function contractLiteralText(lit: Literal): string
+```
+
+<scalar-field name="lit" type="Literal" required>
+
+the literal
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+its canonical JSON
+
+</scalar-field>
+
+### contractClauseText
+
+A clause as a contract writes it: two clauses are the same when these are.
+
+```ts
+function contractClauseText(c: Clause): string
+```
+
+<scalar-field name="c" type="Clause" required>
+
+the clause
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+its canonical JSON
 
 </scalar-field>

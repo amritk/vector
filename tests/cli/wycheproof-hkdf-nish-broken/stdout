@@ -1,0 +1,9 @@
+VIOLATED: hkdf (exit 1)
+  fail  R-OKM
+  fail  R-SIZE
+FAIL  [WHKDF-TC25] Wycheproof HKDF-SHA-256: tcId 25, "invalid output size" [SizeTooLarge] (R-OKM, R-SIZE)
+      expected "null", got ""
+FAIL  [WHKDF-TC48] Wycheproof HKDF-SHA-256: tcId 48, "invalid output size" [SizeTooLarge] (R-OKM, R-SIZE)
+      expected "null", got ""
+FAIL  [WHKDF-TC74] Wycheproof HKDF-SHA-256: tcId 74, "invalid output size" [SizeTooLarge] (R-OKM, R-SIZE)
+      expected "null", got ""

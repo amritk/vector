@@ -126,7 +126,8 @@ export const gateCoverage = (ctx: CheckContext): string[] => {
     }
   }
   if (!anyProperty) {
-    gateWarn(ctx, g, "clauses", "no property clauses: the contract checks only the RFC's own vectors")
+    const own = ctx.contract.vectorFiles === null ? "the RFC's own" : "its"
+    gateWarn(ctx, g, "clauses", `no property clauses: the contract checks only ${own} vectors`)
   }
   return out
 }

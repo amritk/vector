@@ -142,10 +142,71 @@ where the expected value comes from:
 | `{{Section N of RFCx}}, Test Vector #K` | `cite`, section N of that RFC, `case` `Test Vector #K`: the values must all be printed in that one test case (K from 1, no leading zero; any other text after the section is refused) |
 | `{{Section N of RFCx}}; result {{Section M of RFCx}}` | `spec`, section M, with section N for the args: the inputs are printed in section N and the `null`, `true` or `false` expected value is supported by section M, as [stated](#when-a-section-states-null-true-or-false) or [derived](#when-a-property-derives-the-result). Both are sections of the main RFC, M is not N, both are written as section references (not anchors or code spans), and nothing may follow |
 | `{{anchor}}`, a numbered section of this spec | `spec` for a `null` or `bool` expected value; otherwise `cite`, that section, which must print the value |
+| `{{WYCHEPROOF}}`, a reference that is not an RFC, with no section | `file`: the row brings in the cases of a pinned JSON file, and its Call and Expected name the file's members, not values (see [Vectors from a Wycheproof file](#vectors-from-a-wycheproof-file)) |
 | a single code span, `` `python3 -c '…'` `` | `command`, with the table's section for the args (in a main-RFC spec, the spec's own section, through `sectionSource`); the expected value is bytes (printed as hex), a string, an integer, a bool or `null`, which the command prints as `true`, `false` or `null`; an `f64` or word-array value is refused, as it has no one printed form |
 
 The Call cell is `f(arg, …)`: as many arguments as `f` has parameters, each
 of its parameter's type. The Expected cell must be of `f`'s return type.
+
+### Vectors from a Wycheproof file
+
+[Project Wycheproof](https://github.com/C2SP/wycheproof) publishes the cases
+RFCs leave out: wrong tags, sizes out of range, low-order points. One row
+takes the cases of one of its JSON files, so no value is copied by hand.
+Save the file beside the spec, list it under `informative:`, and name its
+members where a vector has values:
+
+```md
+| Id | Call | Expected | Covers | Source | Title |
+|---|---|---|---|---|---|
+| WHKDF | `hkdfSha256(ikm, salt, info, size)` | `okm` | R-OKM, R-SIZE | {{WYCHEPROOF}} | Wycheproof HKDF-SHA-256 |
+
+Cases: WHKDF reads hkdf_sha256_test.json, invalid is null
+
+Skip: WHKDF flag MaximalOutputSize, 8160 octets of output each is more than a test should print
+
+Limit: WHKDF 1 of a kind, one of each kind of case is enough for a fixture
+```
+
+- **The row.** Each argument in Call is the name of a member of a case, or
+  of the group it is in (`keySize`). Expected is what a `valid` case
+  expects: a member, `true`, `false` or `null`. A string member is read as
+  lowercase hex for bytes and as text for a `string`; a number must be whole,
+  and a bool a bool. Anything else is refused.
+- **`Cases:`** is required. It names the file, a path below the spec's
+  directory, then what the other results expect: `invalid is null`,
+  `acceptable is okm`. Taking a case whose result has no expectation is
+  refused, so an `acceptable` case is never passed or failed in silence:
+  say what it expects, or leave it out with `Skip: WHKDF result acceptable,
+  <reason>`. `invalid` may not expect the same as `valid`.
+- **`Skip:`** leaves out the cases it matches, and **`Take:`** those it does
+  not. Either matches on `flag <flag>`, `group <member> <value>` (`group
+  keySize 256`), `result <result>` or `tcId <n>`, and needs a reason. They
+  apply in the order written.
+- **`Limit: WHKDF 2 of a kind, <reason>`** then takes the first 2 cases of
+  each kind, from 1 to 999. A kind is one group, result and set of flags, so
+  a large file is cut without losing any flag it tests.
+- A filter or a limit that leaves out nothing is refused, and so is a row
+  that takes more than 256 cases. `spec check` prints how many each one
+  left out.
+- Each case becomes the vector `WHKDF-TC<tcId>`, titled with the file's
+  comment and flags, which is what a failing test prints:
+
+  ```text
+  FAIL  [WHKDF-TC25] Wycheproof HKDF-SHA-256: tcId 25, "invalid output size" [SizeTooLarge] (R-OKM, R-SIZE)
+  ```
+
+- Covers applies to every case of the row. To cover one requirement with the
+  valid cases and another with the invalid ones, write two rows, each with
+  its own reference and a `Take: <id> result valid, <reason>` or `Take: <id>
+  result invalid, <reason>`.
+- The file is a source pinned by SHA-256. To take a newer one, replace it and
+  extract again.
+
+`Tolerance:`, `Iterate:`, `Truncate:`, `Format:` and `Tail:` do not apply to
+such a row. The worked examples, HKDF, HMAC and X25519, are in
+[`tests/fixtures/wycheproof/`][wycheproof]. Its files are extracts: keep
+Wycheproof's licence (Apache-2.0) and the commit beside any you commit.
 
 ### Tolerances
 
@@ -749,6 +810,8 @@ with `"source": "<id>"`, the main one by default. Fidelity reads the cited
 document; completeness reads the main one only. An undeclared id, or a
 declared source whose text cannot be found, fails `check`.
 `"source": {"rfc": N, "title": …}` alone is the one-RFC form.
+A `.json` source is a file of test vectors: only a `vectorFiles` entry reads
+it, and nothing can be quoted or cited from it.
 
 ### Where a vector's value comes from
 
@@ -759,6 +822,7 @@ Every vector says where its expected value comes from (`source`):
 | `{"cite": {"section": "A.1"}}` (`"source"` optional; `"case": "Test Vector #2"` optional) | printed in that section, with the args, as one test case; with `case`, in that test case of the section (see [What a printed value is](#what-a-printed-value-is)) | fidelity |
 | `{"command": "…"}`, with `"section"` for the args | the command's trimmed stdout (lowercase hex for bytes; decimal for an integer; `true`, `false` or `null`) | `spec check --run-sources` only; otherwise reported as not run, never as passed. A timeout, a nonzero exit or other output fails. See [Running the source commands](spec-to-contract.md#running-the-source-commands) |
 | `{"spec": "4.2"}`, with `"section"` for the args | `null` or a `bool` that section states | provenance: a requirement the vector covers, cited to that section, must state `null`, `true` or `false` as the result, by [the rule below](#when-a-section-states-null-true-or-false) |
+| `{"file": {"set": "WHKDF", "group": 0, "tcId": 1}}` | that case of the JSON file the `vectorFiles` entry `WHKDF` reads, `group` counting `testGroups` from 0 (see [Vectors from a Wycheproof file](#vectors-from-a-wycheproof-file)) | fidelity: the entry's vectors and counts are computed again from the pinned file, and must be the contract's |
 
 A vector whose inputs and result are cited apart, `{{Section 7.1 of RFC8032}}; result {{Section 5.1.7 of RFC8032}}`, is a `spec` source of the result's section with the inputs' `"section"`: `{"spec": "5.1.7"}, "section": "7.1"`. Fidelity checks the inputs against section 7.1; provenance checks the result against section 5.1.7, by the stated rule or, failing that, [the derived rule](#when-a-property-derives-the-result). The report shows its evidence as `vector, §7.1, result §5.1.7`.
 
@@ -1171,6 +1235,7 @@ too.
 [profile-hex]: https://github.com/amritk/vector/blob/main/tests/fixtures/profile/profile-hex.md
 [survival]: https://github.com/amritk/vector/blob/main/tests/fixtures/kramdown/SURVIVAL.md
 [rfc-main]: https://github.com/amritk/vector/tree/main/tests/fixtures/rfc-main
+[wycheproof]: https://github.com/amritk/vector/tree/main/tests/fixtures/wycheproof
 [result-ed25519]: https://github.com/amritk/vector/tree/main/tests/fixtures/result-ed25519
 [schema]: https://github.com/amritk/vector/blob/main/schemas/rfc-contract.json
 [vocab]: https://github.com/amritk/vector/blob/main/src/spec/contract/vocab.ts

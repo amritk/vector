@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/wycheproof/contracts/hkdf.json --lang python --package kdf=tests/fixtures/wycheproof/broken/python/kdf

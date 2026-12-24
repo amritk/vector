@@ -79,10 +79,11 @@ vector does three things, none with a model:
   `MISMATCH` is a bug in vector: report it, change nothing.
 - **A contract's gates.** `spec check` wants quotes in their section,
   MUST and SHALL tested or excluded, values whole and named (or a
-  `Format:` part, by reason or cite, or `Tail:`), one case per vector (`= hex` lines, call
+  `Format:` part or `Tail:`), one case per vector (`= hex` lines, call
   labels in order, `With …:` headings, rounds, sentence/row), a run
-  over 4096 bytes on one line with its count, and a call argument
-  (`sign(k, digest(m))`) whole in a cited `digest(m)` vector. Strings
+  over 4096 bytes on one line with its count, a call argument
+  whole in a cited `digest(m)` vector, and Wycheproof cases (`Cases:`)
+  equal to their pinned file. Strings
   are UTF-8 (no control but tab, LF, CR); as bytes, ASCII or hex.
   See [The gates](guide/guides/spec-to-contract.md#the-gates).
 - **Module paths.** Two or more `/`-split segments, each

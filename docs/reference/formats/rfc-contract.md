@@ -12,6 +12,7 @@ What a specification (an RFC, or markdown with numbered headings) requires of a 
 | `contract` | `string` | yes | A stable id, e.g. rfc5869-hkdf-sha256. matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`. |
 | `source` | [object](#root-source) | yes | rfc alone: a single-RFC contract; `sources` may then add sources or declare rfc&lt;N&gt; itself. Or give `main` (the source the completeness gate reads) and `sources` instead of rfc. |
 | `sources` | [`sourceDecl`](#def-sourcedecl)[] | no | The documents the contract cites, by id. Citations name one with `source` (default: the main one). at least 1 items. |
+| `vectorFiles` | [`vectorFile`](#def-vectorfile)[] | no | The test-vector files (Wycheproof JSON) whose cases are vectors of the contract, one entry per spec row. at least 1 items. |
 | `target` | [object](#root-target) | yes |  |
 | `requirements` | [`requirement`](#def-requirement)[] | yes | at least 1 items. |
 | `functions` | [`function`](#def-function)[] | yes | at least 1 items. |
@@ -650,6 +651,79 @@ No other property is allowed.
 
 No other property is allowed.
 
+<a id="def-vectorfile"></a>
+
+### `vectorFile`
+
+How a pinned test-vector file's cases become vectors `<id>-TC<tcId>`. `vector spec check` recomputes them, and every count, from the file.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | [`id`](#def-id) | yes |  |
+| `source` | [`id`](#def-id) | yes | The file's entry in `sources`, which gives its path and sha256. |
+| `title` | `string` | yes | at least 1 characters. |
+| `covers` | [`id`](#def-id)[] | yes | at least 1 items. |
+| `call` | `string` | yes | at least 1 characters. |
+| `args` | `string`[] | yes | The member of a case, or of its group, each argument is read from. each item at least 1 characters. |
+| `expect` | `string` | yes | What a `valid` case expects: a member's value, or `true`, `false` or `null`. at least 1 characters. |
+| `invalid` | `string` | no | What an `invalid` case expects, likewise. Required when one is taken. at least 1 characters. |
+| `acceptable` | `string` | no | What an `acceptable` case expects, likewise. Required when one is taken. at least 1 characters. |
+| `filters` | [`vectorFilter`](#def-vectorfilter)[] | no | The cases left out, in order; each filter sees what the ones before it kept. |
+| `limit` | [object](#def-vectorfile-limit) | no |  |
+| `counts` | [object](#def-vectorfile-counts) | yes |  |
+
+No other property is allowed.
+
+<a id="def-vectorfile-limit"></a>
+
+#### `limit`
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `count` | `integer` | yes | The most cases taken of each kind: one group, result and set of flags. at least 1. |
+| `reason` | `string` | yes | at least 1 characters. |
+| `over` | `integer` | yes | How many cases it leaves out. at least 0. |
+
+No other property is allowed.
+
+<a id="def-vectorfile-counts"></a>
+
+#### `counts`
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `total` | `integer` | yes | The cases in the file. at least 1. |
+| `taken` | `integer` | yes | The cases that are vectors of the contract. at least 1. |
+
+No other property is allowed.
+
+<a id="def-vectorfilter"></a>
+
+### `vectorFilter`
+
+Cases left out of a vector file: those `skip` matches, or those `take` does not.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `skip` | [`vectorMatch`](#def-vectormatch) | no |  |
+| `take` | [`vectorMatch`](#def-vectormatch) | no |  |
+| `reason` | `string` | yes | at least 1 characters. |
+| `count` | `integer` | yes | How many cases it leaves out. at least 1. |
+
+No other property is allowed.
+
+<a id="def-vectormatch"></a>
+
+### `vectorMatch`
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `on` | `"flag"` \| `"group"` \| `"result"` \| `"tcId"` | yes |  |
+| `name` | `string` | no | The group member a `group` match reads, such as `keySize`. at least 1 characters. |
+| `value` | `string` | yes | at least 1 characters. |
+
+No other property is allowed.
+
 <a id="def-citation"></a>
 
 ### `citation`
@@ -666,13 +740,14 @@ No other property is allowed.
 
 ### `vectorSource`
 
-Where the expected value comes from: printed in a cited section; the stdout of a command (run under --run-sources), which prints bytes as hex, a string, an integer in decimal, or true, false or null; or, for an expected null or bool, a section that states it.
+Where the expected value comes from: printed in a cited section; the stdout of a command (run under --run-sources), which prints bytes as hex, a string, an integer in decimal, or true, false or null; or, for an expected null or bool, a section that states it; or one case of a pinned test-vector file, by its `tcId`.
 
 One or more of:
 
 - [an object `variant 1`](#def-vectorsource-variant-1)
 - [an object `variant 2`](#def-vectorsource-variant-2)
 - [an object `variant 3`](#def-vectorsource-variant-3)
+- [an object `variant 4`](#def-vectorsource-variant-4)
 
 <a id="def-vectorsource-variant-1"></a>
 
@@ -701,6 +776,28 @@ No other property is allowed.
 | Property | Type | Required | Description |
 | --- | --- | --- | --- |
 | `spec` | [`section`](#def-section) | yes |  |
+
+No other property is allowed.
+
+<a id="def-vectorsource-variant-4"></a>
+
+#### `variant 4`
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | [object](#def-vectorsource-variant-4-file) | yes |  |
+
+No other property is allowed.
+
+<a id="def-vectorsource-variant-4-file"></a>
+
+#### `(variant 4).file`
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `set` | [`id`](#def-id) | yes | The id of the `vectorFiles` entry that takes the case. |
+| `group` | `integer` | yes | The index of the case's group in the file's `testGroups`, from 0. at least 0. |
+| `tcId` | `integer` | yes | The case's `tcId` in the file. at least 0. |
 
 No other property is allowed.
 

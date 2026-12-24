@@ -20,7 +20,7 @@ The 3 JSON Schemas in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 128 source files of `src/`, from their doc comments.
+The 130 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -120,6 +120,7 @@ The 128 source files of `src/`, from their doc comments.
 | [`spec/gates/signatures`](modules/spec/gates/signatures.md) | the functions a contract declares for the module under test are what that module exports. |
 | [`spec/gates/text`](modules/spec/gates/text.md) | how the fidelity and completeness gates read a section's text, without lookaround (nish/regex has none): word lists matched at word edges, the binding BCP 14 keywords, a labelled integer or f64, and the lines a value is printed on as a whole value. |
 | [`spec/gates/typing`](modules/spec/gates/typing.md) | the typing gate: every vector calls a declared function with arguments and an expected value of its parameter and return types, and every property's `where` and `assert` are well-typed booleans over its variables (`where` may call nothing: a domain must be decidable without the implementation). |
+| [`spec/gates/vectorfile`](modules/spec/gates/vectorfile.md) | the part of the fidelity gate that checks the vectors taken from a pinned file of test vectors. |
 | [`spec/gates/words`](modules/spec/gates/words.md) | the blocks of words a section prints, which a u16[], u32[] or u64[] vector value binds to. |
 | [`spec/pr/cli`](modules/spec/pr/cli.md) | what the PR gates' commands share: reading `--format` and `--base`, and printing a report with the exit code it earns. |
 | [`spec/pr/exports`](modules/spec/pr/exports.md) | every export a PR adds to or changes in a contract's target module is tested by the contract (one of its `functions`) or listed in its `outOfScope` with a reason, so no new surface lands untested. |
@@ -134,7 +135,7 @@ The 128 source files of `src/`, from their doc comments.
 | [`spec/pr/stale`](modules/spec/pr/stale.md) | whether a generated test was emitted from the contract as it is now: its header comment's one `// vector-contract-sha256: <hex>` line must name the SHA-256 of the contract file's bytes. |
 | [`spec/profile/profile`](modules/spec/profile/profile.md) | the vector profile: what an RFC XML v3 spec, built by kramdown-rfc and `xml2rfc --v2v3`, must say for vector to read a contract from it, and the reading. |
 | [`spec/report/common`](modules/spec/report/common.md) | what every format of the check's report shares: the status, the findings placed where they are, the warnings shown, and how a citation, a requirement's evidence and a long text are written. |
-| [`spec/report/json`](modules/spec/report/json.md) | the check's report as one JSON object, for tools: `{status, contract, issues, warnings, coverage, samples, sources, truncations, byteParts}`. |
+| [`spec/report/json`](modules/spec/report/json.md) | the check's report as one JSON object, for tools: `{status, contract, issues, warnings, coverage, samples, sources, truncations, byteParts, vectorFiles}`. |
 | [`spec/report/markdown`](modules/spec/report/markdown.md) | the check's report as GitHub markdown, for a PR comment: each requirement's quote, then the clauses that cover it; then the source commands, the exclusions and the warnings. |
 | [`spec/report/text`](modules/spec/report/text.md) | the check's report for a terminal: the status, every finding, each requirement with the clauses that cover it, the source commands, the exclusions and the warnings. |
 | [`spec/run/command`](modules/spec/run/command.md) | `vector spec run`: emit a contract's test, run it (with a nish install, or the language's own interpreter), and report the verdict per requirement. |
@@ -149,6 +150,7 @@ The 128 source files of `src/`, from their doc comments.
 | [`spec/source/load`](modules/spec/source/load.md) | a contract's sources, found, confined, pinned and read. |
 | [`spec/source/path`](modules/spec/source/path.md) | where a contract's source is read from, and the refusal of a file that is not spec text. |
 | [`spec/source/rfc`](modules/spec/source/rfc.md) | an RFC's plain-text rendering (rfc-editor.org's rfcNNNN.txt), read well enough to answer two questions deterministically: 1. |
+| [`spec/source/vectorfile`](modules/spec/source/vectorfile.md) | a pinned file of test vectors in Wycheproof's JSON format, and the vectors a contract's `vectorFiles` entry takes from it. |
 | [`spec/xml/doc`](modules/spec/xml/doc.md) | an RFC XML v3 document read into what extract needs: its sections numbered as xml2rfc numbers them, each read as lines, the sentences its `<bcp14>` markup makes normative, its references, and the text each `<xref>` prints when the preptool has not worked it out. |
 | [`spec/xml/reader`](modules/spec/xml/reader.md) | a narrow XML reader for RFC XML v3 (RFC 7991), as xml2rfc and kramdown-rfc write it. |
 | [`spec/xml/text`](modules/spec/xml/text.md) | RFC XML v3 as the plain text xml2rfc's text writer prints, and the blocks of a section read as lines. |

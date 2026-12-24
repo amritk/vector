@@ -1,0 +1,352 @@
+{
+  "$schema": "../../../../schemas/rfc-contract.json",
+  "contract": "x25519",
+  "source": {
+    "title": "X25519, Tested Against Wycheproof",
+    "main": "x25519",
+    "sha256": "12855b87d94a9015ef49c68bfb51290bbe97cc2ae690358a93d320f729abef61"
+  },
+  "sources": [
+    {
+      "id": "x25519",
+      "path": "../specs/x25519.xml"
+    },
+    {
+      "id": "wycheproof",
+      "path": "../specs/x25519_test.json",
+      "file": "specs/x25519_test.json",
+      "sha256": "0f023c9f7e6fe150f15a36992cee62f7b619a1688064a664000b0a682806d5b6"
+    }
+  ],
+  "vectorFiles": [
+    {
+      "id": "WX",
+      "source": "wycheproof",
+      "title": "Wycheproof X25519",
+      "covers": ["R-SHARED"],
+      "call": "x25519",
+      "args": ["private", "public"],
+      "expect": "shared",
+      "acceptable": "shared",
+      "filters": [
+        {
+          "skip": {
+            "on": "flag",
+            "value": "NonCanonicalPublic"
+          },
+          "reason": "this module leaves non-canonical points to its caller",
+          "count": 1
+        }
+      ],
+      "counts": {
+        "total": 12,
+        "taken": 11
+      }
+    }
+  ],
+  "target": {
+    "module": "dh/x25519"
+  },
+  "requirements": [
+    {
+      "id": "R-SHARED",
+      "section": "3",
+      "level": "MUST",
+      "quote": "x25519 MUST return the shared secret of RFC 7748, for a point on the twist or of low order too."
+    }
+  ],
+  "exclusions": [],
+  "functions": [
+    {
+      "name": "x25519",
+      "params": [
+        {
+          "name": "scalar",
+          "type": "bytes"
+        },
+        {
+          "name": "u",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "WX-TC1",
+      "title": "Wycheproof X25519: tcId 1, \"normal case\" [Normal]",
+      "covers": ["R-SHARED"],
+      "source": {
+        "file": {
+          "set": "WX",
+          "group": 0,
+          "tcId": 1
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "c8a9d5a91091ad851c668b0736c1c9a02936c0d3ad62670858088047ba057475"
+        },
+        {
+          "hex": "504a36999f489cd2fdbc08baff3d88fa00569ba986cba22548ffde80f9806829"
+        }
+      ],
+      "expect": {
+        "hex": "436a2c040cf45fea9b29a0cb81b1f41458f863d0d61b453d0a982720d6d61320"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WX-TC2",
+      "title": "Wycheproof X25519: tcId 2, \"public key on twist\" [Twist]",
+      "covers": ["R-SHARED"],
+      "source": {
+        "file": {
+          "set": "WX",
+          "group": 0,
+          "tcId": 2
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "d85d8c061a50804ac488ad774ac716c3f5ba714b2712e048491379a500211958"
+        },
+        {
+          "hex": "63aa40c6e38346c5caf23a6df0a5e6c80889a08647e551b3563449befcfc9733"
+        }
+      ],
+      "expect": {
+        "hex": "279df67a7c4611db4708a0e8282b195e5ac0ed6f4b2f292c6fbd0acac30d1332"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WX-TC3",
+      "title": "Wycheproof X25519: tcId 3, \"public key on twist\" [Twist]",
+      "covers": ["R-SHARED"],
+      "source": {
+        "file": {
+          "set": "WX",
+          "group": 0,
+          "tcId": 3
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "c8b45bfd32e55325d9fd648cb302848039000b390e44d521e58aab3b29a6964b"
+        },
+        {
+          "hex": "0f83c36fded9d32fadf4efa3ae93a90bb5cfa66893bc412c43fa7287dbb99779"
+        }
+      ],
+      "expect": {
+        "hex": "4bc7e01e7d83d6cf67632bf90033487a5fc29eba5328890ea7b1026d23b9a45f"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WX-TC32",
+      "title": "Wycheproof X25519: tcId 32, \"public key = 0\" [SmallPublicKey, LowOrderPublic, SpecialPublicKey, ZeroSharedSecret]",
+      "covers": ["R-SHARED"],
+      "source": {
+        "file": {
+          "set": "WX",
+          "group": 0,
+          "tcId": 32
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "88227494038f2bb811d47805bcdf04a2ac585ada7f2f23389bfd4658f9ddd45e"
+        },
+        {
+          "hex": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "expect": {
+        "hex": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WX-TC34",
+      "title": "Wycheproof X25519: tcId 34, \"edge case public key\" [SpecialPublicKey]",
+      "covers": ["R-SHARED"],
+      "source": {
+        "file": {
+          "set": "WX",
+          "group": 0,
+          "tcId": 34
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "a8386f7f16c50731d64f82e6a170b142a4e34f31fd7768fcb8902925e7d1e25a"
+        },
+        {
+          "hex": "0400000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "expect": {
+        "hex": "34b7e4fa53264420d9f943d15513902342b386b172a0b0b7c8b8f2dd3d669f59"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WX-TC63",
+      "title": "Wycheproof X25519: tcId 63, \"public key with low order\" [LowOrderPublic, SpecialPublicKey, ZeroSharedSecret]",
+      "covers": ["R-SHARED"],
+      "source": {
+        "file": {
+          "set": "WX",
+          "group": 0,
+          "tcId": 63
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "e0f978dfcd3a8f1a5093418de54136a584c20b7b349afdf6c0520886f95b1272"
+        },
+        {
+          "hex": "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"
+        }
+      ],
+      "expect": {
+        "hex": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WX-TC100",
+      "title": "Wycheproof X25519: tcId 100, \"RFC 7748\" [Ktv]",
+      "covers": ["R-SHARED"],
+      "source": {
+        "file": {
+          "set": "WX",
+          "group": 0,
+          "tcId": 100
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "a046e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449a44"
+        },
+        {
+          "hex": "e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c"
+        }
+      ],
+      "expect": {
+        "hex": "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WX-TC101",
+      "title": "Wycheproof X25519: tcId 101, \"RFC 7748\" [Ktv, Twist]",
+      "covers": ["R-SHARED"],
+      "source": {
+        "file": {
+          "set": "WX",
+          "group": 0,
+          "tcId": 101
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "4866e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba4d"
+        },
+        {
+          "hex": "e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a413"
+        }
+      ],
+      "expect": {
+        "hex": "95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WX-TC104",
+      "title": "Wycheproof X25519: tcId 104, \"edge case for shared secret\" [EdgeCaseShared]",
+      "covers": ["R-SHARED"],
+      "source": {
+        "file": {
+          "set": "WX",
+          "group": 0,
+          "tcId": 104
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "60a3a4f130b98a5be4b1cedb7cb85584a3520e142d474dc9ccb909a073a9767f"
+        },
+        {
+          "hex": "3b18df1e50b899ebd588c3161cbd3bf98ebcc2c1f7df53b811bd0e91b4d5153d"
+        }
+      ],
+      "expect": {
+        "hex": "0900000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WX-TC120",
+      "title": "Wycheproof X25519: tcId 120, \"special case public key\" [EdgeCaseMultiplication]",
+      "covers": ["R-SHARED"],
+      "source": {
+        "file": {
+          "set": "WX",
+          "group": 0,
+          "tcId": 120
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "0840a8af5bc4c48da8850e973d7e14220f45c192cea4020d377eecd25c7c3643"
+        },
+        {
+          "hex": "1200000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "expect": {
+        "hex": "77557137a2a2a651c49627a9b239ac1f2bf78b8a3e72168ccecc10a51fc5ae66"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "WX-TC511",
+      "title": "Wycheproof X25519: tcId 511, \"private key == -1 (mod order)\" [EdgeCasePrivateKey]",
+      "covers": ["R-SHARED"],
+      "source": {
+        "file": {
+          "set": "WX",
+          "group": 0,
+          "tcId": 511
+        }
+      },
+      "call": "x25519",
+      "args": [
+        {
+          "hex": "a023cdd083ef5bb82f10d62e59e15a6800000000000000000000000000000050"
+        },
+        {
+          "hex": "6c05871352a451dbe182ed5e6ba554f2034456ffe041a054ff9cc56b8e946376"
+        }
+      ],
+      "expect": {
+        "hex": "6c05871352a451dbe182ed5e6ba554f2034456ffe041a054ff9cc56b8e946376"
+      }
+    }
+  ]
+}

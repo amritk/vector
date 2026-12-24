@@ -29,6 +29,7 @@ Generated from [src/spec/report/common.ts](https://github.com/amritk/vector/blob
 - [`reportFormats`](#reportformats)
 - [`reportByteParts`](#reportbyteparts)
 - [`reportSourceRuns`](#reportsourceruns)
+- [`reportVectorFiles`](#reportvectorfiles)
 
 ## Declarations
 
@@ -581,5 +582,26 @@ the check's context
 <scalar-field name="returns" type="CheckSourceRun[]">
 
 one run per command vector, "not run" when it has none
+
+</scalar-field>
+
+### reportVectorFiles
+
+The contract's `vectorFiles` entries, which the report lists with how many
+cases each leaves out and why, so that no case is left out unseen.
+
+```ts
+function reportVectorFiles(c: Contract): VectorFile[]
+```
+
+<scalar-field name="c" type="Contract" required>
+
+the contract
+
+</scalar-field>
+
+<scalar-field name="returns" type="VectorFile[]">
+
+the entries; empty when the contract reads no vector file
 
 </scalar-field>

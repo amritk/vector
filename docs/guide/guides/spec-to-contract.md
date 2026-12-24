@@ -31,6 +31,9 @@ A contract ([`schemas/rfc-contract.json`][schema], described in
 - **outOfScope**: the exports of the module no clause tests, each with the
   reason, from the spec's `Out of scope: <export>, <reason>` paragraphs;
   [`spec exports`](pr-gates.md#exports) reports a change to one as a note;
+- **vectorFiles**: the pinned Wycheproof JSON files whose cases are vectors,
+  each with the members it reads, what it leaves out and how many cases that
+  is (see [Vectors from a Wycheproof file](writing-a-spec.md#vectors-from-a-wycheproof-file));
 - **functions**: the implementation's signatures, plus any reference function
   from another module that a property may call; a `bytes` parameter with
   `"form": "window"` is one the function takes as `(buf, off, len)`, and a
@@ -182,6 +185,21 @@ the markdown report's evidence the same, and the JSON report has
 "reason": "…"}}}`, which is `{}` when no vector has either; a cited format
 adds `"cite": {"source": "rfc5480", "section": "2.2"}`. See
 [Byte parts](writing-a-spec.md#byte-parts) for the paragraphs that write them.
+
+### Cases of a vector file
+
+Every report says how many cases of a Wycheproof file the contract takes, and
+what left out the rest. In the text report:
+
+```text
+ Vector files
+  WHKDF: 13 of 16 cases of wycheproof
+      left out 1 by Skip flag MaximalOutputSize: 8160 octets of output each is more than a test should print
+      left out 2 by Limit 1 of a kind: one of each kind of case is enough for a fixture
+```
+
+The JSON report has the same under `"vectorFiles"`, by entry id, which is
+`{}` when the contract reads no such file.
 
 ## 1. Build the XML
 
@@ -511,7 +529,7 @@ No model is involved in any of them.
 | Gate | Refuses |
 |---|---|
 | shape | a contract that is not well formed, including free text (titles, quotes, reasons) with a line break or another control character; an `iterate` whose names or next do not match the parameters (see [An iterated vector](#an-iterated-vector)) |
-| fidelity | a quote not in its cited section; a vector's value not printed in its section as a whole value (a word array as a whole block of words, spelled as printed), under the label it is printed under (see [What a printed value is](writing-a-spec.md#what-a-printed-value-is)); values from two test cases; an iterated vector's count not printed in its section, or a label that counts another number; a truncated vector's length not printed in its section (see [A truncated vector](#a-truncated-vector)); a run that expands past 4096 bytes not printed with its count on one RFC line (see [What a printed value is](writing-a-spec.md#what-a-printed-value-is)); a source whose bytes no longer match its pinned SHA-256 |
+| fidelity | a quote not in its cited section; a vector's value not printed in its section as a whole value (a word array as a whole block of words, spelled as printed), under the label it is printed under (see [What a printed value is](writing-a-spec.md#what-a-printed-value-is)); values from two test cases; an iterated vector's count not printed in its section, or a label that counts another number; a truncated vector's length not printed in its section (see [A truncated vector](#a-truncated-vector)); a run that expands past 4096 bytes not printed with its count on one RFC line (see [What a printed value is](writing-a-spec.md#what-a-printed-value-is)); a vector from a Wycheproof file that is not the case its `tcId` and group name, value for value, or a count the file does not give; a source whose bytes no longer match its pinned SHA-256 |
 | completeness | any MUST, MUST NOT, SHALL, SHALL NOT or REQUIRED sentence of the main source that is neither inside a requirement's quote nor an exclusion's |
 | provenance | a `spec` source whose section never states the expected `null` or bool (see [When a section states null, true or false](writing-a-spec.md#when-a-section-states-null-true-or-false)); a `command` source that failed under `--run-sources` |
 | coverage | a binding requirement no clause checks; a clause citing a requirement the contract does not state; a property or vector that calls no function under test |
@@ -541,11 +559,14 @@ a samples line, prose included, so word such a comment another way.
 A contract cites one or more documents. A source is RFC XML v3 (`.xml`) or an
 RFC's plain text, paginated (form feeds) or unpaginated (xml2rfc v3: its
 `Request for Comments: N` header begins a line before the first section
-heading, and no page furniture); anything else is refused. In an RFC source,
+heading, and no page furniture), or a Wycheproof JSON file; anything else is refused. In an RFC source,
 a literal zero-width space or word joiner is dropped unless it sits inside a
 word ([Hidden text](writing-a-spec.md#hidden-text)). `.xml` sources are read everywhere a source is: by
 extract, check, emit, run, mutate and frozen.
 
+- **Wycheproof files** (`{"id": "wycheproof", "path": "../specs/hkdf_sha256_test.json"}`)
+  are JSON, and only a `vectorFiles` entry reads one. Their `sha256` is
+  checked wherever a source's is, `frozen` included.
 - **Linked RFCs** (`{"id": "rfc4648", "rfc": 4648}`) are looked up in four
   places, nearest first, the same for every command (`extract`, `check`,
   `emit`, `run`, `mutate`, and `frozen`, which reads a contract's sources the

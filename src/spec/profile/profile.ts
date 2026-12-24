@@ -2,7 +2,7 @@
  * `spec/profile/profile` — the vector profile: what an RFC XML v3 spec, built
  * by kramdown-rfc and `xml2rfc --v2v3`, must say for vector to read a
  * contract from it, and the reading. A pure function of the parsed document
- * and of the RFCs it cites (handed over in a ProfileRfcs): no files, no
+ * and of the RFCs and vector files it reads (handed over in a ProfileRfcs): no files, no
  * clock, the same contract or the same refusals for the same input.
  *
  *   contract      `docName` draft-<name>-NN; <name> is the file's basename
@@ -23,6 +23,11 @@
  *                 `Iterate: V1 1,000 times, [slow, ](k, u) <- (f(k, u), k)`:
  *                 the row's call runs that many times, each run's arguments
  *                 the previous run's names, and its Expected is the last result
+ *   file row      a vector row whose Source is a reference that is no RFC: it
+ *                 brings in a file of test vectors, whose member names its Call
+ *                 and Expected hold. After the table, `Cases: W reads f.json,
+ *                 invalid is null` names the file and what a result expects;
+ *                 `Skip: `, `Take: ` and `Limit: ` choose cases, with a reason
  *   out of scope  a `<t>` anywhere reading `Out of scope: <export>, <reason>`:
  *                 an export of the target the contract does not test
  *
@@ -36,6 +41,7 @@
 import { split } from "nish/text"
 import { diagPlace } from "../../core/diag"
 import { readTextOrNull } from "../../core/fs"
+import { sha256Hex } from "../../core/hex"
 import {
   charsFirstControl,
   charsIsAbs,
@@ -78,6 +84,8 @@ import {
   Target,
   Tolerance,
   Truncate,
+  VectorFile,
+  VectorFilter,
   VectorSource,
   VectorSourceKind,
 } from "../contract/types"
@@ -85,6 +93,7 @@ import { typeCallsIn } from "../contract/typing"
 import { vocabHas, vocabIsBinding, vocabLevels, vocabValueType } from "../contract/vocab"
 import { FrontRefusal, frontParseInterface, frontParseProperty, frontReads } from "../front/front"
 import { RfcDocument, rfcNormalize, rfcSection, rfcSectionText } from "../source/rfc"
+import { vectorFileExpand } from "../source/vectorfile"
 import { XmlDocument } from "../xml/doc"
 import { XmlNode, xmlAttr, xmlElements } from "../xml/reader"
 import { XmlNormative, xmlCodeOf, xmlPlainText, xmlPlainTextOfNodes, xmlTrim } from "../xml/text"
@@ -123,6 +132,17 @@ const PROFILE_TAIL_FORM: string =
 const PROFILE_TAIL_MAX_BYTES: i64 = 65536
 const PROFILE_STRAY_TAIL: string =
   "this Tail: paragraph follows no vector table; it must directly follow the vector table or a Tolerance:, Iterate:, Truncate:, Format: or Tail: paragraph, like Tail: V1 expect is the last 16 bytes of the value args[0] is printed in, <why the RFC prints them as one>"
+const PROFILE_CASES: string = "Cases: "
+const PROFILE_CASES_FORM: string =
+  "Cases: W1 reads file_test.json, invalid is null, acceptable is <member, true, false or null>"
+const PROFILE_SKIP: string = "Skip: "
+const PROFILE_TAKE: string = "Take: "
+const PROFILE_FILTER_FORM: string =
+  "W1 flag <flag>, <reason> (or group <member> <value>, result <result>, tcId <n> in place of flag <flag>)"
+const PROFILE_LIMIT: string = "Limit: "
+const PROFILE_LIMIT_FORM: string = "Limit: W1 2 of a kind, <reason>, from 1 to 999"
+const PROFILE_STRAY_FILE: string =
+  "this Cases:, Skip:, Take: or Limit: paragraph follows no vector table; it must directly follow the vector table or another paragraph about its rows, like Cases: W1 reads file_test.json, invalid is null"
 const PROFILE_MAIN_KEY: string = "vector-main-"
 const PROFILE_ID_RULE: string = `is not letters, digits, ".", "_" and "-", starting with a letter or digit`
 
@@ -246,10 +266,16 @@ export class ProfileRfcs {
   docs: Map<i32, RfcDocument>
   /** The RFCs asked for and not in `docs`, each once, in the order asked. */
   missing: i32[]
+  /** The text of each file of test vectors read, by the name the spec gives it. */
+  files: Map<string, string>
+  /** The files of test vectors asked for and not in `files`, each once, in the order asked. */
+  missingFiles: string[]
   /** Makes an empty set. */
   constructor() {
     this.docs = new Map<i32, RfcDocument>()
     this.missing = []
+    this.files = new Map<string, string>()
+    this.missingFiles = []
   }
 }
 
@@ -365,6 +391,8 @@ class ProfileTable {
   formats: XmlNode[]
   /** The Tail: paragraphs right after it. */
   tails: XmlNode[]
+  /** The Cases:, Skip:, Take: and Limit: paragraphs right after it. */
+  files: XmlNode[]
   constructor(node: XmlNode, section: string) {
     this.node = node
     this.section = section
@@ -373,6 +401,7 @@ class ProfileTable {
     this.truncates = []
     this.formats = []
     this.tails = []
+    this.files = []
   }
 }
 
@@ -442,6 +471,13 @@ class ProfileContext {
   tailIds: string[]
   /** Where each tail's Tail: paragraph is, alongside tailIds. */
   tailLocs: ProfileLoc[]
+  /** Each vector file entry, and (alongside) its row. */
+  vectorFiles: VectorFile[]
+  vectorFileLocs: ProfileLoc[]
+  /** The file each vector file source is, by the source's id. */
+  fileNames: Map<string, string>
+  /** The vector file sources, in the order first read. */
+  fileSources: SourceDecl[]
   properties: Clause[]
   propertyLocs: ProfileLoc[]
   /** Each export out of scope, and (alongside) its Out of scope: paragraph. */
@@ -488,6 +524,10 @@ class ProfileContext {
     this.formatLocs = []
     this.tailIds = []
     this.tailLocs = []
+    this.vectorFiles = []
+    this.vectorFileLocs = []
+    this.fileNames = new Map<string, string>()
+    this.fileSources = []
     this.properties = []
     this.propertyLocs = []
     this.outOfScope = []
@@ -1785,6 +1825,13 @@ const profileCheckOutOfScope = (c: ProfileContext): void => {
   }
 }
 
+/** Whether a paragraph is about a row that reads a file of test vectors. */
+const profileIsFilePart = (c: ProfileContext, n: XmlNode): boolean =>
+  profileStartsWith(c, n, PROFILE_CASES) ||
+  profileStartsWith(c, n, PROFILE_SKIP) ||
+  profileStartsWith(c, n, PROFILE_TAKE) ||
+  profileStartsWith(c, n, PROFILE_LIMIT)
+
 /** The blocks of a section (or of an element in it), read in order. */
 const profileBlocks = (c: ProfileContext, parent: XmlNode, section: string): void => {
   const kids = xmlElements(parent).filter((k: XmlNode): boolean => k.name !== "name" && k.name !== "section")
@@ -1794,8 +1841,8 @@ const profileBlocks = (c: ProfileContext, parent: XmlNode, section: string): voi
     const n = kids[i]
     if (n.name === "table") {
       // The run of Tolerance:, Iterate:, Truncate:, Format: and Tail:
-      // paragraphs right after it, in any order, goes with it; a BCP 14
-      // keyword in one is quoted, not used.
+      // paragraphs, and those of a file row, right after it, in any order,
+      // goes with it; a BCP 14 keyword in one is quoted, not used.
       const table = new ProfileTable(n, section)
       for (let j = i + 1; j < kids.length; j++) {
         const k = kids[j]
@@ -1803,7 +1850,8 @@ const profileBlocks = (c: ProfileContext, parent: XmlNode, section: string): voi
         const truncate = profileStartsWith(c, k, PROFILE_TRUNCATE)
         const format = profileStartsWith(c, k, PROFILE_FORMAT)
         const tail = profileStartsWith(c, k, PROFILE_TAIL)
-        if (!iterate && !truncate && !format && !tail && !profileStartsWith(c, k, PROFILE_TOLERANCE)) {
+        const file = profileIsFilePart(c, k)
+        if (!iterate && !truncate && !format && !tail && !file && !profileStartsWith(c, k, PROFILE_TOLERANCE)) {
           break
         }
         used.add(k)
@@ -1816,6 +1864,8 @@ const profileBlocks = (c: ProfileContext, parent: XmlNode, section: string): voi
           table.formats.push(k)
         } else if (tail) {
           table.tails.push(k)
+        } else if (file) {
+          table.files.push(k)
         } else {
           table.tolerances.push(k)
         }
@@ -1927,6 +1977,9 @@ const profileBlocks = (c: ProfileContext, parent: XmlNode, section: string): voi
     } else if (profileStartsWith(c, n, PROFILE_TAIL)) {
       profileHandle(c, n)
       profileRefuse(c, n, PROFILE_STRAY_TAIL)
+    } else if (profileIsFilePart(c, n)) {
+      profileHandle(c, n)
+      profileRefuse(c, n, PROFILE_STRAY_FILE)
     }
   }
 }
@@ -2009,6 +2062,316 @@ const profileRowsOf = (table: XmlNode): XmlNode[] => profileNamed(table, "tr")
 const profileCellsOf = (tr: XmlNode): XmlNode[] =>
   xmlElements(tr).filter((k: XmlNode): boolean => k.name === "td" || k.name === "th")
 
+// ── Vector files ───────────────────────────────────────────────────────────
+
+/** The word at `i`, or "" past the end. */
+const profileWordAt = (words: string[], i: i32): string => (i >= 0 && i < words.length ? words[i] : "")
+
+/** The first word after a paragraph's head, `Skip: `: the row it is about. */
+const profileFirstWord = (c: ProfileContext, p: XmlNode): string => {
+  const words = split(xmlPlainText(c.doc.text, p), ": ")
+  if (words.length < 2) {
+    return ""
+  }
+  const first = split(profileTrim(words[1]), " ")
+  return first.length > 0 ? first[0] : ""
+}
+
+/**
+ * The reference a row's Source cell names when the row reads a file: a lone
+ * `{{ANCHOR}}`, no section, of a reference that is no RFC. Null for any other
+ * row, which profileReadRow judges.
+ */
+const profileFileAnchor = (c: ProfileContext, cells: XmlNode[]): string | null => {
+  if (cells.length !== profileVectorHeader().length || cells.length < 6) {
+    return null
+  }
+  const el = profileOnly(cells[4])
+  if (el === null || el.name !== "xref" || xmlAttr(el, "section") !== null) {
+    return null
+  }
+  const target = xmlAttr(el, "target") ?? ""
+  const rfc = c.referenced.get(target)
+  return rfc !== undefined && rfc < 0 && !profileIsRfcTarget(target) ? target : null
+}
+
+/** Whether a name is a file beside the contract or below it: letters, digits, `.`, `_`, `-` and `/`, no `.` or `..` part, ending `.json`. */
+const profileIsFileName = (s: string): boolean => {
+  if (!s.endsWith(".json")) {
+    return false
+  }
+  for (const part of split(s, "/")) {
+    if (!charsIsId(part)) {
+      return false
+    }
+  }
+  return true
+}
+
+/** Sets what a result expects from `invalid is null`; false when `words` is not that, or says it again. */
+const profileExpectation = (entry: VectorFile, words: string[]): boolean => {
+  if (words.length !== 3 || words[1] !== "is" || !profileIsFileWord(words[2])) {
+    return false
+  }
+  if (words[0] === "invalid" && entry.invalid === null) {
+    entry.invalid = words[2]
+    return true
+  }
+  if (words[0] === "acceptable" && entry.acceptable === null) {
+    entry.acceptable = words[2]
+    return true
+  }
+  return false
+}
+
+/** Whether a word says what a case expects: a member's name, or `true`, `false` or `null`. */
+const profileIsFileWord = (s: string): boolean => s === "true" || s === "false" || s === "null" || charsIsIdent(s)
+
+/** Reads a `Cases: ` paragraph into `entry`: the file's name, or "" when refused. */
+const profileReadCases = (c: ProfileContext, p: XmlNode, entry: VectorFile): string => {
+  const items = split(profileTrim(profileAfter(c, p, PROFILE_CASES)), ", ")
+  let name = ""
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    const words = split(profileTrim(item), " ")
+    if (i > 0) {
+      if (!profileExpectation(entry, words)) {
+        profileRefuse(c, p, `Cases: "${item}" is not what one result expects, once; write ${PROFILE_CASES_FORM}`)
+        return ""
+      }
+    } else if (words.length !== 3 || words[1] !== "reads") {
+      profileRefuse(c, p, `Cases: "${item}" does not name a file; write ${PROFILE_CASES_FORM}`)
+      return ""
+    } else {
+      name = words[2]
+    }
+  }
+  if (!profileIsFileName(name)) {
+    profileRefuse(
+      c,
+      p,
+      `Cases: "${name}" is no file name: a path below the contract, of letters, digits, ".", "_" and "-", ending .json`,
+    )
+    return ""
+  }
+  return name
+}
+
+/** Reads a `Skip: ` or `Take: ` paragraph into `entry`. */
+const profileReadFilter = (c: ProfileContext, p: XmlNode, take: boolean, entry: VectorFile): void => {
+  const head = take ? PROFILE_TAKE : PROFILE_SKIP
+  const words = profileReasoned(c, p, head)
+  if (words !== null) {
+    const on = profileWordAt(words, 1)
+    const group = words.length === 5 && on === "group" && charsIsIdent(profileWordAt(words, 2))
+    if (group || (words.length === 4 && (on === "flag" || on === "result" || on === "tcId"))) {
+      const x = new VectorFilter(take, on, profileWordAt(words, group ? 3 : 2))
+      x.name = group ? profileWordAt(words, 2) : null
+      x.reason = profileWordAt(words, group ? 4 : 3)
+      profileCheckText(c, profileLocOf(p), `${head}reason`, x.reason)
+      entry.filters.push(x)
+      return
+    }
+  }
+  profileRefuse(c, p, `this paragraph does not read as ${head}${PROFILE_FILTER_FORM}`)
+}
+
+/** Reads a `Limit: ` paragraph into `entry`. */
+const profileReadLimit = (c: ProfileContext, p: XmlNode, entry: VectorFile): void => {
+  if (entry.limit >= 0) {
+    profileRefuse(c, p, `${entry.id} has a limit already`)
+    return
+  }
+  const words = profileReasoned(c, p, PROFILE_LIMIT)
+  if (words !== null && words.length === 6) {
+    const n = profileWordAt(words, 1)
+    const form = `${profileWordAt(words, 2)} ${profileWordAt(words, 3)} ${profileWordAt(words, 4)}`
+    if (form === "of a kind" && profileAllDigits(n) && n.length < 4 && !n.startsWith("0")) {
+      entry.limit = profileDigitsValue(n)
+      entry.limitReason = profileWordAt(words, 5)
+      profileCheckText(c, profileLocOf(p), "Limit: reason", entry.limitReason)
+      return
+    }
+  }
+  profileRefuse(c, p, `this paragraph does not read as ${PROFILE_LIMIT_FORM}`)
+}
+
+/** Reads a file row's Call, `f(member, member)`, into `entry`; the function, or null when refused. */
+const profileReadFileCall = (c: ProfileContext, td: XmlNode, entry: VectorFile): FnSig | null => {
+  const text = profileCodeCell(c, td)
+  if (text === null) {
+    return null
+  }
+  const open = text.indexOf("(")
+  const close = text.indexOf(")")
+  if (open <= 0 || open >= text.length || close < open || text.substring(close) !== ")") {
+    profileRefuse(c, td, `Call: "${text}" is not a function and the file's members, like f(key, msg)`)
+    return null
+  }
+  const name = text.substring(0, open)
+  const inner = profileTrim(text.substring(open + 1, close))
+  const args: string[] = inner.length > 0 ? profileTrimmed(split(inner, ",")) : []
+  for (const a of args) {
+    if (!charsIsIdent(a)) {
+      profileRefuse(
+        c,
+        td,
+        `Call: "${a}" is not the name of a member; a file row's arguments are all read from the file`,
+      )
+      return null
+    }
+  }
+  const fn = profileFn(c, name)
+  if (fn === null) {
+    if (!profileIfaceCascade(c, name)) {
+      profileRefuse(c, td, `"${name}" is not a function of the ts-interface block`)
+    }
+    return null
+  }
+  if (fn.module !== null) {
+    profileRefuse(
+      c,
+      td,
+      `Call: ${name} is a reference function of ${fn.module ?? ""}; a vector tests ${c.module}, the module under test, so call one of its functions`,
+    )
+    return null
+  }
+  if (fn.params.length !== args.length) {
+    profileRefuse(c, td, `Call: ${name} takes ${fn.params.length} argument(s), not ${args.length}`)
+    return null
+  }
+  entry.call = name
+  entry.args = args
+  return fn
+}
+
+/** Declares the file a reference names as a source; false, refused, when the id is taken or names another file. */
+const profileFileSource = (c: ProfileContext, at: XmlNode, id: string, name: string, text: string): boolean => {
+  if (!charsIsId(id)) {
+    profileRefuse(c, at, `the reference's anchor gives the source id "${id}", which ${PROFILE_ID_RULE}`)
+    return false
+  }
+  const had = c.fileNames.get(id)
+  if (had !== undefined) {
+    if (had !== name) {
+      profileRefuse(c, at, `the reference is ${had} in another row; give ${name} a reference of its own`)
+    }
+    return had === name
+  }
+  c.fileNames.set(id, name)
+  const d = new SourceDecl()
+  d.id = id
+  d.path = name
+  d.sha256 = sha256Hex(text)
+  c.fileSources.push(d)
+  return true
+}
+
+/**
+ * Reads a row that brings in a file's cases, and the paragraphs about it:
+ * its entry, and a vector per case the entry takes. A file not handed over
+ * is recorded in `rfcs.missingFiles`.
+ */
+const profileReadFileRow = (
+  c: ProfileContext,
+  cells: XmlNode[],
+  tr: XmlNode,
+  anchor: string,
+  parts: XmlNode[],
+): void => {
+  // profileFileAnchor found six cells; this is for the prover.
+  if (cells.length < 6) {
+    return
+  }
+  const idCell = cells[0]
+  const callCell = cells[1]
+  const expectCell = cells[2]
+  const coversCell = cells[3]
+  const sourceCell = cells[4]
+  const titleCell = cells[5]
+  const before = c.refusals.length
+  const entry = new VectorFile()
+  entry.id = profileCellText(idCell)
+  entry.source = profileLower(anchor)
+  profileCheckId(c, entry.id, profileLocOf(idCell))
+  entry.title = xmlPlainText(c.doc.text, titleCell)
+  if (entry.title.length === 0) {
+    profileRefuse(c, titleCell, `vector ${entry.id} has no title`)
+  } else {
+    profileCheckText(c, profileLocOf(titleCell), `vector ${entry.id}'s title`, entry.title)
+  }
+  const covers = profileCellText(coversCell)
+  entry.covers = covers.length > 0 ? profileTrimmed(split(covers, ",")) : []
+  profileCheckCovers(c, entry.covers, profileLocOf(coversCell))
+  const fn = profileReadFileCall(c, callCell, entry)
+  const expect = profileCodeCell(c, expectCell)
+  if (expect !== null) {
+    entry.expect = expect
+    if (!profileIsFileWord(expect)) {
+      profileRefuse(c, expectCell, `Expected: "${expect}" is not the name of a member, or true, false or null`)
+    }
+  }
+  let name = ""
+  let named = false
+  for (const p of parts) {
+    if (profileFirstWord(c, p) !== entry.id) {
+      continue
+    }
+    if (profileStartsWith(c, p, PROFILE_CASES)) {
+      if (named) {
+        profileRefuse(c, p, `${entry.id} has a Cases: paragraph already`)
+      } else {
+        name = profileReadCases(c, p, entry)
+      }
+      named = true
+    } else if (profileStartsWith(c, p, PROFILE_LIMIT)) {
+      profileReadLimit(c, p, entry)
+    } else {
+      profileReadFilter(c, p, profileStartsWith(c, p, PROFILE_TAKE), entry)
+    }
+  }
+  if (!named) {
+    profileRefuse(
+      c,
+      tr,
+      `${entry.id} reads ${anchor}, but no paragraph after the table names its file; write ${PROFILE_CASES_FORM}`,
+    )
+  }
+  if (c.refusals.length > before || fn === null) {
+    return
+  }
+  const text = c.rfcs.files.get(name)
+  if (text === undefined) {
+    if (!vocabHas(c.rfcs.missingFiles, name)) {
+      c.rfcs.missingFiles.push(name)
+    }
+    return
+  }
+  if (!profileFileSource(c, sourceCell, entry.source, name, text)) {
+    return
+  }
+  const read = vectorFileExpand(text, name, entry, fn)
+  if (read.isErr()) {
+    profileRefuse(c, tr, read.error)
+    return
+  }
+  const got = read.value
+  entry.total = got.total
+  entry.taken = toI64(got.clauses.length)
+  entry.over = got.over
+  for (let i = 0; i < entry.filters.length && i < got.left.length; i++) {
+    entry.filters[i].count = got.left[i]
+  }
+  const loc = profileLocOf(tr)
+  c.vectorFiles.push(entry)
+  c.vectorFileLocs.push(loc)
+  for (const k of got.clauses) {
+    profileCheckId(c, k.id, loc)
+    c.vectors.push(k)
+    c.vectorLocs.push(loc)
+  }
+}
+
 const profileReadTable = (c: ProfileContext, t: ProfileTable): void => {
   const table = t.node
   const section = t.section
@@ -2046,6 +2409,9 @@ const profileReadTable = (c: ProfileContext, t: ProfileTable): void => {
     for (const p of t.tails) {
       profileRefuse(c, p, PROFILE_STRAY_TAIL)
     }
+    for (const p of t.files) {
+      profileRefuse(c, p, PROFILE_STRAY_FILE)
+    }
     return
   }
   if (header.join("|") !== want.join("|")) {
@@ -2065,17 +2431,47 @@ const profileReadTable = (c: ProfileContext, t: ProfileTable): void => {
   // refused again.
   const rowIds = new Set<string>()
   const read = new Map<string, Clause>()
+  const fileIds = new Set<string>()
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i]
     const cells = profileCellsOf(row)
     if (cells.length > 0) {
       rowIds.add(profileCellText(cells[0]))
     }
+    const anchor = profileFileAnchor(c, cells)
+    if (anchor !== null && cells.length > 0) {
+      const id = profileCellText(cells[0])
+      if (!fileIds.has(id)) {
+        fileIds.add(id)
+        profileReadFileRow(c, cells, row, anchor, t.files)
+      } else {
+        profileRefuse(c, row, `${id} is the id of another row of the table`)
+      }
+      continue
+    }
     const v = profileReadRow(c, cells, section, row)
     if (v !== null) {
       c.vectors.push(v)
       c.vectorLocs.push(profileLocOf(row))
       read.set(v.id, v)
+    }
+  }
+  for (const p of t.files) {
+    const id = profileFirstWord(c, p)
+    // A refused row's paragraphs go with it, unjudged.
+    if (!fileIds.has(id)) {
+      const other = rowIds.has(id) ? "whose Source cell is no reference to a file" : "which is no row of the table"
+      profileRefuse(c, p, `this paragraph names ${id.length > 0 ? id : "nothing"}, ${other}`)
+    }
+  }
+  // What a row's paragraph changes about its one call has no meaning for a
+  // file's cases, and must not be passed over.
+  for (const list of [t.tolerances, t.iterates, t.truncates, t.formats, t.tails]) {
+    for (const p of list) {
+      const id = profileFirstWord(c, p)
+      if (fileIds.has(id)) {
+        profileRefuse(c, p, `${id} reads a file of test vectors; only Cases:, Skip:, Take: and Limit: apply to it`)
+      }
     }
   }
   for (const p of t.tolerances) {
@@ -3380,6 +3776,19 @@ const profileDeclaresOwn = (c: ProfileContext): boolean => {
   return false
 }
 
+/** A vector file's source id is its reference's anchor, which must not be the spec's own id or an RFC's. */
+const profileCheckFileIds = (c: ProfileContext, name: string): void => {
+  for (const d of c.fileSources) {
+    if (d.id === name || (d.id.startsWith("rfc") && profileAllDigits(d.id.substring(3, d.id.length)))) {
+      profileRefuse(
+        c,
+        c.doc.root,
+        `the reference to ${d.path ?? ""} gives the source id "${d.id}", which names another source; give it another anchor`,
+      )
+    }
+  }
+}
+
 /** A spec declared as a source must not take the id `rfc<N>` of an RFC it cites. */
 const profileCheckOwnId = (c: ProfileContext, name: string): void => {
   if (!profileDeclaresOwn(c)) {
@@ -3434,7 +3843,13 @@ const profileBuild = (c: ProfileContext, name: string): Contract => {
     d.rfc = n
     sources.push(d)
   }
+  for (const d of c.fileSources) {
+    sources.push(d)
+  }
   out.sources = sources
+  if (c.vectorFiles.length > 0) {
+    out.vectorFiles = c.vectorFiles
+  }
   const target = new Target()
   target.module = c.module
   out.target = target
@@ -3502,6 +3917,7 @@ const profileShapeRefusals = (c: ProfileContext, out: Contract, clauseLocs: Prof
     const k = profileIssueIndex(issue, "clauses")
     const f = profileIssueIndex(issue, "functions")
     const o = profileIssueIndex(issue, "outOfScope")
+    const v = profileIssueIndex(issue, "vectorFiles")
     if (r >= 0 && r < reqLocs.length) {
       loc = reqLocs[r]
     } else if (e >= 0 && e < exLocs.length) {
@@ -3533,6 +3949,8 @@ const profileShapeRefusals = (c: ProfileContext, out: Contract, clauseLocs: Prof
       loc = c.fnLocs[f]
     } else if (o >= 0 && o < c.outOfScopeLocs.length) {
       loc = c.outOfScopeLocs[o]
+    } else if (v >= 0 && v < c.vectorFileLocs.length) {
+      loc = c.vectorFileLocs[v]
     }
     shape.push(profileRefusalAt(profileWhereOf(c, loc), 0, `the contract read here is not valid: ${issue}`))
   }
@@ -3668,6 +4086,7 @@ export const profileRead = (
     return profileSorted(c)
   }
   profileCheckOwnId(c, name)
+  profileCheckFileIds(c, name)
   if (c.refusals.length > 0) {
     return profileSorted(c)
   }
@@ -3705,6 +4124,7 @@ export const profileRead = (
     new ProfilePairs("format parts", c.formatIds.length, c.formatLocs.length),
     new ProfilePairs("format paths", c.formatPaths.length, c.formatLocs.length),
     new ProfilePairs("tails", c.tailIds.length, c.tailLocs.length),
+    new ProfilePairs("vector files", c.vectorFiles.length, c.vectorFileLocs.length),
     new ProfilePairs("functions", c.functions.length, c.fnLocs.length),
     new ProfilePairs("out-of-scope exports", c.outOfScope.length, c.outOfScopeLocs.length),
   ]
@@ -3737,6 +4157,9 @@ export const profileRead = (
   }
   for (let i = 0; i < c.tailIds.length && i < c.tailLocs.length; i++) {
     profilePut(c, l, `${c.tailIds[i]}.tail`, c.tailLocs[i])
+  }
+  for (let i = 0; i < c.vectorFiles.length && i < c.vectorFileLocs.length; i++) {
+    profilePut(c, l, c.vectorFiles[i].id, c.vectorFileLocs[i])
   }
   for (let i = 0; i < c.functions.length && i < c.fnLocs.length; i++) {
     profilePut(c, l, c.functions[i].name, c.fnLocs[i])

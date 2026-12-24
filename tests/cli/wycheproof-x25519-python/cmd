@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/wycheproof/contracts/x25519.json --lang python --package dh=tests/fixtures/wycheproof/good/python/dh

@@ -310,7 +310,7 @@ its sections
 
 #### LoadedSource.doc
 
-The source's sections, as its reader gave them.
+The source's sections, as its reader gave them; none when it is a file of test vectors.
 
 ```ts
 doc: RfcDocument
@@ -338,6 +338,14 @@ How its `file` records it (sourceLabel); the resolved file when none can.
 
 ```ts
 label: string
+```
+
+#### LoadedSource.vectors
+
+The text of a file of test vectors (vectorFileIsSource); "" for every other source.
+
+```ts
+vectors: string
 ```
 
 ### SourceSet
@@ -512,7 +520,8 @@ if it is spec text (sourceReadConfined); it must be the file its `file`
 records and match the SHA-256 it pins (the main source may pin it on
 `source.sha256` instead), hide nothing from the gates, be read by the reader
 its extension selects, and, when the declaration gives an RFC number, be
-that RFC.
+that RFC. A file of test vectors (vectorFileIsSource) has no reader: its
+text is kept whole, for the gate that reads its cases.
 
 ```ts
 function sourceLoadWith(

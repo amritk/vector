@@ -1,0 +1,33 @@
+## ✅ x25519: CONTRACT_VALID
+
+x25519 (X25519, Tested Against Wycheproof) · target `dh/x25519`
+
+### Requirements
+
+#### R-SHARED · §3 MUST · ⭕ checked, not run
+
+> x25519 MUST return the shared secret of RFC 7748, for a point on the twist or of low order too.
+
+| Clause | Title | Outcome | Evidence | Detail |
+| --- | --- | --- | --- | --- |
+| `WX-TC1` | Wycheproof X25519: tcId 1, "normal case" \[Normal] | ⭕ not run | vector, tcId 1 by WX |   |
+| `WX-TC2` | Wycheproof X25519: tcId 2, "public key on twist" \[Twist] | ⭕ not run | vector, tcId 2 by WX |   |
+| `WX-TC3` | Wycheproof X25519: tcId 3, "public key on twist" \[Twist] | ⭕ not run | vector, tcId 3 by WX |   |
+| `WX-TC32` | Wycheproof X25519: tcId 32, "public key = 0" \[SmallPublicKey, LowOrderPublic, SpecialPublicKey, ZeroSharedSecret] | ⭕ not run | vector, tcId 32 by WX |   |
+| `WX-TC34` | Wycheproof X25519: tcId 34, "edge case public key" \[SpecialPublicKey] | ⭕ not run | vector, tcId 34 by WX |   |
+| `WX-TC63` | Wycheproof X25519: tcId 63, "public key with low order" \[LowOrderPublic, SpecialPublicKey, ZeroSharedSecret] | ⭕ not run | vector, tcId 63 by WX |   |
+| `WX-TC100` | Wycheproof X25519: tcId 100, "RFC 7748" \[Ktv] | ⭕ not run | vector, tcId 100 by WX |   |
+| `WX-TC101` | Wycheproof X25519: tcId 101, "RFC 7748" \[Ktv, Twist] | ⭕ not run | vector, tcId 101 by WX |   |
+| `WX-TC104` | Wycheproof X25519: tcId 104, "edge case for shared secret" \[EdgeCaseShared] | ⭕ not run | vector, tcId 104 by WX |   |
+| `WX-TC120` | Wycheproof X25519: tcId 120, "special case public key" \[EdgeCaseMultiplication] | ⭕ not run | vector, tcId 120 by WX |   |
+| `WX-TC511` | Wycheproof X25519: tcId 511, "private key == -1 (mod order)" \[EdgeCasePrivateKey] | ⭕ not run | vector, tcId 511 by WX |   |
+
+### Vector files
+
+- WX: 11 of 12 cases of wycheproof
+  - left out 1 by Skip flag NonCanonicalPublic: this module leaves non-canonical points to its caller
+
+### Warnings
+
+- clauses: no property clauses: the contract checks only its vectors
+- signatures: no module source: signatures were not checked (pass --module or --nish-root)

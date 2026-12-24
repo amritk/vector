@@ -6,6 +6,7 @@
  */
 
 import { CheckContext, CheckReport } from "../check"
+import { vectorFileCounts } from "../source/vectorfile"
 import {
   reportByteParts,
   reportCite,
@@ -20,6 +21,7 @@ import {
   reportSourceTitle,
   reportStat,
   reportStatus,
+  reportVectorFiles,
   reportWarnings,
 } from "./common"
 
@@ -103,6 +105,16 @@ export const reportText = (ctx: CheckContext, report: CheckReport): string => {
       for (const r of runs) {
         const detail = r.detail === "" ? "" : ` — ${reportSafe(r.detail, REPORT_CAP)}`
         out.push(`  ${reportMark(r.outcome)} ${r.clause}: $ ${reportSafe(r.command, REPORT_CAP)}${detail}`)
+      }
+    }
+    const files = reportVectorFiles(c)
+    if (files.length > 0) {
+      reportTextAdd(out, ["", " Vector files"])
+      for (const f of files) {
+        const lines = vectorFileCounts(f)
+        for (let i = 0; i < lines.length; i++) {
+          out.push(`${i === 0 ? "  " : "      "}${reportSafe(lines[i], REPORT_CAP)}`)
+        }
       }
     }
     const ex = c.exclusions

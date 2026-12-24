@@ -1,0 +1,6 @@
+VIOLATED: x25519 (exit 1)
+  fail  R-SHARED
+FAIL  [WX-TC32] Wycheproof X25519: tcId 32, "public key = 0" [SmallPublicKey, LowOrderPublic, SpecialPublicKey, ZeroSharedSecret] (R-SHARED)
+      expected "0000000000000000000000000000000000000000000000000000000000000000", got "null"
+FAIL  [WX-TC63] Wycheproof X25519: tcId 63, "public key with low order" [LowOrderPublic, SpecialPublicKey, ZeroSharedSecret] (R-SHARED)
+      expected "0000000000000000000000000000000000000000000000000000000000000000", got "null"

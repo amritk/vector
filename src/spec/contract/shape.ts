@@ -40,6 +40,7 @@ import {
   Exclusion,
   Expr,
   ExprKind,
+  FileCase,
   FnSig,
   ForallVar,
   Iterate,
@@ -57,6 +58,8 @@ import {
   typesCallCount,
   typesIsWords,
   typesWordsKey,
+  VectorFile,
+  VectorFilter,
   VectorSourceKind,
 } from "./types"
 import { typeCallsIn, typeOfLiteral } from "./typing"
@@ -957,6 +960,128 @@ const shapeNeedSection = (s: ShapeContext, k: Clause, at: string): void => {
   }
 }
 
+/**
+ * A vector taken from a test-vector file: its entry is declared, and it holds
+ * nothing the file's case does not (its values are checked against the pinned
+ * file, by gateVectorFiles).
+ */
+const shapeFileCase = (s: ShapeContext, k: Clause, of: FileCase | null, at: string): void => {
+  let declared = false
+  const list = s.c.vectorFiles
+  if (list !== null && of !== null) {
+    const files: VectorFile[] = list
+    for (const f of files) {
+      if (f.id === of.set) {
+        declared = true
+      }
+    }
+  }
+  if (!declared) {
+    const set = of === null ? "" : of.set
+    shapeFail(s, `${at}.source.file.set`, `"${set}" is not the id of an entry of contract.vectorFiles`)
+  }
+  if (k.section !== null) {
+    shapeFail(s, `${at}.section`, `a file vector's args are read from its case; drop "section"`)
+  }
+  if (k.tolerance !== null || k.iterate !== null || k.truncate !== null) {
+    shapeFail(
+      s,
+      at,
+      "a file vector is one call and the whole value its case gives: drop the tolerance, iterate or truncate",
+    )
+  }
+}
+
+/** One filter of a `vectorFiles` entry. */
+const shapeVectorFilter = (s: ShapeContext, x: VectorFilter, at: string): void => {
+  const w = `${at}.${x.take ? "take" : "skip"}`
+  if (!vocabHas(["flag", "group", "result", "tcId"], x.on)) {
+    shapeFail(s, `${w}.on`, "one of flag, group, result, tcId")
+  }
+  if ((x.on === "group") !== (x.name !== null)) {
+    shapeFail(s, `${w}.name`, `the group member a "group" filter reads, and only for one`)
+  }
+  shapeText(s, x.value, `${w}.value`)
+  shapeText(s, x.reason, `${at}.reason`)
+}
+
+/** What a result expects: a member's name, or `true`, `false` or `null` (words charsIsIdent may refuse). */
+const shapeFileWord = (s: ShapeContext, v: string, at: string): void => {
+  if (v !== "true" && v !== "false" && v !== "null" && !charsIsIdent(v)) {
+    shapeFail(s, at, "the name of a member of the file's cases, or true, false or null")
+  }
+}
+
+/** The contract's `vectorFiles`: each names a pinned file that is not an RFC, and a function by its arity. */
+const shapeVectorFiles = (s: ShapeContext): void => {
+  const list = s.c.vectorFiles
+  if (list === null) {
+    return
+  }
+  const files: VectorFile[] = list
+  if (files.length === 0) {
+    shapeFail(s, "contract.vectorFiles", "a non-empty array")
+  }
+  const seen: string[] = []
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i]
+    const at = `vectorFiles[${i}]`
+    if (!charsIsId(f.id)) {
+      shapeFail(s, `${at}.id`, "an id")
+    } else if (vocabHas(seen, f.id)) {
+      shapeFail(s, `${at}.id`, `"${f.id}" is declared twice`)
+    }
+    seen.push(f.id)
+    let pinned = false
+    const declared = s.c.sources
+    if (declared !== null) {
+      const sources: SourceDecl[] = declared
+      for (const d of sources) {
+        if (d.id === f.source && d.rfc < 1 && d.path !== null && d.sha256 !== null) {
+          pinned = true
+        }
+      }
+    }
+    if (!pinned) {
+      shapeFail(
+        s,
+        `${at}.source`,
+        `"${f.source}" is not a vector file in contract.sources: one with a path and a sha256, and no rfc`,
+      )
+    }
+    shapeText(s, f.title, `${at}.title`)
+    if (f.covers.length === 0) {
+      shapeFail(s, `${at}.covers`, "a non-empty array of requirement ids")
+    }
+    const fn = shapeFn(s, f.call)
+    if (fn === null) {
+      shapeFail(s, `${at}.call`, `"${f.call}" is not declared in contract.functions`)
+    } else if (fn.params.length !== f.args.length) {
+      shapeFail(s, `${at}.args`, `${fn.params.length} member name(s), one per parameter of ${f.call}`)
+    }
+    for (let j = 0; j < f.args.length; j++) {
+      if (!charsIsIdent(f.args[j])) {
+        shapeFail(s, `${at}.args[${j}]`, "the name of a member of the file's cases or groups")
+      }
+    }
+    shapeFileWord(s, f.expect, `${at}.expect`)
+    const invalid = f.invalid
+    if (invalid !== null) {
+      shapeFileWord(s, invalid, `${at}.invalid`)
+    }
+    const acceptable = f.acceptable
+    if (acceptable !== null) {
+      shapeFileWord(s, acceptable, `${at}.acceptable`)
+    }
+    for (let j = 0; j < f.filters.length; j++) {
+      shapeVectorFilter(s, f.filters[j], `${at}.filters[${j}]`)
+    }
+    if (f.limit >= 0) {
+      shapeText(s, f.limitReason, `${at}.limit.reason`)
+    }
+  }
+}
+
 /** A vector's `source` (where its expected value comes from) and the `section` it may need. */
 const shapeVectorSource = (s: ShapeContext, k: Clause, at: string): void => {
   const src = k.source
@@ -998,6 +1123,8 @@ const shapeVectorSource = (s: ShapeContext, k: Clause, at: string): void => {
     if (own !== null && own === main) {
       shapeFail(s, `${at}.sectionSource`, `"${own}" is the main source; drop "sectionSource"`)
     }
+  } else if (src.kind === VectorSourceKind.File) {
+    shapeFileCase(s, k, src.file, at)
   } else {
     if (!charsIsSection(src.text)) {
       shapeFail(s, `${at}.source.spec`, "a main-source section number")
@@ -1233,6 +1360,7 @@ export const contractShapeErrors = (c: Contract): string[] => {
   shapeFunctions(s)
   shapeOutOfScope(s)
   shapeAllowSurvivors(s)
+  shapeVectorFiles(s)
   shapeClauses(s)
   return s.errors
 }

@@ -1,0 +1,208 @@
+{
+  "algorithm": "XDH",
+  "schema": "xdh_comp_schema_v1.json",
+  "numberOfTests": 12,
+  "header": [
+    "Test vectors of type XdhComp are intended for tests that verify the",
+    "computation of an Xdh key exchange."
+  ],
+  "notes": {
+    "EdgeCaseMultiplication": {
+      "bugType": "CONFIDENTIALITY",
+      "description": "The public key in this test vector has been constructed, so that an edge case during the multiplication with a small k occurs. I.e., these are cases where during the multiplication one of the internal variables has a values such as -1, 0 or 1. This checks for errors in the integer arithmetic.",
+      "effect": "The effect of arithmetic errors in the multiplication is that information about the private key is leaked. In the worst case such an error could be exploited to find the private key."
+    },
+    "EdgeCasePrivateKey": {
+      "bugType": "EDGE_CASE",
+      "description": "The private key in this test vector contains a special case value. The goal of the test vector is to check for edge case behaviour."
+    },
+    "EdgeCaseShared": {
+      "bugType": "EDGE_CASE",
+      "description": "The values in this test case have been constructed such that the shared secret is an edge case. The goal is to detect errors in the integer arithmetic."
+    },
+    "Ktv": {
+      "bugType": "BASIC",
+      "description": "Known test vector from RFC. We assume that these test cases have been checked before. Hence, if such a test vector fails then we may reasonably assume that there is an error in the setup."
+    },
+    "LowOrderPublic": {
+      "bugType": "DEFINED",
+      "description": "The curves and its twists contain some points of low order. This test vector contains a public key with such a point. While many libraries reject such public keys, doing so is not a strict requirement according to RFC 7748."
+    },
+    "NonCanonicalPublic": {
+      "bugType": "DEFINED",
+      "description": "The public key is in non-canonical form. RFC 7748, section 5 defines the value that this public key represents. Section 7 of the same RFC recommends accepting such keys. If a non-canonical key is accepted then it must follow the RFC."
+    },
+    "Normal": {
+      "bugType": "BASIC",
+      "description": "The test vector contains a pseudorandomly generated, valid test case. Implementations are expected to pass this test."
+    },
+    "SmallPublicKey": {
+      "bugType": "DEFINED",
+      "description": "The public key is insecure and does not belong to a valid private key. Some libraries reject such keys."
+    },
+    "SpecialPublicKey": {
+      "bugType": "EDGE_CASE",
+      "description": "The test vector contains a public key that has a special form. The goal of the test vector is to check for errors in the implementation of the integer arithmetic."
+    },
+    "Twist": {
+      "bugType": "DEFINED",
+      "description": "Public keys are either points on a given curve or points on its twist. The functions X25519 and X448 are defined for points on a twist with the goal that the output of computations do not leak private keys. Implementations may accept or reject points on a twist. If a point multiplication is performed then it is important that the result is correct, since otherwise attacks with invalid keys are possible."
+    },
+    "ZeroSharedSecret": {
+      "bugType": "DEFINED",
+      "description": "Some libraries include a check that the shared secret is not all-zero. This check is described in Section 6.1 of RFC 7748."
+    }
+  },
+  "testGroups": [
+    {
+      "type": "XdhComp",
+      "source": {
+        "name": "google-wycheproof",
+        "version": "0.9rc5"
+      },
+      "curve": "curve25519",
+      "tests": [
+        {
+          "tcId": 1,
+          "comment": "normal case",
+          "flags": [
+            "Normal"
+          ],
+          "public": "504a36999f489cd2fdbc08baff3d88fa00569ba986cba22548ffde80f9806829",
+          "private": "c8a9d5a91091ad851c668b0736c1c9a02936c0d3ad62670858088047ba057475",
+          "shared": "436a2c040cf45fea9b29a0cb81b1f41458f863d0d61b453d0a982720d6d61320",
+          "result": "valid"
+        },
+        {
+          "tcId": 2,
+          "comment": "public key on twist",
+          "flags": [
+            "Twist"
+          ],
+          "public": "63aa40c6e38346c5caf23a6df0a5e6c80889a08647e551b3563449befcfc9733",
+          "private": "d85d8c061a50804ac488ad774ac716c3f5ba714b2712e048491379a500211958",
+          "shared": "279df67a7c4611db4708a0e8282b195e5ac0ed6f4b2f292c6fbd0acac30d1332",
+          "result": "acceptable"
+        },
+        {
+          "tcId": 3,
+          "comment": "public key on twist",
+          "flags": [
+            "Twist"
+          ],
+          "public": "0f83c36fded9d32fadf4efa3ae93a90bb5cfa66893bc412c43fa7287dbb99779",
+          "private": "c8b45bfd32e55325d9fd648cb302848039000b390e44d521e58aab3b29a6964b",
+          "shared": "4bc7e01e7d83d6cf67632bf90033487a5fc29eba5328890ea7b1026d23b9a45f",
+          "result": "acceptable"
+        },
+        {
+          "tcId": 32,
+          "comment": "public key = 0",
+          "flags": [
+            "SmallPublicKey",
+            "LowOrderPublic",
+            "SpecialPublicKey",
+            "ZeroSharedSecret"
+          ],
+          "public": "0000000000000000000000000000000000000000000000000000000000000000",
+          "private": "88227494038f2bb811d47805bcdf04a2ac585ada7f2f23389bfd4658f9ddd45e",
+          "shared": "0000000000000000000000000000000000000000000000000000000000000000",
+          "result": "acceptable"
+        },
+        {
+          "tcId": 34,
+          "comment": "edge case public key",
+          "flags": [
+            "SpecialPublicKey"
+          ],
+          "public": "0400000000000000000000000000000000000000000000000000000000000000",
+          "private": "a8386f7f16c50731d64f82e6a170b142a4e34f31fd7768fcb8902925e7d1e25a",
+          "shared": "34b7e4fa53264420d9f943d15513902342b386b172a0b0b7c8b8f2dd3d669f59",
+          "result": "valid"
+        },
+        {
+          "tcId": 63,
+          "comment": "public key with low order",
+          "flags": [
+            "LowOrderPublic",
+            "SpecialPublicKey",
+            "ZeroSharedSecret"
+          ],
+          "public": "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
+          "private": "e0f978dfcd3a8f1a5093418de54136a584c20b7b349afdf6c0520886f95b1272",
+          "shared": "0000000000000000000000000000000000000000000000000000000000000000",
+          "result": "acceptable"
+        },
+        {
+          "tcId": 87,
+          "comment": "non-canonical public key",
+          "flags": [
+            "NonCanonicalPublic",
+            "Twist",
+            "SpecialPublicKey"
+          ],
+          "public": "efffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+          "private": "0016b62af5cabde8c40938ebf2108e05d27fa0533ed85d70015ad4ad39762d54",
+          "shared": "b4d10e832714972f96bd3382e4d082a21a8333a16315b3ffb536061d2482360d",
+          "result": "acceptable"
+        },
+        {
+          "tcId": 100,
+          "comment": "RFC 7748",
+          "flags": [
+            "Ktv"
+          ],
+          "public": "e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c",
+          "private": "a046e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449a44",
+          "shared": "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552",
+          "result": "valid"
+        },
+        {
+          "tcId": 101,
+          "comment": "RFC 7748",
+          "flags": [
+            "Ktv",
+            "Twist"
+          ],
+          "public": "e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a413",
+          "private": "4866e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba4d",
+          "shared": "95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957",
+          "result": "acceptable"
+        },
+        {
+          "tcId": 104,
+          "comment": "edge case for shared secret",
+          "flags": [
+            "EdgeCaseShared"
+          ],
+          "public": "3b18df1e50b899ebd588c3161cbd3bf98ebcc2c1f7df53b811bd0e91b4d5153d",
+          "private": "60a3a4f130b98a5be4b1cedb7cb85584a3520e142d474dc9ccb909a073a9767f",
+          "shared": "0900000000000000000000000000000000000000000000000000000000000000",
+          "result": "valid"
+        },
+        {
+          "tcId": 120,
+          "comment": "special case public key",
+          "flags": [
+            "EdgeCaseMultiplication"
+          ],
+          "public": "1200000000000000000000000000000000000000000000000000000000000000",
+          "private": "0840a8af5bc4c48da8850e973d7e14220f45c192cea4020d377eecd25c7c3643",
+          "shared": "77557137a2a2a651c49627a9b239ac1f2bf78b8a3e72168ccecc10a51fc5ae66",
+          "result": "valid"
+        },
+        {
+          "tcId": 511,
+          "comment": "private key == -1 (mod order)",
+          "flags": [
+            "EdgeCasePrivateKey"
+          ],
+          "public": "6c05871352a451dbe182ed5e6ba554f2034456ffe041a054ff9cc56b8e946376",
+          "private": "a023cdd083ef5bb82f10d62e59e15a6800000000000000000000000000000050",
+          "shared": "6c05871352a451dbe182ed5e6ba554f2034456ffe041a054ff9cc56b8e946376",
+          "result": "valid"
+        }
+      ]
+    }
+  ]
+}

@@ -17,6 +17,7 @@ import { xmlRead } from "../xml/doc"
 import { hiddenDropBreaks, hiddenProblem } from "./hidden"
 import { SourceRead, sourceCandidate, sourceLabel, sourceReadConfined } from "./path"
 import { RfcDocument, rfcRead } from "./rfc"
+import { vectorFileIsSource } from "./vectorfile"
 
 /** The format a source reader reads: which reader sourceReaderRead runs. */
 export enum SourceReaderKind {
@@ -208,8 +209,10 @@ export class LoadedSource {
   file: string
   /** How its `file` records it (sourceLabel); the resolved file when none can. */
   label: string
-  /** The source's sections, as its reader gave them. */
+  /** The source's sections, as its reader gave them; none when it is a file of test vectors. */
   doc: RfcDocument
+  /** The text of a file of test vectors (vectorFileIsSource); "" for every other source. */
+  vectors: string
   /**
    * Makes a loaded source.
    *
@@ -223,6 +226,7 @@ export class LoadedSource {
     this.file = file
     this.label = label
     this.doc = doc
+    this.vectors = ""
   }
 }
 
@@ -332,6 +336,7 @@ const sourceLoadOne = (
   contractPath: string,
   root: string,
   readers: SourceReaders,
+  vectors: boolean,
 ): Result<LoadedSource, string> => {
   const exts = sourceReadersExts(readers)
   const candidate = sourceCandidate(decl, contractPath, root, exts).orReturn()
@@ -342,6 +347,15 @@ const sourceLoadOne = (
     return Err(recorded)
   }
   const shown = label ?? read.real
+  if (vectors) {
+    const covert = hiddenProblem(read.text, shown)
+    if (covert !== null) {
+      return Err(`source ${decl.id}: ${covert}`)
+    }
+    const file = new LoadedSource(decl.id, read.real, shown, new RfcDocument())
+    file.vectors = read.text
+    return Ok(file)
+  }
   const reader = sourceReaderFor(readers, read.real)
   if (reader === null) {
     const ext = sourceExtOf(read.real)
@@ -389,7 +403,8 @@ export const sourceLoad = (contract: Contract, contractPath: string, root: strin
  * records and match the SHA-256 it pins (the main source may pin it on
  * `source.sha256` instead), hide nothing from the gates, be read by the reader
  * its extension selects, and, when the declaration gives an RFC number, be
- * that RFC.
+ * that RFC. A file of test vectors (vectorFileIsSource) has no reader: its
+ * text is kept whole, for the gate that reads its cases.
  *
  * @param contract the contract
  * @param contractPath the contract's own path, which `path` is relative to
@@ -411,7 +426,7 @@ export const sourceLoadWith = (
     if (pin === null && decl.id === set.main) {
       pin = contract.source.sha256
     }
-    const one = sourceLoadOne(decl, pin, contractPath, root, readers)
+    const one = sourceLoadOne(decl, pin, contractPath, root, readers, vectorFileIsSource(contract, decl.id))
     if (one.isErr()) {
       set.problems.push(one.error)
     } else {

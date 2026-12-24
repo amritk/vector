@@ -1,0 +1,9 @@
+VIOLATED: hmac (exit 1)
+  fail  R-TRUE
+  fail  R-FALSE
+FAIL  [WMAC-TC28] Wycheproof HMAC-SHA-256: tcId 28, "Flipped bit 0 in tag" [ModifiedTag] (R-TRUE, R-FALSE)
+      expected false, got true
+FAIL  [WMAC-TC29] Wycheproof HMAC-SHA-256: tcId 29, "Flipped bit 0 in tag" [ModifiedTag] (R-TRUE, R-FALSE)
+      expected false, got true
+FAIL  [WMAC-TC109] Wycheproof HMAC-SHA-256: tcId 109, "Flipped bit 0 in tag" [ModifiedTag] (R-TRUE, R-FALSE)
+      expected false, got true

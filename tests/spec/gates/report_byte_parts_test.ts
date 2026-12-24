@@ -154,7 +154,7 @@ export const main = (): i32 => {
   t.ok(
     "json: each vector's byte parts",
     json.endsWith(
-      ',"byteParts":{"V-FMT":{"formats":[{"at":"args[1].concat[1]","hex":"02","reason":"a length byte"},{"at":"expect.concat[0]","hex":"04","reason":"an uncompressed point\\u001b[2J"}],"tail":null},"V-TAIL":{"formats":[],"tail":{"arg":1,"bytes":1,"reason":"the tag ends the packet"}}}}',
+      ',"byteParts":{"V-FMT":{"formats":[{"at":"args[1].concat[1]","hex":"02","reason":"a length byte"},{"at":"expect.concat[0]","hex":"04","reason":"an uncompressed point\\u001b[2J"}],"tail":null},"V-TAIL":{"formats":[],"tail":{"arg":1,"bytes":1,"reason":"the tag ends the packet"}}},"vectorFiles":{}}',
     ),
   )
   t.ok("json: nothing for V-NONE", json.indexOf('"V-NONE":{"formats"') < 0)

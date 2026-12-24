@@ -617,6 +617,11 @@
                     "title": "spec/gates/typing",
                     "filepath": "docs/reference/modules/spec/gates/typing.md"
                   },
+                  "/spec-gates-vectorfile": {
+                    "type": "page",
+                    "title": "spec/gates/vectorfile",
+                    "filepath": "docs/reference/modules/spec/gates/vectorfile.md"
+                  },
                   "/spec-gates-words": {
                     "type": "page",
                     "title": "spec/gates/words",
@@ -761,6 +766,11 @@
                     "type": "page",
                     "title": "spec/source/rfc",
                     "filepath": "docs/reference/modules/spec/source/rfc.md"
+                  },
+                  "/spec-source-vectorfile": {
+                    "type": "page",
+                    "title": "spec/source/vectorfile",
+                    "filepath": "docs/reference/modules/spec/source/vectorfile.md"
                   },
                   "/spec-xml-doc": {
                     "type": "page",

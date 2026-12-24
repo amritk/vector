@@ -79,6 +79,7 @@ import {
   gateTextLines,
   gateTextStarts,
 } from "./text"
+import { gateVectorFiles } from "./vectorfile"
 import { GateWordBlock, gateWordBlocks } from "./words"
 
 /** Where one literal of a vector was found: under a label, or on lines. */
@@ -3126,9 +3127,12 @@ export const gateFidelity = (ctx: CheckContext): string[] => {
     }
   }
   for (const k of ctx.contract.clauses) {
-    if (k.kind === ClauseKind.Vector) {
+    const src = k.source
+    // A vector file's own cases are recomputed from the file, whole.
+    if (k.kind === ClauseKind.Vector && (src === null || src.kind !== VectorSourceKind.File)) {
       gateFidelityVector(ctx, out, set, k)
     }
   }
+  gateVectorFiles(ctx, out, set)
   return out
 }
