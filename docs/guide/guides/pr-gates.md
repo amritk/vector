@@ -479,8 +479,8 @@ vector: spec mutate: contracts/vector-core-hex.json: target.module vector/core/h
 
 `--lang <id>` mutates a module written in another language, with the test
 `spec emit --lang <id>` writes for it. The languages are `nish` (the default),
-`typescript`, `python` and `go`. The module `<name>/<path>` is the file
-`<dir>/<path>` with the language's extension (`.ts`, `.py` or `.go`), so
+`typescript`, `python`, `go` and `rust`. The module `<name>/<path>` is the file
+`<dir>/<path>` with the language's extension (`.ts`, `.py`, `.go` or `.rs`), so
 `--package` is required, and `--nish-root` and `--nish` are refused: the
 language's [own toolchain](testing.md#other-languages) runs the test.
 
@@ -508,9 +508,11 @@ stillborn when the language itself refuses it:
   cannot compile is stillborn, and so is one that changes only an annotation.
 - `go`: `go build` builds the test with the mutant. A mutant with a type error is
   stillborn, and so is one that leaves a variable or an import unused.
+- `rust`: `rustc` builds the test with the mutant, with overflow checks on. A
+  mutant with a type or a borrow error is stillborn. Unit tests in the module
+  (`#[cfg(test)]`, `#[test]`) are never mutated.
 
-A language vector emits tests for but does not mutate yet, or one it does not
-know, is refused by name (exit 2).
+Any other language is refused by name (exit 2).
 
 ### Flags
 

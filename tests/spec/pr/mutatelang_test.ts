@@ -202,6 +202,46 @@ const MUTATELANG_TEST_GO_REPORT: string = `  killed src/deep/m.go:11:23 arithmet
   stillborn src/deep/m.go:20:2 return-default: return 0
 `
 
+const MUTATELANG_TEST_RUST: string = `//! Not code: 1 + 2 < 3.
+/* Nor /* nested */
+return 4 + 5 */
+
+/// Not reached.
+pub fn spare(x: i32) -> i32 { x + 7 }
+
+fn splits<'a>(s: &'a str, sep: char) -> i32 {
+    s.split(sep).count() as i32
+}
+
+pub fn twice_up(x: i32) -> i32 {
+    let one = splits(r#"4 < "5" + 5"#, '\\''); // 5 + 5
+    if x > 5 {
+        return x;
+    }
+    x * 2 + one
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn it() { assert!(super::twice_up(1 + 1) < 6); }
+}
+`
+
+/** Its mutants: the raw string, the lifetime, the character, the nested comment and the unit tests have none. */
+const MUTATELANG_TEST_RUST_REPORT: string = `  killed src/deep/m.rs:9:5 return-default: Default::default()
+  killed src/deep/m.rs:14:5 if-false: if false {
+  killed src/deep/m.rs:14:10 relational: if x >= 5 {
+  killed src/deep/m.rs:14:12 int: if x > 6 {
+  killed src/deep/m.rs:14:12 int: if x > 4 {
+  killed src/deep/m.rs:15:9 return-default: return Default::default();
+  killed src/deep/m.rs:17:7 arithmetic: x / 2 + one
+  killed src/deep/m.rs:17:9 int: x * 3 + one
+  killed src/deep/m.rs:17:9 int: x * 1 + one
+  killed src/deep/m.rs:17:11 arithmetic: x * 2 - one
+  killed src/deep/m.rs:17:5 return-default: Default::default()
+`
+
 /** Every language's case. */
 const mutatelangTestCases = (): MutatelangTestCase[] => [
   new MutatelangTestCase(
@@ -248,6 +288,21 @@ const mutatelangTestCases = (): MutatelangTestCase[] => [
     ],
     17,
     "package main\n\nfunc main() {}\n",
+  ),
+  new MutatelangTestCase(
+    "rust",
+    ".rs",
+    MUTATELANG_TEST_RUST,
+    "* 2",
+    "* 3",
+    MUTATELANG_TEST_RUST_REPORT,
+    "2 changed lines outside the tested functions were not mutated: spare, tests, it",
+    [
+      new MutatelangTestSurvivor("14:10", "relational", "", "if x >= 5 {"),
+      new MutatelangTestSurvivor("14:12", "int", ":-1", "if x > 4 {"),
+    ],
+    14,
+    "fn main() {}\n",
   ),
 ]
 
