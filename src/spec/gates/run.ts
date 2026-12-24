@@ -16,7 +16,7 @@ import { toHex } from "../../core/hex"
 import { runProcess } from "../../core/process"
 import { textAsciiLower } from "../../core/text"
 import { CheckContext, CheckSourceRun } from "../check"
-import { Clause, ClauseKind, Contract, Literal, typesCalls, VectorSourceKind } from "../contract/types"
+import { Clause, Contract, Literal, typesCalls, VectorSourceKind } from "../contract/types"
 import { SampleKind, SampleValue, sampleLiteral } from "../sample/eval"
 import { sampleIntText } from "../sample/ints"
 

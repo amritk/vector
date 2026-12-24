@@ -2,7 +2,7 @@ import { Suite } from "nish/testing"
 import { replaceAll, split } from "nish/text"
 import { readTextOrNull } from "../../../src/core/fs"
 import { Citation, Clause, ClauseKind, Contract } from "../../../src/spec/contract/types"
-import { ProfileRefusal, ProfileRfcs, profileRead } from "../../../src/spec/profile/profile"
+import { ProfileRfcs, profileRead } from "../../../src/spec/profile/profile"
 import { xmlDocParse } from "../../../src/spec/xml/doc"
 
 // Sequences in the vector table: a `new C(…)` row and a row per method called

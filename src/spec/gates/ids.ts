@@ -4,7 +4,7 @@
  */
 
 import { CheckContext } from "../check"
-import { ClassSig, Clause, FnSig, Requirement } from "../contract/types"
+import { ClassSig, FnSig, Requirement } from "../contract/types"
 import { gateIssue } from "./note"
 
 /** Records each id of `ids` already seen, as a finding of `what`. */
