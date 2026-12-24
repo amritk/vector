@@ -52,6 +52,16 @@ import {
   vocabWriteOps,
 } from "../contract/vocab"
 import {
+  classesCallArgs,
+  classesFnName,
+  classesImport,
+  classesIn,
+  classesMakeArgs,
+  classesNull,
+  classesProjectArgs,
+  classesRefusals,
+} from "./classes"
+import {
   EmitOptions,
   emitClauseFn,
   emitClauseLines,
@@ -64,7 +74,6 @@ import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexPieces, emitHexText, emitWordsL
 import {
   emitTargetCalled,
   emitTargetCapacity,
-  emitTargetClassRefusal,
   emitTargetFirst,
   emitTargetOutArgs,
   emitTargetOutFns,
@@ -149,6 +158,7 @@ const emitRsTaken = (): string[] => [
   "None",
   "Ok",
   "Option",
+  "OutFault",
   "Some",
   "String",
   "Suite",
@@ -189,10 +199,9 @@ const emitRsFn = (ctx: EmitRsContext, name: string): FnSig | null => {
 }
 
 /** Why a function under test cannot keep its Rust name in the test, or null. */
-const emitRsNameRefusal = (f: FnSig): string | null => {
-  const n = emitRsName(f)
+const emitRsNameUse = (n: string, method: boolean): string | null => {
   if (emitRsKeywords().indexOf(n) >= 0) {
-    return `${f.name}: its Rust name ${n} is a keyword: give it a rust name in the contract`
+    return "is a keyword"
   }
   const reserved =
     emitRsTaken().indexOf(n) >= 0 ||
@@ -201,10 +210,7 @@ const emitRsNameRefusal = (f: FnSig): string | null => {
     n.startsWith("test_") ||
     n.startsWith("v_") ||
     n.startsWith("table_")
-  if (reserved) {
-    return `${f.name}: its Rust name ${n} is one the test uses for its own: give it a rust name in the contract`
-  }
-  return null
+  return reserved && !method ? "is one the test uses for its own" : null
 }
 
 /**
@@ -221,19 +227,18 @@ export const emitRsRefusals = (c: Contract): string[] => {
   const out: string[] = []
   const names: string[] = []
   for (const f of c.functions) {
-    const made = emitTargetClassRefusal(f, "Rust")
-    if (made !== null) {
-      out.push(made)
-    }
-    const why = emitRsNameRefusal(f)
-    if (why !== null) {
-      out.push(why)
-    }
     const n = emitRsName(f)
+    const why = emitRsNameUse(n, false)
+    if (why !== null) {
+      out.push(`${f.name}: its Rust name ${n} ${why}: give it a rust name in the contract`)
+    }
     if (names.indexOf(n) >= 0) {
       out.push(`${f.name}: its Rust name ${n} is another function's too`)
     }
     names.push(n)
+  }
+  for (const why of classesRefusals(c, "rust", "Rust", false, emitRsNameUse)) {
+    out.push(why)
   }
   const fns: string[] = []
   for (const k of c.clauses) {
@@ -563,7 +568,11 @@ const emitRsCall = (sig: FnSig, args: string[]): string => {
   if (sig.out !== null) {
     return `${emitRsOutName(sig)}(${emitTargetFirst("&of", args)})`
   }
-  const call = `${emitRsName(sig)}(${emitTargetWindowArgs(sig, args, "&_window(", ")[..]").join(", ")})`
+  return emitRsNorm(sig, `${emitRsName(sig)}(${emitTargetWindowArgs(sig, args, "&_window(", ")[..]").join(", ")})`)
+}
+
+/** A call's result as the test compares it: the owned form of whatever the function answers. */
+const emitRsNorm = (sig: FnSig, call: string): string => {
   const ret = emitRsVt(sig.returns)
   if (ret === "bytes") {
     return `_b(${call})`
@@ -767,6 +776,42 @@ const emitRsComment = (c: Contract, k: Clause): string => {
   return lines.join("\n")
 }
 
+/**
+ * A class vector's call: `steps` builds each object, and the result a
+ * projection reads back, each failing the clause by name when it is null.
+ * `Option::from` takes a make that answers `C` or `Option<C>` alike.
+ *
+ * @returns the text of the checked value
+ */
+const emitRsClassCall = (ctx: EmitRsContext, sig: FnSig, given: string[], name: string, steps: string[]): string => {
+  const args = emitTargetWindowArgs(sig, given, "&_window(", ")[..]")
+  for (const o of sig.objects ?? []) {
+    const make = o.make === "new" ? `${o.className}::new` : classesFnName(ctx.c, sig, "rust", o.make)
+    const made = `${make}(${classesMakeArgs(o, args).join(", ")})`
+    emitRsClassLet(steps, `_obj_${o.name}`, o.className, made, `${name}, ${emitRsQuote(classesNull(o))}`)
+  }
+  const call = `${emitRsName(sig)}(${classesCallArgs(sig, args, "&mut _obj_").join(", ")})`
+  const p = sig.project
+  if (p === null) {
+    return emitRsNorm(sig, call)
+  }
+  emitRsClassLet(steps, "_proj", p.className, call, `${name}, ${emitRsQuote(`${sig.name} returned null`)}`)
+  const own = classesProjectArgs(sig, args)
+  const fn = classesFnName(ctx.c, sig, "rust", p.call)
+  return emitRsNorm(
+    sig,
+    p.call.startsWith(".") ? `_proj.${fn}(${own.join(", ")})` : `${fn}(${emitTargetFirst("&mut _proj", own)})`,
+  )
+}
+
+/** Binds `v` to the object `made` answers, or fails the check with `fail`'s arguments. */
+const emitRsClassLet = (steps: string[], v: string, className: string, made: string, fail: string): void => {
+  steps.push(`    let mut ${v} = match Option::<${className}>::from(${made}) {`)
+  steps.push("        Some(o) => o,")
+  steps.push(`        None => return t.fail(${fail}),`)
+  steps.push("    };")
+}
+
 /** A vector clause's check. */
 const emitRsVector = (ctx: EmitRsContext, k: Clause): string => {
   const sig = emitRsFn(ctx, k.call)
@@ -799,7 +844,10 @@ const emitRsVector = (ctx: EmitRsContext, k: Clause): string => {
       steps.push(s)
     }
   }
-  let call = it === null ? emitRsCall(sig, args) : "it_r"
+  let call = "it_r"
+  if (it === null) {
+    call = classesIn(sig) ? emitRsClassCall(ctx, sig, args, name, steps) : emitRsCall(sig, args)
+  }
   if (sig.out !== null) {
     if (it === null) {
       steps.push(`    let o_r = ${call};`)
@@ -1100,6 +1148,11 @@ const emitRsImports = (ctx: EmitRsContext, called: string[]): string => {
     for (const f of fns) {
       if ((f.module ?? ctx.c.target.module) === mod) {
         names.push(emitRsName(f))
+      }
+    }
+    for (const f of fns) {
+      if ((f.module ?? ctx.c.target.module) === mod) {
+        classesImport(ctx.c, f, "rust", names)
       }
     }
     const local = emitRsLocalImport(ctx.opts, mod)

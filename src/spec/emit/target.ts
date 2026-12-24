@@ -133,28 +133,6 @@ export const emitTargetExt = (lang: string): string => {
 }
 
 /**
- * Why a function cannot be tested in a language whose emitter has no classes
- * yet: it takes one built from plain values, or returns one read back through
- * a projection. Only the Nish emitter expands either.
- *
- * @param f the function
- * @param language the language's name, as a message spells it (`Rust`)
- * @returns the refusal, naming the first class argument or else the result,
- *   or null when there is neither
- */
-export const emitTargetClassRefusal = (f: FnSig, language: string): string | null => {
-  const tail = `which is not emitted for ${language} yet; emit the Nish test`
-  for (const o of f.objects ?? []) {
-    const by = o.make === "new" ? `new ${o.className}` : o.make
-    return `${f.name}: ${o.name} is a ${o.className} built by ${by}, ${tail}`
-  }
-  const p = f.project
-  if (p !== null) {
-    return `${f.name}: its result is a ${p.className} read back by ${p.call}, ${tail}`
-  }
-  return null
-}
-
 /**
  * A call's arguments, each window's wrapped: it goes through the test's
  * `_window`, which copies it between guard bytes. Most languages take a view of

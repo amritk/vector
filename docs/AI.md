@@ -100,4 +100,4 @@ vector does three things, none with a model:
   verify the numeric core alone.
 - `u8[] /* window */` is `(buf, off, len)`; a view but in Nish, Java.
   `u8[] /* out CAP */` is `(out, at) -> end`.
-  Nish-only, vectors only: class `C /* make f(a: T) */` in, `/* project .m(): R */` out.
+  Vectors only: class `C /* make f(a: T) */` in, `/* project .m(): R */` out.

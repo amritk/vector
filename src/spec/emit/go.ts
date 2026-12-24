@@ -50,6 +50,17 @@ import {
   vocabWriteOps,
 } from "../contract/vocab"
 import {
+  classesCallArgs,
+  classesFnName,
+  classesGoNew,
+  classesIn,
+  classesMakeArgs,
+  classesNull,
+  classesProjectArgs,
+  classesRefusals,
+  classesUsed,
+} from "./classes"
+import {
   EmitOptions,
   emitClauseFn,
   emitClauseLines,
@@ -62,7 +73,6 @@ import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitWordsList, emitWordsW
 import {
   emitTargetCalled,
   emitTargetCapacity,
-  emitTargetClassRefusal,
   emitTargetFirst,
   emitTargetOutArgs,
   emitTargetOutFns,
@@ -127,6 +137,10 @@ const emitGoIsExported = (n: string): boolean => {
   return true
 }
 
+/** Why a name cannot be called from the test, a function's or a method's, or null. */
+const emitGoNameUse = (n: string, _method: boolean): string | null =>
+  emitGoIsExported(n) ? null : "is not exported (it must start with a capital)"
+
 /**
  * What in a contract the Go test cannot express, found before any output:
  * a function whose Go name is not an exported identifier (a package's
@@ -143,21 +157,19 @@ export const emitGoRefusals = (c: Contract): string[] => {
   const out: string[] = []
   const names: string[] = []
   for (const f of c.functions) {
-    const made = emitTargetClassRefusal(f, "Go")
-    if (made !== null) {
-      out.push(made)
-    }
     const n = emitGoName(f)
-    if (!emitGoIsExported(n)) {
-      out.push(
-        `${f.name}: its Go name ${n} is not exported (it must start with a capital): give it a go name in the contract`,
-      )
+    const why = emitGoNameUse(n, false)
+    if (why !== null) {
+      out.push(`${f.name}: its Go name ${n} ${why}: give it a go name in the contract`)
     }
     const key = `${f.module ?? c.target.module} ${n}`
     if (names.indexOf(key) >= 0) {
       out.push(`${f.name}: its Go name ${n} is another function's too`)
     }
     names.push(key)
+  }
+  for (const why of classesRefusals(c, "go", "Go", true, emitGoNameUse)) {
+    out.push(why)
   }
   const fns: string[] = []
   for (const k of c.clauses) {
@@ -434,7 +446,11 @@ const emitGoCall = (ctx: EmitGoContext, sig: FnSig, args: string[]): string => {
   if (sig.out !== null) {
     return `_out_${sig.name}(${emitTargetFirst("of", args)})`
   }
-  const call = `${emitGoQualified(ctx, sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`
+  return emitGoNorm(sig, `${emitGoQualified(ctx, sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`)
+}
+
+/** A call's result as the test compares it: a refusing one becomes a pointer, nil for the refusal. */
+const emitGoNorm = (sig: FnSig, call: string): string => {
   const ret = emitGoVt(sig.returns)
   if (ret === "bytes?") {
     return `_ob(${call})`
@@ -675,6 +691,43 @@ const emitGoComment = (c: Contract, k: Clause): string => {
   return lines.join("\n")
 }
 
+/**
+ * A class vector's call: `steps` builds each object, and the result a
+ * projection reads back, each failing the clause by name when it is null.
+ * `_made` takes a make that answers a value, a pointer or either with an error.
+ *
+ * @returns the text of the checked value
+ */
+const emitGoClassCall = (ctx: EmitGoContext, sig: FnSig, given: string[], name: string, steps: string[]): string => {
+  const args = emitTargetWindowArgs(sig, given, "_window(", ")")
+  const pkg = `_m${toI32(ctx.modules.indexOf(sig.module ?? ctx.c.target.module))}`
+  for (const o of sig.objects ?? []) {
+    const make = o.make === "new" ? classesGoNew(o.className) : classesFnName(ctx.c, sig, "go", o.make)
+    const made = `${pkg}.${make}(${classesMakeArgs(o, args).join(", ")})`
+    emitGoClassLet(steps, `_obj_${o.name}`, made, `${name}, ${emitGoQuote(classesNull(o))}`)
+  }
+  const call = `${emitGoQualified(ctx, sig)}(${classesCallArgs(sig, args, "_obj_").join(", ")})`
+  const p = sig.project
+  if (p === null) {
+    return emitGoNorm(sig, call)
+  }
+  emitGoClassLet(steps, "_proj", call, `${name}, ${emitGoQuote(`${sig.name} returned null`)}`)
+  const own = classesProjectArgs(sig, args)
+  const fn = classesFnName(ctx.c, sig, "go", p.call)
+  return emitGoNorm(
+    sig,
+    p.call.startsWith(".") ? `_proj.${fn}(${own.join(", ")})` : `${pkg}.${fn}(${emitTargetFirst("_proj", own)})`,
+  )
+}
+
+/** Binds `v` to the object `made` answers, or fails the check with `fail`'s arguments. */
+const emitGoClassLet = (steps: string[], v: string, made: string, fail: string): void => {
+  steps.push(`\t${v}, ok := _made(${made})`)
+  steps.push("\tif !ok {")
+  steps.push(`\t\treturn t.fail(${fail})`)
+  steps.push("\t}")
+}
+
 /** A vector clause's check. */
 const emitGoVector = (ctx: EmitGoContext, k: Clause): string => {
   const sig = emitGoFn(ctx, k.call)
@@ -707,7 +760,10 @@ const emitGoVector = (ctx: EmitGoContext, k: Clause): string => {
       steps.push(s)
     }
   }
-  let call = it === null ? emitGoCall(ctx, sig, args) : "it_r"
+  let call = "it_r"
+  if (it === null) {
+    call = classesIn(sig) ? emitGoClassCall(ctx, sig, args, name, steps) : emitGoCall(ctx, sig, args)
+  }
   if (sig.out !== null) {
     if (it === null) {
       steps.push(`\to_r := ${call}`)
@@ -951,7 +1007,12 @@ const emitGoModulesOf = (ctx: EmitGoContext, called: string[]): string[] => {
 /** The import block: the standard library the runtime uses, `testing` for gotest, and each module as `_m<i>`. */
 const emitGoImports = (ctx: EmitGoContext, harness: string): string => {
   const lines: string[] = ["import ("]
-  const std = ["encoding/hex", "fmt", "math", "os", "strconv", "strings"]
+  const std = ["encoding/hex", "fmt", "math", "os"]
+  if (classesUsed(ctx.c)) {
+    std.push("reflect")
+  }
+  std.push("strconv")
+  std.push("strings")
   if (harness === "gotest") {
     std.push("testing")
   }
@@ -969,6 +1030,21 @@ const emitGoImports = (ctx: EmitGoContext, harness: string): string => {
 }
 
 /** The suite and the helpers every test shares. */
+const EMIT_GO_MADE: string = `// _made is the object a constructor answered, and false for a nil or an error.
+func _made[T any](v T, err ...error) (T, bool) {
+	for _, e := range err {
+		if e != nil {
+			return v, false
+		}
+	}
+	r := reflect.ValueOf(&v).Elem()
+	switch r.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+		return v, !r.IsNil()
+	}
+	return v, true
+}`
+
 const EMIT_GO_RUNTIME: string = `// Suite is one PASS, FAIL or SKIP line per check, then a tally: nish/testing's transcript.
 type Suite struct {
 	name     string
@@ -1570,6 +1646,9 @@ export const emitGoProgram = (
     .map((l: string): string => (l === "" ? "//" : `// ${l}`))
     .join("\n")
   const parts: string[] = [`${header}\n\npackage main`, emitGoImports(ctx, harness), EMIT_GO_RUNTIME]
+  if (classesUsed(c)) {
+    parts.push(EMIT_GO_MADE)
+  }
   for (const b of bodies) {
     parts.push(b)
   }

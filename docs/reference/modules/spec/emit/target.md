@@ -21,7 +21,6 @@ Generated from [src/spec/emit/target.ts](https://github.com/amritk/vector/blob/m
 - [`emitTargetParse`](#emittargetparse)
 - [`emitTargetFlags`](#emittargetflags)
 - [`emitTargetExt`](#emittargetext)
-- [`emitTargetClassRefusal`](#emittargetclassrefusal)
 - [`emitTargetWindowArgs`](#emittargetwindowargs)
 - [`emitTargetCalled`](#emittargetcalled)
 - [`emitTargetOutFns`](#emittargetoutfns)
@@ -186,35 +185,6 @@ a language id
 <scalar-field name="returns" type="string">
 
 `.ts` for nish and typescript, `.py` for python, `.rs` for rust, `.go` for go, `.java` for java
-
-</scalar-field>
-
-### emitTargetClassRefusal
-
-Why a function cannot be tested in a language whose emitter has no classes
-yet: it takes one built from plain values, or returns one read back through
-a projection. Only the Nish emitter expands either.
-
-```ts
-function emitTargetClassRefusal(f: FnSig, language: string): string | null
-```
-
-<scalar-field name="f" type="FnSig" required>
-
-the function
-
-</scalar-field>
-
-<scalar-field name="language" type="string" required>
-
-the language's name, as a message spells it (`Rust`)
-
-</scalar-field>
-
-<scalar-field name="returns" type="string | null">
-
-the refusal, naming the first class argument or else the result,
-  or null when there is neither
 
 </scalar-field>
 

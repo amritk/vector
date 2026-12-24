@@ -292,6 +292,42 @@ A port that adds a NUL terminator fails with `base64EncodeInto wrote outside
 too, and in TypeScript `out` starts 8 bytes into its `ArrayBuffer`, so one that
 writes through `out.buffer` and ignores `byteOffset` is caught.
 
+#### Classes in each language
+
+A [class argument](writing-a-spec.md#a-class-argument-or-result) is built by the
+test, from the vector's plain arguments, and passed in its place. A class result
+is read back through the contract's projection:
+
+| Contract | Python | Rust | Go | TypeScript | Java |
+| --- | --- | --- | --- | --- | --- |
+| `make new Key(…)` | `Key(…)` | `Key::new(…)` | `NewKey(…)` | `new Key(…)` | `new Key(…)` |
+| `make keyMake(…)` | `key_make(…)` | `key_make(…)` | `KeyMake(…)` | `keyMake(…)` | `Keys.keyMake(…)` |
+| the object, or a make's `null` | it or `None` | `Key` or `Option<Key>` | `*Key`, `Key`, or either with an `error` | it, `null` or `undefined` | it, `null` or an `Optional` |
+| the object passed | the object | `&Key` or `&mut Key` | what the make returned | the object | the object |
+| `project .offsetAt(…)` | `z.offset_at(…)` | `z.offset_at(…)` | `z.OffsetAt(…)` | `z.offsetAt(…)` | `z.offsetAt(…)` |
+| `project zoneName(…)` | `zone_name(z, …)` | `zone_name(&mut z, …)`, which a `&Zone` parameter also takes | `ZoneName(z, …)` | `zoneName(z, …)` | `Keys.zoneName(z, …)` |
+
+A Rust class owns its data, with no lifetime parameter. In Go a `nil` pointer
+or a non-nil `error` is the contract's `null`. A Java class is a public
+top-level class in the package of the module's class (`Keys` above), which
+holds the exported functions as static methods.
+
+A make or class result that is `null` fails the clause, naming the function
+that answered it (`keyMake returned null for key`):
+
+```sh
+./dist/vector spec run tests/fixtures/class-args/contracts/class-zone.json --lang go --package fix=tests/fixtures/class-args/go/fix
+```
+
+```text
+SATISFIED: class-zone (exit 0)
+  pass  R-OFFSET
+```
+
+`spec emit` refuses a class, make or projection whose name in the language is a
+keyword, a name the test uses itself, or the name of something else the test
+imports.
+
 ### Rust
 
 A Rust test is one file that needs the standard library alone. Each function

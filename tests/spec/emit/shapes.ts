@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "nish:fs"
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "nish:fs"
 import { Suite } from "nish/testing"
 import { replaceAll } from "nish/text"
 import { joinPath, makeTempDir } from "../../../src/core/fs"
@@ -82,6 +82,22 @@ const shapeFile = (lang: string, name: string): string => {
   const first = name.charCodeAt(0)
   const upper = lang === "java" && name.length > 0 && first >= 97 && first <= 122
   return `${upper ? `${String.fromCharCode(first - 32)}${name.substring(1)}` : name}${emitTargetExt(lang)}`
+}
+
+/** Writes the shape's module into `fixture/`, each `from` in it now `to`: one file, or in Java one for each class. */
+const shapeWrite = (lang: string, name: string, dir: string, from: string, to: string): boolean => {
+  const at = `tests/spec/emit/fixtures/${name}`
+  const files = lang === "java" ? readdirSync(at).expect("the module's files") : [shapeFile(lang, name)]
+  let changed = false
+  for (const file of files) {
+    if (file.endsWith(emitTargetExt(lang))) {
+      const right = readFileSync(joinPath(at, file)).expect("the module")
+      const text = from === "" ? right : replaceAll(right, from, to)
+      changed = changed || text !== right
+      writeFileSync(joinPath(dir, `fixture/${file}`), text, 0o600).expect("write")
+    }
+  }
+  return changed
 }
 
 /** The emitted test's text in `lang` over the samples in `table`, written to run from `dir`, where the package `fixture` is. */
@@ -196,11 +212,9 @@ export const shapeLive = (t: Suite, name: string, lang: string, table: SampleTab
   const from = `tests/spec/emit/fixtures/${name}/${name}`
   const c = contractParse(readFileSync(`${from}.json`).expect("the contract"), name).expect("parse")
   const ext = emitTargetExt(lang)
-  const right = readFileSync(`tests/spec/emit/fixtures/${name}/${shapeFile(lang, name)}`).expect("the module")
   const dir = makeTempDir("vector-shape-").expect("temp")
   mkdirSync(joinPath(dir, "fixture")).expect("mkdir")
-  const mod = joinPath(dir, `fixture/${shapeFile(lang, name)}`)
-  writeFileSync(mod, right, 0o600).expect("write")
+  shapeWrite(lang, name, dir, "", "")
   const program = shapeEmit(c, table, lang, "standalone", dir)
   t.eqStr(`${lang}: the test is emitted`, program.isErr() ? program.error : "", "")
   if (program.isErr()) {
@@ -210,12 +224,10 @@ export const shapeLive = (t: Suite, name: string, lang: string, table: SampleTab
   writeFileSync(file, program.value, 0o600).expect("write")
   t.eqStr(`${lang}: the right module`, shapeVerdict(c, lang, dir, file), "SATISFIED")
   for (const b of bugs) {
-    const wrong = replaceAll(right, b.from, b.to)
-    t.ok(`${lang}: ${b.title} is a change`, wrong !== right)
-    writeFileSync(mod, wrong, 0o600).expect("write")
+    t.ok(`${lang}: ${b.title} is a change`, shapeWrite(lang, name, dir, b.from, b.to))
     t.eqStr(`${lang}: ${b.title}`, shapeVerdict(c, lang, dir, file), `VIOLATED\n${b.want}`)
   }
-  writeFileSync(mod, right, 0o600).expect("write")
+  shapeWrite(lang, name, dir, "", "")
   const harnessed = joinPath(dir, `native_test${ext}`)
   writeFileSync(harnessed, shapeEmit(c, table, lang, shapeHarness(lang), dir).expect("emit"), 0o600).expect("write")
   const native = shapeHasNative(lang)
@@ -224,7 +236,7 @@ export const shapeLive = (t: Suite, name: string, lang: string, table: SampleTab
   }
   if (native) {
     t.eqStr(`${lang}: under ${shapeHarness(lang)}`, shapeNative(lang, dir, harnessed), "passes")
-    writeFileSync(mod, replaceAll(right, bugs[0].from, bugs[0].to), 0o600).expect("write")
+    shapeWrite(lang, name, dir, bugs[0].from, bugs[0].to)
     t.ok(
       `${lang}: ${bugs[0].title} under ${shapeHarness(lang)}`,
       shapeNative(lang, dir, harnessed).startsWith("fails\n"),
@@ -250,8 +262,7 @@ export const shapeRight = (
   const ext = emitTargetExt(lang)
   const dir = makeTempDir("vector-shape-").expect("temp")
   mkdirSync(joinPath(dir, "fixture")).expect("mkdir")
-  const right = readFileSync(`tests/spec/emit/fixtures/${name}/${shapeFile(lang, name)}`).expect("the module")
-  writeFileSync(joinPath(dir, `fixture/${shapeFile(lang, name)}`), right, 0o600).expect("write")
+  shapeWrite(lang, name, dir, "", "")
   const program = shapeEmit(c, table, lang, "standalone", dir)
   if (program.isErr()) {
     t.eqStr(`${lang}: the test is emitted`, program.error, "")

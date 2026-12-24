@@ -55,11 +55,20 @@ import {
   vocabValueType,
   vocabWriteOps,
 } from "../contract/vocab"
+import {
+  classesCallArgs,
+  classesFnName,
+  classesIn,
+  classesMakeArgs,
+  classesNull,
+  classesProjectArgs,
+  classesRefusals,
+  classesUsed,
+} from "./classes"
 import { EmitOptions, emitClauseFn, emitClauseLines, emitHeaderLines, emitTestName, emitUndefinedWhy } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexPieces, emitWordDigits, emitWordsWant } from "./lit"
 import {
   emitTargetCapacity,
-  emitTargetClassRefusal,
   emitTargetFirst,
   emitTargetOutArgs,
   emitTargetOutFns,
@@ -219,6 +228,10 @@ const emitJavaModuleRefusal = (module: string, at: string): string | null => {
     : `${module}: its Java class ${at} is in no package: give it a java module in the contract, such as app.${at}`
 }
 
+/** Why a class, make or projection cannot have a Java name, or null when it can. */
+const emitJavaNameUse = (name: string, _method: boolean): string | null =>
+  emitJavaIsIdent(name) ? null : "is a keyword or not a Java identifier"
+
 /**
  * What in a contract the Java test cannot express, found before any output:
  * a function whose Java name is a keyword or not an identifier, a module
@@ -226,6 +239,7 @@ const emitJavaModuleRefusal = (module: string, at: string): string | null => {
  * with one name, two clause ids that make the same check name, and an f64
  * forall variable, which the sampler does not draw yet. Every call is
  * qualified by its package, so no name under test meets one the test defines.
+ * What it refuses of a class is `classesRefusals`'.
  *
  * @param c the contract
  * @returns one message per refusal; empty when Java can express it all
@@ -235,10 +249,6 @@ export const emitJavaRefusals = (c: Contract): string[] => {
   const names: string[] = []
   const modules: string[] = []
   for (const f of c.functions) {
-    const made = emitTargetClassRefusal(f, "Java")
-    if (made !== null) {
-      out.push(made)
-    }
     const module = f.module ?? c.target.module
     const at = emitJavaModule(c, module)
     if (modules.indexOf(module) < 0) {
@@ -259,6 +269,9 @@ export const emitJavaRefusals = (c: Contract): string[] => {
       out.push(`${f.name}: its Java name ${n} is another function's too`)
     }
     names.push(key)
+  }
+  for (const r of classesRefusals(c, "java", "Java", true, emitJavaNameUse)) {
+    out.push(r)
   }
   const fns: string[] = []
   for (const k of c.clauses) {
@@ -606,6 +619,16 @@ const emitJavaPassed = (sig: FnSig, args: string[]): string[] => {
   return emitTargetWindowArgs(sig, passed, "_window(", "), 3, _windowLen")
 }
 
+/** What a class vector binds an object with, in a test that has one. */
+const EMIT_JAVA_MADE: string = `  // _made is an object a make or the function under test answers, null when it refused.
+  static <T> T _made(T x) {
+    return x;
+  }
+
+  static <T> T _made(java.util.Optional<T> x) {
+    return x == null ? null : x.orElse(null);
+  }`
+
 /**
  * The wrapper the test calls an out function through: `_OutFault.write` hands
  * it a buffer between guard bytes and answers the bytes it wrote.
@@ -640,7 +663,11 @@ const emitJavaCall = (ctx: EmitJavaContext, sig: FnSig, args: string[]): string 
   if (sig.out !== null) {
     return `_out_${sig.name}(${emitTargetFirst("_of", args)})`
   }
-  const call = `${emitJavaQualified(ctx, sig)}(${emitJavaPassed(sig, args).join(", ")})`
+  return emitJavaNorm(sig, `${emitJavaQualified(ctx, sig)}(${emitJavaPassed(sig, args).join(", ")})`)
+}
+
+/** A call's text as the value the test holds for `sig`'s result, which `emitJavaCall` describes. */
+const emitJavaNorm = (sig: FnSig, call: string): string => {
   const ret = vocabValueType(sig.returns)
   const base = vocabBaseOf(ret)
   const name = emitJavaQuote(sig.name)
@@ -653,6 +680,52 @@ const emitJavaCall = (ctx: EmitJavaContext, sig: FnSig, args: string[]): string 
   }
   const got = `${vocabIsOptional(ret) ? "_opt" : "_got"}(${name}, ${call})`
   return max === null ? got : `_in(${name}, ${got}, ${max})`
+}
+
+/**
+ * A class vector's call: each object is built first and bound as
+ * `_obj_<name>`, and a result with a projection as `_proj`, failing the check
+ * when either is null. An object's class is a top-level one in the package of
+ * the module's class, whose static methods the makes and projections are.
+ */
+const emitJavaClassCall = (
+  ctx: EmitJavaContext,
+  sig: FnSig,
+  given: string[],
+  name: string,
+  steps: string[],
+): string => {
+  const args = emitJavaPassed(sig, given)
+  const at = emitJavaModule(ctx.c, sig.module ?? ctx.c.target.module)
+  const segments = split(at, ".")
+  // emitJavaModuleRefusal leaves only a class in a package: the prefix is the package and its dot.
+  const own = segments.length > 0 ? segments[segments.length - 1] : ""
+  const pkg = at.substring(0, at.length - own.length)
+  for (const o of sig.objects ?? []) {
+    const make = o.make === "new" ? `new ${pkg}${o.className}` : `${at}.${classesFnName(ctx.c, sig, "java", o.make)}`
+    const made = `${make}(${classesMakeArgs(o, args).join(", ")})`
+    emitJavaClassLet(steps, `_obj_${o.name}`, made, `${name}, ${emitJavaQuote(classesNull(o))}`)
+  }
+  const call = `${emitJavaQualified(ctx, sig)}(${classesCallArgs(sig, args, "_obj_").join(", ")})`
+  const p = sig.project
+  if (p === null) {
+    return emitJavaNorm(sig, call)
+  }
+  emitJavaClassLet(steps, "_proj", call, `${name}, ${emitJavaQuote(`${sig.name} returned null`)}`)
+  const read = classesProjectArgs(sig, args)
+  const fn = classesFnName(ctx.c, sig, "java", p.call)
+  return emitJavaNorm(
+    sig,
+    p.call.startsWith(".") ? `_proj.${fn}(${read.join(", ")})` : `${at}.${fn}(${emitTargetFirst("_proj", read)})`,
+  )
+}
+
+/** Binds `v` to the object `made` answers, or fails the check with `fail`'s arguments. */
+const emitJavaClassLet = (steps: string[], v: string, made: string, fail: string): void => {
+  steps.push(`var ${v} = _made(${made});`)
+  steps.push(`if (${v} == null) {`)
+  steps.push(`  return _t.fail(${fail});`)
+  steps.push("}")
 }
 
 /** An expression as a value where a value of type `want` goes (null: its own type). */
@@ -883,7 +956,10 @@ const emitJavaVector = (ctx: EmitJavaContext, k: Clause): string[] => {
       steps.push(step)
     }
   }
-  let call = it === null ? emitJavaCall(ctx, sig, args) : "it_r"
+  let call = "it_r"
+  if (it === null) {
+    call = classesIn(sig) ? emitJavaClassCall(ctx, sig, args, name, steps) : emitJavaCall(ctx, sig, args)
+  }
   if (writes) {
     if (it === null) {
       steps.push(`${emitJavaHeld(sig.returns) ?? ""} o_r = ${call};`)
@@ -1704,6 +1780,9 @@ export const emitJavaProgram = (
       parts.push(emitJavaJunit(c.clauses[i], i))
     }
     parts.push(EMIT_JAVA_JUNIT)
+  }
+  if (classesUsed(c)) {
+    parts.push(EMIT_JAVA_MADE)
   }
   parts.push(EMIT_JAVA_RUNTIME)
   return Ok(`${parts.join("\n\n")}\n}\n`)
