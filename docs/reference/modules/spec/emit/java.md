@@ -117,6 +117,7 @@ whose class is not a dotted name in a package, two functions of one class
 with one name, two clause ids that make the same check name, and an f64
 forall variable, which the sampler does not draw yet. Every call is
 qualified by its package, so no name under test meets one the test defines.
+What it refuses of a class is `classesRefusals`'.
 
 ```ts
 function emitJavaRefusals(c: Contract): string[]

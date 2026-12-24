@@ -20,7 +20,7 @@ The 3 JSON Schemas in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 129 source files of `src/`, from their doc comments.
+The 130 source files of `src/`, from their doc comments.
 
 </scalar-card>
 

@@ -190,10 +190,13 @@ a language id
 
 ### emitTargetWindowArgs
 
-A call's arguments, each window's wrapped: it goes through the test's
-`_window`, which copies it between guard bytes. Most languages take a view of
-the copy alone; Java takes `(buf, off, len)`, so `close` adds the offset and
-the length there. The Nish emitter wraps the whole function instead.
+/**
+ * A call's arguments, each window's wrapped: it goes through the test's
+ * `_window`, which copies it between guard bytes. Most languages take a view of
+ * the copy alone; Java takes `(buf, off, len)`, so `close` adds the offset and
+ * the length there. The Nish emitter wraps the whole function instead.
+ *
+ *
 
 ```ts
 function emitTargetWindowArgs(
@@ -207,24 +210,28 @@ function emitTargetWindowArgs(
 <scalar-field name="f" type="FnSig" required>
 
 the function called
+ *
 
 </scalar-field>
 
 <scalar-field name="args" type="string[]" required>
 
 its arguments' text, one per parameter
+ *
 
 </scalar-field>
 
 <scalar-field name="open" type="string" required>
 
 what goes before a window's text (`_window(`)
+ *
 
 </scalar-field>
 
 <scalar-field name="close" type="string" required>
 
 what goes after it (`)`)
+ *
 
 </scalar-field>
 
