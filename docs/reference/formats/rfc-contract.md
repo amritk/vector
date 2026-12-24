@@ -14,8 +14,9 @@ What a specification (an RFC, or markdown with numbered headings) requires of a 
 | `sources` | [`sourceDecl`](#def-sourcedecl)[] | no | The documents the contract cites, by id. Citations name one with `source` (default: the main one). at least 1 items. |
 | `target` | [object](#root-target) | yes |  |
 | `requirements` | [`requirement`](#def-requirement)[] | yes | at least 1 items. |
-| `functions` | [`function`](#def-function)[] | yes | at least 1 items. |
-| `clauses` | array of [`vectorClause`](#def-vectorclause) \| [`propertyClause`](#def-propertyclause) | yes | at least 1 items. |
+| `functions` | [`function`](#def-function)[] | yes | The functions under test; empty only in a contract with classes. |
+| `classes` | [`class`](#def-class)[] | no | The target module's classes whose objects the sequences build and call. Emitted for Nish only. at least 1 items. |
+| `clauses` | array of [`vectorClause`](#def-vectorclause) \| [`propertyClause`](#def-propertyclause) \| [`sequenceClause`](#def-sequenceclause) | yes | at least 1 items. |
 | `exclusions` | [`exclusion`](#def-exclusion)[] | no | Normative (MUST/SHALL/REQUIRED) sentences deliberately not tested, each with its reason. Every such sentence of the RFC must be a requirement or an exclusion. |
 | `outOfScope` | [object[]](#root-outofscope) | no | Exports of the target module the contract deliberately does not test, each with its reason. `vector spec exports` fails when a diff adds or changes an export that is neither a tested function nor listed here. A tested function cannot be listed. |
 | `allowSurvivors` | [object[]](#root-allowsurvivors) | no | Lines whose surviving mutants `vector spec mutate` accepts, each with its reason. |
@@ -309,6 +310,38 @@ On a function whose real result is an object of a class: returns is the type of 
 
 No other property is allowed.
 
+<a id="def-plainparams"></a>
+
+### `plainParams`
+
+`object`[]
+
+<a id="def-class"></a>
+
+### `class`
+
+A class: its constructor's params, and the methods a sequence's steps may call.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | [`ident`](#def-ident) | yes |  |
+| `params` | [`plainParams`](#def-plainparams) | yes |  |
+| `methods` | [object[]](#def-class-methods) | yes | at least 1 items. |
+
+No other property is allowed.
+
+<a id="def-class-methods"></a>
+
+#### `methods[]`
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | [`ident`](#def-ident) | yes |  |
+| `params` | [`plainParams`](#def-plainparams) | yes |  |
+| `returns` | [`returnType`](#def-returntype) \| `"void"` | yes |  |
+
+No other property is allowed.
+
 <a id="def-argcall"></a>
 
 ### `argCall`
@@ -557,6 +590,45 @@ A known answer: call(args) == expect. The args are printed in the cited section 
 | `iterate` | [`iterate`](#def-iterate) | no |  |
 | `truncate` | [`truncate`](#def-truncate) | no |  |
 | `tail` | [`tail`](#def-tail) | no |  |
+
+No other property is allowed.
+
+<a id="def-sequenceclause"></a>
+
+### `sequenceClause`
+
+An object built fresh by call(args), then called step by step in order, its state carried from each step to the next. The test stops at the first step that fails.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kind` | `"sequence"` | yes |  |
+| `id` | [`id`](#def-id) | yes |  |
+| `title` | `string` | yes |  |
+| `covers` | [`id`](#def-id)[] | yes | at least 1 items. |
+| `source` | [`vectorSource`](#def-vectorsource) | no | Where the constructor's args are printed; absent when it has none. |
+| `section` | [`section`](#def-section) | no | As a vector's. |
+| `sectionSource` | [`id`](#def-id) | no | As a vector's. |
+| `call` | [`ident`](#def-ident) | yes | The class, one of classes. |
+| `args` | [`literal`](#def-literal)[] | yes |  |
+| `steps` | [object[]](#def-sequenceclause-steps) | yes | At least one step has an expect. at least 1 items. |
+
+No other property is allowed.
+
+<a id="def-sequenceclause-steps"></a>
+
+#### `steps[]`
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | [`id`](#def-id) | yes |  |
+| `title` | `string` | yes |  |
+| `source` | [`vectorSource`](#def-vectorsource) | no | Where the expected value comes from, or, when expect is absent, where the args are printed; absent for a step with neither. |
+| `section` | [`section`](#def-section) | no | As a vector's. |
+| `sectionSource` | [`id`](#def-id) | no | As a vector's. |
+| `call` | [`ident`](#def-ident) | yes | The method, without its dot. |
+| `args` | [`literal`](#def-literal)[] | yes |  |
+| `expect` | [`literal`](#def-literal) | no | Absent when the step's result is not checked. |
+| `tolerance` | [`tolerance`](#def-tolerance) | no |  |
 
 No other property is allowed.
 

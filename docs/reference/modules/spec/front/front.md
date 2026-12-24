@@ -94,7 +94,7 @@ class FrontInterface
 
 #### new FrontInterface
 
-Makes an interface.
+Makes an interface that declares no class.
 
 ```ts
 new FrontInterface(
@@ -121,6 +121,22 @@ the functions declared, reference functions carrying their module
 the block line declaring each function
 
 </scalar-field>
+
+#### FrontInterface.classes
+
+The classes the block declares, in order.
+
+```ts
+classes: ClassSig[]
+```
+
+#### FrontInterface.classLines
+
+`classLines[i]` is the block line (1-based) that declares `classes[i]`.
+
+```ts
+classLines: i32[]
+```
 
 #### FrontInterface.functions
 
@@ -149,7 +165,8 @@ module: string
 ### frontParseInterface
 
 Reads a ts-interface block: a `// module: <root>/<path>` first line, then
-`export function` or `export const` signatures, each ending in `;`. A later
+`export function` or `export const` signatures, each ending in `;`, and
+`export class` declarations of a constructor and methods. A later
 `// module:` line puts the functions after it in that module, as reference
 functions.
 
@@ -167,7 +184,7 @@ the block, its lines joined with LF (CRLF and CR read the same)
 
 <scalar-field name="returns" type="Result&lt;FrontInterface, FrontRefusal[]&gt;">
 
-the module and its functions, or the refusal, positioned in the block
+the module, its functions and its classes, or the refusal, positioned in the block
 
 </scalar-field>
 

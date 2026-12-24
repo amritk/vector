@@ -20,6 +20,7 @@ import { CapacityExpr, capacityNames, capacityParse, capacityShow } from "../con
 import { charsIsId, charsIsIdent, charsIsModule, charsIsStringText, charsSequenceLength } from "../contract/chars"
 import { SHAPE_MAX_LEN, shapeAlphabetClasses } from "../contract/shape"
 import {
+  ClassSig,
   Clause,
   ClauseKind,
   Expr,
@@ -33,6 +34,8 @@ import {
   OutBuffer,
   Param,
   Projection,
+  TYPES_VOID,
+  typesMethod,
 } from "../contract/types"
 import { TypeEnv, typeAssignable, typeEnvBind, typeOf, typeOfLiteral } from "../contract/typing"
 import {
@@ -760,6 +763,15 @@ const frontClassParams = (c: FrontCursor, sig: FnSig): Result<i32, FrontRefusal>
     param.name = p.text
     param.type = frontSigTypeOf(ty).orReturn()
     sig.params.push(param)
+    const after = frontRaw(c)
+    if (after.kind === FrontKind.Comment) {
+      return Err(
+        frontRefuse(
+          `\`${sig.name}(${p.text})\`: a parameter here is one plain value and takes no comment`,
+          frontAt(after),
+        ),
+      )
+    }
     // A block holds fewer tokens than i32 counts, and each parameter is at least three.
     n = toI32(toI64(n) + toI64(1))
     if (!frontEat(c, ",")) {
@@ -983,8 +995,12 @@ export class FrontInterface {
   functions: FnSig[]
   /** `lines[i]` is the block line (1-based) that declares `functions[i]`. */
   lines: i32[]
+  /** The classes the block declares, in order. */
+  classes: ClassSig[]
+  /** `classLines[i]` is the block line (1-based) that declares `classes[i]`. */
+  classLines: i32[]
   /**
-   * Makes an interface.
+   * Makes an interface that declares no class.
    *
    * @param module the module under test
    * @param functions the functions declared, reference functions carrying their module
@@ -994,8 +1010,15 @@ export class FrontInterface {
     this.module = module
     this.functions = functions
     this.lines = lines
+    this.classes = []
+    this.classLines = []
   }
 }
+
+/** Whether the block has already declared a function or class of a name. */
+const frontDeclares = (x: FrontInterface, name: string): boolean =>
+  x.functions.some((f: FnSig): boolean => f.name === name) ||
+  x.classes.some((k: ClassSig): boolean => k.make.name === name)
 
 /**
  * Reads the comments right after a parameter's type, which say how the real
@@ -1105,6 +1128,56 @@ const frontOutBuffer = (sig: FnSig, name: string, at: i32, tok: FrontTok): Resul
   return Ok(b)
 }
 
+/**
+ * A class after `export class`: `{`, an optional `constructor(a: T);`, then
+ * method signatures, `m(a: T): R;`, R a plain type or `void`, and `}`. Every
+ * parameter is a plain value.
+ */
+function frontClassSig(c: FrontCursor, name: string): Result<ClassSig, FrontRefusal> {
+  const x = new ClassSig()
+  x.make.name = name
+  frontExpect(c, "{").orReturn()
+  let made = false
+  while (!frontIs(c, "}")) {
+    const m = frontIdent(c, "a method name").orReturn()
+    const where = `\`${name}.${m.text}\``
+    if (m.text === "constructor") {
+      if (made || x.methods.length > 0) {
+        return Err(frontRefuse(`\`${name}\` declares one constructor, before its methods`, frontAt(m)))
+      }
+      made = true
+      frontClassParams(c, x.make).orReturn()
+    } else {
+      if (typesMethod(x, m.text) !== null) {
+        return Err(frontRefuse(`${where} is declared twice`, frontAt(m)))
+      }
+      const sig = new FnSig()
+      sig.name = m.text
+      frontClassParams(c, sig).orReturn()
+      frontExpect(c, ":").orReturn()
+      const ty = frontReadType(c).orReturn()
+      sig.returns = ty.name === TYPES_VOID ? TYPES_VOID : frontSigTypeOf(ty).orReturn()
+      const note = frontRaw(c)
+      if (note.kind === FrontKind.Comment && !note.lineComment && frontModuleLine(note).orReturn().length === 0) {
+        return Err(frontRefuse(`${where}: a method's result is one plain value and takes no comment`, frontAt(note)))
+      }
+      x.methods.push(sig)
+    }
+    const end = frontPeek(c)
+    if (end.text === "{") {
+      return Err(frontRefuse(`a ts-interface declares signatures only; remove the body of ${where}`, frontAt(end)))
+    }
+    if (!frontIs(c, "}")) {
+      frontExpect(c, ";").orReturn()
+    }
+  }
+  const close = frontNext(c)
+  if (x.methods.length === 0) {
+    return Err(frontRefuse(`\`${name}\` declares no method, so no step can call it`, frontAt(close)))
+  }
+  return Ok(x)
+}
+
 function frontInterfaceIn(c: FrontCursor): Result<FrontInterface, FrontRefusal> {
   const head = frontRaw(c)
   const m: string | null = head.kind === FrontKind.Comment && head.lineComment ? frontModuleOf(head.value) : null
@@ -1117,6 +1190,7 @@ function frontInterfaceIn(c: FrontCursor): Result<FrontInterface, FrontRefusal> 
   frontSkipRaw(c)
   const functions: FnSig[] = []
   const lines: i32[] = []
+  const out = new FrontInterface(m, functions, lines)
   // A later `// module: <root>/<other>` line: the functions after it are
   // reference functions of that module, which properties call but the test
   // does not test. Any other comment is skipped.
@@ -1140,7 +1214,7 @@ function frontInterfaceIn(c: FrontCursor): Result<FrontInterface, FrontRefusal> 
             ),
           )
         }
-        if (from === m && functions.length === 0) {
+        if (from === m && functions.length === 0 && out.classes.length === 0) {
           return Err(
             frontRefuse(
               `${m}, the module under test, declares no function; declare its functions before \`// module: ${r}\``,
@@ -1157,15 +1231,33 @@ function frontInterfaceIn(c: FrontCursor): Result<FrontInterface, FrontRefusal> 
       break
     }
     frontExpect(c, "export").orReturn()
+    if (frontEat(c, "class")) {
+      const cls = frontIdent(c, "a class name").orReturn()
+      if (!frontIsClass(cls.text)) {
+        return Err(frontRefuse(`\`${cls.text}\` is not a class name: it starts with a capital`, frontAt(cls)))
+      }
+      if (from !== m) {
+        return Err(
+          frontRefuse(
+            `\`${cls.text}\` is after \`// module: ${from}\`: only the module under test, ${m}, declares a class`,
+            frontAt(cls),
+          ),
+        )
+      }
+      if (frontDeclares(out, cls.text)) {
+        return Err(frontRefuse(`\`${cls.text}\` is declared twice`, frontAt(cls)))
+      }
+      out.classes.push(frontClassSig(c, cls.text).orReturn())
+      out.classLines.push(cls.line)
+      continue
+    }
     const isConst = frontEat(c, "const")
     if (!isConst) {
       frontExpect(c, "function").orReturn()
     }
     const name = frontIdent(c, "a function name").orReturn()
-    for (const f of functions) {
-      if (f.name === name.text) {
-        return Err(frontRefuse(`\`${name.text}\` is declared twice`, frontAt(name)))
-      }
+    if (frontDeclares(out, name.text)) {
+      return Err(frontRefuse(`\`${name.text}\` is declared twice`, frontAt(name)))
     }
     if (vocabHas(frontCallOps(), name.text)) {
       return Err(frontRefuse(`\`${name.text}\` is a ts-property op; give the function another name`, frontAt(name)))
@@ -1263,20 +1355,21 @@ function frontInterfaceIn(c: FrontCursor): Result<FrontInterface, FrontRefusal> 
     functions.push(sig)
     lines.push(name.line)
   }
-  if (functions.length === 0) {
+  if (functions.length === 0 && out.classes.length === 0) {
     return Err(frontRefuse("a ts-interface declares at least one function", frontAt(frontPeek(c))))
   }
-  return Ok(new FrontInterface(m, functions, lines))
+  return Ok(out)
 }
 
 /**
  * Reads a ts-interface block: a `// module: <root>/<path>` first line, then
- * `export function` or `export const` signatures, each ending in `;`. A later
+ * `export function` or `export const` signatures, each ending in `;`, and
+ * `export class` declarations of a constructor and methods. A later
  * `// module:` line puts the functions after it in that module, as reference
  * functions.
  *
  * @param text the block, its lines joined with LF (CRLF and CR read the same)
- * @returns the module and its functions, or the refusal, positioned in the block
+ * @returns the module, its functions and its classes, or the refusal, positioned in the block
  */
 export const frontParseInterface = (text: string): Result<FrontInterface, FrontRefusal[]> => {
   const toks = frontLex(text, "ts-interface")

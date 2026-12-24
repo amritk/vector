@@ -46,6 +46,7 @@ Generated from [src/spec/contract/literals.ts](https://github.com/amritk/vector/
 - [`literalsQuote`](#literalsquote)
 - [`literalsSettle`](#literalssettle)
 - [`literalsSettleVector`](#literalssettlevector)
+- [`literalsSettleArgs`](#literalssettleargs)
 
 ## Declarations
 
@@ -760,5 +761,34 @@ the signatures an argument's call may name
 <scalar-field name="returns" type="Result&lt;SettledVector, CellError[]&gt;">
 
 the settled cells, or a refusal of each cell that does not fit
+
+</scalar-field>
+
+### literalsSettleArgs
+
+Settles a call's arguments alone, for a call whose result is not checked.
+
+```ts
+function literalsSettleArgs(
+  fn: FnSig,
+  args: RawLiteral[],
+): Result<Literal[], CellError[]>
+```
+
+<scalar-field name="fn" type="FnSig" required>
+
+the callee's signature
+
+</scalar-field>
+
+<scalar-field name="args" type="RawLiteral[]" required>
+
+the Call cell's raw arguments, none written as a call
+
+</scalar-field>
+
+<scalar-field name="returns" type="Result&lt;Literal[], CellError[]&gt;">
+
+the settled arguments, or a refusal of each that does not fit
 
 </scalar-field>

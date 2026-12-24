@@ -23,6 +23,9 @@ Generated from [src/spec/emit/lit.ts](https://github.com/amritk/vector/blob/main
 - [`emitHexPieces`](#emithexpieces)
 - [`emitHexLong`](#emithexlong)
 - [`emitHexText`](#emithextext)
+- [`emitWordDigits`](#emitworddigits)
+- [`emitWordsWant`](#emitwordswant)
+- [`emitShownArg`](#emitshownarg)
 
 ## Declarations
 
@@ -387,5 +390,67 @@ what joins two pieces
 <scalar-field name="returns" type="string">
 
 the expression
+
+</scalar-field>
+
+### emitWordDigits
+
+A word's hex digits: the word as printed, without its `0x`.
+
+```ts
+function emitWordDigits(w: string): string
+```
+
+<scalar-field name="w" type="string" required>
+
+a word of a word-array literal
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+its digits, lowercase as the literal is
+
+</scalar-field>
+
+### emitWordsWant
+
+A word-array literal's words as the wordsHex helpers print them.
+
+```ts
+function emitWordsWant(lit: Literal): string
+```
+
+<scalar-field name="lit" type="Literal" required>
+
+a word-array literal
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+its words' digits in brackets, separated by spaces
+
+</scalar-field>
+
+### emitShownArg
+
+A call's argument as a failure message prints it: bytes in hex, a long
+value cut to its first bytes with its length, text quoted, words in
+brackets, and anything else as the contract writes it.
+
+```ts
+function emitShownArg(lit: Literal): string
+```
+
+<scalar-field name="lit" type="Literal" required>
+
+the argument's value
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+its text, in no language's syntax
 
 </scalar-field>

@@ -44,7 +44,12 @@ import {
   emitUndefinedWhy,
 } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
+import {
+  emitTargetOutRefusal,
+  emitTargetSequenceRefusals,
+  emitTargetWindowRefusal,
+  emitTargetWordsRefusal,
+} from "./target"
 
 /** What emitting one Go test has gathered so far. */
 class EmitGoContext {
@@ -117,7 +122,7 @@ const emitGoIsExported = (n: string): boolean => {
  * @returns one message per refusal; empty when Go can express it all
  */
 export const emitGoRefusals = (c: Contract): string[] => {
-  const out: string[] = []
+  const out: string[] = emitTargetSequenceRefusals(c, "Go")
   const names: string[] = []
   for (const f of c.functions) {
     const words = emitTargetWordsRefusal(f, "Go")

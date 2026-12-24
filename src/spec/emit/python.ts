@@ -42,7 +42,12 @@ import {
   emitUndefinedWhy,
 } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitQuote, emitRepeatLong, emitRunHex } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
+import {
+  emitTargetOutRefusal,
+  emitTargetSequenceRefusals,
+  emitTargetWindowRefusal,
+  emitTargetWordsRefusal,
+} from "./target"
 
 /** What emitting one Python test has gathered so far. */
 class EmitPyContext {
@@ -190,7 +195,7 @@ const emitPyNameRefusal = (f: FnSig): string | null => {
  * @returns one message per refusal; empty when Python can express it all
  */
 export const emitPyRefusals = (c: Contract): string[] => {
-  const out: string[] = []
+  const out: string[] = emitTargetSequenceRefusals(c, "Python")
   const names: string[] = []
   for (const f of c.functions) {
     const words = emitTargetWordsRefusal(f, "Python")

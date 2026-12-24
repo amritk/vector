@@ -1,0 +1,1 @@
+vector spec emit tests/fixtures/transcript/contracts/rfc8448-transcript.json --lang typescript -o dist/sequence-emit-typescript-golden

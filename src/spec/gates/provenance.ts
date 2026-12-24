@@ -10,7 +10,7 @@
  */
 
 import { CheckContext, CheckSourceRun } from "../check"
-import { Citation, Clause, ClauseKind, Contract, VectorSourceKind } from "../contract/types"
+import { Citation, Clause, ClauseKind, Contract, typesCalls, VectorSourceKind } from "../contract/types"
 import { SourceSet, sourceFind, sourceMainId } from "../source/load"
 import { RfcSection, rfcSection } from "../source/rfc"
 import { gateCitedSection, gateCiteLabel, gatePlace, gateSources } from "./cite"
@@ -82,7 +82,7 @@ const gateSectionReqs = (ctx: CheckContext, set: SourceSet, sec: RfcSection): st
  * A spec source's section states the vector's expected result, or, for a
  * vector citing its result apart from its inputs, a property derives it.
  */
-const gateSpecSource = (ctx: CheckContext, out: string[], k: Clause, section: string): void => {
+const gateSpecSource = (ctx: CheckContext, out: string[], k: Clause, section: string, step: boolean): void => {
   const g = GATE_PROVENANCE
   const set = gateSources(ctx, out, g)
   const at = `${k.id}.source`
@@ -98,7 +98,9 @@ const gateSpecSource = (ctx: CheckContext, out: string[], k: Clause, section: st
   }
   const place = gatePlace(set, null, section)
   const inputs = k.section
-  if (inputs === null || !gateResultApart(ctx.contract, k)) {
+  // A property is over the functions, never a method, and a step's result
+  // depends on the calls before it, so none derives it.
+  if (step || inputs === null || !gateResultApart(ctx.contract, k)) {
     gateIssue(ctx, out, g, at, `${place} ("${sec.title}") does not state the expected result: ${why}`)
     return
   }
@@ -125,11 +127,18 @@ const gateSpecSource = (ctx: CheckContext, out: string[], k: Clause, section: st
 export const gateProvenance = (ctx: CheckContext): string[] => {
   const out: string[] = []
   const g = GATE_PROVENANCE
+  const calls: Clause[] = []
+  const steps: string[] = []
   for (const k of ctx.contract.clauses) {
-    const s = k.source
-    if (k.kind !== ClauseKind.Vector) {
-      continue
+    for (const call of typesCalls(k)) {
+      calls.push(call)
+      if (k.kind === ClauseKind.Sequence) {
+        steps.push(call.id)
+      }
     }
+  }
+  for (const k of calls) {
+    const s = k.source
     for (let i = 0; i < k.args.length; i++) {
       const why = gateComputedArg(ctx.contract.clauses, k, k.args[i])
       if (why !== null) {
@@ -140,7 +149,7 @@ export const gateProvenance = (ctx: CheckContext): string[] => {
       continue
     }
     if (s.kind === VectorSourceKind.Spec) {
-      gateSpecSource(ctx, out, k, s.text)
+      gateSpecSource(ctx, out, k, s.text, steps.indexOf(k.id) >= 0)
     } else if (s.kind === VectorSourceKind.Command) {
       const run = gateSourceRun(ctx, k.id)
       const at = `${k.id}.source`

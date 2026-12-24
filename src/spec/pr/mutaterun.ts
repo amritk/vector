@@ -1103,7 +1103,7 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
   let reached = false
   if (changed.length > 0) {
     const firstChanged = changed[0]
-    // The roots are the contract's own functions, as shapeTested in
+    // The roots are the contract's own functions and classes, as shapeTested in
     // spec/contract/shape.ts takes them: one whose module is set to another
     // module is a reference the test calls, not code it tests. Keep the two
     // rules alike.
@@ -1113,6 +1113,9 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
       if (m === null || m === c.target.module) {
         roots.push(f.name)
       }
+    }
+    for (const x of c.classes ?? []) {
+      roots.push(x.make.name)
     }
     const sites = diagWrapError(mutateSites(text, firstChanged, roots), `${root}/${file} cannot be mutated: `, "")
     if (sites.isErr()) {

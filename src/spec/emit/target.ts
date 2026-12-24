@@ -9,7 +9,7 @@
  * so the same file also runs under that framework.
  */
 
-import { FnSig, typesIsWindow } from "../contract/types"
+import { Contract, FnSig, typesIsWindow } from "../contract/types"
 import { vocabBaseOf, vocabIsWordType, vocabLanguages } from "../contract/vocab"
 
 /** A test's language and harness, and whether its slow vectors run. */
@@ -201,3 +201,23 @@ export const emitTargetOutRefusal = (f: FnSig, language: string): string | null 
   f.out === null
     ? null
     : `${f.name}: its result is an out buffer (out, at) -> end, which is not emitted for ${language} yet; emit the Nish test`
+
+/**
+ * Why a contract's sequences cannot be tested in a language whose emitter
+ * builds no object yet: each class is one its sequences construct and then
+ * call step by step. Only the Nish emitter does.
+ *
+ * @param c the contract
+ * @param language the language's name, as a message spells it (`Rust`)
+ * @returns one refusal per class; empty when the contract has none
+ */
+export const emitTargetSequenceRefusals = (c: Contract, language: string): string[] => {
+  const out: string[] = []
+  for (const x of c.classes ?? []) {
+    const n = x.make.name
+    out.push(
+      `${n}: a sequence builds it by new ${n} and calls it step by step, which is not emitted for ${language} yet; emit the Nish test`,
+    )
+  }
+  return out
+}

@@ -24,6 +24,7 @@ Generated from [src/spec/emit/target.ts](https://github.com/amritk/vector/blob/m
 - [`emitTargetWordsRefusal`](#emittargetwordsrefusal)
 - [`emitTargetWindowRefusal`](#emittargetwindowrefusal)
 - [`emitTargetOutRefusal`](#emittargetoutrefusal)
+- [`emitTargetSequenceRefusals`](#emittargetsequencerefusals)
 
 ## Declarations
 
@@ -267,5 +268,33 @@ the language's name, as a message spells it (`Rust`)
 <scalar-field name="returns" type="string | null">
 
 the refusal, or null when the function has no out buffer
+
+</scalar-field>
+
+### emitTargetSequenceRefusals
+
+Why a contract's sequences cannot be tested in a language whose emitter
+builds no object yet: each class is one its sequences construct and then
+call step by step. Only the Nish emitter does.
+
+```ts
+function emitTargetSequenceRefusals(c: Contract, language: string): string[]
+```
+
+<scalar-field name="c" type="Contract" required>
+
+the contract
+
+</scalar-field>
+
+<scalar-field name="language" type="string" required>
+
+the language's name, as a message spells it (`Rust`)
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+one refusal per class; empty when the contract has none
 
 </scalar-field>

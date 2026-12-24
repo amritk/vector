@@ -47,7 +47,12 @@ import {
   emitUndefinedWhy,
 } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexPieces, emitHexText } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
+import {
+  emitTargetOutRefusal,
+  emitTargetSequenceRefusals,
+  emitTargetWindowRefusal,
+  emitTargetWordsRefusal,
+} from "./target"
 
 /** What emitting one Rust test has gathered so far. */
 class EmitRsContext {
@@ -196,7 +201,7 @@ const emitRsNameRefusal = (f: FnSig): string | null => {
  * @returns one message per refusal; empty when Rust can express it all
  */
 export const emitRsRefusals = (c: Contract): string[] => {
-  const out: string[] = []
+  const out: string[] = emitTargetSequenceRefusals(c, "Rust")
   const names: string[] = []
   for (const f of c.functions) {
     const words = emitTargetWordsRefusal(f, "Rust")

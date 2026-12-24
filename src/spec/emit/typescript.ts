@@ -45,7 +45,12 @@ import {
   emitUndefinedWhy,
 } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitQuote } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
+import {
+  emitTargetOutRefusal,
+  emitTargetSequenceRefusals,
+  emitTargetWindowRefusal,
+  emitTargetWordsRefusal,
+} from "./target"
 
 /** What emitting one TypeScript test has gathered so far. */
 class EmitTsContext {
@@ -200,7 +205,7 @@ const emitTsNameRefusal = (f: FnSig): string | null => {
  * @returns one message per refusal; empty when TypeScript can express it all
  */
 export const emitTsRefusals = (c: Contract): string[] => {
-  const out: string[] = []
+  const out: string[] = emitTargetSequenceRefusals(c, "TypeScript")
   const names: string[] = []
   for (const f of c.functions) {
     const words = emitTargetWordsRefusal(f, "TypeScript")

@@ -1,0 +1,15 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ rfc8448-transcript · rfc8448-transcript (A TLS 1.3 transcript hash) · fix/transcript
+ Status: INVALID
+
+ Gate failures
+  ✘ signatures Transcript.digest: fix/transcript exports no class Transcript with a method digest
+
+ Requirements
+  ○ R-TRANSCRIPT  §3 DEFINITION  "The transcript hash is the SHA-256 of the messages added so far…"
+      ○ TS-1  ○ TS-2
+
+ Warnings
+  ! clauses: no property clauses: the contract checks only the RFC's own vectors
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

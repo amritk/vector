@@ -133,7 +133,7 @@ export const main = (): i32 => {
     t,
     `"name": "enc"`,
     `"name": "hexOf"`,
-    `functions[0].name: "hexOf" is a name the generated test uses itself (its helpers and locals, and names starting plain_ clause_ table_ v_ a_ s_), so the test cannot call such a function`,
+    `functions[0].name: "hexOf" is a name the generated test uses itself (its helpers and locals, and names starting plain_ clause_ table_ v_ a_ s_ seq_), so the test cannot call such a function`,
   )
   shapeExpect(t, `"name": "enc"`, `"name": "2enc"`, "functions[0].name: an identifier")
   shapeExpect(

@@ -117,14 +117,15 @@ refused. Nish test only: `u8[] /* window */` is one bytes parameter for a
 `(out, at) -> end` write, the result `u8[]` (`| null` if `end` < 0). CAP, the
 bytes after `at`, is numbers, `+`, `*`, `()` and `<u8[] param>.length`.
 A class parameter is `k: C /* make f(a: T) */` (or `make new C(a: T)`), a
-class result `: C | null /* project .m(a: T): R */`.
+class result `: C | null /* project .m(a: T): R */`. For state kept across
+calls, declare `export class` and write a
+[sequence](../../../docs/guide/guides/writing-a-spec.md#sequences).
 
 A property may compare the module with another nish module (HKDF with
 HMAC). Declare that module's functions after a second `// module:` line,
 below the module under test's own, which declares at least one function;
-they are reference functions, not exports. A vector's Call must name a
-function of the module under test, and a property's assertion must call at
-least one: a clause that calls only reference functions is refused. A module line is exactly
+they are reference functions, not exports. A vector's Call, and a property's
+assertion, must call a function of the module under test. A module line is exactly
 `// module: nish/<path>`, one module, after the previous signature. Any other
 comment starting `module:` or `module nish/` (`// Module: …`,
 `/* module: … */`, two modules), or one inside a signature, is refused; other
@@ -154,9 +155,9 @@ Definition: a hex digit is one of the characters 0-9, a-f and A-F.
 {: #R-DEF-DIGIT}
 ```
 
-**Quotes from an RFC** go in a blockquote. Its last line is the citation, and
-its attribute must include `gi="blockquote"`. It must be verbatim in that
-section of the RFC.
+**Quotes from an RFC** go in a blockquote. Its last line is the citation;
+its attribute includes `gi="blockquote"`. It must be verbatim in that
+section.
 
 ```
 > BASE16("f") = "66"
@@ -166,8 +167,8 @@ section of the RFC.
 
 **Exclusions.** Some BCP 14 sentences cannot be observed by a functional
 test: caller obligations, timing, key management. Follow each directly
-with an `Untested:` paragraph that gives the reason and, where it exists, what
-checks it instead. That sentence can be a requirement or an unanchored
+with an `Untested:` paragraph: the reason, and any other check.
+That sentence can be a requirement or an unanchored
 paragraph. A requirement followed by `Untested:` becomes an exclusion: no
 vector's Covers or property may name it.
 

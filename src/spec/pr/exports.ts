@@ -107,7 +107,7 @@ export const exportsDiff = (before: string, after: string): ExportsChange[] => {
 
 /**
  * The names a contract tests in its target module: its functions whose
- * module is the target's, or not given.
+ * module is the target's, or not given, and its classes.
  *
  * @param c the contract
  * @returns the names
@@ -119,6 +119,9 @@ export const exportsTested = (c: Contract): string[] => {
     if (m === null || m === c.target.module) {
       out.push(f.name)
     }
+  }
+  for (const x of c.classes ?? []) {
+    out.push(x.make.name)
   }
   return out
 }

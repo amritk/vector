@@ -16,7 +16,7 @@ import { toHex } from "../../core/hex"
 import { runProcess } from "../../core/process"
 import { textAsciiLower } from "../../core/text"
 import { CheckContext, CheckSourceRun } from "../check"
-import { Clause, ClauseKind, Contract, Literal, VectorSourceKind } from "../contract/types"
+import { Clause, ClauseKind, Contract, Literal, typesCalls, VectorSourceKind } from "../contract/types"
 import { SampleKind, SampleValue, sampleLiteral } from "../sample/eval"
 import { sampleIntText } from "../sample/ints"
 
@@ -127,16 +127,24 @@ export const gateRunJudge = (
 }
 
 /**
- * The vector clauses whose source is a command, in contract order.
+ * The vectors, and the steps of sequences, whose source is a command, in
+ * contract order.
  *
  * @param c the contract
  * @returns those clauses
  */
-export const gateRunCommands = (c: Contract): Clause[] =>
-  c.clauses.filter((k: Clause): boolean => {
-    const s = k.source
-    return k.kind === ClauseKind.Vector && s !== null && s.kind === VectorSourceKind.Command
-  })
+export const gateRunCommands = (c: Contract): Clause[] => {
+  const out: Clause[] = []
+  for (const k of c.clauses) {
+    for (const call of typesCalls(k)) {
+      const s = call.source
+      if (s !== null && s.kind === VectorSourceKind.Command) {
+        out.push(call)
+      }
+    }
+  }
+  return out
+}
 
 /**
  * The run-sources gate: with `ctx.runSources`, runs every command source

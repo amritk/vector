@@ -160,6 +160,9 @@ The other languages vector has a naming table for (`ruby`, `zig`, `cpp`,
 vector: spec emit: --lang zig: vector has no emitter for zig yet (it has: nish, python, rust, go, typescript)
 ```
 
+A contract with a [sequence](writing-a-spec.md#sequences) is emitted for Nish
+only: the others refuse it, naming the class.
+
 A function is called by its name in the language, from the contract's
 language table: a contract's `toHex` is Python's `to_hex`, unless the contract
 names it for Python itself. A name the language cannot use, such as a
