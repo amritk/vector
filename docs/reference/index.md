@@ -20,7 +20,7 @@ The 3 JSON Schemas in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 129 source files of `src/`, from their doc comments.
+The 132 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -125,6 +125,9 @@ The 129 source files of `src/`, from their doc comments.
 | [`spec/pr/exports`](modules/spec/pr/exports.md) | every export a PR adds to or changes in a contract's target module is tested by the contract (one of its `functions`) or listed in its `outOfScope` with a reason, so no new surface lands untested. |
 | [`spec/pr/frozen`](modules/spec/pr/frozen.md) | a PR changes the spec side (specs/, contracts/, rfcs/, and .refcache/, the kramdown-rfc reference cache a spec's build reads) or the implementation, never both, so a test cannot be loosened to match the code it tests; the one exception is a change that is only the rename of contracted exports on both sides (spec/pr/rename). |
 | [`spec/pr/gitdiff`](modules/spec/pr/gitdiff.md) | what a change touches, read from git: the files it changes against a base and the lines of each it adds, and the exports a TypeScript module declares. |
+| [`spec/pr/langlex`](modules/spec/pr/langlex.md) | a Python, Rust or Go module's tokens, as far as the mutate and exports gates need them. |
+| [`spec/pr/langscope`](modules/spec/pr/langscope.md) | a Python, Rust or Go module split into the top-level declarations scopeMark marks. |
+| [`spec/pr/langsites`](modules/spec/pr/langsites.md) | the mutants of a Python, Rust or Go module's changed lines: mutate.ts's operators, found over langlex's tokens. |
 | [`spec/pr/lex`](modules/spec/pr/lex.md) | a TypeScript module's tokens and top-level statements, as far as the export scanner needs them. |
 | [`spec/pr/mutate`](modules/spec/pr/mutate.md) | the mutants of a module's changed lines, and the verdict on how the test met them. |
 | [`spec/pr/mutatelang`](modules/spec/pr/mutatelang.md) | how `spec mutate` builds and runs a test in each language but nish, whose steps are mutaterun's own. |

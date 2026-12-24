@@ -48,7 +48,8 @@ export class MutateMutant {
   col: i32
   /**
    * The operator: relational, logical, arithmetic, bitwise, drop-not, int,
-   * if-false, while-false, ternary-false, delete-statement or return-null.
+   * if-false, while-false, ternary-false, ternary-true, delete-statement,
+   * return-null or return-default.
    */
   op: string
   /** The line as the mutant has it. */

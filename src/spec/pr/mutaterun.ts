@@ -45,6 +45,7 @@ import { EmitPackages, emitContractModules, emitModuleFile } from "../emit/packa
 import { EmitTarget, emitTargetExt, emitTargetParse } from "../emit/target"
 import { runMakeScratchIn, runNishLinkArgv, runSeedOf, runWriteInside } from "../run/run"
 import { gitdiffChanged, gitdiffPrefix, gitdiffTop, gitdiffTreePaths } from "./gitdiff"
+import { langsitesOf } from "./langsites"
 import {
   MUTATE_BUILD_TIMED_OUT,
   MUTATE_KILLED,
@@ -1184,7 +1185,9 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
       }
     }
     const sites = diagWrapError(
-      mutateSitesIn(run.lang, text, firstChanged, roots),
+      run.lang === "nish" || run.lang === "typescript"
+        ? mutateSitesIn(run.lang, text, firstChanged, roots)
+        : langsitesOf(run.lang, text, firstChanged, roots),
       `${root}/${file} cannot be mutated: `,
       "",
     )

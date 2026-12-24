@@ -642,6 +642,21 @@
                     "title": "spec/pr/gitdiff",
                     "filepath": "docs/reference/modules/spec/pr/gitdiff.md"
                   },
+                  "/spec-pr-langlex": {
+                    "type": "page",
+                    "title": "spec/pr/langlex",
+                    "filepath": "docs/reference/modules/spec/pr/langlex.md"
+                  },
+                  "/spec-pr-langscope": {
+                    "type": "page",
+                    "title": "spec/pr/langscope",
+                    "filepath": "docs/reference/modules/spec/pr/langscope.md"
+                  },
+                  "/spec-pr-langsites": {
+                    "type": "page",
+                    "title": "spec/pr/langsites",
+                    "filepath": "docs/reference/modules/spec/pr/langsites.md"
+                  },
                   "/spec-pr-lex": {
                     "type": "page",
                     "title": "spec/pr/lex",

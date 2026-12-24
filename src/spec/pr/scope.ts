@@ -153,8 +153,13 @@ const scopeNames = (toks: LexToken[], from: i32, to: i32): string[] => {
   return name === "" ? [] : [name]
 }
 
-/** The last line a token covers: its own, plus the line breaks inside it; Err past the largest line. */
-const scopeLastLine = (t: LexToken): Result<i32, string> => {
+/**
+ * The last line a token covers: its own, plus the line breaks inside it.
+ *
+ * @param t the token
+ * @returns the line, or `Err` past the largest one
+ */
+export const scopeLastLine = (t: LexToken): Result<i32, string> => {
   let line = t.line
   for (let c = 0; c < t.text.length; c++) {
     if (t.text.charCodeAt(c) === 10) {

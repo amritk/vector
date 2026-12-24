@@ -16,6 +16,7 @@ Generated from [src/spec/pr/scope.ts](https://github.com/amritk/vector/blob/main
 
 - [`ScopeDecl`](#scopedecl)
 - [`ScopeModule`](#scopemodule)
+- [`scopeLastLine`](#scopelastline)
 - [`scopeReach`](#scopereach)
 - [`scopeReachIn`](#scopereachin)
 - [`scopeMark`](#scopemark)
@@ -175,6 +176,26 @@ Why every line counts as reached, or "" when the split holds.
 ```ts
 whole: string
 ```
+
+### scopeLastLine
+
+The last line a token covers: its own, plus the line breaks inside it.
+
+```ts
+function scopeLastLine(t: LexToken): Result<i32, string>
+```
+
+<scalar-field name="t" type="LexToken" required>
+
+the token
+
+</scalar-field>
+
+<scalar-field name="returns" type="Result&lt;i32, string&gt;">
+
+the line, or `Err` past the largest one
+
+</scalar-field>
 
 ### scopeReach
 

@@ -181,7 +181,11 @@ export const registerSpecMutate = (cli: Cli, parent: i32): Result<SpecMutateComm
     .orReturn()
   const baseFlag = cli.tryFlag(handle, "--base <ref>", "the commit the change is against").orReturn()
   const langFlag = cli
-    .tryFlag(handle, "--lang <id>", "the language of the module and its test: nish or typescript (default: nish)")
+    .tryFlag(
+      handle,
+      "--lang <id>",
+      "the language of the module and its test: nish, typescript or python (default: nish)",
+    )
     .orReturn()
   const nishRootFlag = cli
     .tryFlag(handle, "--nish-root <dir>", "a nish install, or a checkout: holds a nish/ module and builds the mutants")

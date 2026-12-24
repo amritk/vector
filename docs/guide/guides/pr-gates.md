@@ -478,9 +478,9 @@ vector: spec mutate: contracts/vector-core-hex.json: target.module vector/core/h
 ### Mutate a module in another language
 
 `--lang <id>` mutates a module written in another language, with the test
-`spec emit --lang <id>` writes for it. The languages are `nish` (the default)
-and `typescript`. The module `<name>/<path>` is the file
-`<dir>/<path>.ts`, so `--package` is required, and
+`spec emit --lang <id>` writes for it. The languages are `nish` (the default),
+`typescript` and `python`. The module `<name>/<path>` is the file `<dir>/<path>`
+with the language's extension (`.ts` or `.py`), so `--package` is required, and
 `--nish-root` and `--nish` are refused: the language's
 [own toolchain](testing.md#other-languages) runs the test.
 
@@ -504,6 +504,8 @@ stillborn when the language itself refuses it:
 - `typescript`: node strips the types without checking them, so a mutant with a
   type error runs, and the test decides. One node cannot parse is stillborn, and
   so is one that changes only a type.
+- `python`: the module is only compiled, never type-checked. A mutant python
+  cannot compile is stillborn, and so is one that changes only an annotation.
 
 A language vector emits tests for but does not mutate yet, or one it does not
 know, is refused by name (exit 2).

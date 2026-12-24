@@ -59,6 +59,8 @@ class MutatelangTestCase {
   thrice: string
   /** Every mutant of the reached code, its outcome before it, when the test tells each apart. */
   killed: string
+  /** The note on the changed lines the contract's function does not reach. */
+  outside: string
   /** The two mutants a test that never tries 5 lets through. */
   survivors: MutatelangTestSurvivor[]
   /** The line of those survivors. */
@@ -73,6 +75,7 @@ class MutatelangTestCase {
     twice: string,
     thrice: string,
     killed: string,
+    outside: string,
     survivors: MutatelangTestSurvivor[],
     line: i32,
     stray: string,
@@ -83,6 +86,7 @@ class MutatelangTestCase {
     this.twice = twice
     this.thrice = thrice
     this.killed = killed
+    this.outside = outside
     this.survivors = survivors
     this.line = line
     this.stray = stray
@@ -120,6 +124,43 @@ const MUTATELANG_TEST_TYPESCRIPT_REPORT: string = `  stillborn src/deep/m.ts:11:
   killed src/deep/m.ts:12:3 return-null: return null
 `
 
+const MUTATELANG_TEST_PYTHON: string = `"""Not code: 1 + 2 < 3.
+return 4 + 5"""
+
+
+# Not reached: 1 < 2
+def spare(x): return x + 7
+
+
+def splits(s: str) -> int:
+    return len(s.split(r"\\" < 1"))
+
+
+def twice_up(x: "int | None") -> int:
+    one: int | 1 = splits(f"4 < {x}" "6 + 7")  # 5 + 5
+    if x > 5:
+        return x
+    return x * 2 + one
+`
+
+/** Its mutants: the docstring, the strings and the comments have none, and one only to an annotation is stillborn. */
+const MUTATELANG_TEST_PYTHON_REPORT: string = `  killed src/deep/m.py:10:5 return-null: return None
+  stillborn src/deep/m.py:14:14 bitwise: one: int & 1 = splits(f"4 < {x}" "6 + 7")  # 5 + 5
+  stillborn src/deep/m.py:14:16 int: one: int | 2 = splits(f"4 < {x}" "6 + 7")  # 5 + 5
+  stillborn src/deep/m.py:14:16 int: one: int | 0 = splits(f"4 < {x}" "6 + 7")  # 5 + 5
+  killed src/deep/m.py:14:5 delete-statement: pass  # 5 + 5
+  killed src/deep/m.py:15:5 if-false: if False:
+  killed src/deep/m.py:15:10 relational: if x >= 5:
+  killed src/deep/m.py:15:12 int: if x > 6:
+  killed src/deep/m.py:15:12 int: if x > 4:
+  killed src/deep/m.py:16:9 return-null: return None
+  killed src/deep/m.py:17:14 arithmetic: return x // 2 + one
+  killed src/deep/m.py:17:16 int: return x * 3 + one
+  killed src/deep/m.py:17:16 int: return x * 1 + one
+  killed src/deep/m.py:17:18 arithmetic: return x * 2 - one
+  killed src/deep/m.py:17:5 return-null: return None
+`
+
 /** Every language's case. */
 const mutatelangTestCases = (): MutatelangTestCase[] => [
   new MutatelangTestCase(
@@ -129,12 +170,28 @@ const mutatelangTestCases = (): MutatelangTestCase[] => [
     "* 2",
     "* 3",
     MUTATELANG_TEST_TYPESCRIPT_REPORT,
+    "1 changed line outside the tested functions was not mutated: spare",
     [
       new MutatelangTestSurvivor("12:12", "relational", "", "return x >= 5 ? x : x * 2 + one"),
       new MutatelangTestSurvivor("12:14", "int", ":-1", "return x > 4 ? x : x * 2 + one"),
     ],
     12,
     "export {}\n",
+  ),
+  new MutatelangTestCase(
+    "python",
+    ".py",
+    MUTATELANG_TEST_PYTHON,
+    "* 2",
+    "* 3",
+    MUTATELANG_TEST_PYTHON_REPORT,
+    "1 changed line outside the tested functions was not mutated: spare",
+    [
+      new MutatelangTestSurvivor("15:10", "relational", "", "if x >= 5:"),
+      new MutatelangTestSurvivor("15:12", "int", ":-1", "if x > 4:"),
+    ],
+    15,
+    "pass\n",
   ),
 ]
 
@@ -195,8 +252,7 @@ const mutatelangTestCase = (
   ).orReturn()
   const before = prTestGit(d, ["status", "--porcelain"]).orReturn()
   const head = `spec mutate ${file} against main`
-  const spare = c.lang === "go" ? "Spare" : "spare"
-  const note = `notes:\n  - 1 changed line outside the tested functions was not mutated: ${spare}\n`
+  const note = `notes:\n  - ${c.outside}\n`
   t.eqStr(
     `${c.lang}: a test that tells every mutant apart passes`,
     mutatelangTestRun(vector, c.lang, d, o, ["<o>/c.json"]),
@@ -222,10 +278,12 @@ const mutatelangTestCase = (
     mutatelangTestRun(vector, c.lang, d, o, ["<o>/allowed.json"]),
     `0 | ${head}: OK\n\n${report}\n${note}${allowed} | `,
   )
+  // A language with no build of its own only parses the module, so its canary is the test's run.
+  const does = c.lang === "typescript" || c.lang === "python" ? "passes" : "builds"
   t.eqStr(
     `${c.lang}: a test that never loads the module proves nothing`,
     mutatelangTestRun(vector, c.lang, d, o, ["<o>/c.json", "--test", `<d>/stray${c.ext}`]),
-    `2 |  | vector: spec mutate: the test passes even with ${file} made unparseable in the copy of <d>, so it does not import that copy's module\n`,
+    `2 |  | vector: spec mutate: the test ${does} even with ${file} made unparseable in the copy of <d>, so it does not import that copy's module\n`,
   )
   prTestWrite(d, file, mutatelangTestSwap(c.module, c.twice, c.thrice)).orReturn()
   const broken = mutatelangTestRun(vector, c.lang, d, o, ["<o>/c.json"])
