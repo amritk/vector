@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/bytes-utf8/contracts/utf8-hex.json --lang java --package bytes=tests/fixtures/bytes-utf8/broken/java/bytes
