@@ -39,7 +39,7 @@ head -9 test/spec/hkdf.ts
 // parentheses; every requirement's text is quoted above its checks.
 // Property samples were chosen by the solver (boundaries) and a seeded PRNG.
 //
-// vector-contract-sha256: fbe3c7c0bc77655517141ba694439510d12bb75f863e56e3197d86223e3786cf
+// vector-contract-sha256: c2de8b92fcc1e090ef91f060ae78e1ed9c6a6c9e03e4bcb594550662c89d58b6
 ```
 
 `-o` is required:
@@ -600,8 +600,8 @@ caught at boundaries too:
 | the AEAD tag compare skips the last byte | P-TAMPER-SEALED | `bit = 127`, empty plaintext |
 | the AEAD pads block-aligned AAD with 16 zeros instead of none | P-TAG-IS-POLY1305 | `len(aad) = 0` |
 
-The third passes every vector RFC 8439 prints: only the property, which
-rebuilds the MAC input from the other functions, catches it.
+The third passes every vector RFC 8439 prints: only the properties that
+rebuild the MAC input from the other functions catch it.
 
 ## The verdicts
 

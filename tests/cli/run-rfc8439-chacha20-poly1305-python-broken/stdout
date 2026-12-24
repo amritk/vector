@@ -1,0 +1,34 @@
+VIOLATED: rfc8439-chacha20-poly1305 (exit 1)
+  pass  R-BLOCK
+  pass  R-KEY-256
+  fail  R-NONCE-96
+  fail  R-STREAM
+  fail  R-COUNTER
+  pass  R-POLY
+  pass  R-CLAMP
+  fail  R-MOD-P
+  pass  R-ADD-S
+  pass  R-KEYGEN
+  pass  R-OTK
+  pass  R-CTR1
+  pass  R-PAD
+  fail  R-MAC-INPUT
+  pass  R-OUTPUT
+  pass  R-DECRYPT
+  fail  R-AUTH
+  pass  R-K-LEN
+  fail  R-N-LEN
+  fail  R-FULL-TAG
+  pass  R-NO-TRUNCATION
+FAIL  [A.3-5-POLY1305] RFC 8439 A.3 #5: a partially reduced result is fully reduced (R-MOD-P)
+      expected "03000000000000000000000000000000", got "feffffffffffffffffffffffffffffff"
+FAIL  [P-COUNTER-END] four blocks from counter 4294967292 end at 4294967295, and data that needs a fifth is refused (R-COUNTER, R-STREAM)
+      sample 4 of 35 (len(key) = 32, len(nonce) = 12, first = 4294967292, n = 257): the assertion is false
+FAIL  [P-FINAL-REDUCTION] with r = 2 and s = 0 the block ff..ff n gives 2^130 - 512 + 2n, which is reduced once it reaches p = 2^130 - 5 (R-MOD-P)
+      sample 3 of 256 (n = 254): the assertion is false
+FAIL  [P-LONG-LENGTHS] a length past 65535 fills its third octet in the MAC's length block, for the AAD and the ciphertext (R-MAC-INPUT)
+      sample 1 of 4 (len(key) = 32, len(nonce) = 12, n = 65598): the assertion is false
+FAIL  [P-TAMPER-TAG] flipping any one of the 128 tag bits is refused, each bit tried (R-AUTH, R-FULL-TAG)
+      sample 47 of 128 (bit = 60): the assertion is false
+FAIL  [P-NONCE-SIZE] every function refuses a nonce other than 12 octets, each length from 0 to 32 tried, and never cuts or zero-pads one to fit (R-N-LEN, R-NONCE-96)
+      sample 31 of 33 (n = 8): the assertion is false

@@ -51,8 +51,9 @@ def chacha20_block(key, counter, nonce):
 
 
 def chacha20(key, counter, nonce, data):
-    """data XORed with the keystream from block counter on."""
-    if not _sizes_ok(key, nonce):
+    """data XORed with the keystream from block counter on; None when the
+    32-bit counter would wrap."""
+    if not _sizes_ok(key, nonce) or counter + (len(data) + 63) // 64 > 1 << 32:
         return None
     out = bytearray()
     for at in range(0, len(data), 64):

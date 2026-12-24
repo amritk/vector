@@ -182,7 +182,7 @@ sed -i 's/"title": "HMAC/"title": "The HMAC/' contracts/rfc5869-hkdf-sha256.json
 spec stale test/spec/hkdf.ts against contracts/rfc5869-hkdf-sha256.json: FAILED
 
 problems:
-  ✗ test/spec/hkdf.ts: stale: emitted from a contract with sha256 fbe3c7c0bc77655517141ba694439510d12bb75f863e56e3197d86223e3786cf, but the contract's is 43660b624699accab2faadd14dcd466db9d1e8e2d119d9ee7e4aeb7f4530dcc7: regenerate it with vector spec emit
+  ✗ test/spec/hkdf.ts: stale: emitted from a contract with sha256 c2de8b92fcc1e090ef91f060ae78e1ed9c6a6c9e03e4bcb594550662c89d58b6, but the contract's is f7a56a2509f90cc1b33fab8225bd4b2a5be1f2f8fd9792e5487d3744a8f1e896: regenerate it with vector spec emit
 ```
 
 A repository that holds generated tests but not vector can run the same check
@@ -370,21 +370,18 @@ spec mutate std/crypto/hkdf.ts against HEAD: FAILED
 
   killed std/crypto/hkdf.ts:188:12 relational: length <= 0 || length > 9000 ||
   killed std/crypto/hkdf.ts:188:14 int: length < 1 || length > 9000 ||
-  survived std/crypto/hkdf.ts:188:14 int: length < -1 || length > 9000 ||
-  survived std/crypto/hkdf.ts:188:16 logical: length < 0 && length > 9000 ||
+  killed std/crypto/hkdf.ts:188:14 int: length < -1 || length > 9000 ||
+  killed std/crypto/hkdf.ts:188:16 logical: length < 0 && length > 9000 ||
   survived std/crypto/hkdf.ts:188:26 relational: length < 0 || length >= 9000 ||
   survived std/crypto/hkdf.ts:188:28 int: length < 0 || length > 9001 ||
   survived std/crypto/hkdf.ts:188:28 int: length < 0 || length > 8999 ||
   killed std/crypto/hkdf.ts:188:33 logical: length < 0 || length > 9000 &&
-  survived std/crypto/hkdf.ts:188:5 delete-statement:
+  killed std/crypto/hkdf.ts:188:5 delete-statement:
 
 problems:
-  ✗ survivor std/crypto/hkdf.ts:188 (188:14:int:-1): `length < -1 || length > 9000 ||` passes the test: behaviour no requirement pins down
-  ✗ survivor std/crypto/hkdf.ts:188 (188:16:logical): `length < 0 && length > 9000 ||` passes the test: behaviour no requirement pins down
   ✗ survivor std/crypto/hkdf.ts:188 (188:26:relational): `length < 0 || length >= 9000 ||` passes the test: behaviour no requirement pins down
   ✗ survivor std/crypto/hkdf.ts:188 (188:28:int:+1): `length < 0 || length > 9001 ||` passes the test: behaviour no requirement pins down
   ✗ survivor std/crypto/hkdf.ts:188 (188:28:int:-1): `length < 0 || length > 8999 ||` passes the test: behaviour no requirement pins down
-  ✗ survivor std/crypto/hkdf.ts:188 (188:5:delete-statement): `` passes the test: behaviour no requirement pins down
 ```
 
 The survivors are right: the next line already refuses any length above 8160,
@@ -411,16 +408,16 @@ spec mutate std/crypto/hkdf.ts against HEAD: OK
 
   killed std/crypto/hkdf.ts:188:12 relational: length <= 0 || length > 9000 ||
   killed std/crypto/hkdf.ts:188:14 int: length < 1 || length > 9000 ||
-  survived std/crypto/hkdf.ts:188:14 int: length < -1 || length > 9000 ||
-  survived std/crypto/hkdf.ts:188:16 logical: length < 0 && length > 9000 ||
+  killed std/crypto/hkdf.ts:188:14 int: length < -1 || length > 9000 ||
+  killed std/crypto/hkdf.ts:188:16 logical: length < 0 && length > 9000 ||
   survived std/crypto/hkdf.ts:188:26 relational: length < 0 || length >= 9000 ||
   survived std/crypto/hkdf.ts:188:28 int: length < 0 || length > 9001 ||
   survived std/crypto/hkdf.ts:188:28 int: length < 0 || length > 8999 ||
   killed std/crypto/hkdf.ts:188:33 logical: length < 0 || length > 9000 &&
-  survived std/crypto/hkdf.ts:188:5 delete-statement:
+  killed std/crypto/hkdf.ts:188:5 delete-statement:
 
 notes:
-  - survivor std/crypto/hkdf.ts:188 (188:14:int:-1) is allowed: A redundant bound: the next line already refuses any length above 8160.
+  - survivor std/crypto/hkdf.ts:188 (188:26:relational) is allowed: A redundant bound: the next line already refuses any length above 8160.
 …
 ```
 
