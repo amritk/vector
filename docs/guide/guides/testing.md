@@ -250,6 +250,7 @@ language has its own idiom for them:
 | `u32[] \| null` passed | the list or `None` | `Option<&[u32]>` | `*[]uint32` | `Uint32Array \| undefined` |
 | `u32[]` returned | any iterable of `int` | anything that derefs to `[u32]` | `[]uint32` | a `Uint32Array` or an array |
 | `u32[] \| null` returned | that or `None` | an `Option` of that | `([]uint32, error)` | that, `null` or `undefined` |
+| `u8[] /* window */` | a `memoryview` | `&[u8]` | `[]byte` | a `Uint8Array` |
 
 `u16[]` and `u64[]` follow the same pattern. A `u64[]` in TypeScript is a
 `BigUint64Array`, and its words are `bigint`s: a `number` in a 64-bit result
@@ -257,6 +258,13 @@ fails, since it cannot hold every value. In Python and TypeScript, where the
 type does not fix a word's width, a result with a word outside its unsigned
 range fails with that word's index and value. A failure prints both arrays in
 hex, as the Nish test does (`expected "[ffff 00ff]", got "[00ff ffff]"`).
+
+A window is one argument here, not Nish's `(buf, off, len)`: a view of the
+window's bytes, which is what such a function takes in these languages. The
+test lays the bytes between three guard bytes on each side of a larger buffer,
+so a function that looks past its view, through a slice's capacity in Go, the
+view's `.buffer` in TypeScript or its `.obj` in Python, gives a wrong answer. A
+port that needs `bytes` in Python copies the view with `bytes(buf)`.
 
 ### Rust
 

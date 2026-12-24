@@ -435,8 +435,9 @@ vector and property passes it plain bytes (`crc32("123456789")`). The
 signatures gate checks it against the export's `(u8[], i32, i32)`, in that
 place. The Nish test copies the bytes between guard bytes, three on each
 side, and passes the offset 3 and their length, so an implementation
-that reads from 0 or past `len` fails. Only the Nish emitter expands a
-window; the others refuse the function, naming the parameter.
+that reads from 0 or past `len` fails. A Python, Rust, Go or TypeScript test
+passes the window as one view of the same guarded copy
+([Shapes in each language](testing.md#shapes-in-each-language)).
 
 Extract refuses `/* window */` after any type but `u8[]`, twice on one
 parameter, and any other comment on an interface parameter.

@@ -21,7 +21,8 @@ Generated from [src/spec/emit/target.ts](https://github.com/amritk/vector/blob/m
 - [`emitTargetParse`](#emittargetparse)
 - [`emitTargetFlags`](#emittargetflags)
 - [`emitTargetExt`](#emittargetext)
-- [`emitTargetWindowRefusal`](#emittargetwindowrefusal)
+- [`emitTargetClassRefusal`](#emittargetclassrefusal)
+- [`emitTargetWindowArgs`](#emittargetwindowargs)
 - [`emitTargetOutRefusal`](#emittargetoutrefusal)
 
 ## Declarations
@@ -184,15 +185,14 @@ a language id
 
 </scalar-field>
 
-### emitTargetWindowRefusal
+### emitTargetClassRefusal
 
-Why a function cannot be tested in a language whose emitter has no windows
-yet: a parameter is a window, which the real function takes as
-`(buf, off, len)`, or it takes a class built from plain values or returns
-one read back through a projection. Only the Nish emitter expands either.
+Why a function cannot be tested in a language whose emitter has no classes
+yet: it takes one built from plain values, or returns one read back through
+a projection. Only the Nish emitter expands either.
 
 ```ts
-function emitTargetWindowRefusal(f: FnSig, language: string): string | null
+function emitTargetClassRefusal(f: FnSig, language: string): string | null
 ```
 
 <scalar-field name="f" type="FnSig" required>
@@ -209,8 +209,54 @@ the language's name, as a message spells it (`Rust`)
 
 <scalar-field name="returns" type="string | null">
 
-the refusal, naming the first class argument or result or else
-  every window, or null when there is neither
+the refusal, naming the first class argument or else the result,
+  or null when there is neither
+
+</scalar-field>
+
+### emitTargetWindowArgs
+
+A call's arguments in a language that passes a window as one view: each
+window argument goes through the test's `_window`, which copies it between
+guard bytes and returns a view of the copy alone. The Nish emitter, whose
+windows are `(buf, off, len)`, wraps the whole function instead.
+
+```ts
+function emitTargetWindowArgs(
+  f: FnSig,
+  args: string[],
+  open: string,
+  close: string,
+): string[]
+```
+
+<scalar-field name="f" type="FnSig" required>
+
+the function called
+
+</scalar-field>
+
+<scalar-field name="args" type="string[]" required>
+
+its arguments' text, one per parameter
+
+</scalar-field>
+
+<scalar-field name="open" type="string" required>
+
+what goes before a window's text (`_window(`)
+
+</scalar-field>
+
+<scalar-field name="close" type="string" required>
+
+what goes after it (`)`)
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+the arguments, a window's wrapped
 
 </scalar-field>
 

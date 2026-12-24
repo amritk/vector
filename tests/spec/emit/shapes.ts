@@ -50,19 +50,25 @@ export const shapeHarness = (lang: string): string =>
 const shapeTool = (lang: string): string =>
   lang === "python" ? runPython() : lang === "rust" ? runRustc() : lang === "go" ? runGo() : runNode()
 
-/** The emitted test's text in `lang`, written to run from `dir`, where the package `fixture` is. */
-export const shapeEmit = (c: Contract, lang: string, harness: string, dir: string): Result<string, string> => {
+/** The emitted test's text in `lang` over the samples in `table`, written to run from `dir`, where the package `fixture` is. */
+export const shapeEmit = (
+  c: Contract,
+  table: SampleTable,
+  lang: string,
+  harness: string,
+  dir: string,
+): Result<string, string> => {
   const opts = new EmitOptions("0000000000000000000000000000000000000000000000000000000000000000")
   const packages = emitParsePackages([`fixture=${dir}/fixture`], lang).orReturn()
   emitResolveModules(packages, c, dir, opts, emitTargetExt(lang)).orReturn()
   const p =
     lang === "python"
-      ? emitPyProgram(c, new SampleTable(), opts, harness)
+      ? emitPyProgram(c, table, opts, harness)
       : lang === "rust"
-        ? emitRsProgram(c, new SampleTable(), opts, harness)
+        ? emitRsProgram(c, table, opts, harness)
         : lang === "go"
-          ? emitGoProgram(c, new SampleTable(), opts, harness)
-          : emitTsProgram(c, new SampleTable(), opts, harness)
+          ? emitGoProgram(c, table, opts, harness)
+          : emitTsProgram(c, table, opts, harness)
   return p.isErr() ? Err(p.error.join("\n")) : Ok(p.value)
 }
 
@@ -133,9 +139,10 @@ const shapeHasNative = (lang: string): boolean => {
 /**
  * Runs a shape's contract in `lang` against `fixtures/<name>/<name>.<ext>`:
  * the right module satisfies it, by itself and under the language's own
- * runner, and each bug fails exactly as its row says.
+ * runner, and each bug fails exactly as its row says. `table` holds the samples
+ * of the contract's properties, which would otherwise be skipped.
  */
-export const shapeLive = (t: Suite, name: string, lang: string, bugs: ShapeBug[]): void => {
+export const shapeLive = (t: Suite, name: string, lang: string, table: SampleTable, bugs: ShapeBug[]): void => {
   if (!shapeHas(t, lang)) {
     return
   }
@@ -147,7 +154,7 @@ export const shapeLive = (t: Suite, name: string, lang: string, bugs: ShapeBug[]
   mkdirSync(joinPath(dir, "fixture")).expect("mkdir")
   const mod = joinPath(dir, `fixture/${name}${ext}`)
   writeFileSync(mod, right, 0o600).expect("write")
-  const program = shapeEmit(c, lang, "standalone", dir)
+  const program = shapeEmit(c, table, lang, "standalone", dir)
   t.eqStr(`${lang}: the test is emitted`, program.isErr() ? program.error : "", "")
   if (program.isErr()) {
     return
@@ -163,7 +170,7 @@ export const shapeLive = (t: Suite, name: string, lang: string, bugs: ShapeBug[]
   }
   writeFileSync(mod, right, 0o600).expect("write")
   const harnessed = joinPath(dir, `native_test${ext}`)
-  writeFileSync(harnessed, shapeEmit(c, lang, shapeHarness(lang), dir).expect("emit"), 0o600).expect("write")
+  writeFileSync(harnessed, shapeEmit(c, table, lang, shapeHarness(lang), dir).expect("emit"), 0o600).expect("write")
   t.eqStr(`${lang}: the harnessed test by itself`, shapeVerdict(c, lang, dir, harnessed), "SATISFIED")
   if (shapeHasNative(lang)) {
     t.eqStr(`${lang}: under ${shapeHarness(lang)}`, shapeNative(lang, dir, harnessed), "passes")

@@ -57,7 +57,7 @@ import {
   emitUndefinedWhy,
 } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitWordsList, emitWordsWant } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal } from "./target"
+import { emitTargetClassRefusal, emitTargetOutRefusal, emitTargetWindowArgs } from "./target"
 
 /** What emitting one Go test has gathered so far. */
 class EmitGoContext {
@@ -133,9 +133,9 @@ export const emitGoRefusals = (c: Contract): string[] => {
   const out: string[] = []
   const names: string[] = []
   for (const f of c.functions) {
-    const window = emitTargetWindowRefusal(f, "Go")
-    if (window !== null) {
-      out.push(window)
+    const made = emitTargetClassRefusal(f, "Go")
+    if (made !== null) {
+      out.push(made)
     }
     const buffer = emitTargetOutRefusal(f, "Go")
     if (buffer !== null) {
@@ -418,7 +418,7 @@ const emitGoCallArg = (ctx: EmitGoContext, e: Expr, ty: string): string => {
 /** A call of a function under test, through its package; a refusing result becomes a pointer, nil for the refusal. */
 const emitGoCall = (ctx: EmitGoContext, sig: FnSig, args: string[]): string => {
   const at = ctx.modules.indexOf(sig.module ?? ctx.c.target.module)
-  const call = `_m${at}.${emitGoName(sig)}(${args.join(", ")})`
+  const call = `_m${at}.${emitGoName(sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`
   const ret = emitGoVt(sig.returns)
   if (ret === "bytes?") {
     return `_ob(${call})`
@@ -1077,6 +1077,13 @@ func _strOrNull(s *string) string {
 		return "null"
 	}
 	return "\\"" + *s + "\\""
+}
+
+// _window is b between guard bytes, as a slice of b alone whose capacity runs into the guard.
+func _window(b []byte) []byte {
+	w := append([]byte{0xa5, 0xa5, 0xa5}, b...)
+	w = append(w, 0x5a, 0x5a, 0x5a)
+	return w[3 : 3+len(b)]
 }
 
 // _ob is a refusing bytes result as a pointer: nil for the refusal.
