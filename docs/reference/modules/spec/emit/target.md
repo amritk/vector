@@ -23,7 +23,11 @@ Generated from [src/spec/emit/target.ts](https://github.com/amritk/vector/blob/m
 - [`emitTargetExt`](#emittargetext)
 - [`emitTargetClassRefusal`](#emittargetclassrefusal)
 - [`emitTargetWindowArgs`](#emittargetwindowargs)
-- [`emitTargetOutRefusal`](#emittargetoutrefusal)
+- [`emitTargetCalled`](#emittargetcalled)
+- [`emitTargetOutFns`](#emittargetoutfns)
+- [`emitTargetOutArgs`](#emittargetoutargs)
+- [`emitTargetCapacity`](#emittargetcapacity)
+- [`emitTargetFirst`](#emittargetfirst)
 
 ## Declarations
 
@@ -260,30 +264,153 @@ the arguments, a window's wrapped
 
 </scalar-field>
 
-### emitTargetOutRefusal
+### emitTargetCalled
 
-Why a function cannot be tested in a language whose emitter has no out
-buffers yet: the function writes its result into `(out, at)` and returns
-where it stopped. Only the Nish emitter guards one.
+The contract functions a clause's check calls: a vector's own and each one a
+computed argument calls, or every call in a property's assertion.
 
 ```ts
-function emitTargetOutRefusal(f: FnSig, language: string): string | null
+function emitTargetCalled(k: Clause): string[]
+```
+
+<scalar-field name="k" type="Clause" required>
+
+the clause
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+their contract names, repeated as they are called
+
+</scalar-field>
+
+### emitTargetOutFns
+
+The functions some clause calls that write into `(out, at)`, each once: the
+test wraps each in an `_out_<name>` that hands it a guarded buffer.
+
+```ts
+function emitTargetOutFns(functions: FnSig[], clauses: Clause[]): FnSig[]
+```
+
+<scalar-field name="functions" type="FnSig[]" required>
+
+the contract's functions
+
+</scalar-field>
+
+<scalar-field name="clauses" type="Clause[]" required>
+
+the clauses to look in
+
+</scalar-field>
+
+<scalar-field name="returns" type="FnSig[]">
+
+those functions, in the contract's order
+
+</scalar-field>
+
+### emitTargetOutArgs
+
+The arguments an out function is called with inside its wrapper: the
+wrapper's own, with `out` and `at` where the function takes them.
+
+```ts
+function emitTargetOutArgs(out: OutBuffer, args: string[]): string[]
+```
+
+<scalar-field name="out" type="OutBuffer" required>
+
+where the buffer goes and how much it holds
+
+</scalar-field>
+
+<scalar-field name="args" type="string[]" required>
+
+the other arguments, one per contract parameter
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+the real call's arguments
+
+</scalar-field>
+
+### emitTargetCapacity
+
+An out function's capacity in a language's own spelling.
+
+```ts
+function emitTargetCapacity(
+  f: FnSig,
+  capacity: string,
+  len: (name: string) => string,
+  num: (text: string) => string,
+  errors: string[],
+): string
 ```
 
 <scalar-field name="f" type="FnSig" required>
 
-the function
+the function, for the message
 
 </scalar-field>
 
-<scalar-field name="language" type="string" required>
+<scalar-field name="capacity" type="string" required>
 
-the language's name, as a message spells it (`Rust`)
+the capacity as the contract has it
 
 </scalar-field>
 
-<scalar-field name="returns" type="string | null">
+<scalar-field name="len" type="(name: string) =&gt; string" required>
 
-the refusal, or null when the function has no out buffer
+a `bytes` parameter's length as a double, given its name
+
+</scalar-field>
+
+<scalar-field name="num" type="(text: string) =&gt; string" required>
+
+a whole number as a double, given its digits
+
+</scalar-field>
+
+<scalar-field name="errors" type="string[]" required>
+
+where a capacity that cannot be read is said
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the expression, or "" once the error is recorded
+
+</scalar-field>
+
+### emitTargetFirst
+
+An argument or parameter list with one put before the rest.
+
+```ts
+function emitTargetFirst(first: string, rest: string[]): string
+```
+
+<scalar-field name="first" type="string" required>
+
+the entry to put first
+
+</scalar-field>
+
+<scalar-field name="rest" type="string[]" required>
+
+the others, in order
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the list, separated by commas
 
 </scalar-field>

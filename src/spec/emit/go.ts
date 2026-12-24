@@ -29,10 +29,12 @@ import {
   FnSig,
   Literal,
   LitKind,
+  OutBuffer,
+  Param,
   typesIsWords,
   typesWordsKey,
 } from "../contract/types"
-import { TypeEnv, typeCallsIn, typeEnvBind, typeIntBase, typeOf, typeOfInt } from "../contract/typing"
+import { TypeEnv, typeEnvBind, typeIntBase, typeOf, typeOfInt } from "../contract/typing"
 import {
   vocabBaseOf,
   vocabBigEndian,
@@ -57,7 +59,15 @@ import {
   emitUndefinedWhy,
 } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitWordsList, emitWordsWant } from "./lit"
-import { emitTargetClassRefusal, emitTargetOutRefusal, emitTargetWindowArgs } from "./target"
+import {
+  emitTargetCalled,
+  emitTargetCapacity,
+  emitTargetClassRefusal,
+  emitTargetFirst,
+  emitTargetOutArgs,
+  emitTargetOutFns,
+  emitTargetWindowArgs,
+} from "./target"
 
 /** What emitting one Go test has gathered so far. */
 class EmitGoContext {
@@ -136,10 +146,6 @@ export const emitGoRefusals = (c: Contract): string[] => {
     const made = emitTargetClassRefusal(f, "Go")
     if (made !== null) {
       out.push(made)
-    }
-    const buffer = emitTargetOutRefusal(f, "Go")
-    if (buffer !== null) {
-      out.push(buffer)
     }
     const n = emitGoName(f)
     if (!emitGoIsExported(n)) {
@@ -415,10 +421,20 @@ const emitGoCallArg = (ctx: EmitGoContext, e: Expr, ty: string): string => {
   return emitGoExpr(ctx, e, t)
 }
 
-/** A call of a function under test, through its package; a refusing result becomes a pointer, nil for the refusal. */
+/** A function under test as the test names it: through its package. */
+const emitGoQualified = (ctx: EmitGoContext, sig: FnSig): string =>
+  `_m${toI32(ctx.modules.indexOf(sig.module ?? ctx.c.target.module))}.${emitGoName(sig)}`
+
+/**
+ * A call of a function under test; a refusing result becomes a pointer, nil
+ * for the refusal. A function that writes into `(out, at)` is called through
+ * its wrapper, which answers the bytes.
+ */
 const emitGoCall = (ctx: EmitGoContext, sig: FnSig, args: string[]): string => {
-  const at = ctx.modules.indexOf(sig.module ?? ctx.c.target.module)
-  const call = `_m${at}.${emitGoName(sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`
+  if (sig.out !== null) {
+    return `_out_${sig.name}(${emitTargetFirst("of", args)})`
+  }
+  const call = `${emitGoQualified(ctx, sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`
   const ret = emitGoVt(sig.returns)
   if (ret === "bytes?") {
     return `_ob(${call})`
@@ -427,6 +443,33 @@ const emitGoCall = (ctx: EmitGoContext, sig: FnSig, args: string[]): string => {
     return `_ow(${call})`
   }
   return ret === "string?" ? `_os(${call})` : call
+}
+
+/**
+ * The wrapper the test calls an out function through: `_OutFault.write` hands
+ * it a buffer between guard bytes and answers the bytes it wrote.
+ */
+const emitGoOutFn = (ctx: EmitGoContext, sig: FnSig, out: OutBuffer): string => {
+  const cap = emitTargetCapacity(
+    sig,
+    out.capacity,
+    (name: string): string => `float64(len(a_${name}))`,
+    (text: string): string => `float64(${text})`,
+    ctx.errors,
+  )
+  const names = sig.params.map((p: Param): string => `a_${p.name}`)
+  // emitGoRefusals has refused a parameter whose type Go cannot hold.
+  const typed = sig.params.map((p: Param): string => `a_${p.name} ${emitGoType(p.type) ?? "any"}`)
+  const args = emitTargetOutArgs(out, emitTargetWindowArgs(sig, names, "_window(", ")"))
+  const optional = vocabIsOptional(emitGoVt(sig.returns))
+  const lines: string[] = [
+    `func _out_${sig.name}(${emitTargetFirst("of *_OutFault", typed)}) ${optional ? "*" : ""}[]byte {`,
+    `\treturn of.${optional ? "writeOpt" : "write"}("${sig.name}", ${cap}, func(out []byte, at int) ${optional ? "(int, error)" : "int"} {`,
+    `\t\treturn ${emitGoQualified(ctx, sig)}(${args.join(", ")})`,
+    "\t})",
+    "}",
+  ]
+  return lines.join("\n")
 }
 
 /** An expression as a value where a value of type `want` goes (null: its own type). */
@@ -655,8 +698,25 @@ const emitGoVector = (ctx: EmitGoContext, k: Clause): string => {
   for (let i = 0; i < k.args.length && i < params.length; i++) {
     args.push(emitGoVecArg(ctx, k.args[i], params[i].type))
   }
-  const steps: string[] = it === null ? [] : emitGoIterate(ctx, k, sig, args, name)
-  const call = it === null ? emitGoCall(ctx, sig, args) : "it_r"
+  const steps: string[] = []
+  if (sig.out !== null) {
+    steps.push("\tof := &_OutFault{}")
+  }
+  if (it !== null) {
+    for (const s of emitGoIterate(ctx, k, sig, args, name)) {
+      steps.push(s)
+    }
+  }
+  let call = it === null ? emitGoCall(ctx, sig, args) : "it_r"
+  if (sig.out !== null) {
+    if (it === null) {
+      steps.push(`\to_r := ${call}`)
+      call = "o_r"
+    }
+    steps.push('\tif of.why != "" {')
+    steps.push(`\t\treturn t.fail(${name}, of.why)`)
+    steps.push("\t}")
+  }
   const ret = emitGoVt(sig.returns)
   let body = ""
   const tr = k.truncate
@@ -842,10 +902,19 @@ const emitGoProperty = (ctx: EmitGoContext, k: Clause, samples: Sample[]): strin
   if (usesUnwrap) {
     out.push("\t\tu := &_Unwrap{}")
   }
+  const writes = emitTargetOutFns(ctx.c.functions, [k]).length > 0
+  if (writes) {
+    out.push("\t\tof := &_OutFault{}")
+  }
   const body = emitGoBindings(ctx, assert, "\t\t", out)
   out.push(`\t\tholds := ${emitGoExpr(ctx, body, null)}`)
   const where = emitGoQuote(`sample %d of ${count} (${shown.join(", ")}): %s`)
   const whereArgs = `i+1, ${shownArgs.join(", ")}`
+  if (writes) {
+    out.push('\t\tif of.why != "" {')
+    out.push(`\t\t\treturn t.fail(${name}, fmt.Sprintf(${where}, ${whereArgs}, of.why))`)
+    out.push("\t\t}")
+  }
   if (usesUnwrap) {
     out.push("\t\tif u.saw || !holds {")
     out.push(`\t\t\twhy := "the assertion is false"`)
@@ -1356,6 +1425,58 @@ func (u *_Unwrap) s(x *string) string {
 		return ""
 	}
 	return *x
+}
+
+// _OutFault is what the out buffers a check handed out showed wrong: the first fault, or "".
+type _OutFault struct {
+	why string
+}
+
+func (f *_OutFault) note(why string) *[]byte {
+	if f.why == "" {
+		f.why = why
+	}
+	return &[]byte{}
+}
+
+// writeOpt is the bytes fn wrote, or nil when it refused.
+func (f *_OutFault) writeOpt(fn string, room float64, call func([]byte, int) (int, error)) *[]byte {
+	return f.run(fn, room, call)
+}
+
+// write is the bytes fn wrote.
+func (f *_OutFault) write(fn string, room float64, call func([]byte, int) int) []byte {
+	return *f.run(fn, room, func(out []byte, at int) (int, error) { return call(out, at), nil })
+}
+
+// run is call(out, at) with at = 5 and 5 more bytes after its capacity, all guards.
+func (f *_OutFault) run(fn string, room float64, call func([]byte, int) (int, error)) *[]byte {
+	if !(room <= 1048576) {
+		shown := strconv.FormatFloat(room, 'f', -1, 64)
+		if math.IsInf(room, 0) {
+			shown = "Infinity"
+		}
+		return f.note(fmt.Sprintf("%s's capacity is %s on this sample, not at most 2^20", fn, shown))
+	}
+	last := 5 + int(room)
+	out := make([]byte, last+5)
+	for i := range out {
+		out[i] = 0xa5
+	}
+	end, err := call(out, 5)
+	if err != nil {
+		return nil
+	}
+	if end < 5 || end > last {
+		return f.note(fmt.Sprintf("%s returned end %d outside [at, at + capacity] = [5, %d]", fn, end, last))
+	}
+	for i, x := range out {
+		if (i < 5 || i >= end) && x != 0xa5 {
+			return f.note(fmt.Sprintf("%s wrote outside [at, end) = [5, %d), at %d", fn, end, i))
+		}
+	}
+	wrote := out[5:end]
+	return &wrote
 }`
 
 /** The hook every gotest test calls. */
@@ -1423,19 +1544,18 @@ export const emitGoProgram = (
   const ctx = new EmitGoContext(c, opts)
   const called: string[] = []
   for (const k of c.clauses) {
-    if (k.kind === ClauseKind.Vector) {
-      called.push(k.call)
-    } else {
-      const assert = k.assert
-      if (assert !== null) {
-        for (const n of typeCallsIn(assert)) {
-          called.push(n)
-        }
-      }
+    for (const n of emitTargetCalled(k)) {
+      called.push(n)
     }
   }
   ctx.modules = emitGoModulesOf(ctx, called)
   const bodies: string[] = []
+  for (const f of emitTargetOutFns(c.functions, c.clauses)) {
+    const out = f.out
+    if (out !== null) {
+      bodies.push(emitGoOutFn(ctx, f, out))
+    }
+  }
   for (const k of c.clauses) {
     if (k.kind === ClauseKind.Vector) {
       bodies.push(`${emitGoComment(c, k)}\n${emitGoVector(ctx, k)}`)

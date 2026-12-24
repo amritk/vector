@@ -470,8 +470,10 @@ returns `i32`. The Nish test hands it a buffer of the capacity plus ten
 guard bytes, with `at` = 5, and fails a call whose `end` is outside
 `[at, at + capacity]` or that writes a byte outside `[at, end)`. A capacity
 that is not at most 2^20 on a sample, NaN included, fails that clause
-before anything is allocated. Only the
-Nish emitter writes an out buffer; the others refuse the function.
+before anything is allocated. A Python, Rust, Go or TypeScript test makes the
+same checks of a function that takes `(out, at)` and returns `end`
+([Shapes in each language](testing.md#shapes-in-each-language)); `null` there
+is the language's own, not a negative `end`.
 
 Extract refuses `/* out CAP */` with no capacity, after any type but
 `u8[]`, twice on one function or on a window, a capacity of more than 256 tokens (numbers, names and punctuation), one

@@ -99,5 +99,5 @@ vector does three things, none with a model:
 - Strings, arrays, IO, loops, state and data structures do not fit: offer to
   verify the numeric core alone.
 - `u8[] /* window */` is `(buf, off, len)`, a view outside Nish.
-  Nish-only: `u8[] /* out CAP */`, `(out, at) -> end`;
-  vectors only: class `C /* make f(a: T) */` in, `/* project .m(): R */` out.
+  `u8[] /* out CAP */` is `(out, at) -> end`.
+  Nish-only, vectors only: class `C /* make f(a: T) */` in, `/* project .m(): R */` out.

@@ -112,9 +112,9 @@ a word array or `string`, and to `Secret<u8[]>` as a result only; a
 property passes `u8[]` to a `Secret<u8[]>` parameter. Give
 word-array cases as vectors: a property over or calling word arrays is
 refused. `u8[] /* window */` is one bytes parameter for Nish's
-`(buf, off, len)`, a view elsewhere, tested at a nonzero offset. Nish test
-only: `u8[] /* out CAP */` is an
-`(out, at) -> end` write, the result `u8[]` (`| null` if `end` < 0). CAP, the
+`(buf, off, len)`, a view elsewhere, tested at a nonzero offset.
+`u8[] /* out CAP */` is an `(out, at) -> end` write, the result `u8[]`
+(`| null` when `end` is null or < 0). CAP, the
 bytes after `at`, is numbers, `+`, `*`, `()` and `<u8[] param>.length`.
 A class parameter is `k: C /* make f(a: T) */` (or `make new C(a: T)`), a
 class result `: C | null /* project .m(a: T): R */`.

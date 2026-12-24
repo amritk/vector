@@ -19,8 +19,20 @@
 import { langModuleIn, langNameIn } from "../../lang/names"
 import { checkSamplesOf, Sample, SampleTable } from "../check"
 import { contractF64Bits, contractF64Parse } from "../contract/f64"
-import { Clause, ClauseKind, Contract, Expr, ExprKind, FnSig, Literal, LitKind, typesIsWords } from "../contract/types"
-import { TypeEnv, typeCallsIn, typeEnvBind, typeIntBase, typeOf } from "../contract/typing"
+import {
+  Clause,
+  ClauseKind,
+  Contract,
+  Expr,
+  ExprKind,
+  FnSig,
+  Literal,
+  LitKind,
+  OutBuffer,
+  Param,
+  typesIsWords,
+} from "../contract/types"
+import { TypeEnv, typeEnvBind, typeIntBase, typeOf } from "../contract/typing"
 import {
   vocabBaseOf,
   vocabBigEndian,
@@ -54,7 +66,15 @@ import {
   emitWordsList,
   emitWordsWant,
 } from "./lit"
-import { emitTargetClassRefusal, emitTargetOutRefusal, emitTargetWindowArgs } from "./target"
+import {
+  emitTargetCalled,
+  emitTargetCapacity,
+  emitTargetClassRefusal,
+  emitTargetFirst,
+  emitTargetOutArgs,
+  emitTargetOutFns,
+  emitTargetWindowArgs,
+} from "./target"
 
 /** What emitting one Python test has gathered so far. */
 class EmitPyContext {
@@ -209,10 +229,6 @@ export const emitPyRefusals = (c: Contract): string[] => {
     if (made !== null) {
       out.push(made)
     }
-    const buffer = emitTargetOutRefusal(f, "Python")
-    if (buffer !== null) {
-      out.push(buffer)
-    }
     const why = emitPyNameRefusal(f)
     if (why !== null) {
       out.push(why)
@@ -242,14 +258,41 @@ export const emitPyRefusals = (c: Contract): string[] => {
 /** Whether a value type holds bytes, which a call's result is normalized to. */
 const emitPyIsBytes = (t: string): boolean => t === "bytes" || t === "bytes?"
 
-/** A call of a function under test; a bytes result is made `bytes` and a word array a list, whatever they came back as. */
+/**
+ * A call of a function under test; a bytes result is made `bytes` and a word
+ * array a list, whatever they came back as. A function that writes into
+ * `(out, at)` is called through its wrapper, which answers the bytes.
+ */
 const emitPyCall = (sig: FnSig, args: string[]): string => {
+  if (sig.out !== null) {
+    return `_out_${sig.name}(${emitTargetFirst("of", args)})`
+  }
   const call = `${emitPyName(sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`
   const ret = vocabValueType(sig.returns)
   if (vocabIsWordType(vocabBaseOf(ret))) {
     return `_w(${call}, ${vocabBaseOf(ret).substring(5, 7)})`
   }
   return emitPyIsBytes(ret) ? `_b(${call})` : call
+}
+
+/**
+ * The wrapper the test calls an out function through: `_OutFault.write` hands
+ * it a buffer between guard bytes and answers the bytes it wrote.
+ */
+const emitPyOutFn = (ctx: EmitPyContext, sig: FnSig, out: OutBuffer): string => {
+  const cap = emitTargetCapacity(
+    sig,
+    out.capacity,
+    (name: string): string => `float(len(a_${name}))`,
+    (text: string): string => `${text}.0`,
+    ctx.errors,
+  )
+  const names = sig.params.map((p: Param): string => `a_${p.name}`)
+  const args = emitTargetOutArgs(out, emitTargetWindowArgs(sig, names, "_window(", ")"))
+  const optional = vocabIsOptional(vocabValueType(sig.returns)) ? "True" : "False"
+  return `def _out_${sig.name}(${emitTargetFirst("of", names)}):
+    cap = ${cap}
+    return of.write("${sig.name}", cap, ${optional}, lambda out, at: ${emitPyName(sig)}(${args.join(", ")}))`
 }
 
 /** An integer literal: its decimal text, in parentheses when negative. */
@@ -542,8 +585,22 @@ const emitPyVector = (ctx: EmitPyContext, k: Clause): string => {
   if ((it?.slow ?? false) && !ctx.opts.slow) {
     return `def ${emitClauseFn(k)}(t):\n    return t.skip(${name}, "${EMIT_SLOW_SKIP}")`
   }
-  const steps = emitPyIterate(k, sig, args, name)
-  const call = it === null ? emitPyCall(sig, args) : "it_r"
+  const steps: string[] = []
+  if (sig.out !== null) {
+    steps.push("    of = _OutFault()")
+  }
+  for (const s of emitPyIterate(k, sig, args, name)) {
+    steps.push(s)
+  }
+  let call = it === null ? emitPyCall(sig, args) : "it_r"
+  if (sig.out !== null) {
+    if (it === null) {
+      steps.push(`    o_r = ${call}`)
+      call = "o_r"
+    }
+    steps.push('    if of.why != "":')
+    steps.push(`        return t.fail(${name}, of.why)`)
+  }
   const ret = vocabValueType(sig.returns)
   let body = ""
   const tr = k.truncate
@@ -700,9 +757,17 @@ const emitPyProperty = (ctx: EmitPyContext, k: Clause, samples: Sample[]): strin
   if (usesUnwrap) {
     out.push("        u = _Unwrap()")
   }
+  const writes = emitTargetOutFns(ctx.c.functions, [k]).length > 0
+  if (writes) {
+    out.push("        of = _OutFault()")
+  }
   const body = emitPyBindings(ctx, assert, "        ", out)
   out.push(`        holds = ${emitPyExpr(ctx, body, null)}`)
   const where = `sample {i + 1} of ${count} (${shown.join(", ")})`
+  if (writes) {
+    out.push('        if of.why != "":')
+    out.push(`            return t.fail(${name}, f"${where}: {of.why}")`)
+  }
   if (usesUnwrap) {
     out.push("        if u.saw_null or not holds:")
     out.push(`            why = ${emitQuote(undefinedWhy ?? "")} if u.saw_null else "the assertion is false"`)
@@ -1043,7 +1108,41 @@ class _Unwrap:
         if x is None:
             self.saw_null = True
             return empty
-        return x`
+        return x
+
+
+class _OutFault:
+    """What the out buffers a check handed out showed wrong: the first fault, or ""."""
+
+    def __init__(self):
+        self.why = ""
+
+    def note(self, why):
+        if self.why == "":
+            self.why = why
+        return b""
+
+    def write(self, fn, cap, optional, call):
+        """The bytes fn wrote: call(out, at) with at = 5 and 5 more bytes after its capacity, all guards."""
+        if not cap <= 1048576.0:
+            shown = str(int(cap)) if math.isfinite(cap) else "Infinity" if cap > 0 else "NaN"
+            return self.note(f"{fn}'s capacity is {shown} on this sample, not at most 2^20")
+        last = 5 + int(cap)
+        guard = b"\\xa5" * (last + 5)
+        out = bytearray(guard)
+        end = call(out, 5)
+        if end is None and optional:
+            return None
+        if type(end) is not int:
+            return self.note(f"{fn} returned {end!r}, not the end it wrote to")
+        if len(out) != len(guard):
+            return self.note(f"{fn} resized out from {len(guard)} bytes to {len(out)}")
+        if not 5 <= end <= last:
+            return self.note(f"{fn} returned end {end} outside [at, at + capacity] = [5, {last}]")
+        if out[:5] != guard[:5] or out[end:] != guard[end:]:
+            i = next(i for i, x in enumerate(out) if x != 0xA5 and not 5 <= i < end)
+            return self.note(f"{fn} wrote outside [at, end) = [5, {end}), at {i}")
+        return bytes(out[5:end])`
 
 /** The pytest hook every `test_<clause>` calls. */
 const EMIT_PY_PYTEST: string = `def _pytest(check, name):
@@ -1098,17 +1197,19 @@ export const emitPyProgram = (
   const ctx = new EmitPyContext(c, opts)
   const bodies: string[] = []
   const called: string[] = []
+  for (const f of emitTargetOutFns(c.functions, c.clauses)) {
+    const out = f.out
+    if (out !== null) {
+      bodies.push(emitPyOutFn(ctx, f, out))
+    }
+  }
   for (const k of c.clauses) {
+    for (const n of emitTargetCalled(k)) {
+      called.push(n)
+    }
     if (k.kind === ClauseKind.Vector) {
-      called.push(k.call)
       bodies.push(`${emitPyComment(c, k)}\n${emitPyVector(ctx, k)}`)
     } else {
-      const assert = k.assert
-      if (assert !== null) {
-        for (const n of typeCallsIn(assert)) {
-          called.push(n)
-        }
-      }
       bodies.push(`${emitPyComment(c, k)}\n${emitPyProperty(ctx, k, checkSamplesOf(table, k.id))}`)
     }
   }
