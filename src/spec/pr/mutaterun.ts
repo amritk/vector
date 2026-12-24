@@ -17,7 +17,9 @@
  * that runs past its time is counted apart (MUTATE_BUILD_TIMED_OUT); then `<bin>` runs, and
  * a nonzero exit kills it, while running past its time is counted apart
  * (MUTATE_TIMED_OUT), as neither a kill nor a survival. Every slot runs the
- * unmutated baseline first, so a broken slot cannot pass off as a kill. The test is given, not made here: generating it is `verify/emit`'s.
+ * unmutated baseline first, so a broken slot cannot pass off as a kill. A
+ * module in another language is always one a package places, and its two steps
+ * are mutatelang's. The test is given, not made here: generating it is `verify/emit`'s.
  */
 
 import { splitLines, trim } from "nish/text"
@@ -34,12 +36,13 @@ import {
 } from "../../core/fs"
 import { hexRandom } from "../../core/hex"
 import { runProcess } from "../../core/process"
+import { langNameIn } from "../../lang/names"
 import { contractLoadFile } from "../contract/contract"
 import { shapeNishModuleFile } from "../contract/shape"
 import { Contract } from "../contract/types"
 import { emitContractFile } from "../emit/file"
 import { EmitPackages, emitContractModules, emitModuleFile } from "../emit/packages"
-import { EmitTarget } from "../emit/target"
+import { EmitTarget, emitTargetExt, emitTargetParse } from "../emit/target"
 import { runMakeScratchIn, runNishLinkArgv, runSeedOf, runWriteInside } from "../run/run"
 import { gitdiffChanged, gitdiffPrefix, gitdiffTop, gitdiffTreePaths } from "./gitdiff"
 import {
@@ -53,8 +56,15 @@ import {
   mutateJudge,
   mutateOutsideNote,
   mutatePick,
-  mutateSites,
+  mutateSitesIn,
 } from "./mutate"
+import {
+  MutatelangSlot,
+  mutatelangBuildArgv,
+  mutatelangParsesOnly,
+  mutatelangRefused,
+  mutatelangTestArgv,
+} from "./mutatelang"
 import { PrReport } from "./report"
 
 /** The longest making a slot (copying a checkout or an install) may take, in milliseconds. */
@@ -78,6 +88,8 @@ export class MutateRun {
   jobs: i32
   /** The most milliseconds a build or run may take; 0 or less for three times the baseline's, at least MUTATERUN_MIN_TIMEOUT_MS. */
   timeoutMs: i32
+  /** The language of the module and its test; any but nish needs no nish install, and a package to place the module. */
+  lang: string = "nish"
   /** Where the modules of your own project live. */
   packages: EmitPackages = new EmitPackages()
   /** The repository holding the module, resolved, when a package places it; "" for a nish module. */
@@ -175,16 +187,44 @@ const mutaterunTree = (run: MutateRun, dir: string): string => (run.top === "" ?
 const mutaterunTest = (run: MutateRun, dir: string): string =>
   run.top === "" ? run.test : joinPath(mutaterunTree(run, dir), run.testIn)
 
+/** A slot's paths as another language's steps take them: every package inside the repository, from the slot's copy. */
+const mutaterunLangSlot = (run: MutateRun, dir: string): MutatelangSlot => {
+  const tree = mutaterunTree(run, dir)
+  const placed: string[] = []
+  const names = run.packages.names
+  const dirs = run.packages.dirs
+  for (let i = 0; i < names.length && i < dirs.length; i++) {
+    const name = names[i]
+    const real = realpathOrNull(dirs[i]) ?? ""
+    const rel = real === run.top ? "" : mutaterunInside(run.top, real)
+    if (rel !== null) {
+      placed.push(`${name}=${rel === "" ? tree : joinPath(tree, rel)}`)
+    }
+  }
+  return new MutatelangSlot(
+    dir,
+    joinPath(tree, run.file),
+    joinPath(dir, "original"),
+    mutaterunTest(run, dir),
+    placed.join("\n"),
+  )
+}
+
 /** The build's argv in a slot. */
 const mutaterunBuildArgv = (run: MutateRun, dir: string): string[] =>
   mutaterunLogged(
     joinPath(dir, "mutant.log"),
-    runNishLinkArgv(mutaterunCompiler(run, dir), mutaterunTest(run, dir), joinPath(dir, "mutant.bin")),
+    run.lang === "nish"
+      ? runNishLinkArgv(mutaterunCompiler(run, dir), mutaterunTest(run, dir), joinPath(dir, "mutant.bin"))
+      : mutatelangBuildArgv(run.lang, mutaterunLangSlot(run, dir)),
   )
 
-/** The test binary's argv in a slot. */
-const mutaterunTestArgv = (dir: string): string[] =>
-  mutaterunLogged(joinPath(dir, "mutant.log"), [joinPath(dir, "mutant.bin")])
+/** The argv that runs the built test in a slot. */
+const mutaterunTestArgv = (run: MutateRun, dir: string): string[] =>
+  mutaterunLogged(
+    joinPath(dir, "mutant.log"),
+    run.lang === "nish" ? [joinPath(dir, "mutant.bin")] : mutatelangTestArgv(run.lang, mutaterunLangSlot(run, dir)),
+  )
 
 /** Copies the nish checkout but its .git into `dest`. */
 const mutaterunCopy = (root: string, dest: string): Result<boolean, string> => {
@@ -206,7 +246,7 @@ const mutaterunCopy = (root: string, dest: string): Result<boolean, string> => {
  * archive of the repository's files as they are now, but the ones git ignores.
  */
 const mutaterunShared = (run: MutateRun, scratch: string): Result<boolean, string> => {
-  if (run.nish === "") {
+  if (run.lang === "nish" && run.nish === "") {
     const nish = joinPath(scratch, "nish")
     mkdirAll(nish, 0o700).orReturn()
     runMakeScratchIn(run.nishRoot, nish, [], []).orReturn()
@@ -267,6 +307,13 @@ const mutaterunTreeIn = (run: MutateRun, dest: string, text: string): Result<boo
   mkdirAll(tree, 0o700).orReturn()
   mutaterunTar(["tar", "-C", tree, "-xf", joinPath(dirname(dest), "tree.tar")], `cannot copy ${run.top}`).orReturn()
   runWriteInside(tree, [run.file], [text], `the copy of ${run.top}`, "the module").orReturn()
+  if (run.lang !== "nish") {
+    const original = joinPath(dest, "original")
+    const n = createFileSync(original, text, 0o600)
+    if (n.isErr()) {
+      return Err(`cannot write ${original} (errno ${n.error})`)
+    }
+  }
   for (const p of run.needs) {
     if (realpathSync(joinPath(tree, p)).isErr()) {
       return Err(`${run.top} is copied without ${p}, which the test needs: git ignores it`)
@@ -348,7 +395,7 @@ const mutaterunBaseline = (run: MutateRun, dir: string, limitMs: i32): Result<Mu
   }
   if (build.status !== 0) {
     const log = readFileSync(joinPath(dir, "mutant.log")).unwrapOr("")
-    if (!mutaterunRefused(run, dir, log)) {
+    if (!mutaterunRefused(run, dir, build.status, log)) {
       return Err(
         `the unmutated module's build exits ${build.status} with no error located in ${run.file}: ${mutaterunLogTail(dir)}`,
       )
@@ -358,7 +405,7 @@ const mutaterunBaseline = (run: MutateRun, dir: string, limitMs: i32): Result<Mu
   if (realpathSync(joinPath(dir, "mutant.bin")).isErr()) {
     return Err(`the unmutated module's build exits 0 but writes no binary: ${mutaterunLogTail(dir)}`)
   }
-  const test = runProcess(mutaterunTestArgv(dir), "", limitMs).orReturn()
+  const test = runProcess(mutaterunTestArgv(run, dir), "", limitMs).orReturn()
   if (test.timedOut) {
     return Ok(new MutaterunBaseline(0, `it ran past ${limitMs} ms`))
   }
@@ -400,6 +447,15 @@ const MUTATERUN_CANARY: string = "\n)vector mutate canary(\n"
 const mutaterunCanary = (run: MutateRun, dir: string, text: string, limitMs: i32): Result<boolean, string> => {
   const module = joinPath(mutaterunTree(run, dir), run.file)
   mutaterunWrite(module, `${text}${MUTATERUN_CANARY}`)
+  if (run.lang !== "nish" && mutatelangParsesOnly(run.lang)) {
+    // The build reads only the module: whether the test imports this copy of it shows when the test runs.
+    const ran = runProcess(mutaterunTestArgv(run, dir), "", limitMs)
+    if (ran.isOk() && ran.value.status === 0 && !ran.value.timedOut) {
+      return Err(
+        `the test passes even with ${run.file} made unparseable in the copy of ${run.top}, so it does not import that copy's module`,
+      )
+    }
+  }
   unlinkQuietly(joinPath(dir, "mutant.bin"))
   const build = runProcess(mutaterunBuildArgv(run, dir), "", limitMs)
   mutaterunWrite(module, text)
@@ -423,7 +479,7 @@ const mutaterunCanary = (run: MutateRun, dir: string, text: string, limitMs: i32
     )
   }
   const log = readFileSync(joinPath(dir, "mutant.log")).unwrapOr("")
-  if (!mutaterunRefused(run, dir, log)) {
+  if (!mutaterunRefused(run, dir, b.status, log)) {
     return Err(
       `the canary build (the module made unparseable) exits ${b.status} with no error located in ${run.file}: ${mutaterunLogTail(dir)}`,
     )
@@ -619,9 +675,13 @@ const mutaterunOwnPath = (run: MutateRun, dir: string, path: string): boolean =>
  * line is an error diagnostic, and every unindented line that mentions an
  * error is one located in the mutated module or the test, or a tally of
  * them. Colour escapes are stripped first. Anything else, a crash, a kill
- * or a full disk, is not the mutant's doing.
+ * or a full disk, is not the mutant's doing. Another language's build is
+ * judged by mutatelangRefused.
  */
-const mutaterunRefused = (run: MutateRun, dir: string, log: string): boolean => {
+const mutaterunRefused = (run: MutateRun, dir: string, status: i32, log: string): boolean => {
+  if (run.lang !== "nish") {
+    return mutatelangRefused(run.lang, status, mutaterunPlain(log))
+  }
   let located = false
   for (const line of splitLines(mutaterunPlain(log))) {
     const c = line.length > 0 ? line.charCodeAt(0) : 0x20
@@ -653,7 +713,7 @@ const mutaterunExited = (
     const log = readFileSync(joinPath(slot.dir, "mutant.log")).unwrapOr("")
     const tail = mutaterunLogTail(slot.dir)
     mutaterunSettle(slot, mutants, MUTATE_STILLBORN)
-    if (mutaterunRefused(run, slot.dir, log)) {
+    if (mutaterunRefused(run, slot.dir, status, log)) {
       return new MutaterunStep(1, "")
     }
     return new MutaterunStep(
@@ -662,7 +722,7 @@ const mutaterunExited = (
     )
   }
   if (slot.building && status === 0) {
-    const started = mutaterunStart(slot, mutaterunTestArgv(slot.dir), false, limitMs)
+    const started = mutaterunStart(slot, mutaterunTestArgv(run, slot.dir), false, limitMs)
     if (started.isErr()) {
       mutaterunSettle(slot, mutants, MUTATE_STILLBORN)
       return new MutaterunStep(1, started.error)
@@ -898,9 +958,10 @@ const mutaterunEmit = (
   contractPath: string,
   packages: EmitPackages,
   fromDir: string,
+  target: EmitTarget,
   r: PrReport,
 ): Result<string | null, string> => {
-  const emitted = emitContractFile(contractPath, null, packages, fromDir, new EmitTarget("nish", "standalone"))
+  const emitted = emitContractFile(contractPath, null, packages, fromDir, target)
   if (emitted.isOk()) {
     mutaterunSlowNotes(contractPath, r)
     return Ok(emitted.value.program)
@@ -935,7 +996,9 @@ const mutaterunEmitted = (
     // written: the scratch directory, or the top of the repository's copy,
     // where they are what they would be at the top of the repository.
     const from = run.top === "" ? scratch : run.top
-    const program = mutaterunEmit(contractPath, run.packages, from, r).orReturn()
+    const target =
+      run.lang === "nish" ? new EmitTarget("nish", "standalone") : emitTargetParse(run.lang, null).orReturn()
+    const program = mutaterunEmit(contractPath, run.packages, from, target, r).orReturn()
     if (program === null) {
       return Ok(program)
     }
@@ -953,12 +1016,16 @@ const mutaterunEmitted = (
  * `file`, and `top` for the second.
  */
 const mutaterunPlace = (contractPath: string, module: string, run: MutateRun): Result<boolean, string> => {
-  const file = shapeNishModuleFile(module)
+  const std = shapeNishModuleFile(module)
+  const file: string | null = run.lang === "nish" ? std : null
   if (file !== null) {
     run.file = file
     return Ok(true)
   }
-  const placed = emitModuleFile(run.packages, module, ".ts")
+  const placed = emitModuleFile(run.packages, module, emitTargetExt(run.lang))
+  if (placed === null && run.lang !== "nish") {
+    return Err(`${contractPath}: no --package <name>=<dir> says where the ${run.lang} module ${module} lives`)
+  }
   if (placed === null) {
     return Err(
       `${contractPath}: target.module ${module} is not a nish module (nish/<path>), and no --package <name>=<dir> says where it lives`,
@@ -1002,9 +1069,9 @@ const mutaterunNeeds = (c: Contract, run: MutateRun): Result<boolean, string> =>
     run.needs.push(given)
     return Ok(true)
   }
-  run.testIn = `vector-mutate-${hexRandom(8)}_test.ts`
+  run.testIn = `vector-mutate-${hexRandom(8)}_test${emitTargetExt(run.lang)}`
   for (const m of emitContractModules(c)) {
-    const placed = emitModuleFile(run.packages, m, ".ts")
+    const placed = emitModuleFile(run.packages, m, emitTargetExt(run.lang))
     const real = realpathOrNull(placed ?? "")
     if (real === null) {
       // Emitting the test says why.
@@ -1076,7 +1143,9 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
   }
   let compiler = ""
   let runnable = true
-  if (run.nish === "") {
+  if (run.lang !== "nish") {
+    // The language's own toolchain builds the test: a missing one shows on the baseline.
+  } else if (run.nish === "") {
     const seed = runSeedOf(run.nishRoot)
     if (diagErrorText(seed) !== null) {
       return Err(
@@ -1111,10 +1180,14 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
     for (const f of c.functions) {
       const m = f.module
       if (m === null || m === c.target.module) {
-        roots.push(f.name)
+        roots.push(run.lang === "nish" ? f.name : langNameIn(run.lang, f.name, true, f.names))
       }
     }
-    const sites = diagWrapError(mutateSites(text, firstChanged, roots), `${root}/${file} cannot be mutated: `, "")
+    const sites = diagWrapError(
+      mutateSitesIn(run.lang, text, firstChanged, roots),
+      `${root}/${file} cannot be mutated: `,
+      "",
+    )
     if (sites.isErr()) {
       return Err(sites.error)
     }
@@ -1130,7 +1203,10 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
   }
   const mutants = mutatePick(all, max)
   const dropped = toI32(all.length) - toI32(mutants.length)
-  const allow = c.allowSurvivors ?? []
+  // A nish/ contract's allowances are held to its nish module, which is not the one another language's run mutates.
+  const std = shapeNishModuleFile(c.target.module) ?? ""
+  const elsewhere = run.lang === "nish" ? "" : std
+  const allow = (c.allowSurvivors ?? []).filter((a): boolean => elsewhere === "" || a.file !== elsewhere)
   for (const a of allow) {
     // The contract's own check holds a nish/ target's to its file; a package's is only known here.
     if (a.file !== file) {

@@ -266,7 +266,8 @@ report starts with the module's file (`std/g.ts: export g2 is added, …`).
 
 ## mutate
 
-`spec mutate <contract.json> --nish-root <dir> --base <ref>` makes small
+`spec mutate <contract.json> --nish-root <dir> --base <ref>` (or `--lang <id>`
+for [another language](#mutate-a-module-in-another-language)) makes small
 plausible bugs in the lines the change added to the contract's module, inside
 the code the contract tests (a flipped comparison, an integer off by one,
 `||` for `&&`, a deleted statement, an `if`, `while` or `?:` condition made
@@ -474,8 +475,43 @@ Without `--package`, such a module exits 2:
 vector: spec mutate: contracts/vector-core-hex.json: target.module vector/core/hex is not a nish module (nish/<path>), and no --package <name>=<dir> says where it lives
 ```
 
+### Mutate a module in another language
+
+`--lang <id>` mutates a module written in another language, with the test
+`spec emit --lang <id>` writes for it. The languages are `nish` (the default)
+and `typescript`. The module `<name>/<path>` is the file
+`<dir>/<path>.ts`, so `--package` is required, and
+`--nish-root` and `--nish` are refused: the language's
+[own toolchain](testing.md#other-languages) runs the test.
+
+```sh
+sed -i 's/b.toString(16).padStart(2, "0")/(b < 16 ? "0" : "") + b.toString(16)/' tests/fixtures/typescript/vector/core/hex.ts
+./dist/vector spec mutate contracts/vector-core-hex.json --lang typescript --package vector=tests/fixtures/typescript/vector --base HEAD --jobs 4
+```
+
+```text
+spec mutate tests/fixtures/typescript/vector/core/hex.ts against HEAD: OK
+
+  killed tests/fixtures/typescript/vector/core/hex.ts:10:15 relational: out += (b <= 16 ? "0" : "") + b.toString(16)
+  killed tests/fixtures/typescript/vector/core/hex.ts:10:17 int: out += (b < 17 ? "0" : "") + b.toString(16)
+…
+```
+
+The report, the exit codes and `allowSurvivors` are the same as for Nish. What
+counts as a mutant that does not build differs, since a mutant is only
+stillborn when the language itself refuses it:
+
+- `typescript`: node strips the types without checking them, so a mutant with a
+  type error runs, and the test decides. One node cannot parse is stillborn, and
+  so is one that changes only a type.
+
+A language vector emits tests for but does not mutate yet, or one it does not
+know, is refused by name (exit 2).
+
 ### Flags
 
+- `--lang <id>` is the language of the module and its test. See
+  [Mutate a module in another language](#mutate-a-module-in-another-language).
 - `--package <name>=<dir>` says where your own modules live; give it once for
   each package. See [Mutate your own modules](#mutate-your-own-modules).
 - `--max <n>` runs at most `n` mutants, spread over the changed lines, and
@@ -514,8 +550,8 @@ Besides survivors, mutate refuses (exit 1):
   whose line had no mutant run is only a note (`STALE?`).
 
 A build or a test may take three times as long as the unmutated module's
-build and test together, and at least 10 seconds. Mutate exits 2 for bad usage (`--nish-root` is required,
-and `VECTOR_NISH_ROOT` is not read), a module of your own that no `--package`
+build and test together, and at least 10 seconds. Mutate exits 2 for bad usage (`--nish-root` is required
+for Nish, and `VECTOR_NISH_ROOT` is not read), a `--lang` it does not mutate, a module of your own that no `--package`
 places, a contract, module or test that cannot be read, a git failure, a compiler that fails for a reason the mutant did not
 cause (the check above included), and a z3 failure while it emits the test.
 With `--nish`, it also exits 2 when a directory on the module's path in the

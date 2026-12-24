@@ -26,6 +26,12 @@ the commit the change is against
 
 </scalar-field>
 
+<scalar-field name="--lang" type="&lt;id&gt;">
+
+the language of the module and its test: nish or typescript (default: nish)
+
+</scalar-field>
+
 <scalar-field name="--nish-root" type="&lt;dir&gt;">
 
 a nish install, or a checkout: holds a nish/ module and builds the mutants
@@ -46,7 +52,7 @@ the test program to run against each mutant (default: the contract's test, emitt
 
 <scalar-field name="--package" type="&lt;pkg&gt;">
 
-a package of your own, &lt;name&gt;=&lt;dir&gt;: modules &lt;name&gt;/&lt;path&gt; are &lt;dir&gt;/&lt;path&gt;.ts, mutated in a copy of their repository (repeatable) May be given more than once.
+a package of your own, &lt;name&gt;=&lt;dir&gt;: modules &lt;name&gt;/&lt;path&gt; are &lt;dir&gt;/&lt;path&gt;.ts (or the language's extension), mutated in a copy of their repository (repeatable) May be given more than once.
 
 </scalar-field>
 

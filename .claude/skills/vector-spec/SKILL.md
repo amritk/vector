@@ -459,11 +459,11 @@ When `exports` fails, do one of these in a spec-side PR:
 
 ```bash
 ./dist/vector spec mutate contracts/<name>.json --nish-root ../nish --base origin/main \
-  [--jobs N] [--max N] [--format markdown]
+  [--jobs N] [--max N] [--format markdown] [--lang <id>]
 ```
 
-It mutates the module's lines changed since `--base` in code the contract's
-functions reach (the rest are one note) and runs the test on each mutant. A
+It mutates module lines changed since `--base` in code the contract's
+functions reach (others: a note) and runs the test on each mutant. A
 survivor is printed with its `file:line`, its mutated line, and *behaviour no
 requirement pins down*, and it exits 1. Kill the survivor with a property or
 vector the spec supports. Or, in a spec-side PR, allow it with a reason in

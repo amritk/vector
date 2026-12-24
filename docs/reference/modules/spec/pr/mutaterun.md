@@ -20,7 +20,9 @@ no binary) stops the run, as the tool's failure, not the mutant's; one
 that runs past its time is counted apart (MUTATE_BUILD_TIMED_OUT); then `<bin>` runs, and
 a nonzero exit kills it, while running past its time is counted apart
 (MUTATE_TIMED_OUT), as neither a kill nor a survival. Every slot runs the
-unmutated baseline first, so a broken slot cannot pass off as a kill. The test is given, not made here: generating it is `verify/emit`'s.
+unmutated baseline first, so a broken slot cannot pass off as a kill. A
+module in another language is always one a package places, and its two steps
+are mutatelang's. The test is given, not made here: generating it is `verify/emit`'s.
 
 Generated from [src/spec/pr/mutaterun.ts](https://github.com/amritk/vector/blob/main/src/spec/pr/mutaterun.ts).
 
@@ -127,6 +129,14 @@ How many mutants run at once.
 
 ```ts
 jobs: i32
+```
+
+#### MutateRun.lang
+
+The language of the module and its test; any but nish needs no nish install, and a package to place the module.
+
+```ts
+lang: string
 ```
 
 #### MutateRun.needs

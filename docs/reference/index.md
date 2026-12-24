@@ -20,7 +20,7 @@ The 3 JSON Schemas in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 128 source files of `src/`, from their doc comments.
+The 129 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -127,6 +127,7 @@ The 128 source files of `src/`, from their doc comments.
 | [`spec/pr/gitdiff`](modules/spec/pr/gitdiff.md) | what a change touches, read from git: the files it changes against a base and the lines of each it adds, and the exports a TypeScript module declares. |
 | [`spec/pr/lex`](modules/spec/pr/lex.md) | a TypeScript module's tokens and top-level statements, as far as the export scanner needs them. |
 | [`spec/pr/mutate`](modules/spec/pr/mutate.md) | the mutants of a module's changed lines, and the verdict on how the test met them. |
+| [`spec/pr/mutatelang`](modules/spec/pr/mutatelang.md) | how `spec mutate` builds and runs a test in each language but nish, whose steps are mutaterun's own. |
 | [`spec/pr/mutaterun`](modules/spec/pr/mutaterun.md) | runs a test against each mutant of a module, several at once. |
 | [`spec/pr/rename`](modules/spec/pr/rename.md) | the one change that may touch both sides of a frozen contract: renaming the functions it tests, and nothing else. |
 | [`spec/pr/report`](modules/spec/pr/report.md) | what a PR gate found, and how it prints: as text, as markdown for a PR comment, or as JSON. |

@@ -10,6 +10,7 @@ import { Cli, CliArgument, CliFlag, ParseResult } from "nish/cli-args"
 import { report, usageError } from "../core/diag"
 import { emitParsePackages } from "../spec/emit/packages"
 import { prCliBase, prCliFinish, prCliFormat } from "../spec/pr/cli"
+import { mutatelangParse } from "../spec/pr/mutatelang"
 import { MutateRun, mutateCheck } from "../spec/pr/mutaterun"
 
 /** The id `vector spec mutate` is parsed to. */
@@ -19,6 +20,8 @@ export const SPEC_MUTATE_ID: i32 = 10
 export class SpecMutateCommand {
   /** The `--base <ref>` flag. */
   baseFlag: CliFlag
+  /** The `--lang <id>` flag. */
+  langFlag: CliFlag
   /** The `--nish-root <dir>` flag. */
   nishRootFlag: CliFlag
   /** The `--nish <bin>` flag. */
@@ -40,6 +43,7 @@ export class SpecMutateCommand {
    * Holds what `registerSpecMutate` declared for `vector spec mutate`.
    *
    * @param baseFlag the `--base <ref>` flag
+   * @param langFlag the `--lang <id>` flag
    * @param nishRootFlag the `--nish-root <dir>` flag
    * @param nishFlag the `--nish <bin>` flag
    * @param testFlag the `--test <file>` flag
@@ -51,6 +55,7 @@ export class SpecMutateCommand {
    */
   constructor(
     baseFlag: CliFlag,
+    langFlag: CliFlag,
     nishRootFlag: CliFlag,
     nishFlag: CliFlag,
     testFlag: CliFlag,
@@ -61,6 +66,7 @@ export class SpecMutateCommand {
     contractJsonArg: CliArgument,
   ) {
     this.baseFlag = baseFlag
+    this.langFlag = langFlag
     this.nishRootFlag = nishRootFlag
     this.nishFlag = nishFlag
     this.testFlag = testFlag
@@ -89,8 +95,19 @@ export class SpecMutateCommand {
     if (base.isErr()) {
       return report(usageError(`spec mutate: ${base.error}`))
     }
+    const lang = mutatelangParse(r.readValue(this.langFlag))
+    if (lang.isErr()) {
+      return report(usageError(`spec mutate: ${lang.error}`))
+    }
     const root = r.readValue(this.nishRootFlag)
-    if (root === null) {
+    if (lang.value !== "nish" && (root !== null || r.readValue(this.nishFlag) !== null)) {
+      return report(
+        usageError(
+          `spec mutate: --nish-root and --nish are for nish: with --lang ${lang.value}, --package places the module and its own toolchain runs the test`,
+        ),
+      )
+    }
+    if (root === null && lang.value === "nish") {
       return report(
         usageError(
           "spec mutate: --nish-root <dir> is required: the nish install or checkout that holds a nish/ module and builds the mutants",
@@ -114,11 +131,12 @@ export class SpecMutateCommand {
     if (nish !== null && nish.length === 0) {
       return report(usageError("spec mutate: --nish takes a file; leave the flag out to build with the root's seed"))
     }
-    const packages = emitParsePackages(r.readValues(this.packageFlag), "nish")
+    const packages = emitParsePackages(r.readValues(this.packageFlag), lang.value)
     if (packages.isErr()) {
       return report(usageError(`spec mutate: ${packages.error}`))
     }
-    const run = new MutateRun(root, "", nish ?? "", test, jobs, 0)
+    const run = new MutateRun(root ?? "", "", nish ?? "", test, jobs, 0)
+    run.lang = lang.value
     run.packages = packages.value
     const contract = r.readPositional(this.contractJsonArg) ?? ""
     return prCliFinish("spec mutate", mutateCheck(contract, base.value, run, max), format.value)
@@ -162,6 +180,9 @@ export const registerSpecMutate = (cli: Cli, parent: i32): Result<SpecMutateComm
     )
     .orReturn()
   const baseFlag = cli.tryFlag(handle, "--base <ref>", "the commit the change is against").orReturn()
+  const langFlag = cli
+    .tryFlag(handle, "--lang <id>", "the language of the module and its test: nish or typescript (default: nish)")
+    .orReturn()
   const nishRootFlag = cli
     .tryFlag(handle, "--nish-root <dir>", "a nish install, or a checkout: holds a nish/ module and builds the mutants")
     .orReturn()
@@ -183,7 +204,7 @@ export const registerSpecMutate = (cli: Cli, parent: i32): Result<SpecMutateComm
     .tryFlag(
       handle,
       "--package <pkg>",
-      "a package of your own, <name>=<dir>: modules <name>/<path> are <dir>/<path>.ts, mutated in a copy of their repository (repeatable)",
+      "a package of your own, <name>=<dir>: modules <name>/<path> are <dir>/<path>.ts (or the language's extension), mutated in a copy of their repository (repeatable)",
     )
     .orReturn()
   cli.tryRepeatable(packageFlag.handle).orReturn()
@@ -196,6 +217,7 @@ export const registerSpecMutate = (cli: Cli, parent: i32): Result<SpecMutateComm
   return Ok(
     new SpecMutateCommand(
       baseFlag,
+      langFlag,
       nishRootFlag,
       nishFlag,
       testFlag,

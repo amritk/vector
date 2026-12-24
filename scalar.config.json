@@ -652,6 +652,11 @@
                     "title": "spec/pr/mutate",
                     "filepath": "docs/reference/modules/spec/pr/mutate.md"
                   },
+                  "/spec-pr-mutatelang": {
+                    "type": "page",
+                    "title": "spec/pr/mutatelang",
+                    "filepath": "docs/reference/modules/spec/pr/mutatelang.md"
+                  },
                   "/spec-pr-mutaterun": {
                     "type": "page",
                     "title": "spec/pr/mutaterun",
