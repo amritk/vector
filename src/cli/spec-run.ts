@@ -133,7 +133,7 @@ export const registerSpecRun = (cli: Cli, parent: i32): Result<SpecRunCommand, s
     .tryFlag(
       handle,
       "--harness <h>",
-      "standalone (default), or the test framework the test plugs into: pytest for python, cargo for rust, gotest for go, node for typescript",
+      "standalone (default), or the test framework the test plugs into: pytest for python, cargo for rust, gotest for go, node for typescript, junit for java",
     )
     .orReturn()
   const slowFlag = cli.tryFlag(handle, "--slow", "run slow iterated vectors too, rather than skip them").orReturn()
