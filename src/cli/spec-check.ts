@@ -15,7 +15,7 @@
 
 import { Cli, CliArgument, CliFlag, ParseResult } from "nish/cli-args"
 import { trim, trimEnd } from "nish/text"
-import { EXIT_PASS, EXIT_REFUSED, EXIT_USAGE, refusal, report, usageError } from "../core/diag"
+import { EXIT_PASS, EXIT_REFUSED, refusal, report, usageError } from "../core/diag"
 import { joinPath, readTextOrNull, realpathOrNull } from "../core/fs"
 import { utf8Bytes } from "../core/hex"
 import { newJsonDocument, parseJson } from "../core/json"
