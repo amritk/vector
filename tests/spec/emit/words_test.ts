@@ -150,6 +150,39 @@ const wordsEmitBugs = (lang: string): ShapeBug[] => {
       wordsBug("three are taken", "> 2", "> 3", w[4]),
     ]
   }
+  if (lang === "java") {
+    return [
+      wordsBug("rev16 keeps the order", "w[w.length - 1 - i]", "w[i]", w[0]),
+      wordsBug("inc32 adds 2", "w[i] + 1", "(w[i] + 2) & 0xffffffffL", w[1]),
+      wordsBug("swap64 leaves the halves", "Long.rotateLeft(w[i], 32)", "w[i]", w[2]),
+      wordsBug("two words are refused", "> 2", "> 1", w[3]),
+      wordsBug("three are taken", "> 2", "> 3", w[4]),
+      wordsBug(
+        "a word past its width",
+        "w[i] + 1",
+        "w[i] + 2",
+        'V-INC32: wordsInc32 returned 4294967296, outside 0 to 4294967295\nV-INC32-3: expected "[80000001]", got "[80000004]"',
+      ),
+      wordsBug(
+        "a sign-extended word",
+        "w[w.length - 1 - i]",
+        "(short) w[w.length - 1 - i]",
+        "V-REV16: wordsRev16 returned -1, outside 0 to 65535\nV-REV16-TWICE: wordsRev16 returned -32768, outside 0 to 65535",
+      ),
+      wordsBug(
+        "null for an array",
+        "return out;\n  }\n\n  public static Optional",
+        "return null;\n  }\n\n  public static Optional",
+        "V-REV16: wordsRev16 returned null, which is no value of its type\nV-REV16-TWICE: wordsRev16 returned null, which is no value of its type",
+      ),
+      wordsBug(
+        "null for an Optional",
+        "return Optional.empty()",
+        "return null",
+        "V-SWAP64-NULL: wordsSwap64 returned null, where a refusal is Optional.empty()",
+      ),
+    ]
+  }
   return [
     wordsBug("rev16 keeps the order", "w.slice().reverse()", "w.slice()", w[0]),
     wordsBug("inc32 adds 2", "x + 1)", "x + 2)", w[1]),

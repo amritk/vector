@@ -154,10 +154,10 @@ export const emitTargetClassRefusal = (f: FnSig, language: string): string | nul
 }
 
 /**
- * A call's arguments in a language that passes a window as one view: each
- * window argument goes through the test's `_window`, which copies it between
- * guard bytes and returns a view of the copy alone. The Nish emitter, whose
- * windows are `(buf, off, len)`, wraps the whole function instead.
+ * A call's arguments, each window's wrapped: it goes through the test's
+ * `_window`, which copies it between guard bytes. Most languages take a view of
+ * the copy alone; Java takes `(buf, off, len)`, so `close` adds the offset and
+ * the length there. The Nish emitter wraps the whole function instead.
  *
  * @param f the function called
  * @param args its arguments' text, one per parameter

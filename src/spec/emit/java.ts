@@ -53,7 +53,7 @@ import {
 } from "../contract/vocab"
 import { EmitOptions, emitClauseFn, emitClauseLines, emitHeaderLines, emitTestName, emitUndefinedWhy } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexPieces, emitWordDigits, emitWordsWant } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal } from "./target"
+import { emitTargetClassRefusal, emitTargetOutRefusal, emitTargetWindowArgs } from "./target"
 
 /** What emitting one Java test has gathered so far. */
 class EmitJavaContext {
@@ -224,9 +224,9 @@ export const emitJavaRefusals = (c: Contract): string[] => {
   const names: string[] = []
   const modules: string[] = []
   for (const f of c.functions) {
-    const window = emitTargetWindowRefusal(f, "Java")
-    if (window !== null) {
-      out.push(window)
+    const made = emitTargetClassRefusal(f, "Java")
+    if (made !== null) {
+      out.push(made)
     }
     const buffer = emitTargetOutRefusal(f, "Java")
     if (buffer !== null) {
@@ -596,7 +596,9 @@ const emitJavaCall = (ctx: EmitJavaContext, sig: FnSig, args: string[]): string 
     passed.push(emitJavaPass(args[i], params[i].type))
   }
   const at = emitJavaModule(ctx.c, sig.module ?? ctx.c.target.module)
-  const call = `${at}.${emitJavaName(sig)}(${passed.join(", ")})`
+  // Java evaluates arguments left to right, so _windowLen is this window's length.
+  const all = emitTargetWindowArgs(sig, passed, "_window(", "), 3, _windowLen")
+  const call = `${at}.${emitJavaName(sig)}(${all.join(", ")})`
   const ret = vocabValueType(sig.returns)
   const base = vocabBaseOf(ret)
   const name = emitJavaQuote(sig.name)
@@ -1324,6 +1326,19 @@ const EMIT_JAVA_RUNTIME: string = `  // _Suite is one PASS, FAIL or SKIP line pe
 
   static long _len(byte[] b) {
     return b.length;
+  }
+
+  // _windowLen is the length of the window _window last laid out.
+  static int _windowLen = 0;
+
+  // _window is b between guard bytes, three on each side: passed with the offset 3 and _windowLen.
+  static byte[] _window(byte[] b) {
+    byte[] w = new byte[b.length + 6];
+    java.util.Arrays.fill(w, 0, 3, (byte) 0xa5);
+    System.arraycopy(b, 0, w, 3, b.length);
+    java.util.Arrays.fill(w, b.length + 3, w.length, (byte) 0x5a);
+    _windowLen = b.length;
+    return w;
   }
 
   // _slice is b from lo up to hi, both kept within it, and empty when hi is below lo.
