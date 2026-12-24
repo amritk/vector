@@ -184,7 +184,7 @@ export const registerSpecMutate = (cli: Cli, parent: i32): Result<SpecMutateComm
     .tryFlag(
       handle,
       "--lang <id>",
-      "the language of the module and its test: nish, typescript or python (default: nish)",
+      "the language of the module and its test: nish, typescript, python or go (default: nish)",
     )
     .orReturn()
   const nishRootFlag = cli

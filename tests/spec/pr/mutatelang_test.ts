@@ -161,6 +161,47 @@ const MUTATELANG_TEST_PYTHON_REPORT: string = `  killed src/deep/m.py:10:5 retur
   killed src/deep/m.py:17:5 return-null: return None
 `
 
+const MUTATELANG_TEST_GO: string = `// Package m is not code: 1 + 2 < 3.
+package m
+
+/* Nor
+return 4 + 5 */
+
+// Spare is not reached.
+func Spare(x int32) int32 { return x + 7 }
+
+func splits(s string, sep rune) int32 {
+	return int32(len(s)) - int32(sep)
+}
+
+// TwiceUp is x above 5.
+func TwiceUp(x int32) int32 {
+	one := splits(\`4 < 5 \\\`, '\\'') + 33 // 5 + 5
+	if x > 5 {
+		return x
+	}
+	return x*2 + one
+}
+`
+
+/** Its mutants: the raw string, the rune and the comments have none, and one that leaves a variable unused is stillborn. */
+const MUTATELANG_TEST_GO_REPORT: string = `  killed src/deep/m.go:11:23 arithmetic: return int32(len(s)) + int32(sep)
+  killed src/deep/m.go:11:2 return-default: return 0
+  killed src/deep/m.go:16:33 arithmetic: one := splits(\`4 < 5 \\\`, '\\'') - 33 // 5 + 5
+  killed src/deep/m.go:16:35 int: one := splits(\`4 < 5 \\\`, '\\'') + 34 // 5 + 5
+  killed src/deep/m.go:16:35 int: one := splits(\`4 < 5 \\\`, '\\'') + 32 // 5 + 5
+  killed src/deep/m.go:17:2 if-false: if (x > 5) && false {
+  killed src/deep/m.go:17:7 relational: if x >= 5 {
+  killed src/deep/m.go:17:9 int: if x > 6 {
+  killed src/deep/m.go:17:9 int: if x > 4 {
+  killed src/deep/m.go:18:3 return-default: return 0
+  killed src/deep/m.go:20:10 arithmetic: return x/2 + one
+  killed src/deep/m.go:20:11 int: return x*3 + one
+  killed src/deep/m.go:20:11 int: return x*1 + one
+  killed src/deep/m.go:20:13 arithmetic: return x*2 - one
+  stillborn src/deep/m.go:20:2 return-default: return 0
+`
+
 /** Every language's case. */
 const mutatelangTestCases = (): MutatelangTestCase[] => [
   new MutatelangTestCase(
@@ -192,6 +233,21 @@ const mutatelangTestCases = (): MutatelangTestCase[] => [
     ],
     15,
     "pass\n",
+  ),
+  new MutatelangTestCase(
+    "go",
+    ".go",
+    MUTATELANG_TEST_GO,
+    "x*2",
+    "x*3",
+    MUTATELANG_TEST_GO_REPORT,
+    "1 changed line outside the tested functions was not mutated: Spare",
+    [
+      new MutatelangTestSurvivor("17:7", "relational", "", "if x >= 5 {"),
+      new MutatelangTestSurvivor("17:9", "int", ":-1", "if x > 4 {"),
+    ],
+    17,
+    "package main\n\nfunc main() {}\n",
   ),
 ]
 

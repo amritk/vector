@@ -21,7 +21,7 @@ export const MUTATELANG_REFUSED: i32 = 3
  *
  * @returns their ids, as `--lang` takes them
  */
-export const mutatelangSupported = (): string[] => ["nish", "typescript", "python"]
+export const mutatelangSupported = (): string[] => ["nish", "typescript", "python", "go"]
 
 /**
  * Reads a `--lang` value.

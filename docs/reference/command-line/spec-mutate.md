@@ -28,7 +28,7 @@ the commit the change is against
 
 <scalar-field name="--lang" type="&lt;id&gt;">
 
-the language of the module and its test: nish, typescript or python (default: nish)
+the language of the module and its test: nish, typescript, python or go (default: nish)
 
 </scalar-field>
 
