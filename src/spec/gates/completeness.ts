@@ -7,6 +7,12 @@
  * it would fail. An exclusion's quote must be in its section, and each one is
  * shown as a warning, so a reader sees what was left out.
  *
+ * A sentence with SHOULD, SHOULD NOT, RECOMMENDED or NOT RECOMMENDED that
+ * nothing accounts for is a warning, and one with MAY or OPTIONAL is neither;
+ * the coverage snapshot (src/spec/report/snapshot.ts) lists both. The quote of
+ * a MAY or OPTIONAL requirement no clause checks does not account for a
+ * recommendation, since nothing else would report it.
+ *
  * When the main source is XML (a spec's own, or an RFC's), a requirement
  * anchored on a blockquote that quotes another source
  * (`> … {{Section 3.1 of RFC4648}}` `{: #R-X gi="blockquote"}`) cites that
@@ -18,8 +24,9 @@
 
 import { jsonStringifyString } from "nish/json"
 import { readTextOrNull } from "../../core/fs"
-import { CheckContext } from "../check"
+import { CheckContext, CheckLeftover } from "../check"
 import { Exclusion } from "../contract/types"
+import { vocabIsBinding, vocabIsPermission, vocabIsRecommended } from "../contract/vocab"
 import { LoadedSource, SourceSet, sourceFind } from "../source/load"
 import { RfcSection, rfcNormalize, rfcOwnSpans } from "../source/rfc"
 import { XmlDocument, xmlDocParse } from "../xml/doc"
@@ -37,15 +44,22 @@ const gateInMain = (set: SourceSet, source: string | null): boolean => source ==
  * The quotes that account for one section of the main source: requirements'
  * and exclusions' cited to it, and the quotes of requirements anchored on a
  * blockquote that stands in it (`placed`, by id) whatever source they cite.
+ * With `reported`, without the permissions no clause checks, which the
+ * coverage gate does not report.
  */
 const gateSectionQuotes = (
   ctx: CheckContext,
   set: SourceSet,
   placed: Map<string, string>,
   section: string,
+  reported: boolean,
 ): string[] => {
   const out: string[] = []
   for (const r of ctx.contract.requirements) {
+    const by = ctx.coverage.get(r.id)
+    if (reported && vocabIsPermission(r.level) && (by === undefined || by.length === 0)) {
+      continue
+    }
     const main = gateInMain(set, r.source)
     if ((main && r.section === section) || (!main && (placed.get(r.id) ?? "") === section)) {
       out.push(r.quote)
@@ -165,7 +179,25 @@ const gateExclusions = (ctx: CheckContext, out: string[], set: SourceSet, ex: Ex
   }
 }
 
-/** Every binding keyword in a section's own text lies inside some quote cited to it. */
+/** The spans of a section's own text that quotes hold, two numbers a span. */
+const gateQuoteSpans = (sec: RfcSection, quotes: string[]): i32[] => {
+  const spans: i32[] = []
+  for (const q of quotes) {
+    for (const s of rfcOwnSpans(sec, q)) {
+      spans.push(s)
+    }
+  }
+  return spans
+}
+
+/** Whether a leftover recorded is this sentence with this keyword, used twice in it. */
+const gateLeftoverSeen = (ctx: CheckContext, section: string, level: string, start: i32): boolean =>
+  ctx.leftovers.some((l: CheckLeftover): boolean => l.section === section && l.level === level && l.offset === start)
+
+/**
+ * Every keyword in a section's own text lies inside some quote cited to it,
+ * or its sentence is a finding, a warning or only a leftover, by its keyword.
+ */
 const gateSectionComplete = (
   ctx: CheckContext,
   out: string[],
@@ -179,12 +211,8 @@ const gateSectionComplete = (
     return
   }
   const paras = gateParagraphStarts(sec.ownLines)
-  const spans: i32[] = []
-  for (const q of gateSectionQuotes(ctx, set, placed, sec.id)) {
-    for (const s of rfcOwnSpans(sec, q)) {
-      spans.push(s)
-    }
-  }
+  const quoted = gateQuoteSpans(sec, gateSectionQuotes(ctx, set, placed, sec.id, false))
+  const reported = gateQuoteSpans(sec, gateSectionQuotes(ctx, set, placed, sec.id, true))
   // Two numbers a use, offset then keyword: `i` is each keyword's index.
   for (let i = 1; i < uses.length; i++) {
     if (i % 2 === 0) {
@@ -201,20 +229,24 @@ const gateSectionComplete = (
     const stop = b[1]
     const end = b[2]
     const start = gateSentenceStart(sec, text, paras, b[0])
-    if (!gateSpanHolds(spans, start, stop)) {
-      const name = gateKeywordName(keyword)
-      if (name === null) {
-        ctx.toolFailure = `§${sec.id}: keyword ${keyword} is not one gateKeywordUses gives`
-        return
-      }
-      const sentence = text.substring(start, end)
-      gateIssue(
-        ctx,
-        out,
-        GATE_COMPLETENESS,
-        `§${sec.id}`,
-        `${name} sentence is neither a requirement nor an exclusion: ${jsonStringifyString(sentence)}`,
-      )
+    const name = gateKeywordName(keyword)
+    if (name === null) {
+      ctx.toolFailure = `§${sec.id}: keyword ${keyword} is not one gateKeywordUses gives`
+      return
+    }
+    if (gateSpanHolds(vocabIsRecommended(name) ? reported : quoted, start, stop)) {
+      continue
+    }
+    const sentence = text.substring(start, end)
+    const what = `${name} sentence is neither a requirement nor an exclusion: ${jsonStringifyString(sentence)}`
+    const seen = gateLeftoverSeen(ctx, sec.id, name, start)
+    if (!seen) {
+      ctx.leftovers.push(new CheckLeftover(sec.id, name, sentence, start))
+    }
+    if (vocabIsBinding(name)) {
+      gateIssue(ctx, out, GATE_COMPLETENESS, `§${sec.id}`, what)
+    } else if (vocabIsRecommended(name) && !seen) {
+      gateWarn(ctx, GATE_COMPLETENESS, `§${sec.id}`, what)
     }
   }
 }

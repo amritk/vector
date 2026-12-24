@@ -1,0 +1,24 @@
+{
+  "contract": "snapshot",
+  "source": { "title": "Key Lengths", "rfc": 9999 },
+  "target": { "module": "demo/pad" },
+  "requirements": [
+    { "id": "R-MAY", "section": "3", "level": "MAY", "quote": "A caller MAY cache the length." },
+    { "id": "R-EVEN", "section": "2", "level": "SHOULD", "quote": "The padded length SHOULD be even." },
+    { "id": "R-MIN", "section": "2", "level": "MUST", "quote": "The padded length MUST be at least the length." }
+  ],
+  "exclusions": [
+    { "section": "3", "quote": "A caller MUST NOT print the length.", "reason": "printing is the caller's" }
+  ],
+  "functions": [{ "name": "padLen", "params": [{ "name": "n", "type": "i32" }], "returns": "i32" }],
+  "clauses": [
+    {
+      "kind": "property",
+      "id": "P-MIN",
+      "title": "padding never shortens",
+      "covers": ["R-MIN"],
+      "forall": [{ "name": "n", "type": "i32", "min": 0, "max": 255 }],
+      "assert": { "op": ">=", "args": [{ "call": "padLen", "args": [{ "var": "n" }] }, { "var": "n" }] }
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+
+
+
+
+Internet Engineering Task Force (IETF)                            J. Doe
+Request for Comments: 9999                                    March 2020
+
+
+                              Key Lengths
+
+1.  Conventions
+
+   The key words "MUST", "MUST NOT", "SHOULD", "SHOULD NOT", "NOT
+   RECOMMENDED", "MAY", and "OPTIONAL" are as in BCP 14.
+
+2.  Padding
+
+   The padded length MUST be at least the length.  The padded length
+   SHOULD be even.  A caller SHOULD NOT pad twice.
+
+
+Doe                          Standards Track                    [Page 1]
+
+RFC 9999                      Key Lengths                     March 2020
+
+
+   A caller SHOULD log the padded length.  Padding twice is NOT
+   RECOMMENDED, as it wastes space.
+
+3.  Use
+
+   A caller MUST NOT print the length.  It SHOULD NOT print the padding.
+   A caller MAY cache the length.  Caching is OPTIONAL.  Use of a
+   short length is RECOMMENDED.
+
+
+
+Doe                          Standards Track                    [Page 2]

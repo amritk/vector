@@ -1,0 +1,12 @@
+# vector coverage snapshot
+# Written by `vector spec check <contract.json> --snapshot <file> --update`. Do not edit.
+§3 MUST tested(vector, property) R-WORDS "A name MUST be split into words at each underscore, at each step from a lowercase letter or digit to a capital, and before the last capital of a run of two or more capitals that a lowercase letter follows; a run of digits MUST stay with the word before it, and every letter MUST be kept."
+§4.1 MUST tested(vector, property) R-SNAKE "For rust, ruby, cpp, c and python, and for zig's parameters, langName MUST return the words in lowercase, joined by underscores."
+§4.2 MUST tested(vector, property) R-CAMEL "For java and typescript, and for zig's functions, langName MUST return the first word in lowercase and each later word with its first letter in capitals and the rest in lowercase."
+§4.3 MUST tested(vector, property) R-SHORT-CAPS "For kotlin and dart, langName MUST write names as java does, except that a later word of exactly two capitals MUST stay in capitals."
+§4.4 MUST tested(vector, property) R-AS-WRITTEN "For php and swift, langName MUST return the first word in lowercase and each later word with its first letter in capitals and the rest as written."
+§4.5 MUST tested(vector, property) R-CSHARP "For csharp, langName MUST name a parameter as kotlin does, and a function the same way but with its first word's first letter in capitals."
+§4.6 MUST tested(vector, property) R-GO "For go, langName MUST write a function's first word with its first letter in capitals, so that it is exported, and a parameter's first word in lowercase; any other word that is an acronym or one of golint's initialisms MUST be written in capitals."
+§4.7 MUST tested(property) R-UNKNOWN "For a language vector does not know, langName and langModule MUST return the name and the module unchanged."
+§5.1 MUST tested(vector, property) R-MODULE "langModule MUST write a contract's module path (segments joined by /) the way its language names a module: a crate path for rust and cpp, a constant path for ruby, a source file for zig, a header for c, a namespace for csharp and php, a package and class for java and kotlin, a dotted module for python, a module name for swift and a package library for dart."
+§5.2 MUST tested(vector, property) R-QUALIFY "langQualify MUST write a name as its language calls it from outside its module."

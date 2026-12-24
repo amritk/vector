@@ -1,0 +1,12 @@
+# vector coverage snapshot
+# Written by `vector spec check <contract.json> --snapshot <file> --update`. Do not edit.
+§2.2 DEFINITION tested(vector, property) R-SALT "if not provided, it is set to a string of HashLen zeros."
+§2.2 DEFINITION tested(vector, property) R-PRK-LEN "PRK a pseudorandom key (of HashLen octets)"
+§2.2 DEFINITION tested(vector, property) R-EXTRACT "PRK = HMAC-Hash(salt, IKM)"
+§2.3 DEFINITION tested(vector) R-INFO-EMPTY "info optional context and application specific information (can be a zero-length string)"
+§2.3 DEFINITION tested(property) R-L "L length of output keying material in octets (<= 255*HashLen)"
+§2.3 DEFINITION tested(vector, property) R-OKM-LEN "OKM output keying material (of L octets)"
+§2.3 DEFINITION tested(vector, property) R-OKM-FIRST "OKM = first L octets of T"
+§2.3 DEFINITION tested(vector, property) R-T "T(0) = empty string (zero length) T(1) = HMAC-Hash(PRK, T(0) | info | 0x01) T(2) = HMAC-Hash(PRK, T(1) | info | 0x02)"
+§3.3 SHOULD NOT untested "Note, however, that if the IKM is a Diffie-Hellman value, as in the case of TLS with Diffie- Hellman, then the extract part SHOULD NOT be skipped."
+§3.3 NOT RECOMMENDED untested "This, however, is NOT RECOMMENDED, especially because it would omit the use of 'info' as part of the derivation process (and adding 'info' as an input to the extract step is not advisable -- see [HKDF-paper])."

@@ -148,3 +148,11 @@ jobs:
             ./dist/vector spec extract "$f" -o "contracts/$(basename "$f" .xml).json" --check || status=1
           done
           exit "$status"
+
+      - name: "contracts/*.coverage.txt match their contracts"
+        run: |
+          status=0
+          for f in contracts/*.coverage.txt; do
+            ./dist/vector spec check "${f%.coverage.txt}.json" --snapshot "$f" > /dev/null || status=1
+          done
+          exit "$status"

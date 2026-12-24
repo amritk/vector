@@ -1,0 +1,1 @@
+vector spec check tests/fixtures/snapshot/contracts/snapshot.json --snapshot tests/fixtures/snapshot/contracts/snapshot.coverage.txt
