@@ -96,6 +96,11 @@ const classesHelpers = (t: Suite, c: Contract): void => {
   const named = classesContract(['"name": "zoneName",'], ['"name": "zoneName", "names": {"python": "zname"},'])
   t.eqStr("a declared function keeps its override", classesFnName(named, sign, "python", "zoneName"), "zname")
   t.eqStr("in its own language only", classesFnName(named, sign, "rust", "zoneName"), "zone_name")
+  const other = classesContract(
+    ['"name": "zoneName",'],
+    ['"name": "zoneName", "module": "fixture/other", "names": {"python": "zname"},'],
+  )
+  t.eqStr("and its own module only", classesFnName(other, sign, "python", "zoneName"), "zone_name")
   t.eqStr("a Go constructor", classesGoNew("HmacKey"), "NewHmacKey")
   t.eqStr("of a class in lower case", classesGoNew("zone"), "NewZone")
 
@@ -118,13 +123,25 @@ const classesHelpers = (t: Suite, c: Contract): void => {
 /** What the languages refuse of a class, each beside a neighbour they accept. */
 const classesRefused = (t: Suite, c: Contract): void => {
   t.eqLines("the fixture refuses nothing", classesRefusals(c, "python", "Python", false, classesUse), [])
-  const from = ["keyMake", "keyMake", "scratchNew", ".offsetAt", ".offsetAt", "HmacKey", "zoneLabel", "zoneLabel"]
-  const to = ["taken", "held", "taken", ".taken", ".held", "taken", "sign", "keyMake"]
+  const from = [
+    "keyMake",
+    "keyMake",
+    "scratchNew",
+    ".offsetAt",
+    ".offsetAt",
+    ".offsetAt",
+    "HmacKey",
+    "zoneLabel",
+    "zoneLabel",
+  ]
+  const to = ["taken", "held", "taken", ".taken", ".held", ".sign", "taken", "sign", "keyMake"]
   const want = [
     "sign: taken's Python name taken is a keyword: name it otherwise in the module",
     "sign: held's Python name held is a name the test uses: name it otherwise in the module",
     "bump: taken's Python name taken is a keyword: name it otherwise in the module",
     "zoneAt: .taken's Python name taken is a keyword: name it otherwise in the module",
+    "",
+    // A method is never imported, so it may share a function's name.
     "",
     "signNew: taken's Python name taken is a keyword: name it otherwise in the module",
     "",
@@ -327,6 +344,8 @@ export const main = (): i32 => {
   ).expect("parse the window contract")
   t.ok("the class contract uses classes", classesUsed(c))
   t.ok("a contract of windows uses none", !classesUsed(windows))
+  windows.functions.push(classesFn(c, "sign"))
+  t.ok("nor one whose class function no clause calls", !classesUsed(windows))
 
   const iterated = classesContract(
     ['"id": "V-BUMP",'],

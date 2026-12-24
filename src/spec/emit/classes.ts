@@ -220,7 +220,7 @@ export const classesImport = (c: Contract, f: FnSig, lang: string, names: string
 export const classesUsed = (c: Contract): boolean => {
   for (const k of c.clauses) {
     for (const f of c.functions) {
-      if (k.kind === ClauseKind.Vector && f.name === k.call && classesIn(f)) {
+      if (f.name === k.call && classesIn(f)) {
         return true
       }
     }
