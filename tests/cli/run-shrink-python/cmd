@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/shrink/contracts/mini-copy.json --lang python --package mini=tests/fixtures/shrink/broken/python/mini

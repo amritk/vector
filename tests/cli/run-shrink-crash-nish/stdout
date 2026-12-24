@@ -1,0 +1,8 @@
+VIOLATED: mini-copy-crash (exit 1)
+  fail  R-COPY
+FAIL  [P-FIRST] a copy of a number from 100 to 200 (R-COPY)
+      sample 1 of 29 (n = 189): the assertion is false
+      shrunk (tries: 1): n = 100
+FAIL  [P-CRASH] a copy of up to 100 bytes (R-COPY)
+      sample 1 of 29 (len(b) = 14): the assertion is false
+      not shrunk: the test did not finish while trying smaller inputs

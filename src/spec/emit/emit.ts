@@ -65,6 +65,7 @@ import {
   emitRunHex,
   emitToInt,
 } from "./lit"
+import { shrinkAlphabet, shrinkBits, shrinkDown, shrinkFn, shrinkLeast, shrinkTo } from "./shrink"
 
 const EMIT_NO_F64_FORALL: string = "the sampler has no f64 forall variable yet, so Nish has no samples to check"
 const EMIT_NO_SMALL_INT: string = "Nish has no i8 or i16: write the parameter as i32"
@@ -1329,6 +1330,111 @@ const emitTable = (ctx: EmitContext, name: string, type: string, j: i32, samples
   out.push("  ];")
 }
 
+/** The functions a property's check calls: whether an input fails and why, its `where`, and the shrinking of one that fails. */
+const emitShrink = (ctx: EmitContext, k: Clause, assert: Expr): string => {
+  const fn = emitClauseFn(k)
+  const params = k.forall.map((v) => `v_${v.name}: ${v.type === "bytes" ? "u8[]" : v.type}`).join(", ")
+  const vars = k.forall.map((v) => `v_${v.name}`).join(", ")
+  const out: string[] = []
+  emitUse(ctx, "Shrink")
+  ctx.env = new TypeEnv(ctx.c.functions, true)
+  for (const v of k.forall) {
+    typeEnvBind(ctx.env, v.name, v.type)
+  }
+  const where = k.where
+  if (where !== null) {
+    const partial = emitUndefinedWhy(where) !== null
+    out.push(`const ${shrinkFn("where", fn)} = (${params}): boolean => {`)
+    if (partial) {
+      out.push("  const u: Unwrap = new Unwrap();")
+    }
+    out.push(`  const holds: boolean = ${emitExpr(ctx, where, null)};`)
+    out.push(partial ? "  return holds && !u.sawNull;" : "  return holds;")
+    out.push("};")
+    out.push("")
+  }
+  const why = emitUndefinedWhy(assert)
+  out.push(`const ${shrinkFn("fails", fn)} = (${params}): string => {`)
+  if (why !== null) {
+    out.push("  const u: Unwrap = new Unwrap();")
+  }
+  const usesOut = emitCallsOut(ctx, assert)
+  if (usesOut) {
+    out.push("  const of: OutFault = new OutFault();")
+  }
+  const body = emitBindings(ctx, assert, "  ", out)
+  out.push(`  const holds: boolean = ${emitExpr(ctx, body, null)};`)
+  if (usesOut) {
+    out.push("  if (of.why.length > 0) {")
+    out.push("    return of.why;")
+    out.push("  }")
+  }
+  if (why !== null) {
+    out.push("  if (u.sawNull) {")
+    out.push(`    return ${emitQuote(why)};`)
+    out.push("  }")
+  }
+  out.push(`  return holds ? "" : "the assertion is false";`)
+  out.push("};")
+  out.push("")
+  // A named function, not an arrow: the compiler copies a function for every arrow passed to it.
+  const again = shrinkFn("again", fn)
+  const rows: string[] = []
+  const reads: string[] = []
+  const starts: string[] = []
+  const shown: string[] = []
+  for (const v of k.forall) {
+    const j = `${reads.length}`
+    const least = `${shrinkLeast(v)}`
+    if (v.type === "bytes") {
+      emitUse(ctx, "shrinkBytes")
+      rows.push(`r_${v.name}: string`)
+      reads.push(`const v_${v.name}: u8[] = shrinkToBytes(shrinkAt(xs, ${j}));`)
+      starts.push(`  s.add(shrinkBytes(unhex(r_${v.name})), ${least}, false);`)
+      shown.push(`${v.name} = hex "\${hexOf(v_${v.name})}"`)
+    } else if (v.type === "string") {
+      emitUse(ctx, "shrinkText")
+      rows.push(`r_${v.name}: string`)
+      const alphabet = emitQuote(shrinkAlphabet(v))
+      reads.push(`const v_${v.name}: string = shrinkText(${alphabet}, shrinkAt(xs, ${j}));`)
+      starts.push(`  s.add(shrinkRanks(${alphabet}, r_${v.name}), ${least}, false);`)
+      shown.push(`${v.name} = \${shrinkQuote(v_${v.name})}`)
+    } else {
+      emitUse(ctx, "shrinkGap")
+      const down = shrinkDown(v, `r_${v.name}`, emitIntLit(shrinkTo(v), v.type))
+      const to = emitIntLit(shrinkBits(shrinkTo(v)), "i64")
+      const back = `shrinkBack(shrinkBelow(s, ${j}), shrinkOne(xs, ${j}), ${to})`
+      rows.push(`r_${v.name}: ${v.type}`)
+      const value =
+        v.type === "u64" ? back : v.type === "i64" ? `toI64(${back})` : `${emitToInt(v.type)}(toI64(${back}))`
+      reads.push(`const v_${v.name}: ${v.type} = ${value};`)
+      starts.push(`  s.add([shrinkGap(${down}, toU64(r_${v.name}), ${to})], ${least}, ${down});`)
+      shown.push(`${v.name} = \${v_${v.name}}`)
+    }
+  }
+  out.push(`const ${again} = (s: Shrink, xs: u64[][]): boolean => {`)
+  for (const l of reads) {
+    out.push(`  ${l}`)
+  }
+  const test = `${shrinkFn("fails", fn)}(${vars}) === s.why`
+  out.push(`  return ${where === null ? test : `${shrinkFn("where", fn)}(${vars}) && ${test}`};`)
+  out.push("};")
+  out.push("")
+  out.push(`const ${shrinkFn("shrink", fn)} = (${rows.join(", ")}, why: string): string => {`)
+  out.push(`  const s: Shrink = new Shrink(${again}, why);`)
+  for (const l of starts) {
+    out.push(l)
+  }
+  out.push("  shrinkRun(s);")
+  out.push("  const xs: u64[][] = s.xs;")
+  for (const l of reads) {
+    out.push(`  ${l}`)
+  }
+  out.push(`  return \`\${s.said()}${shown.join(", ")}\`;`)
+  out.push("};")
+  return out.join("\n")
+}
+
 /** A property clause's check: a loop over its baked samples. */
 const emitProperty = (ctx: EmitContext, k: Clause, samples: Sample[]): string => {
   const name = emitQuote(emitTestName(k))
@@ -1345,12 +1451,9 @@ const emitProperty = (ctx: EmitContext, k: Clause, samples: Sample[]): string =>
     const v = k.forall[j]
     emitTable(ctx, v.name, v.type, j, samples, out)
   }
-  const undefinedWhy = emitUndefinedWhy(assert)
-  const usesUnwrap = undefinedWhy !== null
   // Each table's length bounds the index too, so the no-panic checker proves every table_x[i].
   const inTables = k.forall.map((v) => ` && i < table_${v.name}.length`).join("")
   out.push(`  for (let i: i32 = 0; i < ${count}${inTables}; i += 1) {`)
-  ctx.env = new TypeEnv(ctx.c.functions, true)
   const shown: string[] = []
   // Every row is read before any call, which would drop the loop bound's facts about the tables.
   for (const v of k.forall) {
@@ -1358,7 +1461,6 @@ const emitProperty = (ctx: EmitContext, k: Clause, samples: Sample[]): string =>
     out.push(`    const r_${v.name}: ${raw} = table_${v.name}[i];`)
   }
   for (const v of k.forall) {
-    typeEnvBind(ctx.env, v.name, v.type)
     if (v.type === "bytes") {
       out.push(`    const v_${v.name}: u8[] = unhex(r_${v.name});`)
     } else {
@@ -1368,35 +1470,20 @@ const emitProperty = (ctx: EmitContext, k: Clause, samples: Sample[]): string =>
       vocabIsIntType(v.type) ? `${v.name} = \${v_${v.name}}` : `len(${v.name}) = \${toI32(v_${v.name}.length)}`,
     )
   }
-  if (usesUnwrap) {
-    out.push("    const u: Unwrap = new Unwrap();")
-  }
-  const usesOut = emitCallsOut(ctx, assert)
-  if (usesOut) {
-    out.push("    const of: OutFault = new OutFault();")
-  }
-  const body = emitBindings(ctx, assert, "    ", out)
-  out.push(`    const holds: boolean = ${emitExpr(ctx, body, null)};`)
-  const where = `sample \${i + 1} of ${count} (${shown.join(", ")})`
-  if (usesOut) {
-    emitOutFail(out, "    ", name, `${where}: `)
-  }
-  if (usesUnwrap) {
-    out.push("    if (u.sawNull || !holds) {")
-    out.push(`      let why: string = "the assertion is false";`)
-    out.push("      if (u.sawNull) {")
-    out.push(`        why = ${emitQuote(undefinedWhy ?? "")};`)
-    out.push("      }")
-    out.push(`      return t.fail(${name}, \`${where}: \${why}\`);`)
-  } else {
-    out.push("    if (!holds) {")
-    out.push(`      return t.fail(${name}, \`${where}: the assertion is false\`);`)
-  }
+  const vars = k.forall.map((v) => `v_${v.name}`).join(", ")
+  const rows = k.forall.map((v) => `r_${v.name}`).join(", ")
+  out.push(`    const why: string = ${shrinkFn("fails", emitClauseFn(k))}(${vars});`)
+  out.push("    if (why.length > 0) {")
+  out.push(`      t.fail(${name}, \`sample \${i + 1} of ${count} (${shown.join(", ")}): \${why}\`);`)
+  out.push("      if (shrinkOn()) {")
+  out.push(`        console.log(\`      \${${shrinkFn("shrink", emitClauseFn(k))}(${rows}, why)}\`);`)
+  out.push("      }")
+  out.push("      return false;")
   out.push("    }")
   out.push("  }")
   out.push(`  return t.pass(${emitQuote(`${emitTestName(k)} — ${count} samples`)});`)
   out.push("};")
-  return out.join("\n")
+  return `${emitShrink(ctx, k, assert)}\n\n${out.join("\n")}`
 }
 
 /** A signature type Nish cannot express, or null. */
@@ -1469,6 +1556,11 @@ export const emitRefusals = (c: Contract, local: string[]): string[] => {
       clashes.push(`${k.id}: its check would be ${fn}, which is a contract function's name`)
     }
     fns.push(fn)
+    for (const own of [shrinkFn("where", fn), shrinkFn("fails", fn), shrinkFn("again", fn), shrinkFn("shrink", fn)]) {
+      if (k.kind === ClauseKind.Property && names.indexOf(own) >= 0) {
+        clashes.push(`${k.id}: its check would call ${own}, which is a contract function's name`)
+      }
+    }
     for (const v of k.forall) {
       if (v.type === "f64") {
         out.push(`${k.id}: ${v.name} is f64: ${EMIT_NO_F64_FORALL}`)

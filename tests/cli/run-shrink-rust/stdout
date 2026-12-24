@@ -1,0 +1,23 @@
+VIOLATED: mini-copy (exit 1)
+  fail  R-COPY
+FAIL  [P-PAIR] a copy of a, next to a b of the same length (R-COPY)
+      sample 3 of 30 (len(a) = 15, len(b) = 15): the assertion is false
+      shrunk (tries: 32): a = hex "00", b = hex "40"
+FAIL  [P-BELOW] a copy of a number below -25 (R-COPY)
+      sample 1 of 28 (n = -162): the assertion is false
+      shrunk (tries: 14): n = -26
+FAIL  [P-ABOVE] a copy of a number from 100 to 200 (R-COPY)
+      sample 1 of 29 (n = 188): the assertion is false
+      shrunk (tries: 1): n = 100
+FAIL  [P-UNDER] a copy of a number from -200 to -100 (R-COPY)
+      sample 1 of 29 (n = -195): the assertion is false
+      shrunk (tries: 1): n = -100
+FAIL  [P-WIDE] a copy of any u64 (R-COPY)
+      sample 4 of 29 (n = 18446744073709551614): the assertion is false
+      shrunk (tries: 130): n = 9223372036854775814
+FAIL  [P-TEXT] a copy of a text (R-COPY)
+      sample 1 of 29 (len(s) = 2): the assertion is false
+      shrunk (tries: 8): s = "\""
+FAIL  [P-DENSE] a copy of up to 100 bytes (R-COPY)
+      sample 1 of 29 (len(b) = 87): the assertion is false
+      shrunk (tries: 500, the limit): b = hex "010101010101010101010101010101010101010101010101010101010101010e32cd40e1894942b6f7ad55361b852eeeb752a2237be6f89224f0e69c460bbe54e729d4c5b1d5b59c6b7425dd46e229ed"

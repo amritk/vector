@@ -8,3 +8,4 @@ FAIL  [V3] RFC 4648's BASE16("foobar"), in lowercase (R-HEX-DIGITS)
       expected "666f6f626172", got "666F6F626172"
 FAIL  [P-HEX-LOWER] the encoding has no uppercase digit (R-HEX-DIGITS)
       sample 1 of 29 (len(b) = 51): the assertion is false
+      shrunk (tries: 23): b = hex "0a"

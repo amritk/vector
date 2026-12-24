@@ -42,6 +42,7 @@ import {
   emitUndefinedWhy,
 } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitQuote, emitRepeatLong, emitRunHex } from "./lit"
+import { SHRINK_PY, shrinkAlphabet, shrinkFn, shrinkLeast, shrinkTo, shrinkWanted } from "./shrink"
 import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
 
 /** What emitting one Python test has gathered so far. */
@@ -650,6 +651,80 @@ const emitPyTable = (
   out.push("    ]")
 }
 
+/** The functions a property's check calls: whether an input fails and why, its `where`, and the shrinking of one that fails. */
+const emitPyShrink = (ctx: EmitPyContext, k: Clause, assert: Expr): string => {
+  const fn = emitClauseFn(k)
+  const vars = k.forall.map((v) => `v_${v.name}`).join(", ")
+  const out: string[] = []
+  ctx.env = new TypeEnv(ctx.c.functions, true)
+  for (const v of k.forall) {
+    typeEnvBind(ctx.env, v.name, v.type)
+  }
+  const where = k.where
+  if (where !== null) {
+    const partial = emitUndefinedWhy(where) !== null
+    out.push(`def ${shrinkFn("_where", fn)}(${vars}):`)
+    if (partial) {
+      out.push("    u = _Unwrap()")
+    }
+    out.push(`    holds = ${emitPyExpr(ctx, where, null)}`)
+    out.push(partial ? "    return holds and not u.saw_null" : "    return holds")
+    out.push("")
+    out.push("")
+  }
+  const why = emitUndefinedWhy(assert)
+  out.push(`def ${shrinkFn("_fails", fn)}(${vars}):`)
+  if (why !== null) {
+    out.push("    u = _Unwrap()")
+  }
+  const body = emitPyBindings(ctx, assert, "    ", out)
+  out.push(`    holds = ${emitPyExpr(ctx, body, null)}`)
+  if (why !== null) {
+    out.push("    if u.saw_null:")
+    out.push(`        return ${emitQuote(why)}`)
+  }
+  out.push(`    return "" if holds else "the assertion is false"`)
+  out.push("")
+  out.push("")
+  const rows: string[] = []
+  const reads: string[] = []
+  const starts: string[] = []
+  const shown: string[] = []
+  const lines: string[] = []
+  for (const v of k.forall) {
+    const at = `xs[${reads.length}]`
+    rows.push(`r_${v.name}`)
+    if (v.type === "bytes") {
+      reads.push(`bytes(${at})`)
+      starts.push(`list(bytes.fromhex(r_${v.name}))`)
+      shown.push(`${v.name} = hex "{v_${v.name}.hex()}"`)
+    } else if (v.type === "string") {
+      lines.push(`    a_${v.name} = ${emitQuote(shrinkAlphabet(v))}`)
+      reads.push(`"".join(a_${v.name}[n] for n in ${at})`)
+      starts.push(`[a_${v.name}.index(c) for c in r_${v.name}]`)
+      shown.push(`${v.name} = {_quoted(v_${v.name})}`)
+    } else {
+      reads.push(`_back(${at}[0], r_${v.name}, ${shrinkTo(v)})`)
+      starts.push(`[abs(r_${v.name} - ${emitPyInt(shrinkTo(v))})]`)
+      shown.push(`${v.name} = {v_${v.name}}`)
+    }
+  }
+  const least = k.forall.map((v) => `${shrinkLeast(v)}`).join(", ")
+  out.push(`def ${shrinkFn("_shrink", fn)}(${rows.join(", ")}, why):`)
+  for (const l of lines) {
+    out.push(l)
+  }
+  out.push("    def read(xs):")
+  out.push(`        return (${reads.join(", ")},)`)
+  out.push("")
+  const test = `${shrinkFn("_fails", fn)}(*read(xs)) == why`
+  const same = where === null ? test : `${shrinkFn("_where", fn)}(*read(xs)) and ${test}`
+  out.push(`    s = _Shrink([${starts.join(", ")}], [${least}], lambda xs: ${same})`)
+  out.push(`    (${vars},) = read(s.xs)`)
+  out.push(`    return f'{s.said()}${shown.join(", ")}'`)
+  return out.join("\n")
+}
+
 /** A property clause's check: a loop over its baked samples. */
 const emitPyProperty = (ctx: EmitPyContext, k: Clause, samples: Sample[]): string => {
   const name = emitQuote(emitTestName(k))
@@ -664,13 +739,9 @@ const emitPyProperty = (ctx: EmitPyContext, k: Clause, samples: Sample[]): strin
     const v = k.forall[j]
     emitPyTable(ctx, v.name, v.type, j, samples, out)
   }
-  const undefinedWhy = emitUndefinedWhy(assert)
-  const usesUnwrap = undefinedWhy !== null
   out.push(`    for i in range(${count}):`)
-  ctx.env = new TypeEnv(ctx.c.functions, true)
   const shown: string[] = []
   for (const v of k.forall) {
-    typeEnvBind(ctx.env, v.name, v.type)
     if (v.type === "bytes") {
       out.push(`        v_${v.name} = bytes.fromhex(table_${v.name}[i])`)
       shown.push(`len(${v.name}) = {len(v_${v.name})}`)
@@ -679,22 +750,14 @@ const emitPyProperty = (ctx: EmitPyContext, k: Clause, samples: Sample[]): strin
       shown.push(v.type === "string" ? `len(${v.name}) = {_str_len(v_${v.name})}` : `${v.name} = {v_${v.name}}`)
     }
   }
-  if (usesUnwrap) {
-    out.push("        u = _Unwrap()")
-  }
-  const body = emitPyBindings(ctx, assert, "        ", out)
-  out.push(`        holds = ${emitPyExpr(ctx, body, null)}`)
-  const where = `sample {i + 1} of ${count} (${shown.join(", ")})`
-  if (usesUnwrap) {
-    out.push("        if u.saw_null or not holds:")
-    out.push(`            why = ${emitQuote(undefinedWhy ?? "")} if u.saw_null else "the assertion is false"`)
-    out.push(`            return t.fail(${name}, f"${where}: {why}")`)
-  } else {
-    out.push("        if not holds:")
-    out.push(`            return t.fail(${name}, f"${where}: the assertion is false")`)
-  }
+  const vars = k.forall.map((v) => `v_${v.name}`).join(", ")
+  const rows = k.forall.map((v) => `table_${v.name}[i]`).join(", ")
+  out.push(`        why = ${shrinkFn("_fails", emitClauseFn(k))}(${vars})`)
+  out.push("        if why:")
+  out.push(`            t.fail(${name}, f"sample {i + 1} of ${count} (${shown.join(", ")}): {why}")`)
+  out.push(`            return _shrunk(t, lambda: ${shrinkFn("_shrink", emitClauseFn(k))}(${rows}, why))`)
   out.push(`    return t.ok(${emitQuote(`${emitTestName(k)} — ${count} samples`)})`)
-  return out.join("\n")
+  return `${emitPyShrink(ctx, k, assert)}\n\n\n${out.join("\n")}`
 }
 
 /**
@@ -1080,6 +1143,9 @@ export const emitPyProgram = (
     parts.push(imports)
   }
   parts.push(EMIT_PY_RUNTIME)
+  if (shrinkWanted(c, table)) {
+    parts.push(SHRINK_PY)
+  }
   for (const b of bodies) {
     parts.push(b)
   }

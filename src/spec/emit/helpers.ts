@@ -5,6 +5,7 @@
  */
 
 import { emitToInt } from "./lit"
+import { SHRINK_NISH, SHRINK_NISH_BYTES, SHRINK_NISH_GAP, SHRINK_NISH_TEXT } from "./shrink"
 
 /**
  * Every helper a test can define, in the order a test defines them.
@@ -51,6 +52,10 @@ export const emitHelperNames = (): string[] => [
   "unwrapStr",
   "bytesInt",
   "OutFault",
+  "Shrink",
+  "shrinkGap",
+  "shrinkBytes",
+  "shrinkText",
 ]
 
 /**
@@ -71,6 +76,9 @@ export const emitHelperDeps = (name: string): string[] => {
   }
   if (name === "flipBit") {
     return ["sliceBytes"]
+  }
+  if (name === "shrinkBytes") {
+    return ["unhex", "hexOf"]
   }
   if (name === "unwrapStr" || name === "bytesInt") {
     return ["Unwrap"]
@@ -521,6 +529,18 @@ const copyBytes = (b: u8[]): u8[] => {
   }
   return out;
 };`
+  }
+  if (name === "Shrink") {
+    return SHRINK_NISH
+  }
+  if (name === "shrinkGap") {
+    return SHRINK_NISH_GAP
+  }
+  if (name === "shrinkBytes") {
+    return SHRINK_NISH_BYTES
+  }
+  if (name === "shrinkText") {
+    return SHRINK_NISH_TEXT
   }
   if (name === "OutFault") {
     return EMIT_OUT_FAULT

@@ -182,9 +182,9 @@ const mutaterunBuildArgv = (run: MutateRun, dir: string): string[] =>
     runNishLinkArgv(mutaterunCompiler(run, dir), mutaterunTest(run, dir), joinPath(dir, "mutant.bin")),
   )
 
-/** The test binary's argv in a slot. */
+/** The test binary's argv in a slot: a failure kills the mutant whatever its smallest input, so nothing is shrunk. */
 const mutaterunTestArgv = (dir: string): string[] =>
-  mutaterunLogged(joinPath(dir, "mutant.log"), [joinPath(dir, "mutant.bin")])
+  mutaterunLogged(joinPath(dir, "mutant.log"), ["env", "VECTOR_NO_SHRINK=1", joinPath(dir, "mutant.bin")])
 
 /** Copies the nish checkout but its .git into `dest`. */
 const mutaterunCopy = (root: string, dest: string): Result<boolean, string> => {

@@ -70,7 +70,7 @@ const goForms = (t: Suite, p: string): void => {
   t.contains("% truncates, 0 on a zero divisor", p, "_rem(_m0.IDI32(v_x), int32(0))")
   t.contains("i64 + wraps", p, "(_m0.AddI64(v_a, v_b) == _add(v_a, v_b))")
   t.contains("xor is 0", p, "_eqb(_bitwise(_m0.XorB(v_a, v_b), v_b, 0), v_a)")
-  t.contains("a let is a var", p, "\t\tvar v_r *string = _os(_m0.NonEmpty(v_s))\n\t\t_ = v_r\n")
+  t.contains("a let is a var", p, "\tvar v_r *string = _os(_m0.NonEmpty(v_s))\n\t_ = v_r\n")
   t.contains("unwrap of bytes", p, "u.b(_ob(_m0.NonEmptyB(v_a)))")
   t.contains("P-MOD's rows", p, "\ttable_x := []int32{\n\t\t-7,\n\t\t-7,\n\t\t50,\n\t}\n")
   t.contains("P-LET's escapes", p, '\t\t"\\u0001\\u007f",\n')
