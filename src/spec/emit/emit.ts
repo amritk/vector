@@ -53,6 +53,7 @@ import {
   vocabValueType,
   vocabWriteOps,
 } from "../contract/vocab"
+import { classesCallArgs, classesIn, classesMakeArgs, classesNull, classesProjectArgs } from "./classes"
 import { emitHelperDeps, emitHelperNames, emitHelperText } from "./helpers"
 import {
   EMIT_SLOW_SKIP,
@@ -71,6 +72,7 @@ import {
   emitWordDigits,
   emitWordsWant,
 } from "./lit"
+import { shrinkAlphabet, shrinkBits, shrinkDown, shrinkFn, shrinkLeast, shrinkTo } from "./shrink"
 
 const EMIT_NO_F64_FORALL: string = "the sampler has no f64 forall variable yet, so Nish has no samples to check"
 const EMIT_NO_SMALL_INT: string = "Nish has no i8 or i16: write the parameter as i32"
@@ -1029,7 +1031,7 @@ const emitVector = (ctx: EmitContext, k: Clause): string => {
     args.push(emitVectorArg(ctx, k.args[i], vocabValueType(params[i].type)))
   }
   const name = emitQuote(emitTestName(k))
-  if (emitHasClass(sig)) {
+  if (classesIn(sig)) {
     const lines = emitClassSteps(sig, args, name)
     lines.push(`  return ${emitVectorCheck(ctx, k, sig, expect, name, emitClassCall(sig, args))};`)
     return `const ${emitClauseFn(k)} = (t: Suite): boolean => {\n${lines.join("\n")}\n};`
@@ -1181,9 +1183,6 @@ const emitStepCheck = (
   lines.push(`  if (${v}_got !== ${v}_want) {`)
 }
 
-/** Whether `sig` takes a class argument or returns a class read back through a projection. */
-const emitHasClass = (sig: FnSig): boolean => sig.objects !== null || sig.project !== null
-
 /** How an object is built: `new C(args)`, or its make called on them. */
 const emitMakeCall = (className: string, make: string, args: string[]): string =>
   make === "new" ? `new ${className}(${args.join(", ")})` : `${make}(${args.join(", ")})`
@@ -1198,19 +1197,14 @@ const emitMakeCall = (className: string, make: string, args: string[]): string =
 const emitClassSteps = (sig: FnSig, args: string[], name: string): string[] => {
   const lines: string[] = []
   for (const o of sig.objects ?? []) {
-    const own: string[] = []
-    for (let i: i32 = 0; i < args.length; i++) {
-      if (i >= o.at && toI64(i) - toI64(o.at) < toI64(o.count)) {
-        own.push(args[i])
-      }
-    }
-    const what = o.make === "new" ? `new ${o.className}` : o.make
-    lines.push(`  const obj_${o.name}: ${o.className} | null = ${emitMakeCall(o.className, o.make, own)};`)
-    emitClassNull(lines, `obj_${o.name}`, name, `${what} returned null for ${o.name}`)
+    lines.push(
+      `  const obj_${o.name}: ${o.className} | null = ${emitMakeCall(o.className, o.make, classesMakeArgs(o, args))};`,
+    )
+    emitClassNull(lines, `obj_${o.name}`, name, classesNull(o))
   }
   const p = sig.project
   if (p !== null) {
-    lines.push(`  const proj_r: ${p.className} | null = ${emitClassCallOf(sig, args)};`)
+    lines.push(`  const proj_r: ${p.className} | null = ${sig.name}(${classesCallArgs(sig, args, "obj_").join(", ")});`)
     emitClassNull(lines, "proj_r", name, `${sig.name} returned null`)
   }
   return lines
@@ -1223,43 +1217,16 @@ const emitClassNull = (lines: string[], v: string, name: string, why: string): v
   lines.push("  }")
 }
 
-/** The real call of `sig`: its own arguments, with each object in its place. */
-const emitClassCallOf = (sig: FnSig, args: string[]): string => {
-  const real: string[] = []
-  const n = typesCallCount(sig)
-  for (let i: i32 = 0; i < args.length; i++) {
-    const a = args[i]
-    emitClassObjectsAt(sig, i, real)
-    if (i < n && !typesInObject(sig, i)) {
-      real.push(a)
-    }
-  }
-  emitClassObjectsAt(sig, args.length, real)
-  return `${sig.name}(${real.join(", ")})`
-}
-
-/** Pushes the local of each object `sig` passes at position `i`. */
-const emitClassObjectsAt = (sig: FnSig, i: i32, real: string[]): void => {
-  for (const o of sig.objects ?? []) {
-    if (o.at === i) {
-      real.push(`obj_${o.name}`)
-    }
-  }
-}
-
 /** What a class vector checks: the real call, or the projection of its result on the last arguments. */
 const emitClassCall = (sig: FnSig, args: string[]): string => {
   const p = sig.project
   if (p === null) {
-    return emitClassCallOf(sig, args)
+    return `${sig.name}(${classesCallArgs(sig, args, "obj_").join(", ")})`
   }
   const method = p.call.startsWith(".")
   const own: string[] = method ? [] : ["proj_r"]
-  const n = typesCallCount(sig)
-  for (let i: i32 = 0; i < args.length; i++) {
-    if (i >= n) {
-      own.push(args[i])
-    }
+  for (const a of classesProjectArgs(sig, args)) {
+    own.push(a)
   }
   return method ? `proj_r${p.call}(${own.join(", ")})` : `${p.call}(${own.join(", ")})`
 }
@@ -1449,6 +1416,111 @@ const emitTable = (ctx: EmitContext, name: string, type: string, j: i32, samples
   out.push("  ];")
 }
 
+/** The functions a property's check calls: whether an input fails and why, its `where`, and the shrinking of one that fails. */
+const emitShrink = (ctx: EmitContext, k: Clause, assert: Expr): string => {
+  const fn = emitClauseFn(k)
+  const params = k.forall.map((v) => `v_${v.name}: ${v.type === "bytes" ? "u8[]" : v.type}`).join(", ")
+  const vars = k.forall.map((v) => `v_${v.name}`).join(", ")
+  const out: string[] = []
+  emitUse(ctx, "Shrink")
+  ctx.env = new TypeEnv(ctx.c.functions, true)
+  for (const v of k.forall) {
+    typeEnvBind(ctx.env, v.name, v.type)
+  }
+  const where = k.where
+  if (where !== null) {
+    const partial = emitUndefinedWhy(where) !== null
+    out.push(`const ${shrinkFn("where", fn)} = (${params}): boolean => {`)
+    if (partial) {
+      out.push("  const u: Unwrap = new Unwrap();")
+    }
+    out.push(`  const holds: boolean = ${emitExpr(ctx, where, null)};`)
+    out.push(partial ? "  return holds && !u.sawNull;" : "  return holds;")
+    out.push("};")
+    out.push("")
+  }
+  const why = emitUndefinedWhy(assert)
+  out.push(`const ${shrinkFn("fails", fn)} = (${params}): string => {`)
+  if (why !== null) {
+    out.push("  const u: Unwrap = new Unwrap();")
+  }
+  const usesOut = emitCallsOut(ctx, assert)
+  if (usesOut) {
+    out.push("  const of: OutFault = new OutFault();")
+  }
+  const body = emitBindings(ctx, assert, "  ", out)
+  out.push(`  const holds: boolean = ${emitExpr(ctx, body, null)};`)
+  if (usesOut) {
+    out.push("  if (of.why.length > 0) {")
+    out.push("    return of.why;")
+    out.push("  }")
+  }
+  if (why !== null) {
+    out.push("  if (u.sawNull) {")
+    out.push(`    return ${emitQuote(why)};`)
+    out.push("  }")
+  }
+  out.push(`  return holds ? "" : "the assertion is false";`)
+  out.push("};")
+  out.push("")
+  // A named function, not an arrow: the compiler copies a function for every arrow passed to it.
+  const again = shrinkFn("again", fn)
+  const rows: string[] = []
+  const reads: string[] = []
+  const starts: string[] = []
+  const shown: string[] = []
+  for (const v of k.forall) {
+    const j = `${reads.length}`
+    const least = `${shrinkLeast(v)}`
+    if (v.type === "bytes") {
+      emitUse(ctx, "shrinkBytes")
+      rows.push(`r_${v.name}: string`)
+      reads.push(`const v_${v.name}: u8[] = shrinkToBytes(shrinkAt(xs, ${j}));`)
+      starts.push(`  s.add(shrinkBytes(unhex(r_${v.name})), ${least}, false);`)
+      shown.push(`${v.name} = hex "\${hexOf(v_${v.name})}"`)
+    } else if (v.type === "string") {
+      emitUse(ctx, "shrinkText")
+      rows.push(`r_${v.name}: string`)
+      const alphabet = emitQuote(shrinkAlphabet(v))
+      reads.push(`const v_${v.name}: string = shrinkText(${alphabet}, shrinkAt(xs, ${j}));`)
+      starts.push(`  s.add(shrinkRanks(${alphabet}, r_${v.name}), ${least}, false);`)
+      shown.push(`${v.name} = \${shrinkQuote(v_${v.name})}`)
+    } else {
+      emitUse(ctx, "shrinkGap")
+      const down = shrinkDown(v, `r_${v.name}`, emitIntLit(shrinkTo(v), v.type))
+      const to = emitIntLit(shrinkBits(shrinkTo(v)), "i64")
+      const back = `shrinkBack(shrinkBelow(s, ${j}), shrinkOne(xs, ${j}), ${to})`
+      rows.push(`r_${v.name}: ${v.type}`)
+      const value =
+        v.type === "u64" ? back : v.type === "i64" ? `toI64(${back})` : `${emitToInt(v.type)}(toI64(${back}))`
+      reads.push(`const v_${v.name}: ${v.type} = ${value};`)
+      starts.push(`  s.add([shrinkGap(${down}, toU64(r_${v.name}), ${to})], ${least}, ${down});`)
+      shown.push(`${v.name} = \${v_${v.name}}`)
+    }
+  }
+  out.push(`const ${again} = (s: Shrink, xs: u64[][]): boolean => {`)
+  for (const l of reads) {
+    out.push(`  ${l}`)
+  }
+  const test = `${shrinkFn("fails", fn)}(${vars}) === s.why`
+  out.push(`  return ${where === null ? test : `${shrinkFn("where", fn)}(${vars}) && ${test}`};`)
+  out.push("};")
+  out.push("")
+  out.push(`const ${shrinkFn("shrink", fn)} = (${rows.join(", ")}, why: string): string => {`)
+  out.push(`  const s: Shrink = new Shrink(${again}, why);`)
+  for (const l of starts) {
+    out.push(l)
+  }
+  out.push("  shrinkRun(s);")
+  out.push("  const xs: u64[][] = s.xs;")
+  for (const l of reads) {
+    out.push(`  ${l}`)
+  }
+  out.push(`  return \`\${s.said()}${shown.join(", ")}\`;`)
+  out.push("};")
+  return out.join("\n")
+}
+
 /** A property clause's check: a loop over its baked samples. */
 const emitProperty = (ctx: EmitContext, k: Clause, samples: Sample[]): string => {
   const name = emitQuote(emitTestName(k))
@@ -1465,12 +1537,9 @@ const emitProperty = (ctx: EmitContext, k: Clause, samples: Sample[]): string =>
     const v = k.forall[j]
     emitTable(ctx, v.name, v.type, j, samples, out)
   }
-  const undefinedWhy = emitUndefinedWhy(assert)
-  const usesUnwrap = undefinedWhy !== null
   // Each table's length bounds the index too, so the no-panic checker proves every table_x[i].
   const inTables = k.forall.map((v) => ` && i < table_${v.name}.length`).join("")
   out.push(`  for (let i: i32 = 0; i < ${count}${inTables}; i += 1) {`)
-  ctx.env = new TypeEnv(ctx.c.functions, true)
   const shown: string[] = []
   // Every row is read before any call, which would drop the loop bound's facts about the tables.
   for (const v of k.forall) {
@@ -1478,7 +1547,6 @@ const emitProperty = (ctx: EmitContext, k: Clause, samples: Sample[]): string =>
     out.push(`    const r_${v.name}: ${raw} = table_${v.name}[i];`)
   }
   for (const v of k.forall) {
-    typeEnvBind(ctx.env, v.name, v.type)
     if (v.type === "bytes") {
       out.push(`    const v_${v.name}: u8[] = unhex(r_${v.name});`)
     } else {
@@ -1488,35 +1556,20 @@ const emitProperty = (ctx: EmitContext, k: Clause, samples: Sample[]): string =>
       vocabIsIntType(v.type) ? `${v.name} = \${v_${v.name}}` : `len(${v.name}) = \${toI32(v_${v.name}.length)}`,
     )
   }
-  if (usesUnwrap) {
-    out.push("    const u: Unwrap = new Unwrap();")
-  }
-  const usesOut = emitCallsOut(ctx, assert)
-  if (usesOut) {
-    out.push("    const of: OutFault = new OutFault();")
-  }
-  const body = emitBindings(ctx, assert, "    ", out)
-  out.push(`    const holds: boolean = ${emitExpr(ctx, body, null)};`)
-  const where = `sample \${i + 1} of ${count} (${shown.join(", ")})`
-  if (usesOut) {
-    emitOutFail(out, "    ", name, `${where}: `)
-  }
-  if (usesUnwrap) {
-    out.push("    if (u.sawNull || !holds) {")
-    out.push(`      let why: string = "the assertion is false";`)
-    out.push("      if (u.sawNull) {")
-    out.push(`        why = ${emitQuote(undefinedWhy ?? "")};`)
-    out.push("      }")
-    out.push(`      return t.fail(${name}, \`${where}: \${why}\`);`)
-  } else {
-    out.push("    if (!holds) {")
-    out.push(`      return t.fail(${name}, \`${where}: the assertion is false\`);`)
-  }
+  const vars = k.forall.map((v) => `v_${v.name}`).join(", ")
+  const rows = k.forall.map((v) => `r_${v.name}`).join(", ")
+  out.push(`    const why: string = ${shrinkFn("fails", emitClauseFn(k))}(${vars});`)
+  out.push("    if (why.length > 0) {")
+  out.push(`      t.fail(${name}, \`sample \${i + 1} of ${count} (${shown.join(", ")}): \${why}\`);`)
+  out.push("      if (shrinkOn()) {")
+  out.push(`        console.log(\`      \${${shrinkFn("shrink", emitClauseFn(k))}(${rows}, why)}\`);`)
+  out.push("      }")
+  out.push("      return false;")
   out.push("    }")
   out.push("  }")
   out.push(`  return t.pass(${emitQuote(`${emitTestName(k)} — ${count} samples`)});`)
   out.push("};")
-  return out.join("\n")
+  return `${emitShrink(ctx, k, assert)}\n\n${out.join("\n")}`
 }
 
 /** A signature type Nish cannot express, or null. */
@@ -1625,6 +1678,11 @@ export const emitRefusals = (c: Contract, local: string[]): string[] => {
       clashes.push(`${k.id}: its check would be ${fn}, which is a contract ${what}'s name`)
     }
     fns.push(fn)
+    for (const own of [shrinkFn("where", fn), shrinkFn("fails", fn), shrinkFn("again", fn), shrinkFn("shrink", fn)]) {
+      if (k.kind === ClauseKind.Property && names.indexOf(own) >= 0) {
+        clashes.push(`${k.id}: its check would call ${own}, which is a contract function's name`)
+      }
+    }
     for (const v of k.forall) {
       if (v.type === "f64") {
         out.push(`${k.id}: ${v.name} is f64: ${EMIT_NO_F64_FORALL}`)
@@ -1634,13 +1692,13 @@ export const emitRefusals = (c: Contract, local: string[]): string[] => {
     }
   }
   for (const f of c.functions) {
-    if (emitHasClass(f) && emitWraps(f)) {
+    if (classesIn(f) && emitWraps(f)) {
       out.push(`${f.name}: a class argument or result beside a Secret or a window is not emitted yet`)
     }
   }
   for (const k of c.clauses) {
     const f = emitFnOf(c, k.call)
-    if (k.kind === ClauseKind.Vector && k.iterate !== null && f !== null && emitHasClass(f)) {
+    if (k.kind === ClauseKind.Vector && k.iterate !== null && f !== null && classesIn(f)) {
       out.push(`${k.id}: an iterated vector cannot call ${k.call}, which takes or returns a class`)
     }
   }

@@ -1,0 +1,299 @@
+{
+  "contract": "words-emit",
+  "source": {
+    "title": "T",
+    "rfc": 9999
+  },
+  "target": {
+    "module": "fixture/words"
+  },
+  "requirements": [
+    {
+      "id": "R-1",
+      "section": "1",
+      "level": "MUST",
+      "quote": "It MUST round."
+    }
+  ],
+  "functions": [
+    {
+      "name": "wordsRev16",
+      "params": [
+        {
+          "name": "w",
+          "type": "words16"
+        }
+      ],
+      "returns": "words16"
+    },
+    {
+      "name": "wordsSwap64",
+      "params": [
+        {
+          "name": "w",
+          "type": "words64"
+        }
+      ],
+      "returns": "words64?"
+    },
+    {
+      "name": "wordsCount64",
+      "params": [
+        {
+          "name": "w",
+          "type": "words64?"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "wordsInc32",
+      "params": [
+        {
+          "name": "w",
+          "type": "words32"
+        }
+      ],
+      "returns": "words32"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "V-REV16",
+      "title": "u16",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "wordsRev16",
+      "args": [
+        {
+          "words16": ["0x0000", "0x00ff", "0xffff"]
+        }
+      ],
+      "expect": {
+        "words16": ["0xffff", "0x00ff", "0x0000"]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-SWAP64",
+      "title": "u64",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "wordsSwap64",
+      "args": [
+        {
+          "words64": ["0x0123456789abcdef", "0x00000000ffffffff"]
+        }
+      ],
+      "expect": {
+        "words64": ["0x89abcdef01234567", "0xffffffff00000000"]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-SWAP64-HIGH",
+      "title": "u64 top bit",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "wordsSwap64",
+      "args": [
+        {
+          "words64": ["0xffffffffffffffff"]
+        }
+      ],
+      "expect": {
+        "words64": ["0xffffffffffffffff"]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-SWAP64-NULL",
+      "title": "u64 refused",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "wordsSwap64",
+      "args": [
+        {
+          "words64": [
+            "0x0000000000000001",
+            "0x0000000000000002",
+            "0x0000000000000003"
+          ]
+        }
+      ],
+      "expect": {
+        "null": true
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-COUNT64",
+      "title": "optional u64",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "wordsCount64",
+      "args": [
+        {
+          "words64": ["0x0000000000000001", "0x0000000000000002"]
+        }
+      ],
+      "expect": {
+        "int": 2
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-COUNT64-NULL",
+      "title": "optional u64 absent",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "wordsCount64",
+      "args": [
+        {
+          "null": true
+        }
+      ],
+      "expect": {
+        "int": -1
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-INC32",
+      "title": "u32",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "wordsInc32",
+      "args": [
+        {
+          "words32": ["0x00000000", "0xfffffffe"]
+        }
+      ],
+      "expect": {
+        "words32": ["0x00000001", "0xffffffff"]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-REV16-TWICE",
+      "title": "a computed array",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "wordsRev16",
+      "args": [
+        {
+          "call": "wordsRev16",
+          "args": [
+            {
+              "words16": ["0x0001", "0x8000"]
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "words16": ["0x0001", "0x8000"]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-INC32-3",
+      "title": "three rounds",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "wordsInc32",
+      "args": [
+        {
+          "words32": ["0x7ffffffe"]
+        }
+      ],
+      "expect": {
+        "words32": ["0x80000001"]
+      },
+      "iterate": {
+        "count": 3,
+        "names": ["w"],
+        "next": [
+          {
+            "call": "wordsInc32",
+            "args": [
+              {
+                "var": "w"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-SWAP64-3",
+      "title": "three rounds of a result that can be null",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "wordsSwap64",
+      "args": [
+        {
+          "words64": ["0x0123456789abcdef"]
+        }
+      ],
+      "expect": {
+        "words64": ["0x89abcdef01234567"]
+      },
+      "iterate": {
+        "count": 3,
+        "names": ["w"],
+        "next": [
+          {
+            "call": "wordsSwap64",
+            "args": [
+              {
+                "var": "w"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

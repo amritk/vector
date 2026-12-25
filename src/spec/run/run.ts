@@ -10,7 +10,7 @@ import { diagErrorText } from "../../core/diag"
 import { basename, joinPath, makeTempDir, mkdirAll, realpathOrNull } from "../../core/fs"
 import { hexRandom, toHex } from "../../core/hex"
 import { runProcess } from "../../core/process"
-import { Clause, Contract, Truncate } from "../contract/types"
+import { Clause, ClauseKind, Contract, Truncate } from "../contract/types"
 import { EMIT_SLOW_SKIP, emitQuote } from "../emit/lit"
 
 /** A clause's outcome, ordered from best to worst: a requirement takes its clauses' worst. */
@@ -54,6 +54,8 @@ export class RunClause {
   line: string
   /** Why it failed: the indented line after a `FAIL`, or "". */
   detail: string
+  /** A failed property's smaller failing input, or that none was found; "" when the test printed neither. */
+  shrunk: string
   /** Whether it is a slow iterated vector the test skipped because `--slow` was not passed. */
   slow: boolean
   /** The truncation its vector is held to, or null when it compares the whole result. */
@@ -69,6 +71,7 @@ export class RunClause {
     this.outcome = RunOutcome.NotRun
     this.line = ""
     this.detail = ""
+    this.shrunk = ""
     this.slow = false
     this.truncate = null
   }
@@ -188,6 +191,10 @@ const runClauseIndex = (c: Contract, id: string): i32 => {
   return -1
 }
 
+/** Whether a line is what an emitted test prints once it has shrunk a failing sample. */
+const runIsShrunk = (line: string): boolean =>
+  line.startsWith("      shrunk (tries: ") || line.startsWith("      no smaller input failed the same way (tries: ")
+
 /**
  * Reads a test's output: each clause's outcome from the line that reports
  * it (`PASS  [id] …`, `FAIL  [id] …` with its reason indented on the next
@@ -207,11 +214,21 @@ export const runParse = (c: Contract, stdout: string): RunClause[] => {
     out.push(r)
   }
   const lines = splitLines(stdout)
+  // The failed property whose shrinking the lines may still report.
+  let failed: RunClause | null = null
   for (let i = 0; i < lines.length; i++) {
     const m = runReadLine(lines[i])
     if (m === null) {
+      // The module may print while its input is shrunk, so the test's own line
+      // is the last one before the next clause or the end.
+      if (lines[i].startsWith("vector-done ")) {
+        failed = null
+      } else if (failed !== null && runIsShrunk(lines[i])) {
+        failed.shrunk = lines[i].substring(6, lines[i].length)
+      }
       continue
     }
+    failed = null
     // out holds one clause per contract clause, with its id, in contract
     // order: the first of each with this id is the same clause, or neither is.
     const r = runRunClauseOf(out, m.id)
@@ -222,10 +239,14 @@ export const runParse = (c: Contract, stdout: string): RunClause[] => {
     r.outcome = m.outcome
     r.line = lines[i]
     r.detail = ""
+    r.shrunk = ""
     const it = k.iterate
     r.slow = m.outcome === RunOutcome.Skip && (it?.slow ?? false) && lines[i].endsWith(` (${EMIT_SLOW_SKIP})`)
     if (m.outcome === RunOutcome.Fail && i + 1 < lines.length && lines[i + 1].startsWith("      ")) {
       r.detail = lines[i + 1].substring(6, lines[i + 1].length)
+      if (k.kind === ClauseKind.Property && r.detail.startsWith("sample ")) {
+        failed = r
+      }
     }
   }
   return out
@@ -836,9 +857,25 @@ export const runTestFile = (
   slow: boolean,
 ): Result<RunResult, string> => runTestCommand(c, runNishArgv(nishBin, file, slow), timeoutMs)
 
+/** What a failed sample's report says when the run ended while it was being shrunk. */
+const RUN_SHRINK_ENDED: string = "not shrunk: the test did not finish while trying smaller inputs"
+
+/** The first failed sample in a run that has no shrunk input after it, or null. */
+const runUnshrunk = (clauses: RunClause[]): RunClause | null => {
+  for (const k of clauses) {
+    if (k.outcome === RunOutcome.Fail && k.detail.startsWith("sample ") && k.shrunk === "") {
+      return k
+    }
+  }
+  return null
+}
+
 /**
  * Runs an emitted test with the command that runs it in its language, a fresh
- * nonce appended as its last argument, and judges what it printed.
+ * nonce appended as its last argument, and judges what it printed. A smaller
+ * input can crash or hang the module where the failing sample did not, so a
+ * run that ended while one was being shrunk is run once more without
+ * shrinking, and that second run is the result.
  *
  * @param c the contract the test was emitted from
  * @param argv the command: `nish run <file>`, `python3 <file>`, ...
@@ -846,6 +883,28 @@ export const runTestFile = (
  * @returns the result, or `Err` when the command could not be started
  */
 export const runTestCommand = (c: Contract, argv: string[], timeoutMs: i32): Result<RunResult, string> => {
+  const first = runTestOnce(c, argv, timeoutMs).orReturn()
+  const ended = runUnshrunk(first.clauses)
+  if (first.integrity.length === 0 || ended === null) {
+    return Ok(first)
+  }
+  const plain: string[] = ["env", "VECTOR_NO_SHRINK=1"]
+  for (const a of argv) {
+    plain.push(a)
+  }
+  const again = runTestOnce(c, plain, timeoutMs).orReturn()
+  // What was shrunk before the run ended still stands for the same sample.
+  for (const k of again.clauses) {
+    const was = runRunClauseOf(first.clauses, k.id)
+    if (was !== null && k.outcome === RunOutcome.Fail && k.detail === was.detail) {
+      k.shrunk = k.id === ended.id ? RUN_SHRINK_ENDED : was.shrunk
+    }
+  }
+  return Ok(again)
+}
+
+/** One run of a test's command, judged. */
+const runTestOnce = (c: Contract, argv: string[], timeoutMs: i32): Result<RunResult, string> => {
   const nonce = runNonce()
   const cmd: string[] = []
   for (const a of argv) {
@@ -998,6 +1057,9 @@ export const runFormatText = (r: RunResult): string[] => {
     if (k.outcome === RunOutcome.Fail) {
       const line = `${runEscape(k.line)}${runTruncation(k)}`
       out.push(k.detail.length > 0 ? `${line}\n      ${runEscape(k.detail)}` : line)
+      if (k.shrunk.length > 0) {
+        out.push(`      ${runEscape(k.shrunk)}`)
+      }
     }
   }
   for (const m of r.integrity) {
@@ -1053,7 +1115,7 @@ export const runFormatMarkdown = (r: RunResult): string => {
     if (k.outcome === RunOutcome.Fail) {
       out.push("")
       out.push(
-        `- \`${runEscape(k.line)}\`${runTruncation(k)}${k.detail.length > 0 ? `: \`${runEscape(k.detail)}\`` : ""}`,
+        `- \`${runEscape(k.line)}\`${runTruncation(k)}${k.detail.length > 0 ? `: \`${runEscape(k.detail)}\`` : ""}${k.shrunk.length > 0 ? `; \`${runEscape(k.shrunk)}\`` : ""}`,
       )
     }
   }
@@ -1069,7 +1131,8 @@ export const runFormatMarkdown = (r: RunResult): string => {
 
 /**
  * A run's result as JSON: `{contract, status, exit, requirements: {id:
- * outcome}, clauses: [{id, outcome, detail}], integrity: [...]}`. A slow
+ * outcome}, clauses: [{id, outcome, detail}], integrity: [...]}`. A failed
+ * sample also has `"shrunk"`, the smaller input its test found. A slow
  * vector skipped for want of `--slow` also has `"slow": true`, and a vector
  * held to its result's first bytes has `"truncate"` as the contract writes it (`{"bits": 128}`).
  *
@@ -1083,11 +1146,12 @@ export const runFormatJson = (r: RunResult): string => {
   }
   const clauses: string[] = []
   for (const k of r.clauses) {
+    const shrunk = k.shrunk === "" ? "" : `, "shrunk": ${emitQuote(k.shrunk)}`
     const slow = k.slow ? `, "slow": true` : ""
     const tr = k.truncate
     const cut = tr === null ? "" : `, "truncate": {${emitQuote(tr.unit)}: ${tr.count()}}`
     clauses.push(
-      `{"id": ${emitQuote(k.id)}, "outcome": ${emitQuote(runOutcomeName(k.outcome))}, "detail": ${emitQuote(k.detail)}${slow}${cut}}`,
+      `{"id": ${emitQuote(k.id)}, "outcome": ${emitQuote(runOutcomeName(k.outcome))}, "detail": ${emitQuote(k.detail)}${shrunk}${slow}${cut}}`,
     )
   }
   const integrity: string[] = []

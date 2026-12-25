@@ -12,6 +12,18 @@ import { Suite } from "nish/testing";
 import { sha256Hex, toHex } from "../../src/core/hex";
 import { wrappingMul } from "nish:unsafe";
 
+/** `bytes` as lowercase hex, the way the RFC prints them. */
+const hexOf = (bytes: u8[]): string => {
+  const digits: string = "0123456789abcdef";
+  const parts: string[] = [];
+  for (const b of bytes) {
+    const v: i32 = toI32(b);
+    parts.push(digits.substring(v >> 4, (v >> 4) + 1));
+    parts.push(digits.substring(v & 15, (v & 15) + 1));
+  }
+  return parts.join("");
+};
+
 /** The bytes a lowercase hex string spells. */
 const unhex = (hex: string): u8[] => {
   const out: u8[] = [];
@@ -80,6 +92,207 @@ const shiftCase = (s: string, upper: boolean): string => {
   return parts.join("");
 };
 
+declare function getenv(name: string): string | null;
+
+/** The most inputs one failing sample's shrinking tries. */
+const SHRINK_TRIES: u32 = 500;
+
+/** Whether a failing sample is shrunk: not when VECTOR_NO_SHRINK is set. */
+const shrinkOn = (): boolean => (getenv("VECTOR_NO_SHRINK") ?? "") === "";
+
+/** Whether an input is in its property's domain and fails for the reason `s.why`. */
+type ShrinkSame = (s: Shrink, xs: u64[][]) => boolean;
+
+/**
+ * A failing input being made smaller: for each variable a list of numbers, 0
+ * the simplest, its shortest length, and whether it lies below what it shrinks to.
+ */
+class Shrink {
+  xs: u64[][];
+  least: i32[];
+  below: boolean[];
+  tries: u32;
+  kept: u32;
+  stopped: boolean;
+  same: ShrinkSame;
+  why: string;
+
+  constructor(same: ShrinkSame, why: string) {
+    this.xs = [];
+    this.least = [];
+    this.below = [];
+    this.tries = 0;
+    this.kept = 0;
+    this.stopped = false;
+    this.same = same;
+    this.why = why;
+  }
+
+  add(x: u64[], least: i32, below: boolean): void {
+    this.xs.push(x);
+    this.least.push(least);
+    this.below.push(below);
+  }
+
+  said(): string {
+    const how: string = this.kept > 0 ? "shrunk" : "no smaller input failed the same way";
+    return `${how} (tries: ${this.tries}${this.stopped ? ", the limit" : ""}): `;
+  }
+}
+
+const shrinkAt = (xs: u64[][], j: i32): u64[] => (j >= 0 && j < xs.length ? xs[j] : []);
+
+/** Tries `next`, and keeps it when it fails the same way. */
+const shrinkTry = (s: Shrink, next: u64[][]): boolean => {
+  if (s.tries >= SHRINK_TRIES) {
+    s.stopped = true;
+    return false;
+  }
+  s.tries += 1;
+  if (!s.same(s, next)) {
+    return false;
+  }
+  s.xs = next;
+  s.kept += 1;
+  return true;
+};
+
+/** Variables `a` up to `b` with their `k` numbers from `i` dropped, or set to 0: tried when that changes any. */
+const shrinkCut = (
+  s: Shrink, a: i32, b: i32, i: u32, k: u32, drop: boolean,
+): boolean => {
+  const next: u64[][] = [];
+  let changed: boolean = false;
+  for (let j: i32 = 0; j < s.xs.length && j < s.least.length; j += 1) {
+    const x: u64[] = s.xs[j];
+    const least: i32 = s.least[j];
+    const y: u64[] = [];
+    let nonzero: boolean = false;
+    for (let n: i32 = 0; n < x.length; n += 1) {
+      if (toU32(n) < i || toU32(n) - i >= k) {
+        y.push(x[n]);
+      } else {
+        nonzero = nonzero || x[n] > toU64(0);
+        if (!drop) {
+          y.push(toU64(0));
+        }
+      }
+    }
+    const cut: boolean = j >= a && j < b && (drop ? y.length < x.length && y.length >= least : nonzero);
+    next.push(cut ? y : x);
+    changed = changed || cut;
+  }
+  return changed && shrinkTry(s, next);
+};
+
+/** Ever shorter runs of numbers cut from variables `a` up to `b`, at the same places in each. */
+const shrinkCuts = (s: Shrink, a: i32, b: i32, drop: boolean): void => {
+  let k: u32 = shrinkLongest(s, a, b);
+  while (k > toU32(0)) {
+    let i: u32 = 0;
+    while (i < shrinkLongest(s, a, b) && !s.stopped) {
+      if (!shrinkCut(s, a, b, i, k, drop)) {
+        i += k;
+      }
+    }
+    k = k >> toU32(1);
+  }
+};
+
+const shrinkLongest = (s: Shrink, a: i32, b: i32): u32 => {
+  let longest: u32 = 0;
+  for (let j: i32 = a; j < b; j += 1) {
+    longest = Math.max(longest, toU32(shrinkAt(s.xs, j).length));
+  }
+  return longest;
+};
+
+/** Number `i` of variable `j` as `v`, tried. */
+const shrinkPut = (s: Shrink, j: i32, i: i32, v: u64): boolean => {
+  const next: u64[][] = [];
+  for (let m: i32 = 0; m < s.xs.length; m += 1) {
+    const x: u64[] = s.xs[m];
+    next.push(m === j ? x.map((w: u64, n: i32): u64 => (n === i ? v : w)) : x);
+  }
+  return shrinkTry(s, next);
+};
+
+/** Halves number `i` of variable `j` towards the least that still fails; the cuts have tried 0. */
+const shrinkLower = (s: Shrink, j: i32, i: i32): void => {
+  const x: u64[] = shrinkAt(s.xs, j);
+  let low: u64 = 0;
+  let high: u64 = i >= 0 && i < x.length ? x[i] : toU64(0);
+  while (high > low && high - low > toU64(1) && !s.stopped) {
+    const mid: u64 = low + ((high - low) >> toU64(1));
+    if (shrinkPut(s, j, i, mid)) {
+      high = mid;
+    } else {
+      low = mid;
+    }
+  }
+};
+
+/** Makes `s` smaller while it fails the same way, until a pass over its variables changes nothing. No clock, no randomness. */
+const shrinkRun = (s: Shrink): void => {
+  const n: i32 = toI32(s.xs.length);
+  let again: boolean = true;
+  while (again && !s.stopped) {
+    const before: u32 = s.kept;
+    if (n > 1) {
+      shrinkCuts(s, 0, n, true);
+      shrinkCuts(s, 0, n, false);
+    }
+    for (let j: i32 = 0; j < n; j += 1) {
+      shrinkCuts(s, j, j + 1, true);
+      shrinkCuts(s, j, j + 1, false);
+      const x: u64[] = shrinkAt(s.xs, j);
+      for (let i: i32 = 0; i < x.length; i += 1) {
+        shrinkLower(s, j, i);
+      }
+    }
+    again = s.kept !== before;
+  }
+};
+
+/** Bytes as numbers, and back. */
+const shrinkBytes = (v: u8[]): u64[] => v.map((b: u8): u64 => toU64(b));
+const shrinkToBytes = (x: u64[]): u8[] => x.map((n: u64): u8 => toU8(n));
+
+/** A string as its characters' places in `alphabet`, and back. */
+const shrinkRanks = (alphabet: string, v: string): u64[] => {
+  const out: u64[] = [];
+  for (let i: i32 = 0; i < v.length; i += 1) {
+    out.push(toU64(toI64(alphabet.indexOf(v.substring(i, i + 1)))));
+  }
+  return out;
+};
+const shrinkText = (alphabet: string, x: u64[]): string => {
+  const out: string[] = [];
+  for (const r of x) {
+    const n: i32 = toI32(r);
+    if (n >= 0 && n < alphabet.length) {
+      out.push(alphabet.substring(n, n + 1));
+    }
+  }
+  return out.join("");
+};
+
+/** A string in quotes on one line, a control character as \xNN. */
+const shrinkQuote = (v: string): string => {
+  const hex: string = "0123456789abcdef";
+  const out: string[] = [];
+  for (let i: i32 = 0; i < v.length; i += 1) {
+    const ch: string = v.substring(i, i + 1);
+    const code: i32 = toI32(v.charCodeAt(i));
+    if (code < 32) {
+      out.push(`\\x${hex.substring(code >> 4, (code >> 4) + 1)}${hex.substring(code & 15, (code & 15) + 1)}`);
+    } else {
+      out.push(ch === "\"" || ch === "\\" ? `\\${ch}` : ch);
+    }
+  }
+  return `"${out.join("")}"`;
+};
+
 /**
  * no bytes, no digits
  *
@@ -142,6 +355,25 @@ const clause_V6 = (t: Suite): boolean => t.eqStr("[V6] FIPS 180-4's two-block me
  * R-HEX-LEN — vector-core-hex §3.1, MUST:
  *   toHex MUST return exactly two characters per input byte.
  */
+const fails_P_HEX_LEN = (v_b: u8[]): string => {
+  const holds: boolean = (toI32(toHex(v_b).length) === wrappingMul(2, toI32(v_b.length)));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_HEX_LEN = (s: Shrink, xs: u64[][]): boolean => {
+  const v_b: u8[] = shrinkToBytes(shrinkAt(xs, 0));
+  return fails_P_HEX_LEN(v_b) === s.why;
+};
+
+const shrink_P_HEX_LEN = (r_b: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_HEX_LEN, why);
+  s.add(shrinkBytes(unhex(r_b)), 0, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_b: u8[] = shrinkToBytes(shrinkAt(xs, 0));
+  return `${s.said()}b = hex "${hexOf(v_b)}"`;
+};
+
 const clause_P_HEX_LEN = (t: Suite): boolean => {
   const table_b: string[] = [
     "f89f7c38bbd2484840c9ead47e69b24b565459d9e9127f9ed97ef9cc9fe474b44585b9e8c12aba33f6bfb1",
@@ -177,9 +409,13 @@ const clause_P_HEX_LEN = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_b.length; i += 1) {
     const r_b: string = table_b[i];
     const v_b: u8[] = unhex(r_b);
-    const holds: boolean = (toI32(toHex(v_b).length) === wrappingMul(2, toI32(v_b.length)));
-    if (!holds) {
-      return t.fail("[P-HEX-LEN] two characters per byte (R-HEX-LEN)", `sample ${i + 1} of 29 (len(b) = ${toI32(v_b.length)}): the assertion is false`);
+    const why: string = fails_P_HEX_LEN(v_b);
+    if (why.length > 0) {
+      t.fail("[P-HEX-LEN] two characters per byte (R-HEX-LEN)", `sample ${i + 1} of 29 (len(b) = ${toI32(v_b.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_HEX_LEN(r_b, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-HEX-LEN] two characters per byte (R-HEX-LEN) — 29 samples");
@@ -192,6 +428,26 @@ const clause_P_HEX_LEN = (t: Suite): boolean => {
  *   toHex MUST write each byte high nibble first, using only the digits 0-9
  *   and a-f.
  */
+const fails_P_HEX_LOWER = (v_b: u8[]): string => {
+  const v_e: string = toHex(v_b);
+  const holds: boolean = strEq(v_e, shiftCase(v_e, false));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_HEX_LOWER = (s: Shrink, xs: u64[][]): boolean => {
+  const v_b: u8[] = shrinkToBytes(shrinkAt(xs, 0));
+  return fails_P_HEX_LOWER(v_b) === s.why;
+};
+
+const shrink_P_HEX_LOWER = (r_b: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_HEX_LOWER, why);
+  s.add(shrinkBytes(unhex(r_b)), 0, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_b: u8[] = shrinkToBytes(shrinkAt(xs, 0));
+  return `${s.said()}b = hex "${hexOf(v_b)}"`;
+};
+
 const clause_P_HEX_LOWER = (t: Suite): boolean => {
   const table_b: string[] = [
     "4f2d55c8dbf11491beee17ad5bd54b8b28fb2fe7a1dba18da4d2598ff8596083f723423686a9589ca1a1b12e42d9ee4b0682fb",
@@ -227,10 +483,13 @@ const clause_P_HEX_LOWER = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_b.length; i += 1) {
     const r_b: string = table_b[i];
     const v_b: u8[] = unhex(r_b);
-    const v_e: string = toHex(v_b);
-    const holds: boolean = strEq(v_e, shiftCase(v_e, false));
-    if (!holds) {
-      return t.fail("[P-HEX-LOWER] the encoding has no uppercase digit (R-HEX-DIGITS)", `sample ${i + 1} of 29 (len(b) = ${toI32(v_b.length)}): the assertion is false`);
+    const why: string = fails_P_HEX_LOWER(v_b);
+    if (why.length > 0) {
+      t.fail("[P-HEX-LOWER] the encoding has no uppercase digit (R-HEX-DIGITS)", `sample ${i + 1} of 29 (len(b) = ${toI32(v_b.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_HEX_LOWER(r_b, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-HEX-LOWER] the encoding has no uppercase digit (R-HEX-DIGITS) — 29 samples");
@@ -246,6 +505,28 @@ const clause_P_HEX_LOWER = (t: Suite): boolean => {
  *   toHex MUST write each byte high nibble first, using only the digits 0-9
  *   and a-f.
  */
+const fails_P_HEX_CONCAT = (v_a: u8[], v_b: u8[]): string => {
+  const holds: boolean = strEq(toHex(concatBytes(v_a, v_b)), `${toHex(v_a)}${toHex(v_b)}`);
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_HEX_CONCAT = (s: Shrink, xs: u64[][]): boolean => {
+  const v_a: u8[] = shrinkToBytes(shrinkAt(xs, 0));
+  const v_b: u8[] = shrinkToBytes(shrinkAt(xs, 1));
+  return fails_P_HEX_CONCAT(v_a, v_b) === s.why;
+};
+
+const shrink_P_HEX_CONCAT = (r_a: string, r_b: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_HEX_CONCAT, why);
+  s.add(shrinkBytes(unhex(r_a)), 0, false);
+  s.add(shrinkBytes(unhex(r_b)), 0, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_a: u8[] = shrinkToBytes(shrinkAt(xs, 0));
+  const v_b: u8[] = shrinkToBytes(shrinkAt(xs, 1));
+  return `${s.said()}a = hex "${hexOf(v_a)}", b = hex "${hexOf(v_b)}"`;
+};
+
 const clause_P_HEX_CONCAT = (t: Suite): boolean => {
   const table_a: string[] = [
     "88cf1955d09e1c5d471906cee7",
@@ -322,9 +603,13 @@ const clause_P_HEX_CONCAT = (t: Suite): boolean => {
     const r_b: string = table_b[i];
     const v_a: u8[] = unhex(r_a);
     const v_b: u8[] = unhex(r_b);
-    const holds: boolean = strEq(toHex(concatBytes(v_a, v_b)), `${toHex(v_a)}${toHex(v_b)}`);
-    if (!holds) {
-      return t.fail("[P-HEX-CONCAT] each byte is written on its own, in order (R-HEX-LEN, R-HEX-DIGITS)", `sample ${i + 1} of 33 (len(a) = ${toI32(v_a.length)}, len(b) = ${toI32(v_b.length)}): the assertion is false`);
+    const why: string = fails_P_HEX_CONCAT(v_a, v_b);
+    if (why.length > 0) {
+      t.fail("[P-HEX-CONCAT] each byte is written on its own, in order (R-HEX-LEN, R-HEX-DIGITS)", `sample ${i + 1} of 33 (len(a) = ${toI32(v_a.length)}, len(b) = ${toI32(v_b.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_HEX_CONCAT(r_a, r_b, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-HEX-CONCAT] each byte is written on its own, in order (R-HEX-LEN, R-HEX-DIGITS) — 33 samples");
@@ -337,6 +622,26 @@ const clause_P_HEX_CONCAT = (t: Suite): boolean => {
  *   sha256Hex MUST return the SHA-256 digest of the UTF-8 encoding of its
  *   text, as FIPS 180-4 defines SHA-256, written as toHex writes bytes.
  */
+const fails_P_SHA256_LEN = (v_t: string): string => {
+  const v_d: string = sha256Hex(v_t);
+  const holds: boolean = ((toI32(v_d.length) === 64) && strEq(v_d, shiftCase(v_d, false)));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_SHA256_LEN = (s: Shrink, xs: u64[][]): boolean => {
+  const v_t: string = shrinkText("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", shrinkAt(xs, 0));
+  return fails_P_SHA256_LEN(v_t) === s.why;
+};
+
+const shrink_P_SHA256_LEN = (r_t: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_SHA256_LEN, why);
+  s.add(shrinkRanks("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", r_t), 0, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_t: string = shrinkText("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", shrinkAt(xs, 0));
+  return `${s.said()}t = ${shrinkQuote(v_t)}`;
+};
+
 const clause_P_SHA256_LEN = (t: Suite): boolean => {
   const table_t: string[] = [
     "?1=umbJBIuDXTU#7kT",
@@ -372,10 +677,13 @@ const clause_P_SHA256_LEN = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_t.length; i += 1) {
     const r_t: string = table_t[i];
     const v_t: string = r_t;
-    const v_d: string = sha256Hex(v_t);
-    const holds: boolean = ((toI32(v_d.length) === 64) && strEq(v_d, shiftCase(v_d, false)));
-    if (!holds) {
-      return t.fail("[P-SHA256-LEN] a digest is 64 lowercase hex digits (R-SHA256)", `sample ${i + 1} of 29 (len(t) = ${toI32(v_t.length)}): the assertion is false`);
+    const why: string = fails_P_SHA256_LEN(v_t);
+    if (why.length > 0) {
+      t.fail("[P-SHA256-LEN] a digest is 64 lowercase hex digits (R-SHA256)", `sample ${i + 1} of 29 (len(t) = ${toI32(v_t.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_SHA256_LEN(r_t, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-SHA256-LEN] a digest is 64 lowercase hex digits (R-SHA256) — 29 samples");

@@ -33,6 +33,7 @@
   ! 2.2.1-QUARTER-ROUND-STATE.args[2]: not checked against the RFC: the integer 7 has no "label" to find it by
   ! 2.2.1-QUARTER-ROUND-STATE.args[3]: not checked against the RFC: the integer 8 has no "label" to find it by
   ! 2.2.1-QUARTER-ROUND-STATE.args[4]: not checked against the RFC: the integer 13 has no "label" to find it by
+  ! §2.6: SHOULD sentence is neither a requirement nor an exclusion: "This will usually be zero, but for protocols with multiple senders it may be different for each sender, but SHOULD be the same for all invocations of the function with the same key by a particular sender."
   ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
 
  ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

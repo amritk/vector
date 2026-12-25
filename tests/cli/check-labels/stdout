@@ -12,6 +12,14 @@
 
  Warnings
   ! clauses: no property clauses: the contract checks only the RFC's own vectors
+  ! §5.1: SHOULD NOT sentence is neither a requirement nor an exclusion: "The context input SHOULD NOT be empty."
+  ! §8.3: SHOULD sentence is neither a requirement nor an exclusion: "However, the following SHOULD be kept in mind when using this facility:"
+  ! §8.3: SHOULD sentence is neither a requirement nor an exclusion: "The context SHOULD be a constant string specified by the protocol using it."
+  ! §8.3: SHOULD NOT sentence is neither a requirement nor an exclusion: "It SHOULD NOT incorporate variable elements from the message itself."
+  ! §8.3: SHOULD NOT sentence is neither a requirement nor an exclusion: "Contexts SHOULD NOT be used opportunistically, as that kind of use is very error prone."
+  ! §8.3: SHOULD sentence is neither a requirement nor an exclusion: "If contexts are used, one SHOULD require all signature schemes available for use in that purpose support contexts."
+  ! §8.5: SHOULD NOT sentence is neither a requirement nor an exclusion: "These variants SHOULD NOT be used."
+  ! §8.5: RECOMMENDED sentence is neither a requirement nor an exclusion: "In summary, if a high 128-bit security level is enough, use of Ed25519 is RECOMMENDED; otherwise, Ed448 is RECOMMENDED."
   ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
 
  ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

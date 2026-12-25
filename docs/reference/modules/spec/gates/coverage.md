@@ -6,7 +6,9 @@
 clause, and every clause checks the module under test. Covering a
 requirement is a claim, so the clause making it must call a function of the
 target module: a property whose assertion calls nothing, or only reference
-functions (HMAC under HKDF), holds whatever the implementation does.
+functions (HMAC under HKDF), holds whatever the implementation does. A
+recommendation (SHOULD and the like) no clause checks is a warning; a
+permission (MAY, OPTIONAL) no clause checks is nothing to report.
 
 Generated from [src/spec/gates/coverage.ts](https://github.com/amritk/vector/blob/main/src/spec/gates/coverage.ts).
 

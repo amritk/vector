@@ -1,6 +1,6 @@
 import { Suite } from "nish/testing"
 import { readTextOrNull } from "../../../src/core/fs"
-import { CheckContext } from "../../../src/spec/check"
+import { CheckContext, CheckLeftover, CheckNote, checkContractWith } from "../../../src/spec/check"
 import { contractParse } from "../../../src/spec/contract/read"
 import { gateCompleteness } from "../../../src/spec/gates/completeness"
 import { gateWarnings } from "../../../src/spec/gates/note"
@@ -335,6 +335,77 @@ const completenessTestMain = (b64: string): string => {
 }`
 }
 
+/**
+ * A contract that quotes a covered MAY and a MAY no clause checks, each with a
+ * recommendation in it, a tested SHOULD, and an excluded SHOULD NOT.
+ */
+const COMPLETENESS_TEST_SHOULD: string = `{
+  "contract": "c7",
+  "source": {"title": "T", "rfc": 9999},
+  "target": {"module": "nish/x"},
+  "requirements": [
+    {"id": "R-FREE", "section": "2", "level": "MAY", "quote": "It MAY cache, and then SHOULD expire."},
+    {"id": "R-HELD", "section": "2", "level": "MAY", "quote": "It MAY fork, and then SHOULD reap."},
+    {"id": "R-OWN", "section": "2", "level": "SHOULD", "quote": "It SHOULD be quick."}
+  ],
+  "exclusions": [
+    {"section": "2", "quote": "It SHOULD NOT log.", "reason": "logging is the caller's"}
+  ],
+  "functions": [{"name": "f", "params": [{"name": "a", "type": "bytes"}], "returns": "bytes"}],
+  "clauses": []
+}`
+
+/** The RFC the recommendation contract cites, with a real page break in three places. */
+const COMPLETENESS_TEST_SHOULD_RFC: string = `Request for Comments: 9999
+
+1.  Conventions
+
+   The key words "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT
+   RECOMMENDED", "MAY", and "OPTIONAL" are as in BCP 14.
+
+2.  Quoted
+
+   It MAY cache, and then SHOULD expire.  It MAY fork, and then SHOULD
+   reap.  It SHOULD be quick.  It SHOULD NOT log.  It MAY rest.
+
+3.  Pages
+
+   A reader SHOULD stop before the break.
+
+Doe                          Standards Track                    [Page 1]
+\f
+RFC 9999                      Key Lengths                     March 2020
+
+   A reader SHOULD NOT start after the break.  It SHOULD wait, and
+   SHOULD wait again.  It MUST go but SHOULD NOT run.  A key SHOULD
+
+Doe                          Standards Track                    [Page 2]
+\f
+RFC 9999                      Key Lengths                     March 2020
+
+   NOT be split.
+
+4.  Lists
+
+   o  Padding is RECOMMENDED
+
+Doe                          Standards Track                    [Page 3]
+\f
+RFC 9999                      Key Lengths                     March 2020
+
+   o  Copying is NOT RECOMMENDED
+
+   Keeping it is OPTIONAL.  You should not worry.
+
+5.  Left
+
+   Twins SHOULD match.
+
+6.  Right
+
+   Twins SHOULD match.
+`
+
 /** The completeness gate on a main-RFC contract over the RFC in XML at `file`. */
 const completenessTestMainRun = (file: string, b64: string): string[] => {
   const xml = readTextOrNull(file) ?? ""
@@ -532,5 +603,54 @@ export const main = (): i32 => {
       console.log(got.join("\n"))
     }
   }
+  // Recommendations warn, permissions are only leftovers, MUST is refused as before.
+  const soft = completenessTestWith(COMPLETENESS_TEST_SHOULD, COMPLETENESS_TEST_SHOULD_RFC)
+  soft.coverage.set("R-HELD", ["V1"])
+  const no = "sentence is neither a requirement nor an exclusion:"
+  t.eqStr(
+    "only the MUST is refused",
+    gateCompleteness(soft).join("\n"),
+    `§3: MUST ${no} "It MUST go but SHOULD NOT run."`,
+  )
+  t.eqStr(
+    "the warnings",
+    gateWarnings(soft)
+      .map((n: CheckNote): string => `${n.at}: ${n.message}`)
+      .join("\n"),
+    [
+      "§2: excluded: logging is the caller's",
+      `§2: SHOULD ${no} "It MAY cache, and then SHOULD expire."`,
+      `§3: SHOULD ${no} "A reader SHOULD stop before the break."`,
+      `§3: SHOULD NOT ${no} "A reader SHOULD NOT start after the break."`,
+      `§3: SHOULD ${no} "It SHOULD wait, and SHOULD wait again."`,
+      `§3: SHOULD NOT ${no} "It MUST go but SHOULD NOT run."`,
+      `§3: SHOULD NOT ${no} "A key SHOULD"`,
+      `§4: RECOMMENDED ${no} "Padding is RECOMMENDED"`,
+      `§4: NOT RECOMMENDED ${no} "Copying is NOT RECOMMENDED"`,
+      `§5: SHOULD ${no} "Twins SHOULD match."`,
+      `§6: SHOULD ${no} "Twins SHOULD match."`,
+    ].join("\n"),
+  )
+  t.eqStr(
+    "the leftovers hold the permissions and the MUST too, each once",
+    soft.leftovers.map((l: CheckLeftover): string => `${l.section} ${l.level} ${l.text.length}`).join("\n"),
+    [
+      "2 SHOULD 37",
+      "2 MAY 12",
+      "3 SHOULD 38",
+      "3 SHOULD NOT 42",
+      "3 SHOULD 38",
+      "3 MUST 30",
+      "3 SHOULD NOT 30",
+      "3 SHOULD NOT 12",
+      "4 RECOMMENDED 22",
+      "4 NOT RECOMMENDED 26",
+      "4 OPTIONAL 23",
+      "5 SHOULD 19",
+      "6 SHOULD 19",
+    ].join("\n"),
+  )
+  checkContractWith(soft, soft.contract, [])
+  t.eqI32("the next check of a context starts with no leftovers", soft.leftovers.length, 0)
   return t.done()
 }

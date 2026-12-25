@@ -31,6 +31,12 @@ usage, a file that cannot be read, or a git or tool failure. Each takes
 | 6. exports | `vector spec exports contracts/<name>.json --nish-root ../nish --base origin/main` | every changed export is tested | an export no clause tests |
 | 7. mutate | `vector spec mutate contracts/<name>.json --nish-root ../nish --base origin/main` | no survivor outside `allowSurvivors` | a survivor, or no mutant built |
 
+At step 2, `vector spec check contracts/<name>.json --snapshot
+contracts/<name>.coverage.txt --update` also writes the contract's
+[coverage snapshot](spec-to-contract.md#the-coverage-snapshot). Commit it, and
+run the same command without `--update` in CI: a reviewer then reads what the
+spec stopped testing as a line of the diff.
+
 Steps 1 to 4 are the spec-side PR. The implementation PR then passes 3 and 5
 to 7 without touching anything on the spec side.
 
@@ -205,7 +211,8 @@ fresh, a stale, an unmarked and a doubly marked test.
 `spec exports <contracts.json...> --nish-root <dir> --base <ref>` lists the
 exports of the contract's module that the change adds or changes, and refuses
 one the contract neither tests nor lists in its `outOfScope` with a reason.
-A class a [sequence](writing-a-spec.md#sequences) builds counts as tested.
+A class a [sequence](writing-a-spec.md#sequences) builds counts as
+tested, in Nish alone.
 `--nish-root` is required, and must be a git checkout of nish: the change is
 read from its history. Make one from the pinned install, outside this
 repository so `frozen` does not count it:
@@ -265,9 +272,51 @@ would refuse the exports only the other tests. With contracts for more than
 one module, each module is judged on its own contracts, and every line of the
 report starts with the module's file (`std/g.ts: export g2 is added, …`).
 
+### Check a module in another language
+
+`--lang <id>` checks a module written in `typescript`, `python`, `go` or `rust`
+(`nish` is the default). As for
+[mutate](#mutate-a-module-in-another-language), the module `<name>/<path>` is
+the file `<dir>/<path>` with the language's extension, so `--package` is
+required and `--nish-root` is refused. Any other language is refused by name
+(exit 2).
+
+<!-- exit 1 -->
+```sh
+printf '\n\ndef twice(n):\n    return n * 2\n' >> tests/fixtures/python/vector/core/hex.py
+./dist/vector spec exports contracts/vector-core-hex.json --lang python --package vector=tests/fixtures/python/vector --base HEAD
+```
+
+```text
+spec exports of tests/fixtures/python/vector/core/hex.py against HEAD: FAILED
+
+  added twice
+
+problems:
+  ✗ export twice is added, but the contract neither tests it nor lists it in outOfScope with a reason
+```
+
+A function counts as tested, or as out of scope, under the name the contract
+gives it (`toHex`) or that name as the language spells it (`to_hex`, `ToHex`).
+What a module exports is read from its text:
+
+- `typescript`: what it declares with `export`.
+- `python`: the names a literal `__all__` lists, or without one the top-level
+  names that start with no `_`. An import is no export, except
+  `from a import *` and `import a as a`.
+- `go`: the top-level names that start with a capital. A type changes when one
+  of its exported methods does.
+- `rust`: the `pub` items, but not `pub(crate)` ones. A type changes when one of
+  its `impl` blocks does. Unit tests (`#[cfg(test)]`) are ignored.
+
+An export it cannot name is refused, not passed over: a re-export from another
+module, a method whose type another file declares, or an `__all__` built any
+other way.
+
 ## mutate
 
-`spec mutate <contract.json> --nish-root <dir> --base <ref>` makes small
+`spec mutate <contract.json> --nish-root <dir> --base <ref>` (or `--lang <id>`
+for [another language](#mutate-a-module-in-another-language)) makes small
 plausible bugs in the lines the change added to the contract's module, inside
 the code the contract tests (a flipped comparison, an integer off by one,
 `||` for `&&`, a deleted statement, an `if`, `while` or `?:` condition made
@@ -475,8 +524,49 @@ Without `--package`, such a module exits 2:
 vector: spec mutate: contracts/vector-core-hex.json: target.module vector/core/hex is not a nish module (nish/<path>), and no --package <name>=<dir> says where it lives
 ```
 
+### Mutate a module in another language
+
+`--lang <id>` mutates a module written in another language, with the test
+`spec emit --lang <id>` writes for it. The languages are `nish` (the default),
+`typescript`, `python`, `go` and `rust`. The module `<name>/<path>` is the file
+`<dir>/<path>` with the language's extension (`.ts`, `.py`, `.go` or `.rs`), so
+`--package` is required, and `--nish-root` and `--nish` are refused: the
+language's [own toolchain](testing.md#other-languages) runs the test.
+
+```sh
+sed -i 's/b.toString(16).padStart(2, "0")/(b < 16 ? "0" : "") + b.toString(16)/' tests/fixtures/typescript/vector/core/hex.ts
+./dist/vector spec mutate contracts/vector-core-hex.json --lang typescript --package vector=tests/fixtures/typescript/vector --base HEAD --jobs 4
+```
+
+```text
+spec mutate tests/fixtures/typescript/vector/core/hex.ts against HEAD: OK
+
+  killed tests/fixtures/typescript/vector/core/hex.ts:10:15 relational: out += (b <= 16 ? "0" : "") + b.toString(16)
+  killed tests/fixtures/typescript/vector/core/hex.ts:10:17 int: out += (b < 17 ? "0" : "") + b.toString(16)
+…
+```
+
+The report, the exit codes and `allowSurvivors` are the same as for Nish. What
+counts as a mutant that does not build differs, since a mutant is only
+stillborn when the language itself refuses it:
+
+- `typescript`: node strips the types without checking them, so a mutant with a
+  type error runs, and the test decides. One node cannot parse is stillborn, and
+  so is one that changes only a type.
+- `python`: the module is only compiled, never type-checked. A mutant python
+  cannot compile is stillborn, and so is one that changes only an annotation.
+- `go`: `go build` builds the test with the mutant. A mutant with a type error is
+  stillborn, and so is one that leaves a variable or an import unused.
+- `rust`: `rustc` builds the test with the mutant, with overflow checks on. A
+  mutant with a type or a borrow error is stillborn. Unit tests in the module
+  (`#[cfg(test)]`, `#[test]`) are never mutated.
+
+Any other language is refused by name (exit 2).
+
 ### Flags
 
+- `--lang <id>` is the language of the module and its test. See
+  [Mutate a module in another language](#mutate-a-module-in-another-language).
 - `--package <name>=<dir>` says where your own modules live; give it once for
   each package. See [Mutate your own modules](#mutate-your-own-modules).
 - `--max <n>` runs at most `n` mutants, spread over the changed lines, and
@@ -515,8 +605,8 @@ Besides survivors, mutate refuses (exit 1):
   whose line had no mutant run is only a note (`STALE?`).
 
 A build or a test may take three times as long as the unmutated module's
-build and test together, and at least 10 seconds. Mutate exits 2 for bad usage (`--nish-root` is required,
-and `VECTOR_NISH_ROOT` is not read), a module of your own that no `--package`
+build and test together, and at least 10 seconds. Mutate exits 2 for bad usage (`--nish-root` is required
+for Nish, and `VECTOR_NISH_ROOT` is not read), a `--lang` it does not mutate, a module of your own that no `--package`
 places, a contract, module or test that cannot be read, a git failure, a compiler that fails for a reason the mutant did not
 cause (the check above included), and a z3 failure while it emits the test.
 With `--nish`, it also exits 2 when a directory on the module's path in the

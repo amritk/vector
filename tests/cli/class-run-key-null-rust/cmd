@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/class-args/contracts/class-key.json --lang rust --package fix=tests/fixtures/class-args/broken-null/rust/fix

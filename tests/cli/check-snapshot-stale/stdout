@@ -1,0 +1,23 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ snapshot · RFC 9999 (Key Lengths) · demo/pad
+ Status: CONTRACT_VALID
+
+ Requirements
+  ✘ R-MAY  §3 MAY  "A caller MAY cache the length."
+  ✘ R-EVEN  §2 SHOULD  "The padded length SHOULD be even."
+  ○ R-MIN  §2 MUST  "The padded length MUST be at least the length."
+      ○ P-MIN (29 samples: 5 boundary)
+
+ Not tested, by decision
+  §3 "A caller MUST NOT print the length." — printing is the caller's
+
+ Warnings
+  ! R-EVEN: SHOULD requirement (RFC §2) is not checked by any clause: "The padded length SHOULD be even."
+  ! §2: SHOULD NOT sentence is neither a requirement nor an exclusion: "A caller SHOULD NOT pad twice."
+  ! §2: SHOULD sentence is neither a requirement nor an exclusion: "A caller SHOULD log the padded length."
+  ! §2: NOT RECOMMENDED sentence is neither a requirement nor an exclusion: "Padding twice is NOT RECOMMENDED, as it wastes space."
+  ! §3: SHOULD NOT sentence is neither a requirement nor an exclusion: "It SHOULD NOT print the padding."
+  ! §3: RECOMMENDED sentence is neither a requirement nor an exclusion: "Use of a short length is RECOMMENDED."
+  ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

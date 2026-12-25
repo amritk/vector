@@ -1,0 +1,8 @@
+VIOLATED: utf8-hex (exit 1)
+  fail  R-UTF8
+FAIL  [ACUTE] utf8Hex of a 2-byte character (R-UTF8)
+      expected "c3a9", got "e9"
+FAIL  [NIHONGO] utf8Hex of three 3-byte characters (R-UTF8)
+      expected "e697a5e69cace8aa9e", got "e52c9e"
+FAIL  [GRIN] utf8Hex of a 4-byte character (R-UTF8)
+      expected "f09f9880", got "00"

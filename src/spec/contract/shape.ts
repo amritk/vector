@@ -725,7 +725,7 @@ const shapeFunctions = (s: ShapeContext): void => {
   }
 }
 
-/** Whether `f` takes an object or returns one, which only the Nish emitter builds and projects. */
+/** Whether `f` takes an object or returns one, which the test builds and projects. */
 const shapeHasObjects = (f: FnSig): boolean => f.objects !== null || f.project !== null
 
 /** A projection: a class, a method or function to call, and its parameters at the end. */

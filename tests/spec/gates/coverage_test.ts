@@ -1,5 +1,5 @@
 import { Suite } from "nish/testing"
-import { CheckContext } from "../../../src/spec/check"
+import { CheckContext, CheckNote } from "../../../src/spec/check"
 import { contractParse } from "../../../src/spec/contract/read"
 import {
   gateArgsAt,
@@ -12,6 +12,7 @@ import {
   gateTargets,
 } from "../../../src/spec/gates/cite"
 import { gateCoverage } from "../../../src/spec/gates/coverage"
+import { gateWarnings } from "../../../src/spec/gates/note"
 import { gateStatesResult } from "../../../src/spec/gates/result"
 import { LoadedSource, SourceSet } from "../../../src/spec/source/load"
 import { rfcParse, rfcSection } from "../../../src/spec/source/rfc"
@@ -27,7 +28,12 @@ const COVERAGE_TEST_C: string = `{
     {"id": "R3", "section": "2", "level": "MAY", "quote": "Q"},
     {"id": "R4", "section": "2", "level": "MUST", "quote": "It MUST return true or throw."},
     {"id": "R5", "section": "2", "level": "MUST", "quote": "it MUST return false, unless told not to."},
-    {"id": "R6", "section": "2", "level": "MUST", "quote": "it MUST be true"}
+    {"id": "R6", "section": "2", "level": "MUST", "quote": "it MUST be true"},
+    {"id": "R7", "section": "2", "level": "SHOULD", "quote": "It SHOULD\\n  be fast."},
+    {"id": "R8", "section": "2", "level": "SHOULD NOT", "quote": "It SHOULD NOT block."},
+    {"id": "R10", "section": "2", "level": "RECOMMENDED", "quote": "Speed is RECOMMENDED."},
+    {"id": "R11", "section": "2", "level": "OPTIONAL", "quote": "Speed is OPTIONAL."},
+    {"id": "R12", "section": "2", "level": "SHOULD", "quote": "It SHOULD be true."}
   ],
   "functions": [
     {"name": "f", "params": [{"name": "b", "type": "bytes"}], "returns": "bool"},
@@ -36,7 +42,7 @@ const COVERAGE_TEST_C: string = `{
   "clauses": [
     {"kind": "vector", "id": "V1", "title": "t", "covers": ["R1", "R9"],
      "source": {"cite": {"section": "2"}}, "call": "f", "args": [{"hex": ""}], "expect": {"bool": true}},
-    {"kind": "vector", "id": "V2", "title": "t", "covers": ["R4"],
+    {"kind": "vector", "id": "V2", "title": "t", "covers": ["R4", "R12"],
      "source": {"cite": {"section": "2"}}, "call": "h", "args": [{"hex": ""}], "expect": {"bool": true}},
     {"kind": "vector", "id": "V3", "title": "t", "covers": ["R5", "R6"],
      "source": {"cite": {"section": "2"}}, "call": "f", "args": [{"hex": "00"}], "expect": {"bool": false}},
@@ -82,10 +88,24 @@ const coverageTestCtx = (): CheckContext => {
 export const main = (): i32 => {
   const t = new Suite("spec/gates/coverage")
   const ctx = coverageTestCtx()
-  const all = gateCoverage(ctx).join("\n")
+  const issues = gateCoverage(ctx)
+  const all = issues.join("\n")
   t.ok("an unknown requirement", all.indexOf(`V1: cites requirement "R9", which the contract does not state`) >= 0)
   t.ok("an uncovered MUST", all.indexOf("R2: MUST requirement (RFC §2) is not checked by any clause") >= 0)
-  t.ok("an uncovered MAY only warns", all.indexOf("R3") < 0)
+  t.eqStr(
+    "an uncovered recommendation warns; a permission and a covered one do not",
+    gateWarnings(ctx)
+      .map((n: CheckNote): string => `${n.at}: ${n.message}`)
+      .join("\n"),
+    [
+      `R7: SHOULD requirement (RFC §2) is not checked by any clause: "It SHOULD be fast."`,
+      `R8: SHOULD NOT requirement (RFC §2) is not checked by any clause: "It SHOULD NOT block."`,
+      `R10: RECOMMENDED requirement (RFC §2) is not checked by any clause: "Speed is RECOMMENDED."`,
+    ].join("\n"),
+  )
+  for (const id of ["R3", "R7", "R8", "R10", "R11", "R12"]) {
+    t.ok(`${id} is not refused`, !issues.some((f: string): boolean => f.startsWith(`${id}:`)))
+  }
   t.ok("a reference vector", all.indexOf("V2: calls h, a reference function, not a function of nish/x") >= 0)
   t.ok("a property calling nothing", all.indexOf("P1: the assertion calls none of the functions under test") >= 0)
   t.ok("a property calling a reference", all.indexOf("P2: the assertion calls only reference functions (h)") >= 0)

@@ -22,6 +22,8 @@ import {
   vocabIsIntType,
   vocabIsJsonSafe,
   vocabIsOptional,
+  vocabIsPermission,
+  vocabIsRecommended,
   vocabIsSecretOp,
   vocabIsWordType,
   vocabLanguages,
@@ -107,6 +109,35 @@ export const main = (): i32 => {
   t.ok("vocabHas", vocabHas(vocabOps(), "xor") && !vocabHas(vocabOps(), "pow"))
   t.ok("MUST binds", vocabIsBinding("MUST") && vocabIsBinding("SHALL NOT"))
   t.ok("SHOULD and MAY do not bind", !vocabIsBinding("SHOULD") && !vocabIsBinding("MAY"))
+  // Each level is one of binding, recommended and permission.
+  const levels: string[][] = [
+    ["MUST", "binding"],
+    ["MUST NOT", "binding"],
+    ["SHALL", "binding"],
+    ["SHALL NOT", "binding"],
+    ["REQUIRED", "binding"],
+    ["DEFINITION", "binding"],
+    ["SHOULD", "recommended"],
+    ["SHOULD NOT", "recommended"],
+    ["RECOMMENDED", "recommended"],
+    ["NOT RECOMMENDED", "recommended"],
+    ["MAY", "permission"],
+    ["OPTIONAL", "permission"],
+    ["should", ""],
+  ]
+  for (const row of levels) {
+    const is: string[] = []
+    if (vocabIsBinding(row[0])) {
+      is.push("binding")
+    }
+    if (vocabIsRecommended(row[0])) {
+      is.push("recommended")
+    }
+    if (vocabIsPermission(row[0])) {
+      is.push("permission")
+    }
+    t.eqStr(`the strength of ${row[0]}`, is.join(","), row[1])
+  }
   t.eqStr("base of u8?", vocabBaseOf("u8?"), "u8")
   t.eqStr("base of bytes", vocabBaseOf("bytes"), "bytes")
   t.eqStr("secret-bytes is bytes", vocabValueType("secret-bytes?"), "bytes?")

@@ -7,7 +7,8 @@
 Every export the change adds to or changes in a contract's target module
 is one a contract targeting that module tests or lists out of scope
 (`spec/pr/exports`). Several contracts may be given: a module two of them
-target is judged on what they cover together.
+target is judged on what they cover together. With `--lang`, the modules
+are Python, Rust, Go or TypeScript ones that `--package` places.
 
 Generated from [src/cli/spec-exports.ts](https://github.com/amritk/vector/blob/main/src/cli/spec-exports.ts).
 
@@ -44,7 +45,9 @@ Holds what `registerSpecExports` declared for `vector spec exports`.
 ```ts
 new SpecExportsCommand(
   baseFlag: CliFlag,
+  langFlag: CliFlag,
   nishRootFlag: CliFlag,
+  packageFlag: CliFlag,
   formatFlag: CliFlag,
   contractsArg: CliArgument,
 ): SpecExportsCommand
@@ -56,9 +59,21 @@ the `--base <ref>` flag
 
 </scalar-field>
 
+<scalar-field name="langFlag" type="CliFlag" required>
+
+the `--lang <id>` flag
+
+</scalar-field>
+
 <scalar-field name="nishRootFlag" type="CliFlag" required>
 
 the `--nish-root <dir>` flag
+
+</scalar-field>
+
+<scalar-field name="packageFlag" type="CliFlag" required>
+
+the repeatable `--package <name>=<dir>` flag
 
 </scalar-field>
 
@@ -98,12 +113,28 @@ The `--format <f>` flag.
 formatFlag: CliFlag
 ```
 
+#### SpecExportsCommand.langFlag
+
+The `--lang <id>` flag.
+
+```ts
+langFlag: CliFlag
+```
+
 #### SpecExportsCommand.nishRootFlag
 
 The `--nish-root <dir>` flag.
 
 ```ts
 nishRootFlag: CliFlag
+```
+
+#### SpecExportsCommand.packageFlag
+
+The repeatable `--package <name>=<dir>` flag.
+
+```ts
+packageFlag: CliFlag
 ```
 
 #### SpecExportsCommand.run

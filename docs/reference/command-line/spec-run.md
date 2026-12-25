@@ -58,13 +58,13 @@ a package of your own, &lt;name&gt;=&lt;dir&gt;: modules &lt;name&gt;/&lt;path&g
 
 <scalar-field name="--lang" type="&lt;id&gt;">
 
-the test's language: nish (default), python, rust, go or typescript
+the test's language: nish (default), python, rust, go, typescript or java
 
 </scalar-field>
 
 <scalar-field name="--harness" type="&lt;h&gt;">
 
-standalone (default), or the test framework the test plugs into: pytest for python, cargo for rust, gotest for go, node for typescript
+standalone (default), or the test framework the test plugs into: pytest for python, cargo for rust, gotest for go, node for typescript, junit for java
 
 </scalar-field>
 

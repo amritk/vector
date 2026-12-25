@@ -1,13 +1,14 @@
 import { Suite } from "nish/testing"
 import { makeTempDir } from "../../../src/core/fs"
-import { SampleTable } from "../../../src/spec/check"
+import { checkAddSample, Sample, SampleTable } from "../../../src/spec/check"
 import { contractParse } from "../../../src/spec/contract/read"
-import { Contract, FnSig } from "../../../src/spec/contract/types"
+import { Contract, FnSig, Literal, LitKind } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram } from "../../../src/spec/emit/emit"
 import { emitWriteFile } from "../../../src/spec/emit/file"
-import { emitTargetWindowRefusal } from "../../../src/spec/emit/target"
+import { emitTargetWindowArgs } from "../../../src/spec/emit/target"
 import { runFormat } from "../../../src/spec/run/command"
 import { RunOutcome, runTestFile } from "../../../src/spec/run/run"
+import { ShapeBug, shapeLangs, shapeLive } from "./shapes"
 
 /**
  * A contract over windows: one function sums a window's bytes, one adds two
@@ -101,35 +102,100 @@ const windowEmitProgram = (c: Contract): string => {
   return p.isOk() ? p.value : `REFUSED\n${p.error.join("\n")}`
 }
 
-/** Windows in the Nish emitter, and their refusal by the others. */
-export const main = (): i32 => {
-  const t = new Suite("spec/emit window")
+/** Bytes as a sample holds them. */
+const windowHex = (h: string): Literal => new Literal(LitKind.Hex, h)
 
+/** The bug titled `title`: `from` for `to`, failing as `want`. */
+const windowBug = (title: string, from: string, to: string, want: string): ShapeBug =>
+  new ShapeBug(title, from, to, want)
+
+/** What a sum that also reads one guard byte after its window fails as. */
+const WINDOW_PAST: string =
+  "V-SUM: expected 6, got 96\nV-SUM-EMPTY: expected 0, got 90\nV-TWO: expected 106, got 286\nV-SUM-REV: expected 9, got 99\nP-SPLIT: sample 1 of 2 (len(a) = 0, len(b) = 0): the assertion is false"
+
+/** What a sum of a window's whole guarded buffer fails as. */
+const WINDOW_WHOLE: string =
+  "V-SUM: expected 6, got 771\nV-SUM-EMPTY: expected 0, got 765\nV-TWO: expected 106, got 1636\nV-SUM-REV: expected 9, got 774\nP-SPLIT: sample 1 of 2 (len(a) = 0, len(b) = 0): the assertion is false"
+
+/** What dropping the second window fails as. */
+const WINDOW_SECOND: string =
+  "V-TWO: expected 106, got 103\nP-SPLIT: sample 2 of 2 (len(a) = 2, len(b) = 1): the assertion is false"
+
+/** What a reversal that keeps the order fails as. */
+const WINDOW_ORDER: string = 'V-REV: expected "030201", got "010203"\nV-REV-3: expected "030201", got "010203"'
+
+/**
+ * The bugs of `lang`'s module in `fixtures/window/`: the first looks outside
+ * the view the way that language lets a function do it.
+ */
+const windowEmitBugs = (lang: string): ShapeBug[] => {
+  if (lang === "python") {
+    return [
+      windowBug("the view's whole buffer", "return sum(d)", "return sum(d.obj)", WINDOW_WHOLE),
+      windowBug("the second window dropped", " + window_sum(b)", "", WINDOW_SECOND),
+      windowBug("the order kept", "reversed(d)", "d", WINDOW_ORDER),
+    ]
+  }
+  if (lang === "rust") {
+    return [
+      windowBug(
+        "a byte past the slice",
+        "d.iter().map(",
+        "unsafe { std::slice::from_raw_parts(d.as_ptr(), d.len() + 1) }.iter().map(",
+        WINDOW_PAST,
+      ),
+      windowBug("the second window dropped", " + window_sum(b)", "", WINDOW_SECOND),
+      windowBug("the order kept", ".rev()", "", WINDOW_ORDER),
+    ]
+  }
+  if (lang === "go") {
+    return [
+      windowBug("a byte of the slice's capacity", "range d {", "range d[:len(d)+1] {", WINDOW_PAST),
+      windowBug("the second window dropped", " + WindowSum(b)", "", WINDOW_SECOND),
+      windowBug("the order kept", "d[i])", "d[len(d)-1-i])", WINDOW_ORDER),
+    ]
+  }
+  if (lang === "java") {
+    return [
+      windowBug("a byte past the length", "off + len; i++", "off + len + 1; i++", WINDOW_PAST),
+      windowBug("the whole buffer", "int i = off; i < off + len;", "int i = 0; i < d.length;", WINDOW_WHOLE),
+      windowBug(
+        "the offset ignored",
+        "d[i] & 0xff",
+        "d[i - off] & 0xff",
+        "V-SUM: expected 6, got 495\nV-TWO: expected 106, got 595\nV-SUM-REV: expected 9, got 330",
+      ),
+      windowBug("the second window dropped", " + windowSum(b, bOff, bLen)", "", WINDOW_SECOND),
+      windowBug("the order kept", "d[off + len - 1 - i]", "d[off + i]", WINDOW_ORDER),
+    ]
+  }
+  return [
+    windowBug("the view's whole buffer", "d.reduce(", "new Uint8Array(d.buffer).reduce(", WINDOW_WHOLE),
+    windowBug("the second window dropped", " + windowSum(b)", "", WINDOW_SECOND),
+    windowBug("the order kept", "d.slice().reverse()", "d.slice()", WINDOW_ORDER),
+  ]
+}
+
+/** Which arguments go through `_window`. */
+const windowEmitArgs = (t: Suite): void => {
   const win = '{"name": "d", "type": "bytes", "form": "window"}'
   const params: string[] = [
     win,
     `{"name": "n", "type": "u32"}, ${win}`,
-    '{"name": "d", "type": "bytes"}',
-    "",
-    '{"name": "k", "type": "secret-bytes"}, {"name": "d", "type": "bytes"}',
+    '{"name": "d", "type": "bytes"}, {"name": "e", "type": "bytes"}',
     `${win}, {"name": "n", "type": "u32"}, {"name": "e", "type": "bytes", "form": "window"}`,
   ]
-  const want: string[] = [
-    "f: d is a window (buf, off, len), which is not emitted for Rust yet; emit the Nish test",
-    "f: d is a window (buf, off, len), which is not emitted for Rust yet; emit the Nish test",
-    "",
-    "",
-    "",
-    "f: d, e are windows (buf, off, len), which is not emitted for Rust yet; emit the Nish test",
-  ]
+  const want: string[] = ["<x>, y, z", "x, <y>, z", "x, y, z", "<x>, y, <z>"]
   for (let i = 0; i < params.length; i++) {
-    t.eqStr(`(${params[i]})`, emitTargetWindowRefusal(windowEmitSig(params[i], "u32"), "Rust") ?? "", want[i])
+    const f = windowEmitSig(params[i], "u32")
+    t.eqStr(`(${params[i]})`, emitTargetWindowArgs(f, ["x", "y", "z"], "<", ">").join(", "), want[i])
   }
-  t.contains(
-    "the language is named",
-    emitTargetWindowRefusal(windowEmitSig(win, "u32"), "Go") ?? "",
-    "not emitted for Go yet",
-  )
+}
+
+/** Windows in every emitter. */
+export const main = (): i32 => {
+  const t = new Suite("spec/emit window")
+  windowEmitArgs(t)
 
   const c = contractParse(windowEmitContract("", ""), "window-emit").expect("parse the window contract")
   const program = windowEmitProgram(c)
@@ -198,6 +264,12 @@ export const main = (): i32 => {
       windowEmitRun(c, dir, program, bugs[i]),
       `VIOLATED\n${failed[i]}`,
     )
+  }
+  const table = new SampleTable()
+  checkAddSample(table, new Sample("P-SPLIT", [windowHex(""), windowHex("")], "no bytes"))
+  checkAddSample(table, new Sample("P-SPLIT", [windowHex("0102"), windowHex("03")], "both"))
+  for (const lang of shapeLangs()) {
+    shapeLive(t, "window", lang, table, windowEmitBugs(lang))
   }
   return t.done()
 }

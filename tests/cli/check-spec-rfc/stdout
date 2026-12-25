@@ -21,6 +21,8 @@
       ○ A.1-OKM  ○ A.2-OKM  ○ A.3-OKM  ○ P-T1-T2 (33 samples: 9 boundary)
 
  Warnings
+  ! §3.3: SHOULD NOT sentence is neither a requirement nor an exclusion: "Note, however, that if the IKM is a Diffie-Hellman value, as in the case of TLS with Diffie- Hellman, then the extract part SHOULD NOT be skipped."
+  ! §3.3: NOT RECOMMENDED sentence is neither a requirement nor an exclusion: "This, however, is NOT RECOMMENDED, especially because it would omit the use of 'info' as part of the derivation process (and adding 'info' as an input to the extract step is not advisable -- see [HKDF-paper])."
   ! signatures: no module source: signatures were not checked (pass --module or --nish-root)
 
  ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

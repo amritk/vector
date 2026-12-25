@@ -5,12 +5,14 @@
  * Every emitted test is a standalone program that `vector spec run` executes
  * and judges by its transcript. A harness other than `standalone` adds the
  * hooks a language's test framework discovers (pytest's `test_*` functions, cargo's `#[test]` functions,
- * `go test`'s `Test*` functions, node:test's `test()` calls),
+ * `go test`'s `Test*` functions, node:test's `test()` calls, JUnit 5's `@Test` methods),
  * so the same file also runs under that framework.
  */
 
-import { Contract, FnSig, typesIsWindow } from "../contract/types"
-import { vocabBaseOf, vocabIsWordType, vocabLanguages } from "../contract/vocab"
+import { capacityIn, capacityParse } from "../contract/capacity"
+import { Clause, ClauseKind, Contract, FnSig, LitKind, OutBuffer, typesIsWindow } from "../contract/types"
+import { typeCallsIn } from "../contract/typing"
+import { vocabLanguages } from "../contract/vocab"
 
 /** A test's language and harness, and whether its slow vectors run. */
 export class EmitTarget {
@@ -39,7 +41,7 @@ export class EmitTarget {
  *
  * @returns the language ids
  */
-export const emitTargetLanguages = (): string[] => ["nish", "python", "rust", "go", "typescript"]
+export const emitTargetLanguages = (): string[] => ["nish", "python", "rust", "go", "typescript", "java"]
 
 /**
  * The harnesses a language's test can plug into, `standalone` first: the
@@ -63,6 +65,9 @@ export const emitTargetHarnesses = (lang: string): string[] => {
   }
   if (lang === "typescript") {
     return ["standalone", "node"]
+  }
+  if (lang === "java") {
+    return ["standalone", "junit"]
   }
   return []
 }
@@ -112,7 +117,7 @@ export const emitTargetFlags = (t: EmitTarget): string => {
  * The extension of a module's source file, and of the test, in a language.
  *
  * @param lang a language id
- * @returns `.ts` for nish and typescript, `.py` for python, `.rs` for rust, `.go` for go
+ * @returns `.ts` for nish and typescript, `.py` for python, `.rs` for rust, `.go` for go, `.java` for java
  */
 export const emitTargetExt = (lang: string): string => {
   if (lang === "python") {
@@ -121,86 +126,137 @@ export const emitTargetExt = (lang: string): string => {
   if (lang === "go") {
     return ".go"
   }
+  if (lang === "java") {
+    return ".java"
+  }
   return lang === "rust" ? ".rs" : ".ts"
 }
 
 /**
- * Why a function cannot be tested in a language whose emitter has no word
- * arrays yet: it takes or returns one. Only the Nish emitter holds them.
+/**
+ * A call's arguments, each window's wrapped: it goes through the test's
+ * `_window`, which copies it between guard bytes. Most languages take a view of
+ * the copy alone; Java takes `(buf, off, len)`, so `close` adds the offset and
+ * the length there. The Nish emitter wraps the whole function instead.
  *
- * @param f the function
- * @param language the language's name, as a message spells it (`Rust`)
- * @returns the refusal, or null when no parameter or result is a word array
+ * @param f the function called
+ * @param args its arguments' text, one per parameter
+ * @param open what goes before a window's text (`_window(`)
+ * @param close what goes after it (`)`)
+ * @returns the arguments, a window's wrapped
  */
-export const emitTargetWordsRefusal = (f: FnSig, language: string): string | null => {
-  const types: string[] = [vocabBaseOf(f.returns)]
-  for (const p of f.params) {
-    types.push(vocabBaseOf(p.type))
+export const emitTargetWindowArgs = (f: FnSig, args: string[], open: string, close: string): string[] => {
+  const out: string[] = []
+  const params = f.params
+  for (let i = 0; i < args.length; i++) {
+    const isWindow = i < params.length && typesIsWindow(params[i])
+    out.push(isWindow ? `${open}${args[i]}${close}` : args[i])
   }
-  for (const t of types) {
-    if (vocabIsWordType(t)) {
-      return `${f.name}: word arrays (${t}) are not emitted for ${language} yet; emit the Nish test`
-    }
-  }
-  return null
-}
-
-/** Why a function that takes or returns a class is not tested in `language`. */
-const emitTargetClassRefusal = (f: FnSig, language: string): string | null => {
-  const tail = `which is not emitted for ${language} yet; emit the Nish test`
-  for (const o of f.objects ?? []) {
-    const by = o.make === "new" ? `new ${o.className}` : o.make
-    return `${f.name}: ${o.name} is a ${o.className} built by ${by}, ${tail}`
-  }
-  const p = f.project
-  if (p !== null) {
-    return `${f.name}: its result is a ${p.className} read back by ${p.call}, ${tail}`
-  }
-  return null
+  return out
 }
 
 /**
- * Why a function cannot be tested in a language whose emitter has no windows
- * yet: a parameter is a window, which the real function takes as
- * `(buf, off, len)`, or it takes a class built from plain values or returns
- * one read back through a projection. Only the Nish emitter expands either.
+ * The contract functions a clause's check calls: a vector's own and each one a
+ * computed argument calls, or every call in a property's assertion.
  *
- * @param f the function
- * @param language the language's name, as a message spells it (`Rust`)
- * @returns the refusal, naming the first class argument or result or else
- *   every window, or null when there is neither
+ * @param k the clause
+ * @returns their contract names, repeated as they are called
  */
-export const emitTargetWindowRefusal = (f: FnSig, language: string): string | null => {
-  const obj = emitTargetClassRefusal(f, language)
-  if (obj !== null) {
-    return obj
+export const emitTargetCalled = (k: Clause): string[] => {
+  const assert = k.assert
+  if (k.kind !== ClauseKind.Vector) {
+    return assert === null ? [] : typeCallsIn(assert)
   }
-  const names: string[] = []
-  for (const p of f.params) {
-    if (typesIsWindow(p)) {
-      names.push(p.name)
+  const out: string[] = [k.call]
+  for (const a of k.args) {
+    if (a.kind === LitKind.Call) {
+      out.push(a.text)
     }
   }
-  if (names.length === 0) {
-    return null
-  }
-  const what = names.length === 1 ? `${names[0]} is a window` : `${names.join(", ")} are windows`
-  return `${f.name}: ${what} (buf, off, len), which is not emitted for ${language} yet; emit the Nish test`
+  return out
 }
 
 /**
- * Why a function cannot be tested in a language whose emitter has no out
- * buffers yet: the function writes its result into `(out, at)` and returns
- * where it stopped. Only the Nish emitter guards one.
+ * The functions some clause calls that write into `(out, at)`, each once: the
+ * test wraps each in an `_out_<name>` that hands it a guarded buffer.
  *
- * @param f the function
- * @param language the language's name, as a message spells it (`Rust`)
- * @returns the refusal, or null when the function has no out buffer
+ * @param functions the contract's functions
+ * @param clauses the clauses to look in
+ * @returns those functions, in the contract's order
  */
-export const emitTargetOutRefusal = (f: FnSig, language: string): string | null =>
-  f.out === null
-    ? null
-    : `${f.name}: its result is an out buffer (out, at) -> end, which is not emitted for ${language} yet; emit the Nish test`
+export const emitTargetOutFns = (functions: FnSig[], clauses: Clause[]): FnSig[] => {
+  const called: string[] = []
+  for (const k of clauses) {
+    for (const n of emitTargetCalled(k)) {
+      called.push(n)
+    }
+  }
+  return functions.filter((f: FnSig): boolean => f.out !== null && called.indexOf(f.name) >= 0)
+}
+
+/**
+ * The arguments an out function is called with inside its wrapper: the
+ * wrapper's own, with `out` and `at` where the function takes them.
+ *
+ * @param out where the buffer goes and how much it holds
+ * @param args the other arguments, one per contract parameter
+ * @returns the real call's arguments
+ */
+export const emitTargetOutArgs = (out: OutBuffer, args: string[]): string[] => {
+  const all: string[] = []
+  for (const a of args) {
+    if (all.length === out.at) {
+      all.push("out")
+      all.push("at")
+    }
+    all.push(a)
+  }
+  if (all.length === out.at) {
+    all.push("out")
+    all.push("at")
+  }
+  return all
+}
+
+/**
+ * An out function's capacity in a language's own spelling.
+ *
+ * @param f the function, for the message
+ * @param capacity the capacity as the contract has it
+ * @param len a `bytes` parameter's length as a double, given its name
+ * @param num a whole number as a double, given its digits
+ * @param errors where a capacity that cannot be read is said
+ * @returns the expression, or "" once the error is recorded
+ */
+export const emitTargetCapacity = (
+  f: FnSig,
+  capacity: string,
+  len: (name: string) => string,
+  num: (text: string) => string,
+  errors: string[],
+): string => {
+  const cap = capacityParse(capacity)
+  if (cap.isErr()) {
+    errors.push(`${f.name}: its capacity \`${capacity}\` ${cap.error}`)
+    return ""
+  }
+  return capacityIn(cap.value, len, num)
+}
+
+/**
+ * An argument or parameter list with one put before the rest.
+ *
+ * @param first the entry to put first
+ * @param rest the others, in order
+ * @returns the list, separated by commas
+ */
+export const emitTargetFirst = (first: string, rest: string[]): string => {
+  const all: string[] = [first]
+  for (const r of rest) {
+    all.push(r)
+  }
+  return all.join(", ")
+}
 
 /**
  * Why a contract's sequences cannot be tested in a language whose emitter

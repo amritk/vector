@@ -107,14 +107,14 @@ The types are those of the table in [Writing a
 spec](../../../docs/guide/guides/writing-a-spec.md#types): `u8[]`, `string`,
 `boolean`, `Secret<u8[]>`, `i8` … `i64`,
 `u8` … `u64`, `f64`, and `u16[]`, `u32[]` and `u64[]`. A
-Nish test holds all but `i8` and `i16`, which the emitter refuses; only
-it holds word arrays. Add `| null` to `u8[]`,
+Nish test holds all but `i8` and `i16`, which it refuses. Add `| null` to `u8[]`,
 a word array or `string`, and to `Secret<u8[]>` as a result only; a
 property passes `u8[]` to a `Secret<u8[]>` parameter. Give
 word-array cases as vectors: a property over or calling word arrays is
-refused. Nish test only: `u8[] /* window */` is one bytes parameter for a
-`(buf, off, len)`, tested at a nonzero offset; `u8[] /* out CAP */` an
-`(out, at) -> end` write, the result `u8[]` (`| null` if `end` < 0). CAP, the
+refused. `u8[] /* window */` is one bytes parameter for Nish's
+`(buf, off, len)` (and Java's; else a view), tested at a nonzero offset.
+`u8[] /* out CAP */` is an `(out, at) -> end` write, the result `u8[]`
+(`| null` when `end` is null or < 0). CAP, the
 bytes after `at`, is numbers, `+`, `*`, `()` and `<u8[] param>.length`.
 A class parameter is `k: C /* make f(a: T) */` (or `make new C(a: T)`), a
 class result `: C | null /* project .m(a: T): R */`. For state kept across
@@ -443,8 +443,8 @@ as `.nish/`, else a checkout's `build/seed`) and its own `std/` overlaid. `--nis
 ./dist/vector spec exports contracts/<name>.json --nish-root ../nish --base origin/main
 ```
 
-Every export the diff adds to or changes in the target module must be a
-function the contract tests. Exit 1 names each one that is not.
+Every export the diff adds or changes in the module must be a function
+the contract tests. Exit 1 names the rest. `--lang` as below.
 
 When `exports` fails, do one of these in a spec-side PR:
 
@@ -460,11 +460,11 @@ When `exports` fails, do one of these in a spec-side PR:
 
 ```bash
 ./dist/vector spec mutate contracts/<name>.json --nish-root ../nish --base origin/main \
-  [--jobs N] [--max N] [--format markdown]
+  [--jobs N] [--max N] [--format markdown] [--lang <id>]
 ```
 
-It mutates the module's lines changed since `--base` in code the contract's
-functions reach (the rest are one note) and runs the test on each mutant. A
+It mutates module lines changed since `--base` in code the contract's
+functions reach (others: a note) and runs the test on each mutant. A
 survivor is printed with its `file:line`, its mutated line, and *behaviour no
 requirement pins down*, and it exits 1. Kill the survivor with a property or
 vector the spec supports. Or, in a spec-side PR, allow it with a reason in

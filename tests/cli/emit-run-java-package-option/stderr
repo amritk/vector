@@ -1,0 +1,1 @@
+vector: spec run: --package vector=-quit: -quit starts with -, which a tool would read as an option; write ./-quit

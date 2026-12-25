@@ -3,14 +3,18 @@
  * clause, and every clause checks the module under test. Covering a
  * requirement is a claim, so the clause making it must call a function of the
  * target module: a property whose assertion calls nothing, or only reference
- * functions (HMAC under HKDF), holds whatever the implementation does.
+ * functions (HMAC under HKDF), holds whatever the implementation does. A
+ * recommendation (SHOULD and the like) no clause checks is a warning; a
+ * permission (MAY, OPTIONAL) no clause checks is nothing to report.
  */
 
+import { jsonStringifyString } from "nish/json"
 import { CheckContext } from "../check"
 import { Clause, ClauseKind, Requirement } from "../contract/types"
 import { typeCallsIn } from "../contract/typing"
-import { vocabIsBinding } from "../contract/vocab"
+import { vocabIsBinding, vocabIsPermission } from "../contract/vocab"
 import { sourceMainId } from "../source/load"
+import { rfcNormalize } from "../source/rfc"
 import { gateFunction, gateTargets } from "./cite"
 import { gateIssue, gateWarn } from "./note"
 
@@ -77,16 +81,11 @@ export const gateCoverage = (ctx: CheckContext): string[] => {
     if (list !== undefined && list.length > 0) {
       continue
     }
+    const what = `${r.level} requirement (${rfc}${gateCoverageCite(ctx, r)}) is not checked by any clause`
     if (vocabIsBinding(r.level)) {
-      gateIssue(
-        ctx,
-        out,
-        g,
-        r.id,
-        `${r.level} requirement (${rfc}${gateCoverageCite(ctx, r)}) is not checked by any clause`,
-      )
-    } else {
-      gateWarn(ctx, g, r.id, `${r.level} requirement is not checked by any clause`)
+      gateIssue(ctx, out, g, r.id, what)
+    } else if (!vocabIsPermission(r.level)) {
+      gateWarn(ctx, g, r.id, `${what}: ${jsonStringifyString(rfcNormalize(r.quote))}`)
     }
   }
   const targets = gateTargets(c)
