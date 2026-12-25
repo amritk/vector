@@ -56,5 +56,23 @@ export const main = (): i32 => {
 
   const broken = forgedRun(real, 's/^sat/(error "line 1: x")/', "half-claims.ts")
   t.ok("a script z3 rejects is a failure, not a verdict", broken.startsWith("exit 2\n"))
+
+  // A claim over an array: whatever z3 leaves open, the verdict is the weaker one.
+  const whole = forgedRun(real, "s/x/x/", "at-claims.ts")
+  t.ok("the real answers prove it for every length", whole.startsWith("exit 0\nPROVEN  readsWhereItIs\n"))
+  const open = forgedRun(real, "s/^unsat/unknown/", "at-claims.ts")
+  t.ok("an undecided array claim is UNKNOWN", open.startsWith("exit 1\nUNKNOWN  readsWhereItIs\n"))
+  t.ok("and neither proven nor bounded", open.indexOf("PROVEN") < 0 && open.indexOf("BOUNDED") < 0)
+  // An output of one query and no model is also the check for longer arrays.
+  for (const said of ["unknown", "sat"]) {
+    const longer = forgedRun(real, `N;$s/^@@Q0\\nunsat$/@@Q0\\n${said}/`, "at-claims.ts")
+    t.ok(
+      `${said} for longer arrays leaves it BOUNDED`,
+      longer.startsWith("exit 1\nBOUNDED  readsWhereItIs\n  proven only for arrays of length 0..16;"),
+    )
+  }
+  // neverSixteen breaks at 16 bytes alone; one fewer and the program says it holds.
+  const shorter = forgedRun(real, "s/#x00000010/#x0000000f/", "bytes-bad-claims.ts")
+  t.ok("forged bytes are a MISMATCH", shorter.startsWith("exit 2\nMISMATCH  "))
   return t.done()
 }

@@ -32,6 +32,12 @@ a nish checkout: its std/, built with its last release
 
 </scalar-field>
 
+<scalar-field name="--max-length" type="&lt;n&gt;">
+
+the longest array to prove claims for (default 16)
+
+</scalar-field>
+
 <scalar-field name="-h, --help">
 
 Show this command's help, and exit 0.

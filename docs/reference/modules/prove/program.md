@@ -17,6 +17,7 @@ Generated from [src/prove/program.ts](https://github.com/amritk/vector/blob/main
 - [`ProveFn`](#provefn)
 - [`ProveImport`](#proveimport)
 - [`ProveModule`](#provemodule)
+- [`PROVE_MAX_LENGTH`](#prove_max_length)
 - [`ProveProgram`](#proveprogram)
 - [`proveReadTrees`](#provereadtrees)
 - [`proveReadProgram`](#provereadprogram)
@@ -453,6 +454,16 @@ the import, or null when there is none
 
 </scalar-field>
 
+<a id="prove_max_length"></a>
+
+### PROVE_MAX_LENGTH
+
+The most bytes a `u8[]` parameter is given unless the user says otherwise.
+
+```ts
+const PROVE_MAX_LENGTH: i32 = 16
+```
+
 ### ProveProgram
 
 A whole checked program; module 0 is the entry.
@@ -475,6 +486,14 @@ The nish install whose `std/` the program's `std/` paths are in; "" when unknown
 
 ```ts
 install: string
+```
+
+#### ProveProgram.maxLength
+
+The most bytes a `u8[]` parameter is given: a proof covers the lengths up to it.
+
+```ts
+maxLength: i32
 ```
 
 #### ProveProgram.modules

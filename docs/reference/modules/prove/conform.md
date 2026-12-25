@@ -16,6 +16,8 @@ Generated from [src/prove/conform.ts](https://github.com/amritk/vector/blob/main
 
 - [`ProveSample`](#provesample)
 - [`proveShow`](#proveshow)
+- [`proveReads`](#provereads)
+- [`proveShowRead`](#proveshowread)
 - [`proveCallText`](#provecalltext)
 - [`proveSamples`](#provesamples)
 - [`proveConform`](#proveconform)
@@ -103,6 +105,65 @@ the value z3 printed
 <scalar-field name="returns" type="string">
 
 the literal, or "" when the value is not one of the type
+
+</scalar-field>
+
+### proveReads
+
+What to read from a model to show a value: the value, or the length and each
+byte of a `u8[]`.
+
+```ts
+function proveReads(c: ProveCtx, v: ProveVal): string[]
+```
+
+<scalar-field name="c" type="ProveCtx" required>
+
+the context, which an array's parts are defined in
+
+</scalar-field>
+
+<scalar-field name="v" type="ProveVal" required>
+
+the value
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+the names to pass to `get-value`, and then to `proveShowRead`
+
+</scalar-field>
+
+### proveShowRead
+
+The value a model gives, as Nish writes it: `[1, 255]` for a `u8[]`.
+
+```ts
+function proveShowRead(type: string, names: string[], a: QueryAnswer): string
+```
+
+<scalar-field name="type" type="string" required>
+
+the Nish type
+
+</scalar-field>
+
+<scalar-field name="names" type="string[]" required>
+
+what `proveReads` answered for the value
+
+</scalar-field>
+
+<scalar-field name="a" type="QueryAnswer" required>
+
+the answer that holds the model
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the literal, or "" when the model leaves out part of it
 
 </scalar-field>
 

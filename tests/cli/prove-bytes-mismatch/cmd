@@ -1,0 +1,1 @@
+vector prove tests/fixtures/prove/at-claims.ts --nish tests/fixtures/prove/lying-nish.sh

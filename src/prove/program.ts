@@ -207,16 +207,22 @@ const proveLineCol = (text: string, at: i32): string => {
   return `${line}:${col}`
 }
 
+/** The most bytes a `u8[]` parameter is given unless the user says otherwise. */
+export const PROVE_MAX_LENGTH: i32 = 16
+
 /** A whole checked program; module 0 is the entry. */
 export class ProveProgram {
   /** Every module, in the compiler's order. */
   modules: ProveModule[]
   /** The nish install whose `std/` the program's `std/` paths are in; "" when unknown. */
   install: string = ""
+  /** The most bytes a `u8[]` parameter is given: a proof covers the lengths up to it. */
+  maxLength: i32
 
   /** Makes a program with no modules. */
   constructor() {
     this.modules = []
+    this.maxLength = PROVE_MAX_LENGTH
   }
 
   /**

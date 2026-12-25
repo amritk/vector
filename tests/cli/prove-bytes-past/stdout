@@ -1,0 +1,8 @@
+BOUNDED  readsPast
+  proven only for arrays of length 0..16; a longer one may still break it
+BOUNDED  spinsPast
+  proven only for arrays of length 0..16; a longer one may still break it
+
+0 of 2 claims proven for every input
+2 more proven only for arrays of length 0..16, which does not pass
+the compiled program answered as vector's model did on 63 inputs (xorBytes)
