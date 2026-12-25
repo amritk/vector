@@ -65,7 +65,7 @@ vector does three things, none with a model:
   `MISMATCH`, or `diff`'s `INVALID` or `ERROR`. See
   [Exit codes](guide/guides/exit-codes.md#by-command).
 - **z3.** `$VECTOR_Z3`, else `.z3/z3` in the checkout that built the
-  binary, else on `PATH`. See [Finding z3](guide/guides/exit-codes.md#finding-z3).
+  binary, else on `PATH`: [Finding z3](guide/guides/exit-codes.md#finding-z3).
 - **The files.** A spec plan holds the axioms and the units, and a program
   holds one expression per unit, with `requires` and `ensures` clauses. Each
   clause names the axiom it enforces; every axiom needs one. Shapes: [File formats](guide/guides/file-formats.md),
