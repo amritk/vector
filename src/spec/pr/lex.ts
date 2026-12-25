@@ -102,9 +102,12 @@ class LexState {
   tokens: LexToken[]
   /** The open brackets, innermost last. */
   stack: LexOpen[]
+  /** Whether the language has regular expression literals: TypeScript does, Nish does not. */
+  regex: boolean
 
-  constructor(text: string) {
+  constructor(text: string, regex: boolean) {
     this.text = text
+    this.regex = regex
     this.pos = 0
     this.line = 1
     this.newline = false
@@ -350,6 +353,104 @@ const lexClose = (s: LexState, c: i32, at: i32): Result<i32, string> => {
   return Ok(0)
 }
 
+/** The token `back` places before the end of `tokens` (1 is the last), or null. */
+const lexBack = (tokens: LexToken[], back: u32): LexToken | null => {
+  const n = toU32(tokens.length)
+  if (back > n) {
+    return null
+  }
+  const at = n - back
+  return at < toU32(tokens.length) ? tokens[at] : null
+}
+
+/** Whether the token `back` places before the end of `tokens` is a member name (`o.default`). */
+const lexBackMember = (tokens: LexToken[], back: u32): boolean => {
+  const t = lexBack(tokens, back)
+  const dot = lexBack(tokens, back + 1)
+  return (
+    t !== null &&
+    t.kind === LEX_IDENT &&
+    dot !== null &&
+    dot.kind === LEX_PUNCT &&
+    (dot.text === "." || dot.text === "?.")
+  )
+}
+
+/** Whether an expression ended at the token `back` places before the end of `tokens`. */
+const lexBackEnds = (tokens: LexToken[], back: u32): boolean =>
+  lexEnds(lexBack(tokens, back)) || lexBackMember(tokens, back)
+
+/** Whether the `)` ending `tokens` closes the head of an `if`, `while`, `for` or `with`, after which a statement starts. */
+const lexHeadClosed = (tokens: LexToken[]): boolean => {
+  const last = lexBack(tokens, 1)
+  if (last === null || last.kind !== LEX_PUNCT || last.text !== ")") {
+    return false
+  }
+  for (let back: u32 = 2; back < toU32(tokens.length); back++) {
+    const t = lexBack(tokens, back)
+    if (t !== null && t.kind === LEX_PUNCT && t.text === "(" && t.depth === last.depth) {
+      const head = lexBack(tokens, back + 1)
+      return (
+        head !== null &&
+        head.kind === LEX_IDENT &&
+        !lexBackMember(tokens, back + 1) &&
+        ["if", "while", "for", "with"].indexOf(head.text) >= 0
+      )
+    }
+  }
+  return false
+}
+
+/** Whether the `!` ending `tokens` is TypeScript's non-null assertion (`x! / 2`), not a negation. */
+const lexAsserts = (tokens: LexToken[]): boolean => {
+  const last = lexBack(tokens, 1)
+  return last !== null && last.kind === LEX_PUNCT && last.text === "!" && !last.newline && lexBackEnds(tokens, 2)
+}
+
+/** Whether the `of` ending `tokens` is a loop's, so an operand follows it. */
+const lexLoopOf = (tokens: LexToken[]): boolean => {
+  const last = lexBack(tokens, 1)
+  return (
+    last !== null &&
+    last.kind === LEX_IDENT &&
+    last.text === "of" &&
+    !lexBackMember(tokens, 1) &&
+    lexBackEnds(tokens, 2)
+  )
+}
+
+/** Skips a regular expression literal opened at `at`, its flags included, as one LEX_STRING token. */
+const lexRegex = (s: LexState, at: i32): Result<i32, string> => {
+  const text = s.text
+  let inClass = false
+  let i = at + 1
+  while (i > 0 && i < text.length) {
+    const c = text.charCodeAt(i)
+    if (c === 0x0a) {
+      break
+    }
+    if (c === 0x5c) {
+      // An escape is never a line's end, which would leave the literal open.
+      if (i + 1 >= text.length || text.charCodeAt(i + 1) === 0x0a) {
+        break
+      }
+      i = i + 2
+    } else if (c === 0x2f && !inClass) {
+      i = i + 1
+      while (i < text.length && lexIdentChar(text.charCodeAt(i))) {
+        i = i + 1
+      }
+      s.pos = i
+      lexPush(s, LEX_STRING, at, s.line, s.stack.length)
+      return Ok(0)
+    } else {
+      inClass = c === 0x5b || (inClass && c !== 0x5d)
+      i = i + 1
+    }
+  }
+  return Err(`line ${s.line}: a regular expression literal that never closes`)
+}
+
 /** Reads one token, or the space or comment before one, at the current position. */
 const lexStep = (s: LexState): Result<i32, string> => {
   const text = s.text
@@ -439,7 +540,15 @@ const lexStep = (s: LexState): Result<i32, string> => {
   // a comparison) a `/` divides: Nish has no regular expression to start there.
   const last = lexLast(s)
   const angle = last !== null && last.kind === LEX_PUNCT && last.text === ">"
-  if (c === 0x2f && !lexEnds(last) && !angle && !lexMember(s.tokens, toI32(s.tokens.length) - 1)) {
+  const ended = lexEnds(last) || lexMember(s.tokens, toI32(s.tokens.length) - 1)
+  if (c === 0x2f && s.regex && !angle) {
+    if (last !== null && last.kind === LEX_PUNCT && last.text === "}") {
+      return Err(`line ${line}: a \`/\` after a \`}\`, which may divide or open a regular expression`)
+    }
+    if (lexHeadClosed(s.tokens) || lexLoopOf(s.tokens) || (!ended && !lexAsserts(s.tokens))) {
+      return lexRegex(s, start)
+    }
+  } else if (c === 0x2f && !ended && !angle) {
     return Err(`line ${line}: a regular expression literal, which Nish does not have`)
   }
   if (c === 0x5c) {
@@ -473,8 +582,28 @@ const lexPunctEnd = (text: string, start: i32): i32 => {
  * @param text the module's source
  * @returns its tokens, or `Err` naming the line it cannot read
  */
-export const lexTokens = (text: string): Result<LexToken[], string> => {
-  const s = new LexState(text)
+export const lexTokens = (text: string): Result<LexToken[], string> => lexRun(new LexState(text, false))
+
+/**
+ * The tokens of a TypeScript module that is not Nish: as lexTokens, with a
+ * regular expression literal read as one LEX_STRING token and a `#!` first
+ * line skipped. Where a `/` could divide or open a literal, it refuses.
+ *
+ * @param text the module's source
+ * @returns its tokens, or `Err` naming the line it cannot read
+ */
+export const lexTypescript = (text: string): Result<LexToken[], string> => {
+  const s = new LexState(text, true)
+  if (text.startsWith("#!")) {
+    const nl = text.indexOf("\n")
+    s.pos = nl < 0 ? toI32(text.length) : toI32(nl)
+  }
+  return lexRun(s)
+}
+
+/** Reads every token from the state's position to the text's end. */
+const lexRun = (s: LexState): Result<LexToken[], string> => {
+  const text = s.text
   while (s.pos < text.length) {
     lexStep(s).orReturn()
   }

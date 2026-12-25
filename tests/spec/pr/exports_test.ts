@@ -183,7 +183,7 @@ export const main = (): i32 => {
     exportsTestReport(u),
     "line 3: an export it cannot name: give it a declaration of its own the contract can test, since the gate refuses what it cannot name || ",
   )
-  t.eqStr("tested names", exportsTested(c.value).join(","), "enc")
+  t.eqStr("tested names", exportsTested(c.value, "nish").join(","), "enc")
   const r = new PrReport("exports", "t")
   exportsJudge(r, c.value, [new ExportsChange("enc", "added", ""), new ExportsChange("x", "changed", "")])
   t.eqStr(

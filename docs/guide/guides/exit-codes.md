@@ -26,8 +26,8 @@ output: `vector spec check … | tail` exits with `tail`'s status, 0.
 | `spec run` | `SATISFIED` | `VIOLATED`, `ERROR`, or the contract does not check | bad usage, no nish for a Nish test, a z3 failure |
 | `spec frozen` | OK | both sides touched, or a source changed | bad usage, a git failure |
 | `spec stale` | OK | stale, or no marker line | bad usage, an unreadable file |
-| `spec exports` | OK | an export the contract does not cover | bad usage (`--nish-root` is required), a git failure |
-| `spec mutate` | OK | a survivor, no mutants (none in the tested code), none built, too many timeouts | bad usage, a module outside `nish/` that no `--package` places, no seed and no `--nish`, a git failure, a compiler failure the mutant did not cause, a z3 failure |
+| `spec exports` | OK | an export the contract does not cover | bad usage (`--nish-root` is required for Nish, `--package` for another `--lang`), a git failure |
+| `spec mutate` | OK | a survivor, no mutants (none in the tested code), none built, too many timeouts | bad usage, a module outside `nish/` that no `--package` places, a `--lang` it does not mutate, no seed and no `--nish`, a git failure, a compiler failure the mutant did not cause, a z3 failure |
 
 [Proving a function](proving.md), [Proving Nish functions](proving-nish.md), [From a spec to a
 contract](spec-to-contract.md), [Testing an implementation](testing.md) and
@@ -98,7 +98,8 @@ Solver error: z3 (/bin/false) exited 1 before query 8
   git's own message.
 - **nish**: `prove` reads a file through nish and builds the program it runs
   with it. No nish, or a file it refuses, exits 2 with nish's own message.
-  `run` and `mutate` build the generated test with nish. No nish to
+  `run` and `mutate` build the generated test with nish, or with the
+  toolchain of the `--lang` they are given. No nish to
   build with exits 2, as does a `mutate` root with no seed (`libexec/nish` or
   `build/seed`) and no `--nish`; a test that does not build is the `ERROR` verdict
   (exit 1) for `run`. `mutate` refuses an unmutated module that does not

@@ -118,7 +118,7 @@ const exportsallDeleted = (t: Suite): void => {
   }
   const r = new PrReport("exports", "t")
   const gone = [new ExportsChange("f2", "deleted", ""), new ExportsChange("f3", "deleted", "")]
-  exportsJudgeAll(r, [a.value, b.value], gone, "")
+  exportsJudgeAll(r, [a.value, b.value], "nish", gone, "")
   t.eqStr(
     "a deleted export the second contract tests is refused",
     r.problems.join(" | "),
@@ -130,7 +130,7 @@ const exportsallDeleted = (t: Suite): void => {
     "export f3 is deleted; no contract tests it, so its outOfScope entry can go",
   )
   const added = new PrReport("exports", "t")
-  exportsJudgeAll(added, [a.value, b.value], [new ExportsChange("f9", "added", "")], "")
+  exportsJudgeAll(added, [a.value, b.value], "nish", [new ExportsChange("f9", "added", "")], "")
   t.eqStr(
     "an added export neither contract covers is refused, naming no single contract",
     added.problems.join(" | "),

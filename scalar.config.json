@@ -652,6 +652,26 @@
                     "title": "spec/pr/gitdiff",
                     "filepath": "docs/reference/modules/spec/pr/gitdiff.md"
                   },
+                  "/spec-pr-langexports": {
+                    "type": "page",
+                    "title": "spec/pr/langexports",
+                    "filepath": "docs/reference/modules/spec/pr/langexports.md"
+                  },
+                  "/spec-pr-langlex": {
+                    "type": "page",
+                    "title": "spec/pr/langlex",
+                    "filepath": "docs/reference/modules/spec/pr/langlex.md"
+                  },
+                  "/spec-pr-langscope": {
+                    "type": "page",
+                    "title": "spec/pr/langscope",
+                    "filepath": "docs/reference/modules/spec/pr/langscope.md"
+                  },
+                  "/spec-pr-langsites": {
+                    "type": "page",
+                    "title": "spec/pr/langsites",
+                    "filepath": "docs/reference/modules/spec/pr/langsites.md"
+                  },
                   "/spec-pr-lex": {
                     "type": "page",
                     "title": "spec/pr/lex",
@@ -661,6 +681,11 @@
                     "type": "page",
                     "title": "spec/pr/mutate",
                     "filepath": "docs/reference/modules/spec/pr/mutate.md"
+                  },
+                  "/spec-pr-mutatelang": {
+                    "type": "page",
+                    "title": "spec/pr/mutatelang",
+                    "filepath": "docs/reference/modules/spec/pr/mutatelang.md"
                   },
                   "/spec-pr-mutaterun": {
                     "type": "page",
