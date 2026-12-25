@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.9.0](https://github.com/amritk/vector/compare/v0.8.1...v0.9.0) (2026-12-25)
+
+
+### Features
+
+* **prove:** prove claims about Nish functions from their source ([#293](https://github.com/amritk/vector/issues/293)) ([fee8846](https://github.com/amritk/vector/commit/fee8846770c8b942b6edce2814de498786881520))
+* **prove:** prove claims over u8[] up to a stated length ([#300](https://github.com/amritk/vector/issues/300)) ([37a349c](https://github.com/amritk/vector/commit/37a349c2d3f4fb502ea4b7fd5a31821f1cbbb4f0))
+* **prove:** prove functions with loops and ranged integers ([#295](https://github.com/amritk/vector/issues/295)) ([5d10ef7](https://github.com/amritk/vector/commit/5d10ef7fa0b5c897cb6e9e6eca3ab0eaa3cc27c6))
+* **spec:** emit and run Java tests ([#298](https://github.com/amritk/vector/issues/298)) ([e386d82](https://github.com/amritk/vector/commit/e386d82d8900d5b765cf68274dfdec74247370fc))
+* **spec:** emit word arrays, windows, out buffers and classes in every language ([#297](https://github.com/amritk/vector/issues/297)) ([2c13ab4](https://github.com/amritk/vector/commit/2c13ab49821b2609921fba778ac51597770cd28b))
+* **spec:** mutate your own modules with spec mutate --package ([#294](https://github.com/amritk/vector/issues/294)) ([3b7b40e](https://github.com/amritk/vector/commit/3b7b40e885fc163c5f71a6b665555737b2a1cd7f))
+* **spec:** run mutate and exports on typescript, python, go and rust modules ([#299](https://github.com/amritk/vector/issues/299)) ([f56c18b](https://github.com/amritk/vector/commit/f56c18b2e01c3326428ef16a9576dc34ee1215cc))
+* **spec:** shrink a failing property sample to a smaller input ([#302](https://github.com/amritk/vector/issues/302)) ([9a2a0ee](https://github.com/amritk/vector/commit/9a2a0eec6220fc367c8908d0c6c129a7571dfcba))
+* **spec:** test a sequence of calls on one object ([#303](https://github.com/amritk/vector/issues/303)) ([c18131c](https://github.com/amritk/vector/commit/c18131c93239583eea170b475c796ba6226fd475))
+* **spec:** warn on untested SHOULD sentences and snapshot coverage ([#301](https://github.com/amritk/vector/issues/301)) ([88a3055](https://github.com/amritk/vector/commit/88a3055b183116f6bfa1016424706e6bc3262423))
+
+
+### Bug Fixes
+
+* close four ways adversarial input slips past vector's gates ([#274](https://github.com/amritk/vector/issues/274)) ([3577729](https://github.com/amritk/vector/commit/35777296c231b163f7d9dab304e3508e695bb869))
+
 ## [0.8.1](https://github.com/amritk/vector/compare/v0.8.0...v0.8.1) (2026-12-11)
 
 
