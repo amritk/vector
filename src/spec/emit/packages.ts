@@ -5,12 +5,15 @@
  * A contract names a module `<name>/<path>`; mapping the package `<name>` to
  * `<dir>` makes that the file `<dir>/<path>.ts`, which the test imports by its
  * relative path from the directory the test is written in. A test in another
- * language reads `<dir>/<path>` with that language's extension (`.py`).
+ * language reads `<dir>/<path>` with that language's extension (`.py`); a
+ * Java one reads the class the module is, `<dir>/<parent>/<Class>.java`.
  */
 
-import { joinPath, realpathOrNull, relativePath } from "../../core/fs"
+import { split } from "nish/text"
+import { basename, dirname, joinPath, realpathOrNull, relativePath } from "../../core/fs"
 import { Contract } from "../contract/types"
 import { EmitOptions } from "./emit"
+import { emitJavaModule } from "./java"
 
 /** Package names and the directories they map to, in the order given. */
 export class EmitPackages {
@@ -150,6 +153,25 @@ export const emitContractModules = (c: Contract): string[] => {
 }
 
 /**
+ * The file a module's Java class lives in: named for the class, in the
+ * directory of the module's own, as a Java source tree has it
+ * (`<dir>/crypto/Hkdf.java` for `nish/crypto/hkdf` with `nish=<dir>`).
+ *
+ * @param m the map
+ * @param c the contract, whose java override may name another class
+ * @param module one of its modules
+ * @returns its file, or null when no package maps it or its path is malformed
+ */
+export const emitJavaModuleFile = (m: EmitPackages, c: Contract, module: string): string | null => {
+  const file = emitModuleFile(m, module, "")
+  if (file === null) {
+    return null
+  }
+  const name = basename(split(emitJavaModule(c, module), ".").join("/"))
+  return joinPath(dirname(file), `${name}.java`)
+}
+
+/**
  * Fills in how the test imports each of the contract's modules that a
  * package places: the relative path from `fromDir` to its file, without
  * its extension. A module no package places is left for the emitter: Nish
@@ -177,7 +199,7 @@ export const emitResolveModules = (
     return Err(`${fromDir}: the test's directory does not exist`)
   }
   for (const mod of emitContractModules(c)) {
-    const file = emitModuleFile(m, mod, ext)
+    const file = ext === ".java" ? emitJavaModuleFile(m, c, mod) : emitModuleFile(m, mod, ext)
     if (file === null) {
       continue
     }

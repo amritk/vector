@@ -1,0 +1,1031 @@
+{
+  "contract": "widths-emit",
+  "source": {
+    "title": "T",
+    "rfc": 9999
+  },
+  "target": {
+    "module": "fixture/widths"
+  },
+  "requirements": [
+    {
+      "id": "R-1",
+      "section": "1",
+      "level": "MUST",
+      "quote": "It MUST keep C:\\users and every bit."
+    }
+  ],
+  "functions": [
+    {
+      "name": "idI8",
+      "params": [
+        {
+          "name": "x",
+          "type": "i8"
+        }
+      ],
+      "returns": "i8"
+    },
+    {
+      "name": "idI16",
+      "params": [
+        {
+          "name": "x",
+          "type": "i16"
+        }
+      ],
+      "returns": "i16"
+    },
+    {
+      "name": "idI32",
+      "params": [
+        {
+          "name": "x",
+          "type": "i32"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "idI64",
+      "params": [
+        {
+          "name": "x",
+          "type": "i64"
+        }
+      ],
+      "returns": "i64"
+    },
+    {
+      "name": "idU8",
+      "params": [
+        {
+          "name": "x",
+          "type": "u8"
+        }
+      ],
+      "returns": "u8"
+    },
+    {
+      "name": "idU16",
+      "params": [
+        {
+          "name": "x",
+          "type": "u16"
+        }
+      ],
+      "returns": "u16"
+    },
+    {
+      "name": "idU32",
+      "params": [
+        {
+          "name": "x",
+          "type": "u32"
+        }
+      ],
+      "returns": "u32"
+    },
+    {
+      "name": "idU64",
+      "params": [
+        {
+          "name": "x",
+          "type": "u64"
+        }
+      ],
+      "returns": "u64"
+    },
+    {
+      "name": "addU8",
+      "params": [
+        {
+          "name": "a",
+          "type": "u8"
+        },
+        {
+          "name": "b",
+          "type": "u8"
+        }
+      ],
+      "returns": "u8"
+    },
+    {
+      "name": "addU16",
+      "params": [
+        {
+          "name": "a",
+          "type": "u16"
+        },
+        {
+          "name": "b",
+          "type": "u16"
+        }
+      ],
+      "returns": "u16"
+    },
+    {
+      "name": "addU32",
+      "params": [
+        {
+          "name": "a",
+          "type": "u32"
+        },
+        {
+          "name": "b",
+          "type": "u32"
+        }
+      ],
+      "returns": "u32"
+    },
+    {
+      "name": "lessU64",
+      "params": [
+        {
+          "name": "a",
+          "type": "u64"
+        },
+        {
+          "name": "b",
+          "type": "u64"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "remU64",
+      "params": [
+        {
+          "name": "a",
+          "type": "u64"
+        },
+        {
+          "name": "b",
+          "type": "u64"
+        }
+      ],
+      "returns": "u64"
+    },
+    {
+      "name": "beU64Bytes",
+      "params": [
+        {
+          "name": "x",
+          "type": "u64"
+        }
+      ],
+      "returns": "bytes"
+    },
+    {
+      "name": "invert",
+      "params": [
+        {
+          "name": "d",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes"
+    },
+    {
+      "name": "echo",
+      "params": [
+        {
+          "name": "s",
+          "type": "string"
+        }
+      ],
+      "returns": "string"
+    },
+    {
+      "name": "utf8Of",
+      "params": [
+        {
+          "name": "s",
+          "type": "string"
+        }
+      ],
+      "returns": "bytes"
+    },
+    {
+      "name": "maybe",
+      "params": [
+        {
+          "name": "d",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes?"
+    },
+    {
+      "name": "switch",
+      "params": [
+        {
+          "name": "x",
+          "type": "i32"
+        }
+      ],
+      "returns": "i32",
+      "names": {
+        "java": "switchTo"
+      }
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "V-I8",
+      "title": "idI8",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "idI8",
+      "args": [
+        {
+          "int": -128
+        }
+      ],
+      "expect": {
+        "int": -128
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-I8",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "x",
+          "type": "i8",
+          "min": -128,
+          "max": 127
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "idI8",
+            "args": [
+              {
+                "var": "x"
+              }
+            ]
+          },
+          {
+            "var": "x"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-I16",
+      "title": "idI16",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "idI16",
+      "args": [
+        {
+          "int": -32768
+        }
+      ],
+      "expect": {
+        "int": -32768
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-I16",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "x",
+          "type": "i16",
+          "min": -32768,
+          "max": 32767
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "idI16",
+            "args": [
+              {
+                "var": "x"
+              }
+            ]
+          },
+          {
+            "var": "x"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-I32",
+      "title": "idI32",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "idI32",
+      "args": [
+        {
+          "int": -2147483648
+        }
+      ],
+      "expect": {
+        "int": -2147483648
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-I32",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "x",
+          "type": "i32",
+          "min": -2147483648,
+          "max": 2147483647
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "idI32",
+            "args": [
+              {
+                "var": "x"
+              }
+            ]
+          },
+          {
+            "var": "x"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-I64",
+      "title": "idI64",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "idI64",
+      "args": [
+        {
+          "int": "-9223372036854775808"
+        }
+      ],
+      "expect": {
+        "int": "-9223372036854775808"
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-I64",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "x",
+          "type": "i64",
+          "min": "-9223372036854775808",
+          "max": "9223372036854775807"
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "idI64",
+            "args": [
+              {
+                "var": "x"
+              }
+            ]
+          },
+          {
+            "var": "x"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-U8",
+      "title": "idU8",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "idU8",
+      "args": [
+        {
+          "int": 255
+        }
+      ],
+      "expect": {
+        "int": 255
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-U8",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "x",
+          "type": "u8",
+          "min": 0,
+          "max": 255
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "idU8",
+            "args": [
+              {
+                "var": "x"
+              }
+            ]
+          },
+          {
+            "var": "x"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-U16",
+      "title": "idU16",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "idU16",
+      "args": [
+        {
+          "int": 65535
+        }
+      ],
+      "expect": {
+        "int": 65535
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-U16",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "x",
+          "type": "u16",
+          "min": 0,
+          "max": 65535
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "idU16",
+            "args": [
+              {
+                "var": "x"
+              }
+            ]
+          },
+          {
+            "var": "x"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-U32",
+      "title": "idU32",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "idU32",
+      "args": [
+        {
+          "int": 4294967295
+        }
+      ],
+      "expect": {
+        "int": 4294967295
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-U32",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "x",
+          "type": "u32",
+          "min": 0,
+          "max": 4294967295
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "idU32",
+            "args": [
+              {
+                "var": "x"
+              }
+            ]
+          },
+          {
+            "var": "x"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-U64",
+      "title": "idU64",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "idU64",
+      "args": [
+        {
+          "int": "18446744073709551615"
+        }
+      ],
+      "expect": {
+        "int": "18446744073709551615"
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-U64",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "x",
+          "type": "u64",
+          "min": 0,
+          "max": "18446744073709551615"
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "idU64",
+            "args": [
+              {
+                "var": "x"
+              }
+            ]
+          },
+          {
+            "var": "x"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-ADD-U8",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "a",
+          "type": "u8",
+          "min": 0,
+          "max": 255
+        },
+        {
+          "name": "b",
+          "type": "u8",
+          "min": 0,
+          "max": 255
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "addU8",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "var": "b"
+              }
+            ]
+          },
+          {
+            "op": "+",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "var": "b"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-ADD-U16",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "a",
+          "type": "u16",
+          "min": 0,
+          "max": 65535
+        },
+        {
+          "name": "b",
+          "type": "u16",
+          "min": 0,
+          "max": 65535
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "addU16",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "var": "b"
+              }
+            ]
+          },
+          {
+            "op": "+",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "var": "b"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-ADD-U32",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "a",
+          "type": "u32",
+          "min": 0,
+          "max": 4294967295
+        },
+        {
+          "name": "b",
+          "type": "u32",
+          "min": 0,
+          "max": 4294967295
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "addU32",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "var": "b"
+              }
+            ]
+          },
+          {
+            "op": "+",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "var": "b"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-LESS",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "a",
+          "type": "u64",
+          "min": 0,
+          "max": "18446744073709551615"
+        },
+        {
+          "name": "b",
+          "type": "u64",
+          "min": 0,
+          "max": "18446744073709551615"
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "lessU64",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "var": "b"
+              }
+            ]
+          },
+          {
+            "op": "<",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "var": "b"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-REM",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "a",
+          "type": "u64",
+          "min": 0,
+          "max": "18446744073709551615"
+        },
+        {
+          "name": "b",
+          "type": "u64",
+          "min": 0,
+          "max": "18446744073709551615"
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "remU64",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "var": "b"
+              }
+            ]
+          },
+          {
+            "op": "%",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "var": "b"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-BE64",
+      "title": "holds",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "x",
+          "type": "u64",
+          "min": 0,
+          "max": "18446744073709551615"
+        }
+      ],
+      "assert": {
+        "op": "and",
+        "args": [
+          {
+            "op": "==",
+            "args": [
+              {
+                "call": "beU64Bytes",
+                "args": [
+                  {
+                    "var": "x"
+                  }
+                ]
+              },
+              {
+                "op": "be64",
+                "args": [
+                  {
+                    "var": "x"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "op": "==",
+            "args": [
+              {
+                "op": "beU64",
+                "args": [
+                  {
+                    "call": "beU64Bytes",
+                    "args": [
+                      {
+                        "var": "x"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "var": "x"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-INVERT",
+      "title": "invert",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "invert",
+      "args": [
+        {
+          "hex": "00807fff"
+        }
+      ],
+      "expect": {
+        "hex": "ff7f8000"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-ECHO",
+      "title": "echo",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "echo",
+      "args": [
+        {
+          "str": "é😀"
+        }
+      ],
+      "expect": {
+        "str": "é😀"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-UTF8",
+      "title": "utf8Of",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "utf8Of",
+      "args": [
+        {
+          "str": "é😀"
+        }
+      ],
+      "expect": {
+        "hex": "c3a9f09f9880"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-MAYBE",
+      "title": "maybe",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "maybe",
+      "args": [
+        {
+          "hex": ""
+        }
+      ],
+      "expect": {
+        "null": true
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-SWITCH",
+      "title": "switch",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "switch",
+      "args": [
+        {
+          "int": 7
+        }
+      ],
+      "expect": {
+        "int": 7
+      }
+    }
+  ]
+}

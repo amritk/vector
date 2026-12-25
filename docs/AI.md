@@ -98,6 +98,6 @@ vector does three things, none with a model:
 - A function calls only those layered below it: no recursion.
 - Strings, arrays, IO, loops, state and data structures do not fit: offer to
   verify the numeric core alone.
-- Nish-only forms (vectors, not properties): `u8[] /* window */` is
-  `(buf, off, len)`, `u8[] /* out CAP */` `(out, at) -> end`;
-  class `C /* make f(a: T) */` in, `/* project .m(): R */` out.
+- `u8[] /* window */` is `(buf, off, len)`; a view but in Nish, Java.
+  `u8[] /* out CAP */` is `(out, at) -> end`.
+  Vectors only: class `C /* make f(a: T) */` in, `/* project .m(): R */` out.

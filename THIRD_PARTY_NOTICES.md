@@ -298,7 +298,9 @@ this repository or the compiled binary, so they impose no notice obligation
 here: the nish compiler itself (MIT; only the runtime and library code it links
 in ships, as above), clang and lld (Apache-2.0 WITH LLVM-exception), which link
 the binary, TypeScript (Apache-2.0), TypeDoc (Apache-2.0) and Biome (MIT OR
-Apache-2.0). vector's RFC XML v3 rendering was checked against xml2rfc 3.35.0
+Apache-2.0), and the JUnit 1.11.4 console launcher (EPL-2.0), which
+`scripts/fetch-junit.sh` fetches into the git-ignored `.junit/` for the tests.
+vector's RFC XML v3 rendering was checked against xml2rfc 3.35.0
 (BSD-3-Clause, © 2022 IETF Trust) and its line mapping against kramdown-rfc
 1.7.43 (MIT, © 2010-2015 Carsten Bormann), neither of which is copied,
 imported or shipped.

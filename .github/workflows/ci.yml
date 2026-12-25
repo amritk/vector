@@ -104,6 +104,17 @@ jobs:
           ln -sfn "$(dirname "$(dirname "$NISH_BIN")")" .nish
           .nish/bin/nish --version
 
+      - name: Cache the pinned JUnit
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .junit
+          key: junit-${{ hashFiles('scripts/fetch-junit.sh') }}
+
+      # The Java tests run with the JDK the runner image ships, as the Python,
+      # Rust and Go ones run with its toolchains. The image has no JUnit.
+      - name: Fetch the pinned JUnit
+        run: bash scripts/fetch-junit.sh
+
       - name: Fetch the pinned z3
         run: bash scripts/fetch-z3.sh
 

@@ -5,6 +5,7 @@ import { contractLoadFile } from "../../../src/spec/contract/contract"
 import { Clause, Contract } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram, emitWrap } from "../../../src/spec/emit/emit"
 import { emitGoQuote } from "../../../src/spec/emit/go"
+import { emitJavaQuote } from "../../../src/spec/emit/java"
 import { emitRsQuote } from "../../../src/spec/emit/rust"
 
 const EDGES_FORMS: string = "tests/spec/emit/fixtures/forms.json"
@@ -123,15 +124,38 @@ const edgesWrappers = (t: Suite): void => {
   t.ok("plain_keep before plain_keepBase", k < b)
 }
 
+/** The Java literal of the one code point `cp`. */
+const edgesJava = (cp: i32): string => emitJavaQuote(charsFromCodePoint(cp))
+
+/** emitJavaQuote, and its octal, hex and surrogate digits, at each edge of an escape. */
+const edgesJavaQuote = (t: Suite): void => {
+  t.eqStr("java U+0000", edgesJava(0x00), '"\\000"')
+  t.eqStr("java U+0007", edgesJava(0x07), '"\\007"')
+  t.eqStr("java U+0008", edgesJava(0x08), '"\\010"')
+  t.eqStr("java U+001F", edgesJava(0x1f), '"\\037"')
+  t.eqStr("java U+0020", edgesJava(0x20), '" "')
+  t.eqStr("java U+007E", edgesJava(0x7e), '"~"')
+  t.eqStr("java U+007F", edgesJava(0x7f), '"\\177"')
+  t.eqStr("java U+0080", edgesJava(0x80), '"\\u0080"')
+  t.eqStr("java U+00FF", edgesJava(0xff), '"\\u00ff"')
+  t.eqStr("java U+FFFF", edgesJava(0xffff), '"\\uffff"')
+  t.eqStr("java U+10000", edgesJava(0x10000), '"\\ud800\\udc00"')
+  t.eqStr("java a 4-byte sequence", edgesJava(0x1f600), '"\\ud83d\\ude00"')
+  t.eqStr("java U+10FFFF", edgesJava(0x10ffff), '"\\udbff\\udfff"')
+  t.eqStr("java an invalid byte", emitJavaQuote(`a${"é".substring(0, 1)}b`), '"a\\ufffdb"')
+  t.eqStr("java quotes and escapes", emitJavaQuote('"\\\n\t\r'), '"\\"\\\\\\n\\t\\r"')
+}
+
 /**
  * Checks the emitter's rewritten text helpers at their exact edges: the
- * wrap width, Go's and Rust's escapes and hex digits, and the order of the
+ * wrap width, Go's, Rust's and Java's escapes and hex digits, and the order of the
  * `plain_` wrappers.
  */
 export const main = (): i32 => {
   const t = new Suite("spec/emit edges")
   edgesWrap(t)
   edgesGoQuote(t)
+  edgesJavaQuote(t)
   edgesRsQuote(t)
   edgesWrappers(t)
   return t.done()

@@ -1,0 +1,264 @@
+{
+  "contract": "window-emit",
+  "source": {
+    "title": "T",
+    "rfc": 9999
+  },
+  "target": {
+    "module": "fixture/window"
+  },
+  "requirements": [
+    {
+      "id": "R-1",
+      "section": "1",
+      "level": "MUST",
+      "quote": "It MUST sum."
+    }
+  ],
+  "functions": [
+    {
+      "name": "windowSum",
+      "params": [
+        {
+          "name": "d",
+          "type": "bytes",
+          "form": "window"
+        }
+      ],
+      "returns": "u32"
+    },
+    {
+      "name": "windowTwo",
+      "params": [
+        {
+          "name": "a",
+          "type": "bytes",
+          "form": "window"
+        },
+        {
+          "name": "n",
+          "type": "u32"
+        },
+        {
+          "name": "b",
+          "type": "bytes",
+          "form": "window"
+        }
+      ],
+      "returns": "u32"
+    },
+    {
+      "name": "windowRev",
+      "params": [
+        {
+          "name": "d",
+          "type": "bytes",
+          "form": "window"
+        }
+      ],
+      "returns": "bytes"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "V-SUM",
+      "title": "three bytes",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "windowSum",
+      "args": [
+        {
+          "hex": "010203"
+        }
+      ],
+      "expect": {
+        "int": 6
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-SUM-EMPTY",
+      "title": "no bytes",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "windowSum",
+      "args": [
+        {
+          "hex": ""
+        }
+      ],
+      "expect": {
+        "int": 0
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-TWO",
+      "title": "two windows",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "windowTwo",
+      "args": [
+        {
+          "hex": "0102"
+        },
+        {
+          "int": 100
+        },
+        {
+          "hex": "03"
+        }
+      ],
+      "expect": {
+        "int": 106
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-REV",
+      "title": "a window reversed",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "windowRev",
+      "args": [
+        {
+          "hex": "010203"
+        }
+      ],
+      "expect": {
+        "hex": "030201"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-REV-3",
+      "title": "three rounds",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "windowRev",
+      "args": [
+        {
+          "hex": "010203"
+        }
+      ],
+      "expect": {
+        "hex": "030201"
+      },
+      "iterate": {
+        "count": 3,
+        "names": ["d"],
+        "next": [
+          {
+            "call": "windowRev",
+            "args": [
+              {
+                "var": "d"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-SUM-REV",
+      "title": "a window computed by a call",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "windowSum",
+      "args": [
+        {
+          "call": "windowRev",
+          "args": [
+            {
+              "hex": "0405"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "int": 9
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-SPLIT",
+      "title": "two windows add up to one",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "a",
+          "type": "bytes",
+          "minLen": 0,
+          "maxLen": 8
+        },
+        {
+          "name": "b",
+          "type": "bytes",
+          "minLen": 0,
+          "maxLen": 8
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "windowTwo",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "int": 0
+              },
+              {
+                "var": "b"
+              }
+            ]
+          },
+          {
+            "call": "windowSum",
+            "args": [
+              {
+                "op": "concat",
+                "args": [
+                  {
+                    "var": "a"
+                  },
+                  {
+                    "var": "b"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

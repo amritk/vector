@@ -57,6 +57,7 @@ const hyphenLayout = (): Result<string, string> => {
     ["src/net/quic-packet.py", ""],
     ["src/net/quic-packet.rs", ""],
     ["src/net/quic-packet.go", ""],
+    ["src/net/QuicPacket.java", ""],
   ]
   for (const f of files) {
     if (!hyphenWrite(dir, f[0], f[1])) {
@@ -88,6 +89,7 @@ const hyphenImports = (): string[][] => [
     'import { hexDecode, hexEncode } from "nish/net/quic-packet"',
     'import { hexDecode, hexEncode } from "./src/net/quic-packet.ts"',
   ],
+  ["java", "java", "nish.net.QuicPacket.hexDecode(", "app.net.QuicPacket.hexDecode("],
 ]
 
 /** `vector spec emit` of each language, from a nish module and from a package, with a hyphenated segment. */

@@ -20,7 +20,7 @@ The 3 JSON Schemas in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 133 source files of `src/`, from their doc comments.
+The 135 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -93,10 +93,12 @@ The 133 source files of `src/`, from their doc comments.
 | [`spec/contract/typing`](modules/spec/contract/typing.md) | the types of a property clause's expressions. |
 | [`spec/contract/vocab`](modules/spec/contract/vocab.md) | the neutral vocabulary a contract is written in: the value types of a signature, the literal kinds, the expression operators, the requirement levels and the languages a name can be overridden for. |
 | [`spec/contract/write`](modules/spec/contract/write.md) | a contract written back as canonical JSON, the bytes `contracts/*.json` holds. |
+| [`spec/emit/classes`](modules/spec/emit/classes.md) | what every emitter needs to test a function that takes objects or returns one: which of a vector's arguments build each object, which go to the function and which to the projection that reads its result back, and what each language calls the classes, makes and projections. |
 | [`spec/emit/emit`](modules/spec/emit/emit.md) | a contract and its samples as a Nish test program. |
 | [`spec/emit/file`](modules/spec/emit/file.md) | from a contract file to its test's text, and the test written to disk: what `vector spec emit` and `vector spec run` share. |
 | [`spec/emit/go`](modules/spec/emit/go.md) | a contract and its samples as a Go test. |
 | [`spec/emit/helpers`](modules/spec/emit/helpers.md) | the Nish helpers an emitted test may define. |
+| [`spec/emit/java`](modules/spec/emit/java.md) | a contract and its samples as a Java test. |
 | [`spec/emit/lit`](modules/spec/emit/lit.md) | contract values as Nish source text: integers at their type, f64s, string literals, and the bytes a literal stands for. |
 | [`spec/emit/packages`](modules/spec/emit/packages.md) | `--package <name>=<dir>`: where the modules of your own project live, so a test can import a module outside nish/. |
 | [`spec/emit/python`](modules/spec/emit/python.md) | a contract and its samples as a Python test. |

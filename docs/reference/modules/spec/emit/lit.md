@@ -23,6 +23,9 @@ Generated from [src/spec/emit/lit.ts](https://github.com/amritk/vector/blob/main
 - [`emitHexPieces`](#emithexpieces)
 - [`emitHexLong`](#emithexlong)
 - [`emitHexText`](#emithextext)
+- [`emitWordDigits`](#emitworddigits)
+- [`emitWordsList`](#emitwordslist)
+- [`emitWordsWant`](#emitwordswant)
 
 ## Declarations
 
@@ -387,5 +390,72 @@ what joins two pieces
 <scalar-field name="returns" type="string">
 
 the expression
+
+</scalar-field>
+
+### emitWordDigits
+
+A word's hex digits: the word as the contract prints it, without its `0x`.
+
+```ts
+function emitWordDigits(w: string): string
+```
+
+<scalar-field name="w" type="string" required>
+
+the word, lowercase and at its full width
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+its digits
+
+</scalar-field>
+
+### emitWordsList
+
+A word-array literal's words as a target language's integer literals.
+
+```ts
+function emitWordsList(lit: Literal, post: string): string
+```
+
+<scalar-field name="lit" type="Literal" required>
+
+the literal
+
+</scalar-field>
+
+<scalar-field name="post" type="string" required>
+
+what follows each word's `0x` digits: a suffix such as `u64` or `n`, or nothing
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the literals, separated by `, `
+
+</scalar-field>
+
+### emitWordsWant
+
+A word-array literal as every emitted test prints an array: each word at
+its full width in hex, separated by a space, in brackets.
+
+```ts
+function emitWordsWant(lit: Literal): string
+```
+
+<scalar-field name="lit" type="Literal" required>
+
+the literal
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the text, such as `[00ff ffff]`
 
 </scalar-field>
