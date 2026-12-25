@@ -4,6 +4,7 @@ import { EmitOptions } from "../../../src/spec/emit/emit"
 import {
   EmitPackages,
   emitContractModules,
+  emitJavaModuleFile,
   emitModuleFile,
   emitPackageFlags,
   emitParsePackages,
@@ -68,6 +69,13 @@ export const main = (): i32 => {
   t.ok("no package places it", emitModuleFile(m, "nish/hex", ".ts") === null)
   t.ok("the package itself is no module", emitModuleFile(m, "vector", ".ts") === null)
   t.ok("a .. in the rest", emitModuleFile(m, "vector/../etc/x", ".ts") === null)
+
+  // Java names the file for its class, in the module's directory.
+  const jc = contractLoadFile("contracts/rfc5869-hkdf-sha256.json").expect("load hkdf")
+  const jm = emitParsePackages(["nish=j"], "java").expect("parse")
+  t.eqStr("a java class's file", emitJavaModuleFile(jm, jc, "nish/crypto/hkdf") ?? "", "j/crypto/Hkdf.java")
+  t.eqStr("a - joins the class name", emitJavaModuleFile(jm, jc, "nish/net/quic-packet") ?? "", "j/net/QuicPacket.java")
+  t.ok("a java module no package places", emitJavaModuleFile(jm, jc, "acme/hkdf") === null)
 
   t.eqStr("no packages, no flags", emitPackageFlags(new EmitPackages()), "")
   t.eqStr("each flag rebuilds the map", emitPackageFlags(m), " --package vector=src --package acme/util=lib/util")

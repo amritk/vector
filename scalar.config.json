@@ -507,6 +507,11 @@
                     "title": "spec/emit/helpers",
                     "filepath": "docs/reference/modules/spec/emit/helpers.md"
                   },
+                  "/spec-emit-java": {
+                    "type": "page",
+                    "title": "spec/emit/java",
+                    "filepath": "docs/reference/modules/spec/emit/java.md"
+                  },
                   "/spec-emit-lit": {
                     "type": "page",
                     "title": "spec/emit/lit",

@@ -1,0 +1,6 @@
+VIOLATED: mini-sign (exit 1)
+  fail  R-SIGN
+FAIL  [3-DIGEST] the digest of the message (R-SIGN)
+      expected "0c0d", got "0d0c"
+FAIL  [3-SIGN] the signature over the digest (R-SIGN)
+      expected "0e0f", got "0f0e"

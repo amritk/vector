@@ -229,7 +229,7 @@ export const classesUsed = (c: Contract): boolean => {
 }
 
 /**
- * What about a contract's classes one of the four other languages cannot
+ * What about a contract's classes one of the languages beside Nish cannot
  * express: a make, class or projection whose name the language or the test
  * keeps for itself, one name for two different things, and an iterated vector
  * over a class.

@@ -5,7 +5,7 @@
  * Every emitted test is a standalone program that `vector spec run` executes
  * and judges by its transcript. A harness other than `standalone` adds the
  * hooks a language's test framework discovers (pytest's `test_*` functions, cargo's `#[test]` functions,
- * `go test`'s `Test*` functions, node:test's `test()` calls),
+ * `go test`'s `Test*` functions, node:test's `test()` calls, JUnit 5's `@Test` methods),
  * so the same file also runs under that framework.
  */
 
@@ -41,7 +41,7 @@ export class EmitTarget {
  *
  * @returns the language ids
  */
-export const emitTargetLanguages = (): string[] => ["nish", "python", "rust", "go", "typescript"]
+export const emitTargetLanguages = (): string[] => ["nish", "python", "rust", "go", "typescript", "java"]
 
 /**
  * The harnesses a language's test can plug into, `standalone` first: the
@@ -65,6 +65,9 @@ export const emitTargetHarnesses = (lang: string): string[] => {
   }
   if (lang === "typescript") {
     return ["standalone", "node"]
+  }
+  if (lang === "java") {
+    return ["standalone", "junit"]
   }
   return []
 }
@@ -114,7 +117,7 @@ export const emitTargetFlags = (t: EmitTarget): string => {
  * The extension of a module's source file, and of the test, in a language.
  *
  * @param lang a language id
- * @returns `.ts` for nish and typescript, `.py` for python, `.rs` for rust, `.go` for go
+ * @returns `.ts` for nish and typescript, `.py` for python, `.rs` for rust, `.go` for go, `.java` for java
  */
 export const emitTargetExt = (lang: string): string => {
   if (lang === "python") {
@@ -123,14 +126,18 @@ export const emitTargetExt = (lang: string): string => {
   if (lang === "go") {
     return ".go"
   }
+  if (lang === "java") {
+    return ".java"
+  }
   return lang === "rust" ? ".rs" : ".ts"
 }
 
 /**
- * A call's arguments in a language that passes a window as one view: each
- * window argument goes through the test's `_window`, which copies it between
- * guard bytes and returns a view of the copy alone. The Nish emitter, whose
- * windows are `(buf, off, len)`, wraps the whole function instead.
+/**
+ * A call's arguments, each window's wrapped: it goes through the test's
+ * `_window`, which copies it between guard bytes. Most languages take a view of
+ * the copy alone; Java takes `(buf, off, len)`, so `close` adds the offset and
+ * the length there. The Nish emitter wraps the whole function instead.
  *
  * @param f the function called
  * @param args its arguments' text, one per parameter

@@ -5,4 +5,5 @@ dist/
 /.z3
 coverage/
 /.nish
+/.junit
 __pycache__/

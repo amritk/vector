@@ -155,6 +155,20 @@ const windowEmitBugs = (lang: string): ShapeBug[] => {
       windowBug("the order kept", "d[i])", "d[len(d)-1-i])", WINDOW_ORDER),
     ]
   }
+  if (lang === "java") {
+    return [
+      windowBug("a byte past the length", "off + len; i++", "off + len + 1; i++", WINDOW_PAST),
+      windowBug("the whole buffer", "int i = off; i < off + len;", "int i = 0; i < d.length;", WINDOW_WHOLE),
+      windowBug(
+        "the offset ignored",
+        "d[i] & 0xff",
+        "d[i - off] & 0xff",
+        "V-SUM: expected 6, got 495\nV-TWO: expected 106, got 595\nV-SUM-REV: expected 9, got 330",
+      ),
+      windowBug("the second window dropped", " + windowSum(b, bOff, bLen)", "", WINDOW_SECOND),
+      windowBug("the order kept", "d[off + len - 1 - i]", "d[off + i]", WINDOW_ORDER),
+    ]
+  }
   return [
     windowBug("the view's whole buffer", "d.reduce(", "new Uint8Array(d.buffer).reduce(", WINDOW_WHOLE),
     windowBug("the second window dropped", " + windowSum(b)", "", WINDOW_SECOND),

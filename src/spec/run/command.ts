@@ -8,6 +8,7 @@ import { EXIT_PASS, EXIT_REFUSED, report, usageError } from "../../core/diag"
 import { dirname, joinPath, makeTempDir } from "../../core/fs"
 import { Contract } from "../contract/types"
 import { emitContractFile, emitReportAll, emitWriteFile } from "../emit/file"
+import { emitJavaClass } from "../emit/java"
 import { emitPackageFlags, emitParsePackages } from "../emit/packages"
 import { EmitTarget, emitTargetExt, emitTargetFlags, emitTargetParse } from "../emit/target"
 import {
@@ -161,9 +162,54 @@ const runGoTest = (c: Contract, file: string, packages: string[]): Result<RunRes
 }
 
 /**
+ * The compiler a Java test builds with: `VECTOR_JAVAC`, else `javac`.
+ *
+ * @returns the command
+ */
+export const runJavac = (): string => getenv("VECTOR_JAVAC") ?? "javac"
+
+/**
+ * The runtime a Java test runs on: `VECTOR_JAVA`, else `java`.
+ *
+ * @returns the command
+ */
+export const runJava = (): string => getenv("VECTOR_JAVA") ?? "java"
+
+/**
+ * A Java test compiled in a temporary directory, then its class run with the
+ * nonce. Each `--package name=dir`'s `.java` files are copied to where their
+ * own package statement puts them, so javac finds the classes the test calls
+ * and compiles no others. `CLASSPATH` supplies classes already compiled, and
+ * JUnit for the junit harness. A test that does not compile prints no
+ * transcript, so it is judged an error, with javac's messages kept.
+ */
+const runJavaTest = (c: Contract, file: string, packages: string[]): Result<RunResult, string> => {
+  const dir = makeTempDir("vector-java-").orReturn()
+  const script = [
+    'javac="$1"; java="$2"; test="$3"; tmp="$4"; pkgs="$5"; class="$6"; nonce="$7"',
+    'mkdir "$tmp/src" "$tmp/out" || exit 2',
+    "printf '%s\n' \"$pkgs\" | while IFS='=' read -r name src; do",
+    '  [ -n "$name" ] || continue',
+    "  find \"$src\" -name '*.java' ! -name module-info.java -type f | while read -r f; do",
+    "    p=$(sed -n 's/^[[:space:]]*package[[:space:]]\\{1,\\}\\([A-Za-z0-9_$.]*\\)[[:space:]]*;.*/\\1/p' \"$f\" | head -n 1 | tr . /)",
+    '    mkdir -p "$tmp/src/$p" && cp "$f" "$tmp/src/$p/" || exit 1',
+    "  done || exit 1",
+    "done || exit 2",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a shell expansion, not a template's.
+    'cp="$tmp/out${CLASSPATH:+:$CLASSPATH}"',
+    '"$javac" -encoding UTF-8 -sourcepath "$tmp/src" -cp "$cp" -d "$tmp/out" "$test" && exec "$java" -cp "$cp" "$class" "$nonce"',
+  ].join("\n")
+  const argv = ["sh", "-c", script, "sh", runJavac(), runJava(), file, dir, packages.join("\n"), emitJavaClass(c)]
+  const ran = runTestCommand(c, argv, RUN_TIMEOUT_MS)
+  runDropTemp(dir)
+  return ran
+}
+
+/**
  * The test at `file` run in its language: Python by `runPython`, writing no
  * bytecode beside the modules it loads; Rust compiled by `runRustc`; Go
- * built by `runGo` in a module of its own with the packages; TypeScript by
+ * built by `runGo` in a module of its own with the packages; Java compiled
+ * by `runJavac` with the packages and run by `runJava`; TypeScript by
  * `runNode`, its type stripping's warning silenced; Nish by
  * `--nish` as it is, else in a scratch copy of the nish root.
  *
@@ -182,6 +228,9 @@ export const runWith = (req: RunRequest, target: EmitTarget, c: Contract, file: 
   }
   if (target.lang === "go") {
     return runGoTest(c, file, req.packages)
+  }
+  if (target.lang === "java") {
+    return runJavaTest(c, file, req.packages)
   }
   if (target.lang === "typescript") {
     return runTestCommand(c, [runNode(), "--disable-warning=ExperimentalWarning", file], RUN_TIMEOUT_MS)

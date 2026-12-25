@@ -20,12 +20,13 @@ import {
   classesUsed,
 } from "../../../src/spec/emit/classes"
 import { emitGoRefusals } from "../../../src/spec/emit/go"
+import { emitJavaRefusals } from "../../../src/spec/emit/java"
 import { emitPyRefusals } from "../../../src/spec/emit/python"
 import { emitRsRefusals } from "../../../src/spec/emit/rust"
 import { emitTsRefusals } from "../../../src/spec/emit/typescript"
 import { ShapeBug, shapeEmit, shapeLangs, shapeLive } from "./shapes"
 
-// Class arguments and results in Python, Rust, Go and TypeScript. The Nish
+// Class arguments and results in Python, Rust, Go, TypeScript and Java. The Nish
 // emitter's are in class_test.ts.
 
 /** The klass fixture's contract, with each `from` replaced by the `to` beside it. */
@@ -107,6 +108,8 @@ const classesHelpers = (t: Suite, c: Contract): void => {
   t.eqStr("Rust also its class", classesNamed(c, "sign", "rust"), "HmacKey=HmacKey keyMake=key_make")
   t.eqStr("TypeScript a constructed class", classesNamed(c, "signNew", "typescript"), "HmacKey=HmacKey")
   t.eqStr("Go its constructor", classesNamed(c, "signNew", "go"), "new HmacKey=NewHmacKey")
+  t.eqStr("Java a constructed class", classesNamed(c, "signNew", "java"), "HmacKey=HmacKey")
+  t.eqStr("and a make by its method", classesNamed(c, "sign", "java"), "keyMake=keyMake")
   t.eqStr("a method", classesNamed(c, "zoneAt", "typescript"), ".offsetAt=.offsetAt")
   t.eqStr("Rust the result's class", classesNamed(c, "zoneName", "rust"), "TzifZone=TzifZone zoneLabel=zone_label")
 
@@ -117,7 +120,7 @@ const classesHelpers = (t: Suite, c: Contract): void => {
   t.eqStr("an import is listed once, a method never", names.join(), "sign,key_make,zone_label")
 }
 
-/** What the four languages refuse of a class, each beside a neighbour they accept. */
+/** What the languages refuse of a class, each beside a neighbour they accept. */
 const classesRefused = (t: Suite, c: Contract): void => {
   t.eqLines("the fixture refuses nothing", classesRefusals(c, "python", "Python", false, classesUse), [])
   const from = [
@@ -171,8 +174,8 @@ const classesBugs = (lang: string): ShapeBug[] => {
   const py = lang === "python"
   const rs = lang === "rust"
   const go = lang === "go"
-  const pick = (a: string, b: string, c: string, d: string, l: string): string =>
-    l === "python" ? a : l === "rust" ? b : l === "go" ? c : d
+  const pick = (a: string, b: string, c: string, d: string, e: string, l: string): string =>
+    l === "python" ? a : l === "rust" ? b : l === "go" ? c : l === "java" ? e : d
   const nulls =
     "V-AT: zoneAt returned null\nV-NAME: zoneName returned null\nV-KEYED: zoneKeyed returned null\nV-WIN: zoneWindow returned null"
   const nullsAll = `${nulls}\nV-ABBREV: zoneAbbrev returned null\nV-ABBREV-NONE: zoneAbbrev returned null`
@@ -180,14 +183,21 @@ const classesBugs = (lang: string): ShapeBug[] => {
     new ShapeBug("the make refuses a good key", "HS256", "HS512", "V-SIGN: keyMake returned null for key"),
     new ShapeBug(
       "the message is dropped",
-      pick("key.k + m", "[&key.k[..], m].concat()", "key.k...), m...)", "[...key.k, ...m]", lang),
-      pick("key.k", "[&key.k[..], &m[..0]].concat()", "key.k...), m[:0]...)", "[...key.k]", lang),
+      pick("key.k + m", "[&key.k[..], m].concat()", "key.k...), m...)", "[...key.k, ...m]", "out.writeBytes(m)", lang),
+      pick(
+        "key.k",
+        "[&key.k[..], &m[..0]].concat()",
+        "key.k...), m[:0]...)",
+        "[...key.k]",
+        "out.writeBytes(new byte[0])",
+        lang,
+      ),
       'V-SIGN: expected "010203", got "0102"\nV-NEW: expected "0a0b0c", got "0a"\nV-SECRET: expected "0a0b0c", got "0a"',
     ),
     new ShapeBug(
       "the zone is never read",
-      pick("len(b) == 1", "b.len() == 1", "len(b) == 1", "b.length === 1", lang),
-      pick("len(b) == 9", "b.len() == 9", "len(b) == 9", "b.length === 9", lang),
+      pick("len(b) == 1", "b.len() == 1", "len(b) == 1", "b.length === 1", "b.length == 1", lang),
+      pick("len(b) == 9", "b.len() == 9", "len(b) == 9", "b.length === 9", "b.length == 9", lang),
       py || !(rs || go) ? nullsAll : nulls,
     ),
     new ShapeBug(
@@ -197,9 +207,10 @@ const classesBugs = (lang: string): ShapeBug[] => {
         "if at > 0 { self.base } else { 0 }",
         "return z.base",
         "at > 0n ? this.base : 0n",
+        "at > 0 ? base : 0",
         lang,
       ),
-      pick("0", "at - at", "return 0", "0n", lang),
+      pick("0", "at - at", "return 0", "0n", "at - at", lang),
       "V-AT: expected 7, got 0\nV-KEYED: expected 7, got 0",
     ),
     new ShapeBug(
@@ -216,6 +227,7 @@ const classesBugs = (lang: string): ShapeBug[] => {
         '"", errors.New("no abbreviation")',
         // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture's own template
         "at > 0n ? `T${this.base}` : null",
+        'at > 0 ? Optional.of("T" + base) : Optional.empty()',
         lang,
       ),
       pick(
@@ -224,6 +236,7 @@ const classesBugs = (lang: string): ShapeBug[] => {
         '"T7", nil',
         // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture's own template
         "`T${this.base}`",
+        'Optional.of("T" + base)',
         lang,
       ),
       'V-ABBREV-NONE: expected "null", got ""T7""',
@@ -235,12 +248,14 @@ const classesBugs = (lang: string): ShapeBug[] => {
         "a + 10 * key.k.len() as u32 + b",
         "a + 10*uint32(len(key.k)) + b",
         "a + 10 * key.k.length + b",
+        "a + 10 * key.k.length + b",
         lang,
       ),
       pick(
         "a + 10 * len(key.k) + a",
         "a + 10 * key.k.len() as u32 + a",
         "a + 10*uint32(len(key.k)) + a",
+        "a + 10 * key.k.length + a",
         "a + 10 * key.k.length + a",
         lang,
       ),
@@ -257,13 +272,15 @@ const classesOf = (c: Contract, lang: string): string[] =>
       ? emitRsRefusals(c)
       : lang === "go"
         ? emitGoRefusals(c)
-        : emitTsRefusals(c)
+        : lang === "java"
+          ? emitJavaRefusals(c)
+          : emitTsRefusals(c)
 
 /** A make, class or method called what a language or its test keeps for itself, and the languages that refuse it. */
 const classesReserved = (t: Suite, lang: string): void => {
   const own = "is one the test uses for its own"
-  const from = ["keyMake", "keyMake", "keyMake", "HmacKey", ".offsetAt", ".offsetAt", "scratchNew"]
-  const to = ["match", "delete", "main", "Suite", ".class", ".main", "matches"]
+  const from = ["keyMake", "keyMake", "keyMake", "HmacKey", ".offsetAt", ".offsetAt", "scratchNew", "scratchNew"]
+  const to = ["match", "delete", "main", "Suite", ".class", ".main", "matches", "native"]
   const kept = `name main ${own}`
   const python = [
     "",
@@ -271,6 +288,7 @@ const classesReserved = (t: Suite, lang: string): void => {
     `sign: main's Python ${kept}`,
     `signNew: Suite's Python name Suite ${own}`,
     "zoneAt: .class's Python name class is a keyword",
+    "",
     "",
     "",
   ]
@@ -282,8 +300,19 @@ const classesReserved = (t: Suite, lang: string): void => {
     "",
     "",
     "",
+    "",
   ]
-  const go = ["", "", "", "", "", "", ""]
+  const go = ["", "", "", "", "", "", "", ""]
+  const java = [
+    "",
+    "",
+    "",
+    "",
+    "zoneAt: .class's Java name class is a keyword or not a Java identifier",
+    "",
+    "",
+    "bump: native's Java name native is a keyword or not a Java identifier",
+  ]
   const typescript = [
     "",
     "sign: delete's TypeScript name delete is a reserved word",
@@ -292,8 +321,10 @@ const classesReserved = (t: Suite, lang: string): void => {
     "",
     "",
     "",
+    "",
   ]
-  const want = lang === "python" ? python : lang === "rust" ? rust : lang === "go" ? go : typescript
+  const want =
+    lang === "python" ? python : lang === "rust" ? rust : lang === "go" ? go : lang === "java" ? java : typescript
   for (let i = 0; i < from.length && i < to.length && i < want.length; i++) {
     const got = classesOf(classesContract([from[i]], [to[i]]), lang)
     const said = want[i] === "" ? "" : `${want[i]}: name it otherwise in the module`
@@ -301,7 +332,7 @@ const classesReserved = (t: Suite, lang: string): void => {
   }
 }
 
-/** Class arguments and results in the four languages, run against a right module and broken ones. */
+/** Class arguments and results in every language but Nish, run against a right module and broken ones. */
 export const main = (): i32 => {
   const t = new Suite("spec/emit classes")
   const c = classesContract([], [])
@@ -328,17 +359,21 @@ export const main = (): i32 => {
     ])
     classesReserved(t, lang)
   }
-  // Go checks what a make answers with reflect, which a test without classes leaves out.
+  // Go and Java check what a make answers with a helper, which a test without classes leaves out.
   const dir = makeTempDir("vector-classes-").expect("temp")
   mkdirSync(`${dir}/fixture`).expect("mkdir")
-  for (const name of ["klass", "window"]) {
-    const go = readFileSync(`tests/spec/emit/fixtures/${name}/${name}.go`).expect("the module")
-    writeFileSync(`${dir}/fixture/${name}.go`, go, 0o600).expect("write")
+  for (const file of ["klass/klass.go", "window/window.go", "klass/Klass.java", "window/Window.java"]) {
+    const text = readFileSync(`tests/spec/emit/fixtures/${file}`).expect("the module")
+    writeFileSync(`${dir}/fixture/${file.substring(file.indexOf("/") + 1, file.length)}`, text, 0o600).expect("write")
   }
   const uses = shapeEmit(c, table, "go", "standalone", dir).expect("emit the classes")
   const plain = shapeEmit(windows, table, "go", "standalone", dir).expect("emit the windows")
   t.contains("go: a class needs reflect", uses, '"reflect"')
   t.ok("go: no class, no reflect", plain.indexOf("reflect") < 0 && plain.indexOf("_made") < 0)
+  const made = shapeEmit(c, table, "java", "standalone", dir).expect("emit the classes")
+  const unmade = shapeEmit(windows, table, "java", "standalone", dir).expect("emit the windows")
+  t.contains("java: a class needs _made", made, "static <T> T _made(T x)")
+  t.ok("java: no class, no _made", unmade.indexOf("_made") < 0)
   runProcess(["rm", "-rf", dir], "", 10000).expect("rm")
   return t.done()
 }
