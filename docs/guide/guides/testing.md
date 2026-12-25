@@ -735,7 +735,11 @@ VIOLATED: rfc5869-hkdf-sha256 (exit 1)
   pass  R-T
 FAIL  [P-EXPAND-LENGTH] Expand gives exactly L octets for L <= 255*HashLen and refuses a longer L (R-L, R-OKM-LEN)
       sample 4 of 40 (len(prk) = 39, len(info) = 31, n = 8161): the assertion is false
+      shrunk (tries: 50): prk = hex "0000000000000000000000000000000000000000000000000000000000000000", info = hex "", n = 8161
 ```
+
+The last line is the [shrunk input](#the-smallest-failing-input): the key's
+bytes and `info` do not matter, and `n = 8161` does.
 
 Bugs planted the same way in the ChaCha20-Poly1305 contract's module are
 caught at boundaries too:
@@ -749,12 +753,43 @@ caught at boundaries too:
 The third passes every vector RFC 8439 prints: only the property, which
 rebuilds the MAC input from the other functions, catches it.
 
+## The smallest failing input
+
+When a property fails at a sample, the test searches for a smaller input that
+fails the same way, and prints it whole under the sample. It drops bytes and
+characters, then moves what is left towards the simplest value: 0 for a byte,
+0 or the bound nearest it for an integer, and the earliest character of a
+string's alphabet, digits first. The line under the sample is one of:
+
+| Line | Means |
+| --- | --- |
+| `shrunk (tries: 50): n = 8161` | this input ran and failed the same way; 50 inputs were tried |
+| `shrunk (tries: 500, the limit): …` | the search stopped at its limit, so a smaller input may exist |
+| `no smaller input failed the same way (tries: 9)` | the sample is as small as the search could make it |
+| `not shrunk: the test did not finish while trying smaller inputs` | a smaller input crashed the test or ran past its time; `run` ran the test again without shrinking, and reports that run |
+
+- Every input tried meets the variable's bounds and the property's `where`.
+- It fails the same way when it gives the same reason, such as `the assertion
+  is false`. An input that raises or panics instead is passed over (in
+  Nish a panic ends the test, the last row above), and a sample that itself
+  crashed is not shrunk.
+- One failing sample costs at most 500 more inputs, each one evaluation of the
+  property. The search uses no clock and no random numbers, so the same
+  contract and code give the same input. A passing test runs nothing extra.
+- The search is in the emitted test, so pytest, `cargo test`, `go test` and
+  node print the same input without vector. A module that keeps state between
+  calls sees the extra calls before the next clause runs.
+- A Java test does not shrink: it reports the failing sample alone.
+- Set `VECTOR_NO_SHRINK=1` to turn it off. `spec mutate` does.
+
+`--format json` gives the line as the clause's `"shrunk"`.
+
 ## The verdicts
 
 | Verdict | Means | Exit |
 | --- | --- | --- |
 | `SATISFIED` | the test built, ran, and every clause that ran passed (a [slow vector](#slow-vectors) skipped without `--slow` did not run) | 0 |
-| `VIOLATED` | a clause failed; each failure prints with its sample | 1 |
+| `VIOLATED` | a clause failed; each failure prints with its sample and a [smaller input](#the-smallest-failing-input) that fails | 1 |
 | `ERROR` | the test did not build, ran past its time, or printed a transcript vector cannot trust | 1 |
 | refused | the contract does not check, so no test was emitted | 1 |
 

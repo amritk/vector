@@ -220,12 +220,16 @@ const mutaterunBuildArgv = (run: MutateRun, dir: string): string[] =>
       : mutatelangBuildArgv(run.lang, mutaterunLangSlot(run, dir)),
   )
 
-/** The argv that runs the built test in a slot. */
-const mutaterunTestArgv = (run: MutateRun, dir: string): string[] =>
-  mutaterunLogged(
-    joinPath(dir, "mutant.log"),
-    run.lang === "nish" ? [joinPath(dir, "mutant.bin")] : mutatelangTestArgv(run.lang, mutaterunLangSlot(run, dir)),
-  )
+/** The argv that runs the built test in a slot: a failure kills the mutant whatever its smallest input, so nothing is shrunk. */
+const mutaterunTestArgv = (run: MutateRun, dir: string): string[] => {
+  const argv: string[] = ["env", "VECTOR_NO_SHRINK=1"]
+  const test =
+    run.lang === "nish" ? [joinPath(dir, "mutant.bin")] : mutatelangTestArgv(run.lang, mutaterunLangSlot(run, dir))
+  for (const a of test) {
+    argv.push(a)
+  }
+  return mutaterunLogged(joinPath(dir, "mutant.log"), argv)
+}
 
 /** Copies the nish checkout but its .git into `dest`. */
 const mutaterunCopy = (root: string, dest: string): Result<boolean, string> => {

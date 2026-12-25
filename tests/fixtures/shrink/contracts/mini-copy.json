@@ -1,0 +1,368 @@
+{
+  "$schema": "../../../../schemas/rfc-contract.json",
+  "contract": "mini-copy",
+  "source": {
+    "rfc": 9992,
+    "title": "Mini Copies profile",
+    "sha256": "b2c04a2aafb47d64b62e382ca34709b8de708c023e578e6ba3e37619d48b0190"
+  },
+  "sources": [
+    {
+      "id": "rfc9992",
+      "rfc": 9992,
+      "file": "rfcs/rfc9992.txt",
+      "sha256": "b2c04a2aafb47d64b62e382ca34709b8de708c023e578e6ba3e37619d48b0190"
+    }
+  ],
+  "target": {
+    "module": "mini/copy"
+  },
+  "requirements": [
+    {
+      "id": "R-COPY",
+      "section": "2",
+      "level": "MUST",
+      "quote": "A copy MUST equal the value it was made from."
+    }
+  ],
+  "functions": [
+    {
+      "name": "copyPair",
+      "params": [
+        {
+          "name": "a",
+          "type": "bytes"
+        },
+        {
+          "name": "b",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes"
+    },
+    {
+      "name": "copyBelow",
+      "params": [
+        {
+          "name": "n",
+          "type": "i32"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "copyNone",
+      "params": [
+        {
+          "name": "n",
+          "type": "i32"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "copyWide",
+      "params": [
+        {
+          "name": "n",
+          "type": "u64"
+        }
+      ],
+      "returns": "u64"
+    },
+    {
+      "name": "copyText",
+      "params": [
+        {
+          "name": "s",
+          "type": "string"
+        }
+      ],
+      "returns": "string"
+    },
+    {
+      "name": "copyDense",
+      "params": [
+        {
+          "name": "b",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "property",
+      "id": "P-PAIR",
+      "title": "a copy of a, next to a b of the same length",
+      "covers": [
+        "R-COPY"
+      ],
+      "forall": [
+        {
+          "name": "a",
+          "type": "bytes",
+          "minLen": 0,
+          "maxLen": 16
+        },
+        {
+          "name": "b",
+          "type": "bytes",
+          "minLen": 0,
+          "maxLen": 16
+        }
+      ],
+      "where": {
+        "op": "==",
+        "args": [
+          {
+            "op": "len",
+            "args": [
+              {
+                "var": "a"
+              }
+            ]
+          },
+          {
+            "op": "len",
+            "args": [
+              {
+                "var": "b"
+              }
+            ]
+          }
+        ]
+      },
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "copyPair",
+            "args": [
+              {
+                "var": "a"
+              },
+              {
+                "var": "b"
+              }
+            ]
+          },
+          {
+            "var": "a"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-BELOW",
+      "title": "a copy of a number below -25",
+      "covers": [
+        "R-COPY"
+      ],
+      "forall": [
+        {
+          "name": "n",
+          "type": "i32",
+          "min": -1000,
+          "max": 1000
+        }
+      ],
+      "where": {
+        "op": "<",
+        "args": [
+          {
+            "var": "n"
+          },
+          {
+            "int": -25
+          }
+        ]
+      },
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "copyBelow",
+            "args": [
+              {
+                "var": "n"
+              }
+            ]
+          },
+          {
+            "var": "n"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-ABOVE",
+      "title": "a copy of a number from 100 to 200",
+      "covers": [
+        "R-COPY"
+      ],
+      "forall": [
+        {
+          "name": "n",
+          "type": "i32",
+          "min": 100,
+          "max": 200
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "copyNone",
+            "args": [
+              {
+                "var": "n"
+              }
+            ]
+          },
+          {
+            "var": "n"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-UNDER",
+      "title": "a copy of a number from -200 to -100",
+      "covers": [
+        "R-COPY"
+      ],
+      "forall": [
+        {
+          "name": "n",
+          "type": "i32",
+          "min": -200,
+          "max": -100
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "copyNone",
+            "args": [
+              {
+                "var": "n"
+              }
+            ]
+          },
+          {
+            "var": "n"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-WIDE",
+      "title": "a copy of any u64",
+      "covers": [
+        "R-COPY"
+      ],
+      "forall": [
+        {
+          "name": "n",
+          "type": "u64",
+          "min": 0,
+          "max": "18446744073709551615"
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "copyWide",
+            "args": [
+              {
+                "var": "n"
+              }
+            ]
+          },
+          {
+            "var": "n"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-TEXT",
+      "title": "a copy of a text",
+      "covers": [
+        "R-COPY"
+      ],
+      "forall": [
+        {
+          "name": "s",
+          "type": "string",
+          "minLen": 0,
+          "maxLen": 12,
+          "alphabet": [
+            "b",
+            "a",
+            "\"",
+            "\\",
+            "\t"
+          ]
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "copyText",
+            "args": [
+              {
+                "var": "s"
+              }
+            ]
+          },
+          {
+            "var": "s"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-DENSE",
+      "title": "a copy of up to 100 bytes",
+      "covers": [
+        "R-COPY"
+      ],
+      "forall": [
+        {
+          "name": "b",
+          "type": "bytes",
+          "minLen": 0,
+          "maxLen": 100
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "copyDense",
+            "args": [
+              {
+                "var": "b"
+              }
+            ]
+          },
+          {
+            "var": "b"
+          }
+        ]
+      }
+    }
+  ]
+}

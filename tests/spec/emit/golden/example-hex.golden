@@ -74,6 +74,18 @@ const bytesEq = (a: u8[] | null, b: u8[] | null): boolean => {
 
 const isNullBytes = (b: u8[] | null): boolean => b === null;
 
+/**
+ * The contract's `a % b`: truncating, and 0 when `b` is 0. A divisor of -1
+ * also gives 0, which is what truncating % gives, without the overflow that
+ * `-2147483648 % -1` can trap on.
+ */
+const remI32 = (a: i32, b: i32): i32 => {
+  if (b === 0 || b === -1) {
+    return 0;
+  }
+  return a % b;
+};
+
 /** Equal characters, or both null. */
 const strEq = (a: string | null, b: string | null): boolean => {
   if (a === null || b === null) {
@@ -128,6 +140,207 @@ class Unwrap {
     return []
   }
 }
+
+declare function getenv(name: string): string | null;
+
+/** The most inputs one failing sample's shrinking tries. */
+const SHRINK_TRIES: u32 = 500;
+
+/** Whether a failing sample is shrunk: not when VECTOR_NO_SHRINK is set. */
+const shrinkOn = (): boolean => (getenv("VECTOR_NO_SHRINK") ?? "") === "";
+
+/** Whether an input is in its property's domain and fails for the reason `s.why`. */
+type ShrinkSame = (s: Shrink, xs: u64[][]) => boolean;
+
+/**
+ * A failing input being made smaller: for each variable a list of numbers, 0
+ * the simplest, its shortest length, and whether it lies below what it shrinks to.
+ */
+class Shrink {
+  xs: u64[][];
+  least: i32[];
+  below: boolean[];
+  tries: u32;
+  kept: u32;
+  stopped: boolean;
+  same: ShrinkSame;
+  why: string;
+
+  constructor(same: ShrinkSame, why: string) {
+    this.xs = [];
+    this.least = [];
+    this.below = [];
+    this.tries = 0;
+    this.kept = 0;
+    this.stopped = false;
+    this.same = same;
+    this.why = why;
+  }
+
+  add(x: u64[], least: i32, below: boolean): void {
+    this.xs.push(x);
+    this.least.push(least);
+    this.below.push(below);
+  }
+
+  said(): string {
+    const how: string = this.kept > 0 ? "shrunk" : "no smaller input failed the same way";
+    return `${how} (tries: ${this.tries}${this.stopped ? ", the limit" : ""}): `;
+  }
+}
+
+const shrinkAt = (xs: u64[][], j: i32): u64[] => (j >= 0 && j < xs.length ? xs[j] : []);
+
+/** Tries `next`, and keeps it when it fails the same way. */
+const shrinkTry = (s: Shrink, next: u64[][]): boolean => {
+  if (s.tries >= SHRINK_TRIES) {
+    s.stopped = true;
+    return false;
+  }
+  s.tries += 1;
+  if (!s.same(s, next)) {
+    return false;
+  }
+  s.xs = next;
+  s.kept += 1;
+  return true;
+};
+
+/** Variables `a` up to `b` with their `k` numbers from `i` dropped, or set to 0: tried when that changes any. */
+const shrinkCut = (
+  s: Shrink, a: i32, b: i32, i: u32, k: u32, drop: boolean,
+): boolean => {
+  const next: u64[][] = [];
+  let changed: boolean = false;
+  for (let j: i32 = 0; j < s.xs.length && j < s.least.length; j += 1) {
+    const x: u64[] = s.xs[j];
+    const least: i32 = s.least[j];
+    const y: u64[] = [];
+    let nonzero: boolean = false;
+    for (let n: i32 = 0; n < x.length; n += 1) {
+      if (toU32(n) < i || toU32(n) - i >= k) {
+        y.push(x[n]);
+      } else {
+        nonzero = nonzero || x[n] > toU64(0);
+        if (!drop) {
+          y.push(toU64(0));
+        }
+      }
+    }
+    const cut: boolean = j >= a && j < b && (drop ? y.length < x.length && y.length >= least : nonzero);
+    next.push(cut ? y : x);
+    changed = changed || cut;
+  }
+  return changed && shrinkTry(s, next);
+};
+
+/** Ever shorter runs of numbers cut from variables `a` up to `b`, at the same places in each. */
+const shrinkCuts = (s: Shrink, a: i32, b: i32, drop: boolean): void => {
+  let k: u32 = shrinkLongest(s, a, b);
+  while (k > toU32(0)) {
+    let i: u32 = 0;
+    while (i < shrinkLongest(s, a, b) && !s.stopped) {
+      if (!shrinkCut(s, a, b, i, k, drop)) {
+        i += k;
+      }
+    }
+    k = k >> toU32(1);
+  }
+};
+
+const shrinkLongest = (s: Shrink, a: i32, b: i32): u32 => {
+  let longest: u32 = 0;
+  for (let j: i32 = a; j < b; j += 1) {
+    longest = Math.max(longest, toU32(shrinkAt(s.xs, j).length));
+  }
+  return longest;
+};
+
+/** Number `i` of variable `j` as `v`, tried. */
+const shrinkPut = (s: Shrink, j: i32, i: i32, v: u64): boolean => {
+  const next: u64[][] = [];
+  for (let m: i32 = 0; m < s.xs.length; m += 1) {
+    const x: u64[] = s.xs[m];
+    next.push(m === j ? x.map((w: u64, n: i32): u64 => (n === i ? v : w)) : x);
+  }
+  return shrinkTry(s, next);
+};
+
+/** Halves number `i` of variable `j` towards the least that still fails; the cuts have tried 0. */
+const shrinkLower = (s: Shrink, j: i32, i: i32): void => {
+  const x: u64[] = shrinkAt(s.xs, j);
+  let low: u64 = 0;
+  let high: u64 = i >= 0 && i < x.length ? x[i] : toU64(0);
+  while (high > low && high - low > toU64(1) && !s.stopped) {
+    const mid: u64 = low + ((high - low) >> toU64(1));
+    if (shrinkPut(s, j, i, mid)) {
+      high = mid;
+    } else {
+      low = mid;
+    }
+  }
+};
+
+/** Makes `s` smaller while it fails the same way, until a pass over its variables changes nothing. No clock, no randomness. */
+const shrinkRun = (s: Shrink): void => {
+  const n: i32 = toI32(s.xs.length);
+  let again: boolean = true;
+  while (again && !s.stopped) {
+    const before: u32 = s.kept;
+    if (n > 1) {
+      shrinkCuts(s, 0, n, true);
+      shrinkCuts(s, 0, n, false);
+    }
+    for (let j: i32 = 0; j < n; j += 1) {
+      shrinkCuts(s, j, j + 1, true);
+      shrinkCuts(s, j, j + 1, false);
+      const x: u64[] = shrinkAt(s.xs, j);
+      for (let i: i32 = 0; i < x.length; i += 1) {
+        shrinkLower(s, j, i);
+      }
+    }
+    again = s.kept !== before;
+  }
+};
+
+/** Bytes as numbers, and back. */
+const shrinkBytes = (v: u8[]): u64[] => v.map((b: u8): u64 => toU64(b));
+const shrinkToBytes = (x: u64[]): u8[] => x.map((n: u64): u8 => toU8(n));
+
+/** A string as its characters' places in `alphabet`, and back. */
+const shrinkRanks = (alphabet: string, v: string): u64[] => {
+  const out: u64[] = [];
+  for (let i: i32 = 0; i < v.length; i += 1) {
+    out.push(toU64(toI64(alphabet.indexOf(v.substring(i, i + 1)))));
+  }
+  return out;
+};
+const shrinkText = (alphabet: string, x: u64[]): string => {
+  const out: string[] = [];
+  for (const r of x) {
+    const n: i32 = toI32(r);
+    if (n >= 0 && n < alphabet.length) {
+      out.push(alphabet.substring(n, n + 1));
+    }
+  }
+  return out.join("");
+};
+
+/** A string in quotes on one line, a control character as \xNN. */
+const shrinkQuote = (v: string): string => {
+  const hex: string = "0123456789abcdef";
+  const out: string[] = [];
+  for (let i: i32 = 0; i < v.length; i += 1) {
+    const ch: string = v.substring(i, i + 1);
+    const code: i32 = toI32(v.charCodeAt(i));
+    if (code < 32) {
+      out.push(`\\x${hex.substring(code >> 4, (code >> 4) + 1)}${hex.substring(code & 15, (code & 15) + 1)}`);
+    } else {
+      out.push(ch === "\"" || ch === "\\" ? `\\${ch}` : ch);
+    }
+  }
+  return `"${out.join("")}"`;
+};
 
 /**
  * RFC 4648 §10: BASE16("") = "" decodes to the empty array
@@ -220,6 +433,25 @@ const clause_V9 = (t: Suite): boolean => t.eqStr("[V9] whitespace is refused wit
  * R-ENC-LEN — example-hex §3.1, MUST:
  *   hexEncode MUST return exactly two characters per input byte.
  */
+const fails_P_ENC_LEN = (v_b: u8[]): string => {
+  const holds: boolean = (toI32(hexEncode(v_b).length) === wrappingMul(2, toI32(v_b.length)));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_ENC_LEN = (s: Shrink, xs: u64[][]): boolean => {
+  const v_b: u8[] = shrinkToBytes(shrinkAt(xs, 0));
+  return fails_P_ENC_LEN(v_b) === s.why;
+};
+
+const shrink_P_ENC_LEN = (r_b: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_ENC_LEN, why);
+  s.add(shrinkBytes(unhex(r_b)), 0, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_b: u8[] = shrinkToBytes(shrinkAt(xs, 0));
+  return `${s.said()}b = hex "${hexOf(v_b)}"`;
+};
+
 const clause_P_ENC_LEN = (t: Suite): boolean => {
   const table_b: string[] = [
     "00ff10ab",
@@ -228,9 +460,13 @@ const clause_P_ENC_LEN = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 2 && i < table_b.length; i += 1) {
     const r_b: string = table_b[i];
     const v_b: u8[] = unhex(r_b);
-    const holds: boolean = (toI32(hexEncode(v_b).length) === wrappingMul(2, toI32(v_b.length)));
-    if (!holds) {
-      return t.fail("[P-ENC-LEN] two characters per byte (R-ENC-LEN)", `sample ${i + 1} of 2 (len(b) = ${toI32(v_b.length)}): the assertion is false`);
+    const why: string = fails_P_ENC_LEN(v_b);
+    if (why.length > 0) {
+      t.fail("[P-ENC-LEN] two characters per byte (R-ENC-LEN)", `sample ${i + 1} of 2 (len(b) = ${toI32(v_b.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_ENC_LEN(r_b, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-ENC-LEN] two characters per byte (R-ENC-LEN) — 2 samples");
@@ -242,6 +478,26 @@ const clause_P_ENC_LEN = (t: Suite): boolean => {
  * R-ENC-ONLY — example-hex §3.2, MUST NOT:
  *   hexEncode MUST NOT emit uppercase digits, separators or a prefix.
  */
+const fails_P_ENC_LOWER = (v_b: u8[]): string => {
+  const v_e: string = hexEncode(v_b);
+  const holds: boolean = strEq(v_e, shiftCase(v_e, false));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_ENC_LOWER = (s: Shrink, xs: u64[][]): boolean => {
+  const v_b: u8[] = shrinkToBytes(shrinkAt(xs, 0));
+  return fails_P_ENC_LOWER(v_b) === s.why;
+};
+
+const shrink_P_ENC_LOWER = (r_b: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_ENC_LOWER, why);
+  s.add(shrinkBytes(unhex(r_b)), 0, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_b: u8[] = shrinkToBytes(shrinkAt(xs, 0));
+  return `${s.said()}b = hex "${hexOf(v_b)}"`;
+};
+
 const clause_P_ENC_LOWER = (t: Suite): boolean => {
   const table_b: string[] = [
     "00ff10ab",
@@ -250,10 +506,13 @@ const clause_P_ENC_LOWER = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 2 && i < table_b.length; i += 1) {
     const r_b: string = table_b[i];
     const v_b: u8[] = unhex(r_b);
-    const v_e: string = hexEncode(v_b);
-    const holds: boolean = strEq(v_e, shiftCase(v_e, false));
-    if (!holds) {
-      return t.fail("[P-ENC-LOWER] the encoding has no uppercase digit (R-ENC-ONLY)", `sample ${i + 1} of 2 (len(b) = ${toI32(v_b.length)}): the assertion is false`);
+    const why: string = fails_P_ENC_LOWER(v_b);
+    if (why.length > 0) {
+      t.fail("[P-ENC-LOWER] the encoding has no uppercase digit (R-ENC-ONLY)", `sample ${i + 1} of 2 (len(b) = ${toI32(v_b.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_ENC_LOWER(r_b, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-ENC-LOWER] the encoding has no uppercase digit (R-ENC-ONLY) — 2 samples");
@@ -268,6 +527,30 @@ const clause_P_ENC_LOWER = (t: Suite): boolean => {
  * R-ENC-ONLY — example-hex §3.2, MUST NOT:
  *   hexEncode MUST NOT emit uppercase digits, separators or a prefix.
  */
+const fails_P_ROUND_TRIP = (v_b: u8[]): string => {
+  const u: Unwrap = new Unwrap();
+  const v_d: u8[] | null = hexDecode(hexEncode(v_b));
+  const holds: boolean = (!isNullBytes(v_d) && bytesEq(u.get(v_d), v_b));
+  if (u.sawNull) {
+    return "unwrap met a null";
+  }
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_ROUND_TRIP = (s: Shrink, xs: u64[][]): boolean => {
+  const v_b: u8[] = shrinkToBytes(shrinkAt(xs, 0));
+  return fails_P_ROUND_TRIP(v_b) === s.why;
+};
+
+const shrink_P_ROUND_TRIP = (r_b: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_ROUND_TRIP, why);
+  s.add(shrinkBytes(unhex(r_b)), 0, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_b: u8[] = shrinkToBytes(shrinkAt(xs, 0));
+  return `${s.said()}b = hex "${hexOf(v_b)}"`;
+};
+
 const clause_P_ROUND_TRIP = (t: Suite): boolean => {
   const table_b: string[] = [
     "00ff10ab",
@@ -276,15 +559,13 @@ const clause_P_ROUND_TRIP = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 2 && i < table_b.length; i += 1) {
     const r_b: string = table_b[i];
     const v_b: u8[] = unhex(r_b);
-    const u: Unwrap = new Unwrap();
-    const v_d: u8[] | null = hexDecode(hexEncode(v_b));
-    const holds: boolean = (!isNullBytes(v_d) && bytesEq(u.get(v_d), v_b));
-    if (u.sawNull || !holds) {
-      let why: string = "the assertion is false";
-      if (u.sawNull) {
-        why = "unwrap met a null";
+    const why: string = fails_P_ROUND_TRIP(v_b);
+    if (why.length > 0) {
+      t.fail("[P-ROUND-TRIP] hexDecode(hexEncode(b)) is b (R-ROUND-TRIP, R-ENC-ONLY)", `sample ${i + 1} of 2 (len(b) = ${toI32(v_b.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_ROUND_TRIP(r_b, why)}`);
       }
-      return t.fail("[P-ROUND-TRIP] hexDecode(hexEncode(b)) is b (R-ROUND-TRIP, R-ENC-ONLY)", `sample ${i + 1} of 2 (len(b) = ${toI32(v_b.length)}): ${why}`);
+      return false;
     }
   }
   return t.pass("[P-ROUND-TRIP] hexDecode(hexEncode(b)) is b (R-ROUND-TRIP, R-ENC-ONLY) — 2 samples");
@@ -300,6 +581,35 @@ const clause_P_ROUND_TRIP = (t: Suite): boolean => {
  * R-DEC-ACCEPT — example-hex §4.1, MUST:
  *   hexDecode MUST accept the digits 0-9, a-f and A-F, in any mix of case.
  */
+const where_P_CANONICAL = (v_t: string): boolean => {
+  const holds: boolean = (remI32(toI32(v_t.length), 2) === 0);
+  return holds;
+};
+
+const fails_P_CANONICAL = (v_t: string): string => {
+  const u: Unwrap = new Unwrap();
+  const v_d: u8[] | null = hexDecode(v_t);
+  const holds: boolean = (!isNullBytes(v_d) && strEq(hexEncode(u.get(v_d)), v_t));
+  if (u.sawNull) {
+    return "unwrap met a null";
+  }
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_CANONICAL = (s: Shrink, xs: u64[][]): boolean => {
+  const v_t: string = shrinkText("0123456789abcdef", shrinkAt(xs, 0));
+  return where_P_CANONICAL(v_t) && fails_P_CANONICAL(v_t) === s.why;
+};
+
+const shrink_P_CANONICAL = (r_t: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_CANONICAL, why);
+  s.add(shrinkRanks("0123456789abcdef", r_t), 0, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_t: string = shrinkText("0123456789abcdef", shrinkAt(xs, 0));
+  return `${s.said()}t = ${shrinkQuote(v_t)}`;
+};
+
 const clause_P_CANONICAL = (t: Suite): boolean => {
   const table_t: string[] = [
     "00ff1a",
@@ -307,15 +617,13 @@ const clause_P_CANONICAL = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 1 && i < table_t.length; i += 1) {
     const r_t: string = table_t[i];
     const v_t: string = r_t;
-    const u: Unwrap = new Unwrap();
-    const v_d: u8[] | null = hexDecode(v_t);
-    const holds: boolean = (!isNullBytes(v_d) && strEq(hexEncode(u.get(v_d)), v_t));
-    if (u.sawNull || !holds) {
-      let why: string = "the assertion is false";
-      if (u.sawNull) {
-        why = "unwrap met a null";
+    const why: string = fails_P_CANONICAL(v_t);
+    if (why.length > 0) {
+      t.fail("[P-CANONICAL] lowercase hex re-encodes to itself, high nibble first (R-ENC-DIGITS, R-DEC-ACCEPT)", `sample ${i + 1} of 1 (len(t) = ${toI32(v_t.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_CANONICAL(r_t, why)}`);
       }
-      return t.fail("[P-CANONICAL] lowercase hex re-encodes to itself, high nibble first (R-ENC-DIGITS, R-DEC-ACCEPT)", `sample ${i + 1} of 1 (len(t) = ${toI32(v_t.length)}): ${why}`);
+      return false;
     }
   }
   return t.pass("[P-CANONICAL] lowercase hex re-encodes to itself, high nibble first (R-ENC-DIGITS, R-DEC-ACCEPT) — 1 samples");
@@ -327,6 +635,35 @@ const clause_P_CANONICAL = (t: Suite): boolean => {
  * R-DEC-ACCEPT — example-hex §4.1, MUST:
  *   hexDecode MUST accept the digits 0-9, a-f and A-F, in any mix of case.
  */
+const where_P_ANY_CASE = (v_t: string): boolean => {
+  const holds: boolean = (remI32(toI32(v_t.length), 2) === 0);
+  return holds;
+};
+
+const fails_P_ANY_CASE = (v_t: string): string => {
+  const u: Unwrap = new Unwrap();
+  const v_d: u8[] | null = hexDecode(v_t);
+  const holds: boolean = (!isNullBytes(v_d) && strEq(hexEncode(u.get(v_d)), shiftCase(v_t, false)));
+  if (u.sawNull) {
+    return "unwrap met a null";
+  }
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_ANY_CASE = (s: Shrink, xs: u64[][]): boolean => {
+  const v_t: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 0));
+  return where_P_ANY_CASE(v_t) && fails_P_ANY_CASE(v_t) === s.why;
+};
+
+const shrink_P_ANY_CASE = (r_t: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_ANY_CASE, why);
+  s.add(shrinkRanks("0123456789ABCDEFabcdef", r_t), 0, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_t: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 0));
+  return `${s.said()}t = ${shrinkQuote(v_t)}`;
+};
+
 const clause_P_ANY_CASE = (t: Suite): boolean => {
   const table_t: string[] = [
     "aB0F",
@@ -334,15 +671,13 @@ const clause_P_ANY_CASE = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 1 && i < table_t.length; i += 1) {
     const r_t: string = table_t[i];
     const v_t: string = r_t;
-    const u: Unwrap = new Unwrap();
-    const v_d: u8[] | null = hexDecode(v_t);
-    const holds: boolean = (!isNullBytes(v_d) && strEq(hexEncode(u.get(v_d)), shiftCase(v_t, false)));
-    if (u.sawNull || !holds) {
-      let why: string = "the assertion is false";
-      if (u.sawNull) {
-        why = "unwrap met a null";
+    const why: string = fails_P_ANY_CASE(v_t);
+    if (why.length > 0) {
+      t.fail("[P-ANY-CASE] any mix of case decodes as its lowercase (R-DEC-ACCEPT)", `sample ${i + 1} of 1 (len(t) = ${toI32(v_t.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_ANY_CASE(r_t, why)}`);
       }
-      return t.fail("[P-ANY-CASE] any mix of case decodes as its lowercase (R-DEC-ACCEPT)", `sample ${i + 1} of 1 (len(t) = ${toI32(v_t.length)}): ${why}`);
+      return false;
     }
   }
   return t.pass("[P-ANY-CASE] any mix of case decodes as its lowercase (R-DEC-ACCEPT) — 1 samples");
@@ -355,6 +690,30 @@ const clause_P_ANY_CASE = (t: Suite): boolean => {
  *   hexDecode MUST return null when the text has an odd length or contains
  *   any other character, including whitespace and a "0x" prefix.
  */
+const where_P_ODD = (v_t: string): boolean => {
+  const holds: boolean = (remI32(toI32(v_t.length), 2) === 1);
+  return holds;
+};
+
+const fails_P_ODD = (v_t: string): string => {
+  const holds: boolean = isNullBytes(hexDecode(v_t));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_ODD = (s: Shrink, xs: u64[][]): boolean => {
+  const v_t: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 0));
+  return where_P_ODD(v_t) && fails_P_ODD(v_t) === s.why;
+};
+
+const shrink_P_ODD = (r_t: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_ODD, why);
+  s.add(shrinkRanks("0123456789ABCDEFabcdef", r_t), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_t: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 0));
+  return `${s.said()}t = ${shrinkQuote(v_t)}`;
+};
+
 const clause_P_ODD = (t: Suite): boolean => {
   const table_t: string[] = [
     "abc",
@@ -362,9 +721,13 @@ const clause_P_ODD = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 1 && i < table_t.length; i += 1) {
     const r_t: string = table_t[i];
     const v_t: string = r_t;
-    const holds: boolean = isNullBytes(hexDecode(v_t));
-    if (!holds) {
-      return t.fail("[P-ODD] an odd length is refused (R-DEC-REJECT)", `sample ${i + 1} of 1 (len(t) = ${toI32(v_t.length)}): the assertion is false`);
+    const why: string = fails_P_ODD(v_t);
+    if (why.length > 0) {
+      t.fail("[P-ODD] an odd length is refused (R-DEC-REJECT)", `sample ${i + 1} of 1 (len(t) = ${toI32(v_t.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_ODD(r_t, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-ODD] an odd length is refused (R-DEC-REJECT) — 1 samples");
@@ -377,6 +740,36 @@ const clause_P_ODD = (t: Suite): boolean => {
  *   hexDecode MUST return null when the text has an odd length or contains
  *   any other character, including whitespace and a "0x" prefix.
  */
+const where_P_OTHER = (v_a: string, v_x: string, v_z: string): boolean => {
+  const holds: boolean = (remI32(toI32(`${v_a}${`${v_x}${v_z}`}`.length), 2) === 0);
+  return holds;
+};
+
+const fails_P_OTHER = (v_a: string, v_x: string, v_z: string): string => {
+  const holds: boolean = isNullBytes(hexDecode(`${v_a}${`${v_x}${v_z}`}`));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_OTHER = (s: Shrink, xs: u64[][]): boolean => {
+  const v_a: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 0));
+  const v_x: string = shrinkText("GHIJKLMNOPQRSTUVWXYZghijklmnopqrstuvwxyz !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~\t\n\r", shrinkAt(xs, 1));
+  const v_z: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 2));
+  return where_P_OTHER(v_a, v_x, v_z) && fails_P_OTHER(v_a, v_x, v_z) === s.why;
+};
+
+const shrink_P_OTHER = (r_a: string, r_x: string, r_z: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_OTHER, why);
+  s.add(shrinkRanks("0123456789ABCDEFabcdef", r_a), 0, false);
+  s.add(shrinkRanks("GHIJKLMNOPQRSTUVWXYZghijklmnopqrstuvwxyz !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~\t\n\r", r_x), 1, false);
+  s.add(shrinkRanks("0123456789ABCDEFabcdef", r_z), 0, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_a: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 0));
+  const v_x: string = shrinkText("GHIJKLMNOPQRSTUVWXYZghijklmnopqrstuvwxyz !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~\t\n\r", shrinkAt(xs, 1));
+  const v_z: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 2));
+  return `${s.said()}a = ${shrinkQuote(v_a)}, x = ${shrinkQuote(v_x)}, z = ${shrinkQuote(v_z)}`;
+};
+
 const clause_P_OTHER = (t: Suite): boolean => {
   const table_a: string[] = [
     "ab",
@@ -394,9 +787,13 @@ const clause_P_OTHER = (t: Suite): boolean => {
     const v_a: string = r_a;
     const v_x: string = r_x;
     const v_z: string = r_z;
-    const holds: boolean = isNullBytes(hexDecode(`${v_a}${`${v_x}${v_z}`}`));
-    if (!holds) {
-      return t.fail("[P-OTHER] any other character, anywhere in an even-length text, is refused (R-DEC-REJECT)", `sample ${i + 1} of 1 (len(a) = ${toI32(v_a.length)}, len(x) = ${toI32(v_x.length)}, len(z) = ${toI32(v_z.length)}): the assertion is false`);
+    const why: string = fails_P_OTHER(v_a, v_x, v_z);
+    if (why.length > 0) {
+      t.fail("[P-OTHER] any other character, anywhere in an even-length text, is refused (R-DEC-REJECT)", `sample ${i + 1} of 1 (len(a) = ${toI32(v_a.length)}, len(x) = ${toI32(v_x.length)}, len(z) = ${toI32(v_z.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_OTHER(r_a, r_x, r_z, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-OTHER] any other character, anywhere in an even-length text, is refused (R-DEC-REJECT) — 1 samples");
@@ -409,6 +806,36 @@ const clause_P_OTHER = (t: Suite): boolean => {
  *   hexDecode MUST return null when the text has an odd length or contains
  *   any other character, including whitespace and a "0x" prefix.
  */
+const where_P_OTHER_EDGE = (v_a: string, v_x: string, v_z: string): boolean => {
+  const holds: boolean = (remI32(toI32(`${v_a}${`${v_x}${v_z}`}`.length), 2) === 0);
+  return holds;
+};
+
+const fails_P_OTHER_EDGE = (v_a: string, v_x: string, v_z: string): string => {
+  const holds: boolean = isNullBytes(hexDecode(`${v_a}${`${v_x}${v_z}`}`));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_OTHER_EDGE = (s: Shrink, xs: u64[][]): boolean => {
+  const v_a: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 0));
+  const v_x: string = shrinkText("Gg/:@`", shrinkAt(xs, 1));
+  const v_z: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 2));
+  return where_P_OTHER_EDGE(v_a, v_x, v_z) && fails_P_OTHER_EDGE(v_a, v_x, v_z) === s.why;
+};
+
+const shrink_P_OTHER_EDGE = (r_a: string, r_x: string, r_z: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_OTHER_EDGE, why);
+  s.add(shrinkRanks("0123456789ABCDEFabcdef", r_a), 0, false);
+  s.add(shrinkRanks("Gg/:@`", r_x), 1, false);
+  s.add(shrinkRanks("0123456789ABCDEFabcdef", r_z), 0, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_a: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 0));
+  const v_x: string = shrinkText("Gg/:@`", shrinkAt(xs, 1));
+  const v_z: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 2));
+  return `${s.said()}a = ${shrinkQuote(v_a)}, x = ${shrinkQuote(v_x)}, z = ${shrinkQuote(v_z)}`;
+};
+
 const clause_P_OTHER_EDGE = (t: Suite): boolean => {
   const table_a: string[] = [
     "ab",
@@ -426,9 +853,13 @@ const clause_P_OTHER_EDGE = (t: Suite): boolean => {
     const v_a: string = r_a;
     const v_x: string = r_x;
     const v_z: string = r_z;
-    const holds: boolean = isNullBytes(hexDecode(`${v_a}${`${v_x}${v_z}`}`));
-    if (!holds) {
-      return t.fail("[P-OTHER-EDGE] the characters next to each digit range are refused (R-DEC-REJECT)", `sample ${i + 1} of 1 (len(a) = ${toI32(v_a.length)}, len(x) = ${toI32(v_x.length)}, len(z) = ${toI32(v_z.length)}): the assertion is false`);
+    const why: string = fails_P_OTHER_EDGE(v_a, v_x, v_z);
+    if (why.length > 0) {
+      t.fail("[P-OTHER-EDGE] the characters next to each digit range are refused (R-DEC-REJECT)", `sample ${i + 1} of 1 (len(a) = ${toI32(v_a.length)}, len(x) = ${toI32(v_x.length)}, len(z) = ${toI32(v_z.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_OTHER_EDGE(r_a, r_x, r_z, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-OTHER-EDGE] the characters next to each digit range are refused (R-DEC-REJECT) — 1 samples");
@@ -441,6 +872,30 @@ const clause_P_OTHER_EDGE = (t: Suite): boolean => {
  *   hexDecode MUST return null when the text has an odd length or contains
  *   any other character, including whitespace and a "0x" prefix.
  */
+const where_P_PREFIX = (v_t: string): boolean => {
+  const holds: boolean = (remI32(toI32(v_t.length), 2) === 0);
+  return holds;
+};
+
+const fails_P_PREFIX = (v_t: string): string => {
+  const holds: boolean = isNullBytes(hexDecode(`${"0x"}${v_t}`));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_PREFIX = (s: Shrink, xs: u64[][]): boolean => {
+  const v_t: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 0));
+  return where_P_PREFIX(v_t) && fails_P_PREFIX(v_t) === s.why;
+};
+
+const shrink_P_PREFIX = (r_t: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_PREFIX, why);
+  s.add(shrinkRanks("0123456789ABCDEFabcdef", r_t), 0, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_t: string = shrinkText("0123456789ABCDEFabcdef", shrinkAt(xs, 0));
+  return `${s.said()}t = ${shrinkQuote(v_t)}`;
+};
+
 const clause_P_PREFIX = (t: Suite): boolean => {
   const table_t: string[] = [
     "ab",
@@ -448,9 +903,13 @@ const clause_P_PREFIX = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 1 && i < table_t.length; i += 1) {
     const r_t: string = table_t[i];
     const v_t: string = r_t;
-    const holds: boolean = isNullBytes(hexDecode(`${"0x"}${v_t}`));
-    if (!holds) {
-      return t.fail("[P-PREFIX] a \"0x\" prefix is refused (R-DEC-REJECT)", `sample ${i + 1} of 1 (len(t) = ${toI32(v_t.length)}): the assertion is false`);
+    const why: string = fails_P_PREFIX(v_t);
+    if (why.length > 0) {
+      t.fail("[P-PREFIX] a \"0x\" prefix is refused (R-DEC-REJECT)", `sample ${i + 1} of 1 (len(t) = ${toI32(v_t.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_PREFIX(r_t, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-PREFIX] a \"0x\" prefix is refused (R-DEC-REJECT) — 1 samples");

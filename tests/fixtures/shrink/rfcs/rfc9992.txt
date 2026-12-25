@@ -1,0 +1,21 @@
+Independent Submission                                        V. Authors
+Request for Comments: 9992                                        vector
+Category: Informational                                    December 2026
+
+
+                          Mini Copies in Text
+
+1.  Introduction
+
+   A mini copy returns what it is given.
+
+2.  Copying
+
+   A copy MUST equal the value it was made from.
+
+
+
+
+
+Authors                       Informational                     [Page 1]
+

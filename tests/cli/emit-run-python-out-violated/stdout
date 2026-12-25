@@ -17,3 +17,4 @@ FAIL  [V7] a group, then one pad character (R-B64-ENCODE, R-B64-END)
       base64EncodeInto wrote outside [at, end) = [5, 13), at 13
 FAIL  [P-LENGTH] every 3 bytes, or the 1 or 2 left over, end 4 characters on (R-B64-END)
       sample 1 of 29 (len(d) = 1): base64EncodeInto wrote outside [at, end) = [5, 9), at 9
+      shrunk (tries: 3): d = hex "00"

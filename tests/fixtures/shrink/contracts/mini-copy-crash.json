@@ -1,0 +1,116 @@
+{
+  "$schema": "../../../../schemas/rfc-contract.json",
+  "contract": "mini-copy-crash",
+  "source": {
+    "rfc": 9992,
+    "title": "Mini Copies profile",
+    "sha256": "b2c04a2aafb47d64b62e382ca34709b8de708c023e578e6ba3e37619d48b0190"
+  },
+  "sources": [
+    {
+      "id": "rfc9992",
+      "rfc": 9992,
+      "file": "rfcs/rfc9992.txt",
+      "sha256": "b2c04a2aafb47d64b62e382ca34709b8de708c023e578e6ba3e37619d48b0190"
+    }
+  ],
+  "target": {
+    "module": "mini/copy"
+  },
+  "requirements": [
+    {
+      "id": "R-COPY",
+      "section": "2",
+      "level": "MUST",
+      "quote": "A copy MUST equal the value it was made from."
+    }
+  ],
+  "functions": [
+    {
+      "name": "copyNone",
+      "params": [
+        {
+          "name": "n",
+          "type": "i32"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "copyCrash",
+      "params": [
+        {
+          "name": "b",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "property",
+      "id": "P-FIRST",
+      "title": "a copy of a number from 100 to 200",
+      "covers": [
+        "R-COPY"
+      ],
+      "forall": [
+        {
+          "name": "n",
+          "type": "i32",
+          "min": 100,
+          "max": 200
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "copyNone",
+            "args": [
+              {
+                "var": "n"
+              }
+            ]
+          },
+          {
+            "var": "n"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-CRASH",
+      "title": "a copy of up to 100 bytes",
+      "covers": [
+        "R-COPY"
+      ],
+      "forall": [
+        {
+          "name": "b",
+          "type": "bytes",
+          "minLen": 0,
+          "maxLen": 100
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "copyCrash",
+            "args": [
+              {
+                "var": "b"
+              }
+            ]
+          },
+          {
+            "var": "b"
+          }
+        ]
+      }
+    }
+  ]
+}

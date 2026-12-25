@@ -43,11 +43,11 @@ vector does three things, none with a model:
    each `requires` after the first lean only on the checks before them.
    So `x != 0 and 1 / x > 0` is safe, not `1 / x > 0 and x != 0`.
 9. **`--emit` writes only on `PROVEN`**, else leaves it alone.
-10. **`spec run` `SATISFIED` is evidence, not proof.** The implementation
-   returned the printed vectors and held each property at its samples.
-   `spec mutate` (own modules: `--package <name>=<dir>`; `--lang <id>`, as
-   for `spec exports`) finds bugs the contract misses; exits 1 when no
-   changed line there, or some deciding one, has a mutant. See [What a pass means](guide/guides/testing.md#what-a-pass-means).
+10. **`spec run` `SATISFIED` is evidence, not proof.** The code returned
+   the printed vectors and held each property at its samples. A failure is
+   `shrunk`. `spec mutate` (own modules: `--package <name>=<dir>`;
+   `--lang <id>`, as for `spec exports`) finds bugs it misses; exits 1 when no
+   changed line, or some deciding one, has a mutant. See [What a pass means](guide/guides/testing.md#what-a-pass-means).
 11. **Never hand-edit a generated file.** `spec extract` writes
    `contracts/*.json`, `scripts/build-spec.sh` builds `specs/*.xml` from
    `specs/*.md`, and `spec emit` writes the test. Change the source, rerun

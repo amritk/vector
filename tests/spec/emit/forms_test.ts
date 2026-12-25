@@ -217,7 +217,7 @@ export const main = (): i32 => {
     "toU16(bytesInt(u, intBytes(toU64((-2)), 2, true), 2, false)) === toU16(65279)",
   )
   t.contains("a u64 read is not cast", p, "bytesInt(u, intBytes(toU64(idI32(v_x)), 8, false), 8, true)")
-  t.contains("a read fails the sample on a wrong length", p, 'why = "a read met the wrong number of bytes";')
+  t.contains("a read fails the sample on a wrong length", p, 'return "a read met the wrong number of bytes";')
   formsUndefinedWhy(t, c)
 
   // let, unwrap and nulls.
@@ -225,7 +225,7 @@ export const main = (): i32 => {
   t.contains("isNull of a string", p, "isNullStr(v_r)")
   t.contains("unwrap of a string", p, "u.str(v_r)")
   t.contains("unwrap of bytes", p, "u.get(nonEmptyB(v_a))")
-  t.contains("an unwrapped null fails the sample", p, 'why = "unwrap met a null";')
+  t.contains("an unwrapped null fails the sample", p, 'return "unwrap met a null";')
   t.contains("a null string vector", p, 'strOrNull(nonEmpty("")), "null")')
   t.contains("a null bytes vector", p, 'hexOrNull(nonEmptyB(unhex(""))), "null")')
 
@@ -314,12 +314,20 @@ const formsWithout = (t: Suite, c: Contract): void => {
   const named = contractLoadFile(FORMS).expect("reload the forms contract")
   named.functions[0].name = "plain_keep"
   named.functions[1].name = "clause_P_MOD"
+  named.functions[2].name = "where_P_MOD"
+  named.functions[3].name = "fails_P_MOD"
+  named.functions[4].name = "again_P_MOD"
+  named.functions[5].name = "shrink_P_MOD"
   const taken = emitProgram(named, new SampleTable(), new EmitOptions("0"))
   t.ok("a contract function's name the test would define is refused", taken.isErr())
   if (taken.isErr()) {
     const why = taken.error.join("\n")
     t.contains("the wrapper's", why, "keep: its wrapper would be plain_keep, which is a contract function's name")
     t.contains("the check's", why, "P-MOD: its check would be clause_P_MOD, which is a contract function's name")
+    for (const own of ["where", "fails", "again", "shrink"]) {
+      const want = `P-MOD: its check would call ${own}_P_MOD, which is a contract function's name`
+      t.contains(`what the check calls, ${own}`, why, want)
+    }
   }
 }
 

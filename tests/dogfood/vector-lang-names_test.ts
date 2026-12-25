@@ -54,6 +54,203 @@ const charAtStr = (s: string, i: i32): string => {
   return s.slice(i, i + 1);
 };
 
+declare function getenv(name: string): string | null;
+
+/** The most inputs one failing sample's shrinking tries. */
+const SHRINK_TRIES: u32 = 500;
+
+/** Whether a failing sample is shrunk: not when VECTOR_NO_SHRINK is set. */
+const shrinkOn = (): boolean => (getenv("VECTOR_NO_SHRINK") ?? "") === "";
+
+/** Whether an input is in its property's domain and fails for the reason `s.why`. */
+type ShrinkSame = (s: Shrink, xs: u64[][]) => boolean;
+
+/**
+ * A failing input being made smaller: for each variable a list of numbers, 0
+ * the simplest, its shortest length, and whether it lies below what it shrinks to.
+ */
+class Shrink {
+  xs: u64[][];
+  least: i32[];
+  below: boolean[];
+  tries: u32;
+  kept: u32;
+  stopped: boolean;
+  same: ShrinkSame;
+  why: string;
+
+  constructor(same: ShrinkSame, why: string) {
+    this.xs = [];
+    this.least = [];
+    this.below = [];
+    this.tries = 0;
+    this.kept = 0;
+    this.stopped = false;
+    this.same = same;
+    this.why = why;
+  }
+
+  add(x: u64[], least: i32, below: boolean): void {
+    this.xs.push(x);
+    this.least.push(least);
+    this.below.push(below);
+  }
+
+  said(): string {
+    const how: string = this.kept > 0 ? "shrunk" : "no smaller input failed the same way";
+    return `${how} (tries: ${this.tries}${this.stopped ? ", the limit" : ""}): `;
+  }
+}
+
+const shrinkAt = (xs: u64[][], j: i32): u64[] => (j >= 0 && j < xs.length ? xs[j] : []);
+
+/** Tries `next`, and keeps it when it fails the same way. */
+const shrinkTry = (s: Shrink, next: u64[][]): boolean => {
+  if (s.tries >= SHRINK_TRIES) {
+    s.stopped = true;
+    return false;
+  }
+  s.tries += 1;
+  if (!s.same(s, next)) {
+    return false;
+  }
+  s.xs = next;
+  s.kept += 1;
+  return true;
+};
+
+/** Variables `a` up to `b` with their `k` numbers from `i` dropped, or set to 0: tried when that changes any. */
+const shrinkCut = (
+  s: Shrink, a: i32, b: i32, i: u32, k: u32, drop: boolean,
+): boolean => {
+  const next: u64[][] = [];
+  let changed: boolean = false;
+  for (let j: i32 = 0; j < s.xs.length && j < s.least.length; j += 1) {
+    const x: u64[] = s.xs[j];
+    const least: i32 = s.least[j];
+    const y: u64[] = [];
+    let nonzero: boolean = false;
+    for (let n: i32 = 0; n < x.length; n += 1) {
+      if (toU32(n) < i || toU32(n) - i >= k) {
+        y.push(x[n]);
+      } else {
+        nonzero = nonzero || x[n] > toU64(0);
+        if (!drop) {
+          y.push(toU64(0));
+        }
+      }
+    }
+    const cut: boolean = j >= a && j < b && (drop ? y.length < x.length && y.length >= least : nonzero);
+    next.push(cut ? y : x);
+    changed = changed || cut;
+  }
+  return changed && shrinkTry(s, next);
+};
+
+/** Ever shorter runs of numbers cut from variables `a` up to `b`, at the same places in each. */
+const shrinkCuts = (s: Shrink, a: i32, b: i32, drop: boolean): void => {
+  let k: u32 = shrinkLongest(s, a, b);
+  while (k > toU32(0)) {
+    let i: u32 = 0;
+    while (i < shrinkLongest(s, a, b) && !s.stopped) {
+      if (!shrinkCut(s, a, b, i, k, drop)) {
+        i += k;
+      }
+    }
+    k = k >> toU32(1);
+  }
+};
+
+const shrinkLongest = (s: Shrink, a: i32, b: i32): u32 => {
+  let longest: u32 = 0;
+  for (let j: i32 = a; j < b; j += 1) {
+    longest = Math.max(longest, toU32(shrinkAt(s.xs, j).length));
+  }
+  return longest;
+};
+
+/** Number `i` of variable `j` as `v`, tried. */
+const shrinkPut = (s: Shrink, j: i32, i: i32, v: u64): boolean => {
+  const next: u64[][] = [];
+  for (let m: i32 = 0; m < s.xs.length; m += 1) {
+    const x: u64[] = s.xs[m];
+    next.push(m === j ? x.map((w: u64, n: i32): u64 => (n === i ? v : w)) : x);
+  }
+  return shrinkTry(s, next);
+};
+
+/** Halves number `i` of variable `j` towards the least that still fails; the cuts have tried 0. */
+const shrinkLower = (s: Shrink, j: i32, i: i32): void => {
+  const x: u64[] = shrinkAt(s.xs, j);
+  let low: u64 = 0;
+  let high: u64 = i >= 0 && i < x.length ? x[i] : toU64(0);
+  while (high > low && high - low > toU64(1) && !s.stopped) {
+    const mid: u64 = low + ((high - low) >> toU64(1));
+    if (shrinkPut(s, j, i, mid)) {
+      high = mid;
+    } else {
+      low = mid;
+    }
+  }
+};
+
+/** Makes `s` smaller while it fails the same way, until a pass over its variables changes nothing. No clock, no randomness. */
+const shrinkRun = (s: Shrink): void => {
+  const n: i32 = toI32(s.xs.length);
+  let again: boolean = true;
+  while (again && !s.stopped) {
+    const before: u32 = s.kept;
+    if (n > 1) {
+      shrinkCuts(s, 0, n, true);
+      shrinkCuts(s, 0, n, false);
+    }
+    for (let j: i32 = 0; j < n; j += 1) {
+      shrinkCuts(s, j, j + 1, true);
+      shrinkCuts(s, j, j + 1, false);
+      const x: u64[] = shrinkAt(s.xs, j);
+      for (let i: i32 = 0; i < x.length; i += 1) {
+        shrinkLower(s, j, i);
+      }
+    }
+    again = s.kept !== before;
+  }
+};
+
+/** A string as its characters' places in `alphabet`, and back. */
+const shrinkRanks = (alphabet: string, v: string): u64[] => {
+  const out: u64[] = [];
+  for (let i: i32 = 0; i < v.length; i += 1) {
+    out.push(toU64(toI64(alphabet.indexOf(v.substring(i, i + 1)))));
+  }
+  return out;
+};
+const shrinkText = (alphabet: string, x: u64[]): string => {
+  const out: string[] = [];
+  for (const r of x) {
+    const n: i32 = toI32(r);
+    if (n >= 0 && n < alphabet.length) {
+      out.push(alphabet.substring(n, n + 1));
+    }
+  }
+  return out.join("");
+};
+
+/** A string in quotes on one line, a control character as \xNN. */
+const shrinkQuote = (v: string): string => {
+  const hex: string = "0123456789abcdef";
+  const out: string[] = [];
+  for (let i: i32 = 0; i < v.length; i += 1) {
+    const ch: string = v.substring(i, i + 1);
+    const code: i32 = toI32(v.charCodeAt(i));
+    if (code < 32) {
+      out.push(`\\x${hex.substring(code >> 4, (code >> 4) + 1)}${hex.substring(code & 15, (code & 15) + 1)}`);
+    } else {
+      out.push(ch === "\"" || ch === "\\" ? `\\${ch}` : ch);
+    }
+  }
+  return `"${out.join("")}"`;
+};
+
 /**
  * a run of capitals ends before the capital that starts the next word
  *
@@ -398,6 +595,26 @@ const clause_V28 = (t: Suite): boolean => t.eqStr("[V28] Dart qualifies by the l
  *   run of two or more capitals that a lowercase letter follows; a run of
  *   digits MUST stay with the word before it, and every letter MUST be kept.
  */
+const fails_P_WORDS_KEEP_LETTERS = (v_n: string): string => {
+  const v_lower: string = shiftCase(v_n, false);
+  const holds: boolean = (strEq(shiftCase(langName("java", v_n, true), false), v_lower) && strEq(shiftCase(langName("go", v_n, true), false), v_lower) && strEq(shiftCase(langName("csharp", v_n, true), false), v_lower) && strEq(shiftCase(langName("swift", v_n, false), false), v_lower));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_WORDS_KEEP_LETTERS = (s: Shrink, xs: u64[][]): boolean => {
+  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 0));
+  return fails_P_WORDS_KEEP_LETTERS(v_n) === s.why;
+};
+
+const shrink_P_WORDS_KEEP_LETTERS = (r_n: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_WORDS_KEEP_LETTERS, why);
+  s.add(shrinkRanks("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", r_n), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 0));
+  return `${s.said()}n = ${shrinkQuote(v_n)}`;
+};
+
 const clause_P_WORDS_KEEP_LETTERS = (t: Suite): boolean => {
   const table_n: string[] = [
     "cowOeLlnEMrWS",
@@ -433,10 +650,13 @@ const clause_P_WORDS_KEEP_LETTERS = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_n.length; i += 1) {
     const r_n: string = table_n[i];
     const v_n: string = r_n;
-    const v_lower: string = shiftCase(v_n, false);
-    const holds: boolean = (strEq(shiftCase(langName("java", v_n, true), false), v_lower) && strEq(shiftCase(langName("go", v_n, true), false), v_lower) && strEq(shiftCase(langName("csharp", v_n, true), false), v_lower) && strEq(shiftCase(langName("swift", v_n, false), false), v_lower));
-    if (!holds) {
-      return t.fail("[P-WORDS-KEEP-LETTERS] a name of letters loses none of them (R-WORDS)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): the assertion is false`);
+    const why: string = fails_P_WORDS_KEEP_LETTERS(v_n);
+    if (why.length > 0) {
+      t.fail("[P-WORDS-KEEP-LETTERS] a name of letters loses none of them (R-WORDS)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_WORDS_KEEP_LETTERS(r_n, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-WORDS-KEEP-LETTERS] a name of letters loses none of them (R-WORDS) — 29 samples");
@@ -449,6 +669,26 @@ const clause_P_WORDS_KEEP_LETTERS = (t: Suite): boolean => {
  *   For rust, ruby, cpp, c and python, and for zig's parameters, langName
  *   MUST return the words in lowercase, joined by underscores.
  */
+const fails_P_SNAKE_LOWER = (v_n: string): string => {
+  const v_s: string = langName("python", v_n, true);
+  const holds: boolean = strEq(v_s, shiftCase(v_s, false));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_SNAKE_LOWER = (s: Shrink, xs: u64[][]): boolean => {
+  const v_n: string = shrinkText("09XYZabc_", shrinkAt(xs, 0));
+  return fails_P_SNAKE_LOWER(v_n) === s.why;
+};
+
+const shrink_P_SNAKE_LOWER = (r_n: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_SNAKE_LOWER, why);
+  s.add(shrinkRanks("09XYZabc_", r_n), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_n: string = shrinkText("09XYZabc_", shrinkAt(xs, 0));
+  return `${s.said()}n = ${shrinkQuote(v_n)}`;
+};
+
 const clause_P_SNAKE_LOWER = (t: Suite): boolean => {
   const table_n: string[] = [
     "cZaXYbbXZ9ZYcXXXYX",
@@ -484,10 +724,13 @@ const clause_P_SNAKE_LOWER = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_n.length; i += 1) {
     const r_n: string = table_n[i];
     const v_n: string = r_n;
-    const v_s: string = langName("python", v_n, true);
-    const holds: boolean = strEq(v_s, shiftCase(v_s, false));
-    if (!holds) {
-      return t.fail("[P-SNAKE-LOWER] a snake_case name has no capital (R-SNAKE)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): the assertion is false`);
+    const why: string = fails_P_SNAKE_LOWER(v_n);
+    if (why.length > 0) {
+      t.fail("[P-SNAKE-LOWER] a snake_case name has no capital (R-SNAKE)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_SNAKE_LOWER(r_n, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-SNAKE-LOWER] a snake_case name has no capital (R-SNAKE) — 29 samples");
@@ -500,6 +743,26 @@ const clause_P_SNAKE_LOWER = (t: Suite): boolean => {
  *   For rust, ruby, cpp, c and python, and for zig's parameters, langName
  *   MUST return the words in lowercase, joined by underscores.
  */
+const fails_P_SNAKE_AGREE = (v_n: string): string => {
+  const v_s: string = langName("python", v_n, true);
+  const holds: boolean = (strEq(langName("rust", v_n, false), v_s) && strEq(langName("ruby", v_n, true), v_s) && strEq(langName("cpp", v_n, false), v_s) && strEq(langName("c", v_n, true), v_s) && strEq(langName("zig", v_n, false), v_s));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_SNAKE_AGREE = (s: Shrink, xs: u64[][]): boolean => {
+  const v_n: string = shrinkText("09XYZabc_", shrinkAt(xs, 0));
+  return fails_P_SNAKE_AGREE(v_n) === s.why;
+};
+
+const shrink_P_SNAKE_AGREE = (r_n: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_SNAKE_AGREE, why);
+  s.add(shrinkRanks("09XYZabc_", r_n), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_n: string = shrinkText("09XYZabc_", shrinkAt(xs, 0));
+  return `${s.said()}n = ${shrinkQuote(v_n)}`;
+};
+
 const clause_P_SNAKE_AGREE = (t: Suite): boolean => {
   const table_n: string[] = [
     "cZ_ZbcbY9",
@@ -535,10 +798,13 @@ const clause_P_SNAKE_AGREE = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_n.length; i += 1) {
     const r_n: string = table_n[i];
     const v_n: string = r_n;
-    const v_s: string = langName("python", v_n, true);
-    const holds: boolean = (strEq(langName("rust", v_n, false), v_s) && strEq(langName("ruby", v_n, true), v_s) && strEq(langName("cpp", v_n, false), v_s) && strEq(langName("c", v_n, true), v_s) && strEq(langName("zig", v_n, false), v_s));
-    if (!holds) {
-      return t.fail("[P-SNAKE-AGREE] every snake_case language names a function and a parameter alike (R-SNAKE)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): the assertion is false`);
+    const why: string = fails_P_SNAKE_AGREE(v_n);
+    if (why.length > 0) {
+      t.fail("[P-SNAKE-AGREE] every snake_case language names a function and a parameter alike (R-SNAKE)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_SNAKE_AGREE(r_n, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-SNAKE-AGREE] every snake_case language names a function and a parameter alike (R-SNAKE) — 29 samples");
@@ -552,6 +818,27 @@ const clause_P_SNAKE_AGREE = (t: Suite): boolean => {
  *   the first word in lowercase and each later word with its first letter in
  *   capitals and the rest in lowercase.
  */
+const fails_P_CAMEL_FIRST = (v_n: string): string => {
+  const v_j: string = langName("java", v_n, true);
+  const v_c: string = charAtStr(v_j, 0);
+  const holds: boolean = (strEq(v_c, shiftCase(v_c, false)) && strEq(langName("typescript", v_n, false), v_j) && strEq(langName("zig", v_n, true), v_j));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_CAMEL_FIRST = (s: Shrink, xs: u64[][]): boolean => {
+  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 0));
+  return fails_P_CAMEL_FIRST(v_n) === s.why;
+};
+
+const shrink_P_CAMEL_FIRST = (r_n: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_CAMEL_FIRST, why);
+  s.add(shrinkRanks("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", r_n), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 0));
+  return `${s.said()}n = ${shrinkQuote(v_n)}`;
+};
+
 const clause_P_CAMEL_FIRST = (t: Suite): boolean => {
   const table_n: string[] = [
     "UUtzOpHHTumLG",
@@ -587,11 +874,13 @@ const clause_P_CAMEL_FIRST = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_n.length; i += 1) {
     const r_n: string = table_n[i];
     const v_n: string = r_n;
-    const v_j: string = langName("java", v_n, true);
-    const v_c: string = charAtStr(v_j, 0);
-    const holds: boolean = (strEq(v_c, shiftCase(v_c, false)) && strEq(langName("typescript", v_n, false), v_j) && strEq(langName("zig", v_n, true), v_j));
-    if (!holds) {
-      return t.fail("[P-CAMEL-FIRST] a camelCase name starts in lowercase (R-CAMEL)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): the assertion is false`);
+    const why: string = fails_P_CAMEL_FIRST(v_n);
+    if (why.length > 0) {
+      t.fail("[P-CAMEL-FIRST] a camelCase name starts in lowercase (R-CAMEL)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_CAMEL_FIRST(r_n, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-CAMEL-FIRST] a camelCase name starts in lowercase (R-CAMEL) — 29 samples");
@@ -604,6 +893,25 @@ const clause_P_CAMEL_FIRST = (t: Suite): boolean => {
  *   For kotlin and dart, langName MUST write names as java does, except that
  *   a later word of exactly two capitals MUST stay in capitals.
  */
+const fails_P_SHORT_CAPS_AGREE = (v_n: string): string => {
+  const holds: boolean = strEq(langName("kotlin", v_n, true), langName("dart", v_n, false));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_SHORT_CAPS_AGREE = (s: Shrink, xs: u64[][]): boolean => {
+  const v_n: string = shrinkText("09XYZabc_", shrinkAt(xs, 0));
+  return fails_P_SHORT_CAPS_AGREE(v_n) === s.why;
+};
+
+const shrink_P_SHORT_CAPS_AGREE = (r_n: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_SHORT_CAPS_AGREE, why);
+  s.add(shrinkRanks("09XYZabc_", r_n), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_n: string = shrinkText("09XYZabc_", shrinkAt(xs, 0));
+  return `${s.said()}n = ${shrinkQuote(v_n)}`;
+};
+
 const clause_P_SHORT_CAPS_AGREE = (t: Suite): boolean => {
   const table_n: string[] = [
     "ZccZccZbbZZ_9_0c0c0c9Zb",
@@ -639,9 +947,13 @@ const clause_P_SHORT_CAPS_AGREE = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_n.length; i += 1) {
     const r_n: string = table_n[i];
     const v_n: string = r_n;
-    const holds: boolean = strEq(langName("kotlin", v_n, true), langName("dart", v_n, false));
-    if (!holds) {
-      return t.fail("[P-SHORT-CAPS-AGREE] Kotlin and Dart name a function and a parameter alike (R-SHORT-CAPS)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): the assertion is false`);
+    const why: string = fails_P_SHORT_CAPS_AGREE(v_n);
+    if (why.length > 0) {
+      t.fail("[P-SHORT-CAPS-AGREE] Kotlin and Dart name a function and a parameter alike (R-SHORT-CAPS)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_SHORT_CAPS_AGREE(r_n, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-SHORT-CAPS-AGREE] Kotlin and Dart name a function and a parameter alike (R-SHORT-CAPS) — 29 samples");
@@ -655,6 +967,25 @@ const clause_P_SHORT_CAPS_AGREE = (t: Suite): boolean => {
  *   each later word with its first letter in capitals and the rest as
  *   written.
  */
+const fails_P_AS_WRITTEN_AGREE = (v_n: string): string => {
+  const holds: boolean = strEq(langName("php", v_n, true), langName("swift", v_n, false));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_AS_WRITTEN_AGREE = (s: Shrink, xs: u64[][]): boolean => {
+  const v_n: string = shrinkText("09XYZabc_", shrinkAt(xs, 0));
+  return fails_P_AS_WRITTEN_AGREE(v_n) === s.why;
+};
+
+const shrink_P_AS_WRITTEN_AGREE = (r_n: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_AS_WRITTEN_AGREE, why);
+  s.add(shrinkRanks("09XYZabc_", r_n), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_n: string = shrinkText("09XYZabc_", shrinkAt(xs, 0));
+  return `${s.said()}n = ${shrinkQuote(v_n)}`;
+};
+
 const clause_P_AS_WRITTEN_AGREE = (t: Suite): boolean => {
   const table_n: string[] = [
     "YYa_ZbXXYYZcX_b9bX0_",
@@ -690,9 +1021,13 @@ const clause_P_AS_WRITTEN_AGREE = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_n.length; i += 1) {
     const r_n: string = table_n[i];
     const v_n: string = r_n;
-    const holds: boolean = strEq(langName("php", v_n, true), langName("swift", v_n, false));
-    if (!holds) {
-      return t.fail("[P-AS-WRITTEN-AGREE] PHP and Swift name a function and a parameter alike (R-AS-WRITTEN)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): the assertion is false`);
+    const why: string = fails_P_AS_WRITTEN_AGREE(v_n);
+    if (why.length > 0) {
+      t.fail("[P-AS-WRITTEN-AGREE] PHP and Swift name a function and a parameter alike (R-AS-WRITTEN)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_AS_WRITTEN_AGREE(r_n, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-AS-WRITTEN-AGREE] PHP and Swift name a function and a parameter alike (R-AS-WRITTEN) — 29 samples");
@@ -706,6 +1041,27 @@ const clause_P_AS_WRITTEN_AGREE = (t: Suite): boolean => {
  *   function the same way but with its first word's first letter in
  *   capitals.
  */
+const fails_P_CSHARP = (v_n: string): string => {
+  const v_f: string = langName("csharp", v_n, true);
+  const v_c: string = charAtStr(v_f, 0);
+  const holds: boolean = (strEq(v_c, shiftCase(v_c, true)) && strEq(langName("csharp", v_n, false), langName("kotlin", v_n, false)));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_CSHARP = (s: Shrink, xs: u64[][]): boolean => {
+  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 0));
+  return fails_P_CSHARP(v_n) === s.why;
+};
+
+const shrink_P_CSHARP = (r_n: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_CSHARP, why);
+  s.add(shrinkRanks("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", r_n), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 0));
+  return `${s.said()}n = ${shrinkQuote(v_n)}`;
+};
+
 const clause_P_CSHARP = (t: Suite): boolean => {
   const table_n: string[] = [
     "FOWZNTkGxHprPTJI",
@@ -741,11 +1097,13 @@ const clause_P_CSHARP = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_n.length; i += 1) {
     const r_n: string = table_n[i];
     const v_n: string = r_n;
-    const v_f: string = langName("csharp", v_n, true);
-    const v_c: string = charAtStr(v_f, 0);
-    const holds: boolean = (strEq(v_c, shiftCase(v_c, true)) && strEq(langName("csharp", v_n, false), langName("kotlin", v_n, false)));
-    if (!holds) {
-      return t.fail("[P-CSHARP] a C# method is PascalCase, a parameter is Kotlin's camelCase (R-CSHARP)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): the assertion is false`);
+    const why: string = fails_P_CSHARP(v_n);
+    if (why.length > 0) {
+      t.fail("[P-CSHARP] a C# method is PascalCase, a parameter is Kotlin's camelCase (R-CSHARP)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_CSHARP(r_n, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-CSHARP] a C# method is PascalCase, a parameter is Kotlin's camelCase (R-CSHARP) — 29 samples");
@@ -760,6 +1118,27 @@ const clause_P_CSHARP = (t: Suite): boolean => {
  *   in lowercase; any other word that is an acronym or one of golint's
  *   initialisms MUST be written in capitals.
  */
+const fails_P_GO_EXPORTED = (v_n: string): string => {
+  const v_g: string = langName("go", v_n, true);
+  const v_c: string = charAtStr(v_g, 0);
+  const holds: boolean = strEq(v_c, shiftCase(v_c, true));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_GO_EXPORTED = (s: Shrink, xs: u64[][]): boolean => {
+  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 0));
+  return fails_P_GO_EXPORTED(v_n) === s.why;
+};
+
+const shrink_P_GO_EXPORTED = (r_n: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_GO_EXPORTED, why);
+  s.add(shrinkRanks("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", r_n), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 0));
+  return `${s.said()}n = ${shrinkQuote(v_n)}`;
+};
+
 const clause_P_GO_EXPORTED = (t: Suite): boolean => {
   const table_n: string[] = [
     "cFLkOnaMylUAh",
@@ -795,11 +1174,13 @@ const clause_P_GO_EXPORTED = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_n.length; i += 1) {
     const r_n: string = table_n[i];
     const v_n: string = r_n;
-    const v_g: string = langName("go", v_n, true);
-    const v_c: string = charAtStr(v_g, 0);
-    const holds: boolean = strEq(v_c, shiftCase(v_c, true));
-    if (!holds) {
-      return t.fail("[P-GO-EXPORTED] a Go function is exported (R-GO)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): the assertion is false`);
+    const why: string = fails_P_GO_EXPORTED(v_n);
+    if (why.length > 0) {
+      t.fail("[P-GO-EXPORTED] a Go function is exported (R-GO)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_GO_EXPORTED(r_n, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-GO-EXPORTED] a Go function is exported (R-GO) — 29 samples");
@@ -812,6 +1193,25 @@ const clause_P_GO_EXPORTED = (t: Suite): boolean => {
  *   For a language vector does not know, langName and langModule MUST return
  *   the name and the module unchanged.
  */
+const fails_P_UNKNOWN = (v_n: string): string => {
+  const holds: boolean = (strEq(langName("cobol", v_n, true), v_n) && strEq(langModule("cobol", v_n), v_n));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_UNKNOWN = (s: Shrink, xs: u64[][]): boolean => {
+  const v_n: string = shrinkText("09XYZabc/_", shrinkAt(xs, 0));
+  return fails_P_UNKNOWN(v_n) === s.why;
+};
+
+const shrink_P_UNKNOWN = (r_n: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_UNKNOWN, why);
+  s.add(shrinkRanks("09XYZabc/_", r_n), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_n: string = shrinkText("09XYZabc/_", shrinkAt(xs, 0));
+  return `${s.said()}n = ${shrinkQuote(v_n)}`;
+};
+
 const clause_P_UNKNOWN = (t: Suite): boolean => {
   const table_n: string[] = [
     "XZ_YZbb0_ZZ/Za_XXa9//bX",
@@ -847,9 +1247,13 @@ const clause_P_UNKNOWN = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_n.length; i += 1) {
     const r_n: string = table_n[i];
     const v_n: string = r_n;
-    const holds: boolean = (strEq(langName("cobol", v_n, true), v_n) && strEq(langModule("cobol", v_n), v_n));
-    if (!holds) {
-      return t.fail("[P-UNKNOWN] an unknown language changes nothing (R-UNKNOWN)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): the assertion is false`);
+    const why: string = fails_P_UNKNOWN(v_n);
+    if (why.length > 0) {
+      t.fail("[P-UNKNOWN] an unknown language changes nothing (R-UNKNOWN)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_UNKNOWN(r_n, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-UNKNOWN] an unknown language changes nothing (R-UNKNOWN) — 29 samples");
@@ -866,6 +1270,25 @@ const clause_P_UNKNOWN = (t: Suite): boolean => {
  *   dotted module for python, a module name for swift and a package library
  *   for dart.
  */
+const fails_P_MODULE_FILES = (v_m: string): string => {
+  const holds: boolean = (strEq(langModule("zig", v_m), `${v_m}${".zig"}`) && strEq(langModule("c", v_m), `${v_m}${".h"}`));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_MODULE_FILES = (s: Shrink, xs: u64[][]): boolean => {
+  const v_m: string = shrinkText("abc/_", shrinkAt(xs, 0));
+  return fails_P_MODULE_FILES(v_m) === s.why;
+};
+
+const shrink_P_MODULE_FILES = (r_m: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_MODULE_FILES, why);
+  s.add(shrinkRanks("abc/_", r_m), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_m: string = shrinkText("abc/_", shrinkAt(xs, 0));
+  return `${s.said()}m = ${shrinkQuote(v_m)}`;
+};
+
 const clause_P_MODULE_FILES = (t: Suite): boolean => {
   const table_m: string[] = [
     "b__/ab",
@@ -901,9 +1324,13 @@ const clause_P_MODULE_FILES = (t: Suite): boolean => {
   for (let i: i32 = 0; i < 29 && i < table_m.length; i += 1) {
     const r_m: string = table_m[i];
     const v_m: string = r_m;
-    const holds: boolean = (strEq(langModule("zig", v_m), `${v_m}${".zig"}`) && strEq(langModule("c", v_m), `${v_m}${".h"}`));
-    if (!holds) {
-      return t.fail("[P-MODULE-FILES] Zig and C name a module by its file (R-MODULE)", `sample ${i + 1} of 29 (len(m) = ${toI32(v_m.length)}): the assertion is false`);
+    const why: string = fails_P_MODULE_FILES(v_m);
+    if (why.length > 0) {
+      t.fail("[P-MODULE-FILES] Zig and C name a module by its file (R-MODULE)", `sample ${i + 1} of 29 (len(m) = ${toI32(v_m.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_MODULE_FILES(r_m, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-MODULE-FILES] Zig and C name a module by its file (R-MODULE) — 29 samples");
@@ -916,6 +1343,28 @@ const clause_P_MODULE_FILES = (t: Suite): boolean => {
  *   langQualify MUST write a name as its language calls it from outside its
  *   module.
  */
+const fails_P_QUALIFY_DOT = (v_m: string, v_n: string): string => {
+  const holds: boolean = (strEq(langQualify("java", v_m, v_n), `${`${v_m}${"."}`}${v_n}`) && strEq(langQualify("python", v_m, v_n), `${`${v_m}${"."}`}${v_n}`) && strEq(langQualify("rust", v_m, v_n), `${`${v_m}${"::"}`}${v_n}`));
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_QUALIFY_DOT = (s: Shrink, xs: u64[][]): boolean => {
+  const v_m: string = shrinkText("ABabc.", shrinkAt(xs, 0));
+  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 1));
+  return fails_P_QUALIFY_DOT(v_m, v_n) === s.why;
+};
+
+const shrink_P_QUALIFY_DOT = (r_m: string, r_n: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_QUALIFY_DOT, why);
+  s.add(shrinkRanks("ABabc.", r_m), 1, false);
+  s.add(shrinkRanks("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", r_n), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_m: string = shrinkText("ABabc.", shrinkAt(xs, 0));
+  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 1));
+  return `${s.said()}m = ${shrinkQuote(v_m)}, n = ${shrinkQuote(v_n)}`;
+};
+
 const clause_P_QUALIFY_DOT = (t: Suite): boolean => {
   const table_m: string[] = [
     "BABca",
@@ -992,9 +1441,13 @@ const clause_P_QUALIFY_DOT = (t: Suite): boolean => {
     const r_n: string = table_n[i];
     const v_m: string = r_m;
     const v_n: string = r_n;
-    const holds: boolean = (strEq(langQualify("java", v_m, v_n), `${`${v_m}${"."}`}${v_n}`) && strEq(langQualify("python", v_m, v_n), `${`${v_m}${"."}`}${v_n}`) && strEq(langQualify("rust", v_m, v_n), `${`${v_m}${"::"}`}${v_n}`));
-    if (!holds) {
-      return t.fail("[P-QUALIFY-DOT] the dotted languages put a dot between the module and the name (R-QUALIFY)", `sample ${i + 1} of 33 (len(m) = ${toI32(v_m.length)}, len(n) = ${toI32(v_n.length)}): the assertion is false`);
+    const why: string = fails_P_QUALIFY_DOT(v_m, v_n);
+    if (why.length > 0) {
+      t.fail("[P-QUALIFY-DOT] the dotted languages put a dot between the module and the name (R-QUALIFY)", `sample ${i + 1} of 33 (len(m) = ${toI32(v_m.length)}, len(n) = ${toI32(v_n.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_QUALIFY_DOT(r_m, r_n, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-QUALIFY-DOT] the dotted languages put a dot between the module and the name (R-QUALIFY) — 33 samples");
@@ -1007,6 +1460,28 @@ const clause_P_QUALIFY_DOT = (t: Suite): boolean => {
  *   langQualify MUST write a name as its language calls it from outside its
  *   module.
  */
+const fails_P_QUALIFY_PHP = (v_m: string, v_n: string): string => {
+  const holds: boolean = strEq(langQualify("php", v_m, v_n), `${`${`${"\\"}${v_m}`}${"::"}`}${v_n}`);
+  return holds ? "" : "the assertion is false";
+};
+
+const again_P_QUALIFY_PHP = (s: Shrink, xs: u64[][]): boolean => {
+  const v_m: string = shrinkText("ABabc", shrinkAt(xs, 0));
+  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 1));
+  return fails_P_QUALIFY_PHP(v_m, v_n) === s.why;
+};
+
+const shrink_P_QUALIFY_PHP = (r_m: string, r_n: string, why: string): string => {
+  const s: Shrink = new Shrink(again_P_QUALIFY_PHP, why);
+  s.add(shrinkRanks("ABabc", r_m), 1, false);
+  s.add(shrinkRanks("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", r_n), 1, false);
+  shrinkRun(s);
+  const xs: u64[][] = s.xs;
+  const v_m: string = shrinkText("ABabc", shrinkAt(xs, 0));
+  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 1));
+  return `${s.said()}m = ${shrinkQuote(v_m)}, n = ${shrinkQuote(v_n)}`;
+};
+
 const clause_P_QUALIFY_PHP = (t: Suite): boolean => {
   const table_m: string[] = [
     "cabcabAccacaABc",
@@ -1083,9 +1558,13 @@ const clause_P_QUALIFY_PHP = (t: Suite): boolean => {
     const r_n: string = table_n[i];
     const v_m: string = r_m;
     const v_n: string = r_n;
-    const holds: boolean = strEq(langQualify("php", v_m, v_n), `${`${`${"\\"}${v_m}`}${"::"}`}${v_n}`);
-    if (!holds) {
-      return t.fail("[P-QUALIFY-PHP] PHP calls a static method from the global namespace (R-QUALIFY)", `sample ${i + 1} of 33 (len(m) = ${toI32(v_m.length)}, len(n) = ${toI32(v_n.length)}): the assertion is false`);
+    const why: string = fails_P_QUALIFY_PHP(v_m, v_n);
+    if (why.length > 0) {
+      t.fail("[P-QUALIFY-PHP] PHP calls a static method from the global namespace (R-QUALIFY)", `sample ${i + 1} of 33 (len(m) = ${toI32(v_m.length)}, len(n) = ${toI32(v_n.length)}): ${why}`);
+      if (shrinkOn()) {
+        console.log(`      ${shrink_P_QUALIFY_PHP(r_m, r_n, why)}`);
+      }
+      return false;
     }
   }
   return t.pass("[P-QUALIFY-PHP] PHP calls a static method from the global namespace (R-QUALIFY) — 33 samples");

@@ -532,6 +532,11 @@
                     "title": "spec/emit/rust",
                     "filepath": "docs/reference/modules/spec/emit/rust.md"
                   },
+                  "/spec-emit-shrink": {
+                    "type": "page",
+                    "title": "spec/emit/shrink",
+                    "filepath": "docs/reference/modules/spec/emit/shrink.md"
+                  },
                   "/spec-emit-target": {
                     "type": "page",
                     "title": "spec/emit/target",

@@ -71,6 +71,16 @@ import {
 } from "./emit"
 import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitWordsList, emitWordsWant } from "./lit"
 import {
+  SHRINK_GO,
+  shrinkAlphabet,
+  shrinkBits,
+  shrinkDown,
+  shrinkFn,
+  shrinkLeast,
+  shrinkTo,
+  shrinkWanted,
+} from "./shrink"
+import {
   emitTargetCalled,
   emitTargetCapacity,
   emitTargetFirst,
@@ -918,6 +928,110 @@ const emitGoTable = (
   out.push("\t}")
 }
 
+/** A sampled variable's Go type. */
+const emitGoVarType = (type: string): string =>
+  type === "bytes" ? "[]byte" : type === "string" ? "string" : emitGoIntType(type)
+
+/** The functions a property's check calls: whether an input fails and why, its `where`, and the shrinking of one that fails. */
+const emitGoShrink = (ctx: EmitGoContext, k: Clause, assert: Expr): string => {
+  const fn = emitClauseFn(k)
+  const types = k.forall.map((v) => emitGoVarType(v.type)).join(", ")
+  const params = k.forall.map((v) => `v_${v.name} ${emitGoVarType(v.type)}`).join(", ")
+  const vars = k.forall.map((v) => `v_${v.name}`).join(", ")
+  const out: string[] = []
+  ctx.env = new TypeEnv(ctx.c.functions, true)
+  for (const v of k.forall) {
+    typeEnvBind(ctx.env, v.name, v.type)
+  }
+  const where = k.where
+  if (where !== null) {
+    const partial = emitUndefinedWhy(where) !== null
+    out.push(`func ${shrinkFn("_where", fn)}(${params}) bool {`)
+    if (partial) {
+      out.push("\tu := &_Unwrap{}")
+    }
+    out.push(`\tholds := ${emitGoExpr(ctx, where, null)}`)
+    out.push(partial ? "\treturn holds && !u.saw" : "\treturn holds")
+    out.push("}")
+    out.push("")
+  }
+  const why = emitUndefinedWhy(assert)
+  out.push(`func ${shrinkFn("_fails", fn)}(${params}) string {`)
+  if (why !== null) {
+    out.push("\tu := &_Unwrap{}")
+  }
+  const writes = emitTargetOutFns(ctx.c.functions, [k]).length > 0
+  if (writes) {
+    out.push("\tof := &_OutFault{}")
+  }
+  const body = emitGoBindings(ctx, assert, "\t", out)
+  out.push(`\tholds := ${emitGoExpr(ctx, body, null)}`)
+  if (writes) {
+    out.push('\tif of.why != "" {')
+    out.push("\t\treturn of.why")
+    out.push("\t}")
+  }
+  if (why !== null) {
+    out.push("\tif u.saw {")
+    out.push(`\t\treturn ${emitGoQuote(why)}`)
+    out.push("\t}")
+  }
+  out.push("\tif !holds {")
+  out.push(`\t\treturn "the assertion is false"`)
+  out.push("\t}")
+  out.push(`\treturn ""`)
+  out.push("}")
+  out.push("")
+  const rows: string[] = []
+  const reads: string[] = []
+  const starts: string[] = []
+  const shown: string[] = []
+  const shownArgs: string[] = []
+  const lines: string[] = []
+  for (const v of k.forall) {
+    const at = `xs[${reads.length}]`
+    if (v.type === "bytes") {
+      rows.push(`r_${v.name} string`)
+      reads.push(`_bytes(${at})`)
+      starts.push(`_numbers(_h(r_${v.name}))`)
+      shown.push(`${v.name} = hex "%s"`)
+      shownArgs.push(`_hexOf(v_${v.name})`)
+    } else if (v.type === "string") {
+      lines.push(`\ta_${v.name} := ${emitGoQuote(shrinkAlphabet(v))}`)
+      rows.push(`r_${v.name} string`)
+      reads.push(`_text(${at}, a_${v.name})`)
+      starts.push(`_places(r_${v.name}, a_${v.name})`)
+      shown.push(`${v.name} = %s`)
+      shownArgs.push(`_quoted(v_${v.name})`)
+    } else {
+      const ty = emitGoIntType(v.type)
+      const down = shrinkDown(v, `r_${v.name}`, shrinkTo(v))
+      const to = shrinkBits(shrinkTo(v))
+      rows.push(`r_${v.name} ${ty}`)
+      reads.push(`${ty}(_back(${down}, ${at}, ${to}))`)
+      starts.push(`_gap(${down}, uint64(r_${v.name}), ${to})`)
+      shown.push(`${v.name} = %v`)
+      shownArgs.push(`v_${v.name}`)
+    }
+  }
+  const least = k.forall.map((v) => `${shrinkLeast(v)}`).join(", ")
+  out.push(`func ${shrinkFn("_shrink", fn)}(${rows.join(", ")}, why string) string {`)
+  for (const l of lines) {
+    out.push(l)
+  }
+  out.push(`\tread := func(xs [][]uint64) (${types}) {`)
+  out.push(`\t\treturn ${reads.join(", ")}`)
+  out.push("\t}")
+  out.push(`\ts := _shrink([][]uint64{${starts.join(", ")}}, []int{${least}}, func(xs [][]uint64) bool {`)
+  const test = `${shrinkFn("_fails", fn)}(read(xs)) == why`
+  out.push(`\t\treturn ${where === null ? test : `${shrinkFn("_where", fn)}(read(xs)) && ${test}`}`)
+  out.push("\t})")
+  out.push(`\t${vars} := read(s.xs)`)
+  out.push(`\treturn fmt.Sprintf(${emitGoQuote(`%s${shown.join(", ")}`)}, s.said(), ${shownArgs.join(", ")})`)
+  out.push("}")
+  return out.join("\n")
+}
+
 /** A property clause's check: a loop over its baked samples. */
 const emitGoProperty = (ctx: EmitGoContext, k: Clause, samples: Sample[]): string => {
   const name = emitGoQuote(emitTestName(k))
@@ -933,14 +1047,10 @@ const emitGoProperty = (ctx: EmitGoContext, k: Clause, samples: Sample[]): strin
     const v = k.forall[j]
     emitGoTable(ctx, v.name, v.type, j, samples, out)
   }
-  const undefinedWhy = emitUndefinedWhy(assert)
-  const usesUnwrap = undefinedWhy !== null
   out.push(`\tfor i := 0; i < ${count}; i++ {`)
-  ctx.env = new TypeEnv(ctx.c.functions, true)
   const shown: string[] = []
   const shownArgs: string[] = []
   for (const v of k.forall) {
-    typeEnvBind(ctx.env, v.name, v.type)
     if (v.type === "bytes") {
       out.push(`\t\tv_${v.name} := _h(table_${v.name}[i])`)
       shown.push(`len(${v.name}) = %d`)
@@ -955,38 +1065,20 @@ const emitGoProperty = (ctx: EmitGoContext, k: Clause, samples: Sample[]): strin
       shownArgs.push(`v_${v.name}`)
     }
   }
-  if (usesUnwrap) {
-    out.push("\t\tu := &_Unwrap{}")
-  }
-  const writes = emitTargetOutFns(ctx.c.functions, [k]).length > 0
-  if (writes) {
-    out.push("\t\tof := &_OutFault{}")
-  }
-  const body = emitGoBindings(ctx, assert, "\t\t", out)
-  out.push(`\t\tholds := ${emitGoExpr(ctx, body, null)}`)
+  const vars = k.forall.map((v) => `v_${v.name}`).join(", ")
+  const rows = k.forall.map((v) => `table_${v.name}[i]`).join(", ")
   const where = emitGoQuote(`sample %d of ${count} (${shown.join(", ")}): %s`)
-  const whereArgs = `i+1, ${shownArgs.join(", ")}`
-  if (writes) {
-    out.push('\t\tif of.why != "" {')
-    out.push(`\t\t\treturn t.fail(${name}, fmt.Sprintf(${where}, ${whereArgs}, of.why))`)
-    out.push("\t\t}")
-  }
-  if (usesUnwrap) {
-    out.push("\t\tif u.saw || !holds {")
-    out.push(`\t\t\twhy := "the assertion is false"`)
-    out.push("\t\t\tif u.saw {")
-    out.push(`\t\t\t\twhy = ${emitGoQuote(undefinedWhy ?? "")}`)
-    out.push("\t\t\t}")
-  } else {
-    out.push("\t\tif !holds {")
-    out.push(`\t\t\twhy := "the assertion is false"`)
-  }
-  out.push(`\t\t\treturn t.fail(${name}, fmt.Sprintf(${where}, ${whereArgs}, why))`)
+  out.push(`\t\twhy := ${shrinkFn("_fails", emitClauseFn(k))}(${vars})`)
+  out.push(`\t\tif why != "" {`)
+  out.push(`\t\t\tt.fail(${name}, fmt.Sprintf(${where}, i+1, ${shownArgs.join(", ")}, why))`)
+  out.push("\t\t\treturn _shrunk(t, func() string {")
+  out.push(`\t\t\t\treturn ${shrinkFn("_shrink", emitClauseFn(k))}(${rows}, why)`)
+  out.push("\t\t\t})")
   out.push("\t\t}")
   out.push("\t}")
   out.push(`\treturn t.ok(${emitGoQuote(`${emitTestName(k)} — ${count} samples`)})`)
   out.push("}")
-  return out.join("\n")
+  return `${emitGoShrink(ctx, k, assert)}\n\n${out.join("\n")}`
 }
 
 /** The modules of the functions a test calls, each once, in the order of the functions' names. */
@@ -1646,6 +1738,9 @@ export const emitGoProgram = (
     .map((l: string): string => (l === "" ? "//" : `// ${l}`))
     .join("\n")
   const parts: string[] = [`${header}\n\npackage main`, emitGoImports(ctx, harness), EMIT_GO_RUNTIME]
+  if (shrinkWanted(c, table)) {
+    parts.push(SHRINK_GO)
+  }
   if (classesUsed(c)) {
     parts.push(EMIT_GO_MADE)
   }

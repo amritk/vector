@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/shrink/contracts/mini-copy-crash.json --lang typescript --package mini=tests/fixtures/shrink/broken/typescript/mini

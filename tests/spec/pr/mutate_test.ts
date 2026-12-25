@@ -205,7 +205,8 @@ const mutateTestRepo = (t: Suite): Result<boolean, string> => {
   )
   t.ok("an unknown base is an error", mutateCheck(`${dir}/c.json`, "nope", run, 0).isErr())
   t.ok("a missing contract is an error", mutateCheck(`${dir}/none.json`, "main", run, 0).isErr())
-  prTestWrite(dir, "calm.sh", "exit 0\n").orReturn()
+  // It passes only when told not to shrink: a mutant's smallest failing input is never read.
+  prTestWrite(dir, "calm.sh", '[ "$VECTOR_NO_SHRINK" = 1 ]\n').orReturn()
   const calm = new MutateRun(root, "", "bin/nish", `${dir}/calm.sh`, 2, MUTATE_TEST_CALM_MS)
   prTestWrite(dir, "k.json", mutateTestContractOn(["k"], "k", [])).orReturn()
   const k = mutateCheck(`${dir}/k.json`, "main", calm, 0)

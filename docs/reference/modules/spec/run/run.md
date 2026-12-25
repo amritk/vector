@@ -147,6 +147,14 @@ Its outcome; `NotRun` when no line reported it.
 outcome: RunOutcome
 ```
 
+#### RunClause.shrunk
+
+A failed property's smaller failing input, or that none was found; "" when the test printed neither.
+
+```ts
+shrunk: string
+```
+
 #### RunClause.slow
 
 Whether it is a slow iterated vector the test skipped because `--slow` was not passed.
@@ -914,7 +922,10 @@ the result, or `Err` when the compiler could not be started
 ### runTestCommand
 
 Runs an emitted test with the command that runs it in its language, a fresh
-nonce appended as its last argument, and judges what it printed.
+nonce appended as its last argument, and judges what it printed. A smaller
+input can crash or hang the module where the failing sample did not, so a
+run that ended while one was being shrunk is run once more without
+shrinking, and that second run is the result.
 
 ```ts
 function runTestCommand(
@@ -1021,7 +1032,8 @@ the markdown
 ### runFormatJson
 
 A run's result as JSON: `{contract, status, exit, requirements: {id:
-outcome}, clauses: [{id, outcome, detail}], integrity: [...]}`. A slow
+outcome}, clauses: [{id, outcome, detail}], integrity: [...]}`. A failed
+sample also has `"shrunk"`, the smaller input its test found. A slow
 vector skipped for want of `--slow` also has `"slow": true`, and a vector
 held to its result's first bytes has `"truncate"` as the contract writes it (`{"bits": 128}`).
 
