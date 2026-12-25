@@ -424,6 +424,8 @@ git checkout -q contracts
 | `--module <file>` | the module source the signatures are checked against |
 | `--nish-root <dir>` | a nish checkout or install, whose `std/` holds the module under test |
 | `--format <f>` | `text` (the default), `markdown` for a PR comment, or `json` |
+| `--snapshot <file>` | compare the contract's coverage with this file, and exit 1 when it differs (see [The coverage snapshot](#the-coverage-snapshot)) |
+| `--update` | write the `--snapshot` file instead of comparing it |
 
 `--format markdown` prints the dashboard for a PR comment: each requirement's
 quote, then a table of its clauses with their outcome and evidence:
@@ -445,17 +447,72 @@ example-hex (Spec 0001: nish/hex — hexadecimal encoding and decoding) · targe
 With `--nish-root`, check also compares each declared signature with the
 module's export. The pinned compiler in `.nish/` is a nish install whose
 `std/` holds the HKDF module, so the HKDF contract checks against it with no
-warnings:
+signature warning. What is left are two sentences of the RFC the spec does not
+quote:
 
 ```sh
 out=$(./dist/vector spec check contracts/rfc5869-hkdf-sha256.json --nish-root .nish); echo "exit $?"
-printf '%s\n' "$out" | grep '^  !' || echo "no warnings"
+printf '%s\n' "$out" | grep '^  !' | cut -c1-76
 ```
 
 ```text
 exit 0
-no warnings
+  ! §3.3: SHOULD NOT sentence is neither a requirement nor an exclusion: "N
+  ! §3.3: NOT RECOMMENDED sentence is neither a requirement nor an exclusio
 ```
+
+### The coverage snapshot
+
+A coverage snapshot is a text file with one line for each requirement, each
+exclusion and each BCP 14 sentence that is neither, in section order: the
+section, the keyword, then `tested` (and by which kinds of clause),
+`excluded` (and why) or `untested`. Commit it beside the contract, and a
+requirement dropped, reworded or no longer tested is a line in the pull
+request's diff:
+
+```sh
+head -n 5 contracts/rfc5869-hkdf-sha256.coverage.txt | cut -c1-76
+```
+
+```text
+# vector coverage snapshot
+# Written by `vector spec check <contract.json> --snapshot <file> --update`.
+§2.2 DEFINITION tested(vector, property) R-SALT "if not provided, it is set
+§2.2 DEFINITION tested(vector, property) R-PRK-LEN "PRK a pseudorandom key 
+§2.2 DEFINITION tested(vector, property) R-EXTRACT "PRK = HMAC-Hash(salt, I
+```
+
+`--update` writes the file:
+
+```sh
+./dist/vector spec check contracts/example-hex.json --snapshot contracts/example-hex.coverage.txt --update > /dev/null
+```
+
+Without `--update`, `check` compares the file and leaves it alone, which is
+what CI runs. A file that differs, or is missing, exits 1 with the diff on
+stderr:
+
+<!-- exit 1 -->
+```sh
+sed -i '$d' contracts/example-hex.coverage.txt
+./dist/vector spec check contracts/example-hex.json --snapshot contracts/example-hex.coverage.txt 2>&1 >/dev/null | grep '^[+-]' | cut -c1-76
+```
+
+```text
+--- contracts/example-hex.coverage.txt
++++ contracts/example-hex.coverage.txt (from contracts/example-hex.json)
++§5 MUST NOT excluded "hexDecode MUST NOT index a table by the value of a d
+```
+
+Put it back:
+
+```sh
+git checkout -q contracts
+```
+
+It holds no date and no path, so it changes only when the coverage does. A
+contract a gate refuses is neither compared nor written, and a file that is
+not a snapshot is never overwritten (exit 2).
 
 ### Running the source commands
 
@@ -512,9 +569,9 @@ No model is involved in any of them.
 |---|---|
 | shape | a contract that is not well formed, including free text (titles, quotes, reasons) with a line break or another control character; an `iterate` whose names or next do not match the parameters (see [An iterated vector](#an-iterated-vector)) |
 | fidelity | a quote not in its cited section; a vector's value not printed in its section as a whole value (a word array as a whole block of words, spelled as printed), under the label it is printed under (see [What a printed value is](writing-a-spec.md#what-a-printed-value-is)); values from two test cases; an iterated vector's count not printed in its section, or a label that counts another number; a truncated vector's length not printed in its section (see [A truncated vector](#a-truncated-vector)); a run that expands past 4096 bytes not printed with its count on one RFC line (see [What a printed value is](writing-a-spec.md#what-a-printed-value-is)); a source whose bytes no longer match its pinned SHA-256 |
-| completeness | any MUST, MUST NOT, SHALL, SHALL NOT or REQUIRED sentence of the main source that is neither inside a requirement's quote nor an exclusion's |
+| completeness | any MUST, MUST NOT, SHALL, SHALL NOT or REQUIRED sentence of the main source that is neither inside a requirement's quote nor an exclusion's. It only warns of a SHOULD, SHOULD NOT, RECOMMENDED or NOT RECOMMENDED one, and says nothing of MAY and OPTIONAL |
 | provenance | a `spec` source whose section never states the expected `null` or bool (see [When a section states null, true or false](writing-a-spec.md#when-a-section-states-null-true-or-false)); a `command` source that failed under `--run-sources` |
-| coverage | a binding requirement no clause checks; a clause citing a requirement the contract does not state; a property or vector that calls no function under test |
+| coverage | a binding requirement no clause checks (a SHOULD-level one is a warning); a clause citing a requirement the contract does not state; a property or vector that calls no function under test |
 | typing | an ill-typed call or expression (`bytes?` and `string?` must be `unwrap`ped; `where` may not call the implementation; a `let` may not shadow a name or bind a bare `null`); a property that holds or calls word arrays (not allowed *yet*; give them as vectors); an `iterate.next` element of the wrong type for its parameter |
 | signatures | a declared signature that is not the module's export (with `--nish-root` or `--module`); a window parameter the export does not take as `(u8[], i32, i32)`, or one the contract does not declare (see [A window parameter](writing-a-spec.md#a-window-parameter)); an out buffer the export does not take as `(u8[], i32)` returning `i32` (see [An out buffer](writing-a-spec.md#an-out-buffer)); a make, constructor or projection the module does not export with the declared types (see [A class argument or result](writing-a-spec.md#a-class-argument-or-result)) |
 | domain | a property whose domain is empty (Z3 says `unsat`: it would pass vacuously) |

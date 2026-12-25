@@ -10,6 +10,12 @@ it is not tested). So a contract cannot pass by leaving out the requirement
 it would fail. An exclusion's quote must be in its section, and each one is
 shown as a warning, so a reader sees what was left out.
 
+A sentence with SHOULD, SHOULD NOT, RECOMMENDED or NOT RECOMMENDED that
+nothing accounts for is a warning, and one with MAY or OPTIONAL is neither;
+the coverage snapshot (src/spec/report/snapshot.ts) lists both. The quote of
+a MAY or OPTIONAL requirement no clause checks does not account for a
+recommendation, since nothing else would report it.
+
 When the main source is XML (a spec's own, or an RFC's), a requirement
 anchored on a blockquote that quotes another source
 (`> … {{Section 3.1 of RFC4648}}` `{: #R-X gi="blockquote"}`) cites that

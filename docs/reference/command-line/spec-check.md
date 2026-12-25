@@ -50,6 +50,18 @@ text (default), markdown (a PR comment) or json
 
 </scalar-field>
 
+<scalar-field name="--snapshot" type="&lt;file&gt;">
+
+compare the contract's coverage with this file; exit 1 when it differs
+
+</scalar-field>
+
+<scalar-field name="--update">
+
+write the --snapshot file instead of comparing it
+
+</scalar-field>
+
 <scalar-field name="-h, --help">
 
 Show this command's help, and exit 0.

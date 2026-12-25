@@ -732,6 +732,11 @@
                     "title": "spec/report/markdown",
                     "filepath": "docs/reference/modules/spec/report/markdown.md"
                   },
+                  "/spec-report-snapshot": {
+                    "type": "page",
+                    "title": "spec/report/snapshot",
+                    "filepath": "docs/reference/modules/spec/report/snapshot.md"
+                  },
                   "/spec-report-text": {
                     "type": "page",
                     "title": "spec/report/text",

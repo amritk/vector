@@ -1,0 +1,12 @@
+# vector coverage snapshot
+# Written by `vector spec check <contract.json> --snapshot <file> --update`. Do not edit.
+§2 MUST tested(property) R-MIN "The padded length MUST be at least the length."
+§2 SHOULD untested R-EVEN "The padded length SHOULD be even."
+§2 SHOULD NOT untested "A caller SHOULD NOT pad twice."
+§2 SHOULD untested "A caller SHOULD log the padded length."
+§2 NOT RECOMMENDED untested "Padding twice is NOT RECOMMENDED, as it wastes space."
+§3 MUST NOT excluded "A caller MUST NOT print the length." reason "printing is the caller's"
+§3 SHOULD NOT untested "It SHOULD NOT print the padding."
+§3 MAY untested R-MAY "A caller MAY cache the length."
+§3 OPTIONAL untested "Caching is OPTIONAL."
+§3 RECOMMENDED untested "Use of a short length is RECOMMENDED."

@@ -31,6 +31,12 @@ usage, a file that cannot be read, or a git or tool failure. Each takes
 | 6. exports | `vector spec exports contracts/<name>.json --nish-root ../nish --base origin/main` | every changed export is tested | an export no clause tests |
 | 7. mutate | `vector spec mutate contracts/<name>.json --nish-root ../nish --base origin/main` | no survivor outside `allowSurvivors` | a survivor, or no mutant built |
 
+At step 2, `vector spec check contracts/<name>.json --snapshot
+contracts/<name>.coverage.txt --update` also writes the contract's
+[coverage snapshot](spec-to-contract.md#the-coverage-snapshot). Commit it, and
+run the same command without `--update` in CI: a reviewer then reads what the
+spec stopped testing as a line of the diff.
+
 Steps 1 to 4 are the spec-side PR. The implementation PR then passes 3 and 5
 to 7 without touching anything on the spec side.
 

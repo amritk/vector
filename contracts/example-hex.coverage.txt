@@ -1,0 +1,10 @@
+# vector coverage snapshot
+# Written by `vector spec check <contract.json> --snapshot <file> --update`. Do not edit.
+§3.1 MUST tested(vector, property) R-ENC-LEN "hexEncode MUST return exactly two characters per input byte."
+§3.2 MUST tested(vector, property) R-ENC-DIGITS "Each byte MUST be written high nibble first, using the digits 0-9 and a-f."
+§3.2 MUST NOT tested(vector, property) R-ENC-ONLY "hexEncode MUST NOT emit uppercase digits, separators or a prefix."
+§4.1 MUST tested(vector, property) R-DEC-ACCEPT "hexDecode MUST accept the digits 0-9, a-f and A-F, in any mix of case."
+§4.2 MUST tested(vector, property) R-DEC-REJECT "hexDecode MUST return null when the text has an odd length or contains any other character, including whitespace and a \"0x\" prefix."
+§4.3 MUST tested(vector) R-DEC-EMPTY "hexDecode of the empty string MUST return an empty array, not null."
+§4.4 MUST tested(vector, property) R-ROUND-TRIP "For all bytes b, hexDecode(hexEncode(b)) MUST equal b."
+§5 MUST NOT excluded "hexDecode MUST NOT index a table by the value of a digit, so that its running time depends only on the length of its input." reason "A constraint on how hexDecode is written and on its timing, not on what it returns: no functional test observes a table lookup or a data-dependent running time. Review the implementation for it."

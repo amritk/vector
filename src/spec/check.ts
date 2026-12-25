@@ -112,6 +112,36 @@ export class CheckNote {
   }
 }
 
+/**
+ * A normative sentence of the main source that no requirement and no
+ * exclusion quotes. The completeness gate records each one, a MAY included,
+ * for the coverage snapshot.
+ */
+export class CheckLeftover {
+  /** The section it stands in. */
+  section: string
+  /** Its BCP 14 keyword. */
+  level: string
+  /** The sentence, on one line. */
+  text: string
+  /** Where it starts in the section's own text, on one line. */
+  offset: i32
+  /**
+   * Makes a leftover.
+   *
+   * @param section the section it stands in
+   * @param level its BCP 14 keyword
+   * @param text the sentence, on one line
+   * @param offset where it starts in the section's own text
+   */
+  constructor(section: string, level: string, text: string, offset: i32) {
+    this.section = section
+    this.level = level
+    this.text = text
+    this.offset = offset
+  }
+}
+
 /** What running one vector source's command found. */
 export class CheckSourceRun {
   /** The vector clause's id. */
@@ -180,6 +210,8 @@ export class CheckContext {
   sources: SourceSet | null = null
   /** Which clauses cover each requirement id; each run starts empty. */
   coverage: Map<string, string[]>
+  /** The main source's sentences the contract accounts for nowhere; each run starts empty. */
+  leftovers: CheckLeftover[]
   /** Whether vector sources' commands are run (`--run-sources`). */
   runSources: boolean
   /** What each command printed; each run starts empty. */
@@ -213,6 +245,7 @@ export class CheckContext {
     this.samples = new SampleTable()
     this.notes = []
     this.coverage = new Map<string, string[]>()
+    this.leftovers = []
     this.runSources = false
     this.sourceRuns = []
     this.runTimeoutMs = 30000
@@ -401,6 +434,7 @@ export const checkContractWith = (ctx: CheckContext, contract: Contract, gates: 
   ctx.notes = []
   ctx.sources = null
   ctx.coverage = new Map<string, string[]>()
+  ctx.leftovers = []
   ctx.sourceRuns = []
   ctx.sampleStats = []
   ctx.toolFailure = null

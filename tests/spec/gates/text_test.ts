@@ -44,10 +44,36 @@ export const main = (): i32 => {
   const uses = gateKeywordUses('The key words "MUST" here. It MUST NOT fail and SHALL be REQUIRED.')
   t.eqStr("keywords, not in quotes, longest first", textTestNums(uses), "30,0,48,3,57,4")
   t.eqStr("a keyword's name", gateKeywordName(0) ?? "null", "MUST NOT")
-  t.eqStr("the last keyword's name", gateKeywordName(4) ?? "null", "REQUIRED")
-  t.eqStr("no name past the last keyword", gateKeywordName(5) ?? "null", "null")
+  t.eqStr("the last keyword's name", gateKeywordName(10) ?? "null", "OPTIONAL")
+  t.eqStr("no name past the last keyword", gateKeywordName(11) ?? "null", "null")
   t.eqStr("no name for a negative index", gateKeywordName(-1) ?? "null", "null")
   t.eqStr("not inside a word", textTestNums(gateKeywordUses("MUSTARD and SHALLOW")), "")
+  // A text, then the name of each keyword used in it.
+  const named: string[][] = [
+    ["It SHOULD NOT wait.", "SHOULD NOT"],
+    ["It SHOULD wait.", "SHOULD"],
+    ["It SHOULD, NOT waiting, go.", "SHOULD"],
+    ["It SHOULD NOTE this.", "SHOULD"],
+    ["Waiting is NOT RECOMMENDED.", "NOT RECOMMENDED"],
+    ["Waiting is RECOMMENDED.", "RECOMMENDED"],
+    ["Waiting is KNOT RECOMMENDED.", "RECOMMENDED"],
+    ["It is NOT REQUIRED.", "REQUIRED"],
+    ["It MAY wait. Waiting is OPTIONAL.", "MAY,OPTIONAL"],
+    ["It MUST NOT wait but SHOULD go, and SHOULD NOT stop.", "MUST NOT,SHOULD,SHOULD NOT"],
+    ["MAYBE, in DISMAY, SHOULDER it OPTIONALLY.", ""],
+    ["It should not wait, and may go: not recommended.", ""],
+    ['"SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL"', ""],
+  ]
+  for (const row of named) {
+    const got = gateKeywordUses(row[0])
+    const names: string[] = []
+    for (let i = 1; i < got.length; i++) {
+      if (i % 2 !== 0) {
+        names.push(gateKeywordName(got[i]) ?? "null")
+      }
+    }
+    t.eqStr(`the keywords of: ${row[0]}`, names.join(","), row[1])
+  }
 
   const lines = gateLines(["  Hash = SHA-256  ", "", "IKM  = 0x0b0b", "L    = 42", "okm: 'Zg=='", "Count 0x2A"])
   t.eqStr(

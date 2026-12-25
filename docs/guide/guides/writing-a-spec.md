@@ -71,7 +71,9 @@ paragraph after it.
 
 - An `Untested:` paragraph that follows nothing it can exclude is refused.
 - A `MUST`, `MUST NOT`, `SHALL`, `SHALL NOT`, `REQUIRED` or `DEFINITION`
-  requirement that no clause covers is refused.
+  requirement that no clause covers is refused. A `SHOULD`, `SHOULD NOT`,
+  `RECOMMENDED` or `NOT RECOMMENDED` one is a warning, which leaves the exit
+  code alone; a `MAY` or `OPTIONAL` one is neither.
 - A requirement followed by `Untested:` is an exclusion, not a requirement:
   no vector's Covers and no property may name it. The reason is the rest of
   the paragraph, kept whole, including any `Checked by: …`.
@@ -90,7 +92,9 @@ unless a vector's Source is a command (see below).
   `SHALL NOT` and `REQUIRED` sentence of RFC N must be quoted in a
   requirement or in an excluded blockquote. A miss names the RFC section
   (`Section 2 of RFC9990: MUST NOT sentence is neither a requirement nor an
-  exclusion`).
+  exclusion`). A `SHOULD`, `SHOULD NOT`, `RECOMMENDED` or `NOT RECOMMENDED`
+  one is a warning in the same words. Quote it, or exclude it with the reason,
+  to clear it.
 - Everything a requirement holds must be RFC text. A `Definition:`
   paragraph, an anchored BCP 14 paragraph, an excluded paragraph, a vector
   Source naming a section of the spec, and any BCP 14 sentence of the spec's

@@ -1,0 +1,1 @@
+vector: spec check: --snapshot tests/fixtures/snapshot/rfcs/rfc9999.txt is not a coverage snapshot

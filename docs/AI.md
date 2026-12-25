@@ -64,20 +64,21 @@ vector does three things, none with a model:
 - **Exit codes.** 0 passed, 1 refused the input, 2 could not run, a
   `MISMATCH`, or `diff`'s `INVALID` or `ERROR`. See
   [Exit codes](guide/guides/exit-codes.md#by-command).
-- **z3.** vector finds z3 at `$VECTOR_Z3`, then at `.z3/z3` in the
-  checkout that built the binary, then on `PATH`. See [Finding z3](guide/guides/exit-codes.md#finding-z3).
+- **z3.** `$VECTOR_Z3`, else `.z3/z3` in the checkout that built the
+  binary, else on `PATH`: [Finding z3](guide/guides/exit-codes.md#finding-z3).
 - **The files.** A spec plan holds the axioms and the units, and a program
   holds one expression per unit, with `requires` and `ensures` clauses. Each
-  clause names the axiom it enforces; every axiom needs one. Their shapes are in [File formats](guide/guides/file-formats.md),
+  clause names the axiom it enforces; every axiom needs one. Shapes: [File formats](guide/guides/file-formats.md),
   [spec plan](reference/formats/spec-plan.md) and
   [program](reference/formats/program.md).
-- **The repair loop.** Read `feedback` and `items[]`, and change only what
+- **The repair loop.** Read `feedback` and `items[]`; change only what
   was refuted. Keep every clause that proved. Fix the program, not the spec,
-  unless the spec misread the request. After about four attempts, stop and
+  unless the spec misread the request. After about 4 tries, stop and
   report the last feedback. Never edit vector to make a proof pass. A
-  `MISMATCH` is a bug in vector: report it, change nothing.
+  `MISMATCH` is a vector bug: report it, change nothing.
 - **A contract's gates.** `spec check` wants quotes in their section,
-  MUST and SHALL tested or excluded, values whole and named (or a
+  MUST and SHALL tested or excluded (SHOULD warns; `--snapshot <file>`
+  pins coverage; `--update` writes it), values whole and named (or a
   `Format:` part, by reason or cite, or `Tail:`), one case per vector (`= hex` lines, call
   labels in order, `With …:` headings, rounds, sentence/row), a run
   over 4096 bytes on one line with its count, and a call argument
