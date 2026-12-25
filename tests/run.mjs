@@ -28,7 +28,7 @@
 // nothing fails. A test that vector emitted from a contract (tests/dogfood/) ends
 // with `vector-done <nonce> <bits>` after its summary: every test is passed a
 // fresh nonce, and such a line must carry it with every bit 1, or the test
-// fails. Every run is killed after TIMEOUT_MS. The runner exits 1 if
+// fails. Every run is killed after its time limit. The runner exits 1 if
 // anything failed, 2 if it could not run (no compiler, no dist/vector when a
 // case needs it).
 //
@@ -64,6 +64,12 @@ const filter = process.argv[2] ?? "";
 const nish = process.env.NISH ?? join(root, ".nish/bin/nish");
 const vector = join(root, "dist/vector");
 const TIMEOUT_MS = 120_000;
+// The guide test runs every example on every page, each under its own 60 s
+// limit, so the whole file needs longer than one test does: it takes 70 to
+// 100 s in CI, which leaves a slow runner no room under TIMEOUT_MS.
+const LONG_TIMEOUT_MS = new Map([
+  [join("tests", "guide", "examples_test.ts"), 300_000],
+]);
 // A test is built with the no-panic rule relaxed: its `.expect` and its
 // fixtures may panic, and a panic fails it (no summary line, a nonzero exit).
 // vector itself is held to the rule by `npm run build` and `npm run no-panic`.
@@ -119,7 +125,7 @@ for (const file of units) {
     env: unitEnv,
     encoding: "utf8",
     maxBuffer: 64 << 20,
-    timeout: TIMEOUT_MS,
+    timeout: LONG_TIMEOUT_MS.get(name) ?? TIMEOUT_MS,
   });
   const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
   const lines = (r.stdout ?? "").trimEnd().split("\n");
