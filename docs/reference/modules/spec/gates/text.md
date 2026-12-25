@@ -4,7 +4,7 @@
 
 `spec/gates/text` — how the fidelity and completeness gates read a
 section's text, without lookaround (nish/regex has none): word lists
-matched at word edges, the binding BCP 14 keywords, a labelled integer or
+matched at word edges, the BCP 14 keywords, a labelled integer or
 f64, and the lines a value is printed on as a whole value.
 
 A word edge is a letter or a digit, not `\b`, so `_not_` and `**never**`
@@ -138,9 +138,10 @@ the word's end offset, or -1 when the text does not start with one
 
 ### gateKeywordUses
 
-The binding BCP 14 keywords used in a text: MUST NOT, MUST, SHALL NOT,
-SHALL and REQUIRED, in capitals, at word edges, and not in double quotes
-(the RFC 2119 boilerplate that names them).
+The BCP 14 keywords used in a text, in capitals, at word edges, and not in
+double quotes (the RFC 2119 boilerplate that names them). A negated keyword
+is one use: SHOULD NOT is never also SHOULD, nor NOT RECOMMENDED also
+RECOMMENDED.
 
 ```ts
 function gateKeywordUses(text: string): i32[]

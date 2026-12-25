@@ -50,6 +50,7 @@ import {
   vocabValueType,
   vocabWriteOps,
 } from "../contract/vocab"
+import { classesCallArgs, classesIn, classesMakeArgs, classesNull, classesProjectArgs } from "./classes"
 import { emitHelperDeps, emitHelperNames, emitHelperText } from "./helpers"
 import {
   EMIT_SLOW_SKIP,
@@ -64,6 +65,8 @@ import {
   emitRepeatLong,
   emitRunHex,
   emitToInt,
+  emitWordDigits,
+  emitWordsWant,
 } from "./lit"
 import { shrinkAlphabet, shrinkBits, shrinkDown, shrinkFn, shrinkLeast, shrinkTo } from "./shrink"
 
@@ -491,9 +494,6 @@ const emitCall = (ctx: EmitContext, sig: FnSig, args: string[]): string => {
   return `${name}(${args.join(", ")})`
 }
 
-/** A word's hex digits: the word as printed, without its `0x` (the literal is lowercase). */
-const emitWordDigits = (w: string): string => (w.startsWith("0x") ? w.substring(2, w.length) : w)
-
 /**
  * One word as a Nish value of its width. Each is typed on its own, from zero,
  * since an array literal in an optional parameter's place is read as i32[]
@@ -518,15 +518,6 @@ const emitWordsLit = (lit: Literal): string => {
     words.push(emitWord(emitWordDigits(w)))
   }
   return `[${words.join(", ")}]`
-}
-
-/** A word-array literal's words as the wordsHex helpers print them. */
-const emitWordsWant = (lit: Literal): string => {
-  const words: string[] = []
-  for (const w of lit.words) {
-    words.push(emitWordDigits(w))
-  }
-  return `[${words.join(" ")}]`
 }
 
 /** A literal where a value of type `ty` goes. */
@@ -1033,7 +1024,7 @@ const emitVector = (ctx: EmitContext, k: Clause): string => {
     args.push(emitVectorArg(ctx, k.args[i], vocabValueType(params[i].type)))
   }
   const name = emitQuote(emitTestName(k))
-  if (emitHasClass(sig)) {
+  if (classesIn(sig)) {
     const lines = emitClassSteps(sig, args, name)
     lines.push(`  return ${emitVectorCheck(ctx, k, sig, expect, name, emitClassCall(sig, args))};`)
     return `const ${emitClauseFn(k)} = (t: Suite): boolean => {\n${lines.join("\n")}\n};`
@@ -1062,9 +1053,6 @@ const emitVector = (ctx: EmitContext, k: Clause): string => {
   return `const ${emitClauseFn(k)} = (t: Suite): boolean => ${emitVectorCheck(ctx, k, sig, expect, name, emitCall(ctx, sig, args))};`
 }
 
-/** Whether `sig` takes a class argument or returns a class read back through a projection. */
-const emitHasClass = (sig: FnSig): boolean => sig.objects !== null || sig.project !== null
-
 /** How an object is built: `new C(args)`, or its make called on them. */
 const emitMakeCall = (className: string, make: string, args: string[]): string =>
   make === "new" ? `new ${className}(${args.join(", ")})` : `${make}(${args.join(", ")})`
@@ -1079,19 +1067,14 @@ const emitMakeCall = (className: string, make: string, args: string[]): string =
 const emitClassSteps = (sig: FnSig, args: string[], name: string): string[] => {
   const lines: string[] = []
   for (const o of sig.objects ?? []) {
-    const own: string[] = []
-    for (let i: i32 = 0; i < args.length; i++) {
-      if (i >= o.at && toI64(i) - toI64(o.at) < toI64(o.count)) {
-        own.push(args[i])
-      }
-    }
-    const what = o.make === "new" ? `new ${o.className}` : o.make
-    lines.push(`  const obj_${o.name}: ${o.className} | null = ${emitMakeCall(o.className, o.make, own)};`)
-    emitClassNull(lines, `obj_${o.name}`, name, `${what} returned null for ${o.name}`)
+    lines.push(
+      `  const obj_${o.name}: ${o.className} | null = ${emitMakeCall(o.className, o.make, classesMakeArgs(o, args))};`,
+    )
+    emitClassNull(lines, `obj_${o.name}`, name, classesNull(o))
   }
   const p = sig.project
   if (p !== null) {
-    lines.push(`  const proj_r: ${p.className} | null = ${emitClassCallOf(sig, args)};`)
+    lines.push(`  const proj_r: ${p.className} | null = ${sig.name}(${classesCallArgs(sig, args, "obj_").join(", ")});`)
     emitClassNull(lines, "proj_r", name, `${sig.name} returned null`)
   }
   return lines
@@ -1104,43 +1087,16 @@ const emitClassNull = (lines: string[], v: string, name: string, why: string): v
   lines.push("  }")
 }
 
-/** The real call of `sig`: its own arguments, with each object in its place. */
-const emitClassCallOf = (sig: FnSig, args: string[]): string => {
-  const real: string[] = []
-  const n = typesCallCount(sig)
-  for (let i: i32 = 0; i < args.length; i++) {
-    const a = args[i]
-    emitClassObjectsAt(sig, i, real)
-    if (i < n && !typesInObject(sig, i)) {
-      real.push(a)
-    }
-  }
-  emitClassObjectsAt(sig, args.length, real)
-  return `${sig.name}(${real.join(", ")})`
-}
-
-/** Pushes the local of each object `sig` passes at position `i`. */
-const emitClassObjectsAt = (sig: FnSig, i: i32, real: string[]): void => {
-  for (const o of sig.objects ?? []) {
-    if (o.at === i) {
-      real.push(`obj_${o.name}`)
-    }
-  }
-}
-
 /** What a class vector checks: the real call, or the projection of its result on the last arguments. */
 const emitClassCall = (sig: FnSig, args: string[]): string => {
   const p = sig.project
   if (p === null) {
-    return emitClassCallOf(sig, args)
+    return `${sig.name}(${classesCallArgs(sig, args, "obj_").join(", ")})`
   }
   const method = p.call.startsWith(".")
   const own: string[] = method ? [] : ["proj_r"]
-  const n = typesCallCount(sig)
-  for (let i: i32 = 0; i < args.length; i++) {
-    if (i >= n) {
-      own.push(args[i])
-    }
+  for (const a of classesProjectArgs(sig, args)) {
+    own.push(a)
   }
   return method ? `proj_r${p.call}(${own.join(", ")})` : `${p.call}(${own.join(", ")})`
 }
@@ -1570,13 +1526,13 @@ export const emitRefusals = (c: Contract, local: string[]): string[] => {
     }
   }
   for (const f of c.functions) {
-    if (emitHasClass(f) && emitWraps(f)) {
+    if (classesIn(f) && emitWraps(f)) {
       out.push(`${f.name}: a class argument or result beside a Secret or a window is not emitted yet`)
     }
   }
   for (const k of c.clauses) {
     const f = emitFnOf(c, k.call)
-    if (k.kind === ClauseKind.Vector && k.iterate !== null && f !== null && emitHasClass(f)) {
+    if (k.kind === ClauseKind.Vector && k.iterate !== null && f !== null && classesIn(f)) {
       out.push(`${k.id}: an iterated vector cannot call ${k.call}, which takes or returns a class`)
     }
   }

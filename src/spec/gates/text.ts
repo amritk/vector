@@ -1,7 +1,7 @@
 /**
  * `spec/gates/text` — how the fidelity and completeness gates read a
  * section's text, without lookaround (nish/regex has none): word lists
- * matched at word edges, the binding BCP 14 keywords, a labelled integer or
+ * matched at word edges, the BCP 14 keywords, a labelled integer or
  * f64, and the lines a value is printed on as a whole value.
  *
  * A word edge is a letter or a digit, not `\b`, so `_not_` and `**never**`
@@ -30,8 +30,9 @@ export const GATE_HEDGE: string =
 export const GATE_CLAUSE_GOES_ON: string =
   "when|whenever|if|unless|for|on|upon|in|at|from|after|before|otherwise|because|since|as|until|while|with|without|then|here|there|immediately"
 
-/** The binding BCP 14 keywords, the longer first. */
-const GATE_KEYWORDS: string = "MUST NOT|MUST|SHALL NOT|SHALL|REQUIRED"
+/** The BCP 14 keywords, each before one it starts with. */
+const GATE_KEYWORDS: string =
+  "MUST NOT|MUST|SHALL NOT|SHALL|REQUIRED|SHOULD NOT|SHOULD|NOT RECOMMENDED|RECOMMENDED|MAY|OPTIONAL"
 
 const gateIsDigit = (c: i32): boolean => c >= 48 && c <= 57
 
@@ -168,9 +169,10 @@ export const gateWordLeads = (text: string, list: string): i32 => {
 }
 
 /**
- * The binding BCP 14 keywords used in a text: MUST NOT, MUST, SHALL NOT,
- * SHALL and REQUIRED, in capitals, at word edges, and not in double quotes
- * (the RFC 2119 boilerplate that names them).
+ * The BCP 14 keywords used in a text, in capitals, at word edges, and not in
+ * double quotes (the RFC 2119 boilerplate that names them). A negated keyword
+ * is one use: SHOULD NOT is never also SHOULD, nor NOT RECOMMENDED also
+ * RECOMMENDED.
  *
  * @param text the text, whitespace normalized
  * @returns for each use, its offset and then the index of its keyword in
@@ -178,12 +180,12 @@ export const gateWordLeads = (text: string, list: string): i32 => {
  */
 export const gateKeywordUses = (text: string): i32[] => {
   const out: i32[] = []
+  const kws = split(GATE_KEYWORDS, "|")
   let i = 0
   while (i >= 0 && i < text.length) {
     const prev = gateByte(text, i - 1)
     let end = -1
     if (prev !== 0x22 && !gateIsAlnum(prev)) {
-      const kws = split(GATE_KEYWORDS, "|")
       for (let k = 0; k < kws.length && end < 0; k++) {
         const kw = kws[k]
         if (gateTextAt(text, i, kw.length) === kw) {

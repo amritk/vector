@@ -7,8 +7,10 @@ their source.
 
 It exits 0 when every claim is `PROVEN` and the compiled program answered
 as vector's model did on every input it was run on. A claim with any other
-verdict exits 1. A `MISMATCH` (the model and the compiled program differ),
-a file nish refuses and a tool that cannot run exit 2.
+verdict exits 1, `BOUNDED` included: it holds for arrays up to a length,
+which is not what the claim says. One that says so itself is `PROVEN`. A
+`MISMATCH` (the model and the compiled program differ), a file nish refuses
+and a tool that cannot run exit 2.
 
 Generated from [src/cli/prove.ts](https://github.com/amritk/vector/blob/main/src/cli/prove.ts).
 
@@ -46,6 +48,7 @@ Holds what `registerProve` declared for `vector prove`.
 new ProveCommand(
   nishFlag: CliFlag,
   nishRootFlag: CliFlag,
+  maxLengthFlag: CliFlag,
   claimsArg: CliArgument,
 ): ProveCommand
 ```
@@ -62,6 +65,12 @@ the `--nish-root <dir>` flag
 
 </scalar-field>
 
+<scalar-field name="maxLengthFlag" type="CliFlag" required>
+
+the `--max-length <n>` flag
+
+</scalar-field>
+
 <scalar-field name="claimsArg" type="CliArgument" required>
 
 the `<claims.ts>` argument
@@ -74,6 +83,14 @@ The `<claims.ts>` argument.
 
 ```ts
 claimsArg: CliArgument
+```
+
+#### ProveCommand.maxLengthFlag
+
+The `--max-length <n>` flag.
+
+```ts
+maxLengthFlag: CliFlag
 ```
 
 #### ProveCommand.nishFlag

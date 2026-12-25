@@ -28,6 +28,7 @@ Generated from [src/spec/check.ts](https://github.com/amritk/vector/blob/main/sr
 - [`checkAddSample`](#checkaddsample)
 - [`checkSamplesOf`](#checksamplesof)
 - [`CheckNote`](#checknote)
+- [`CheckLeftover`](#checkleftover)
 - [`CheckSourceRun`](#checksourcerun)
 - [`CheckSampleStat`](#checksamplestat)
 - [`CheckContext`](#checkcontext)
@@ -253,6 +254,85 @@ True for a warning, which never fails the check.
 warning: boolean
 ```
 
+### CheckLeftover
+
+A normative sentence of the main source that no requirement and no
+exclusion quotes. The completeness gate records each one, a MAY included,
+for the coverage snapshot.
+
+```ts
+class CheckLeftover
+```
+
+#### new CheckLeftover
+
+Makes a leftover.
+
+```ts
+new CheckLeftover(
+  section: string,
+  level: string,
+  text: string,
+  offset: i32,
+): CheckLeftover
+```
+
+<scalar-field name="section" type="string" required>
+
+the section it stands in
+
+</scalar-field>
+
+<scalar-field name="level" type="string" required>
+
+its BCP 14 keyword
+
+</scalar-field>
+
+<scalar-field name="text" type="string" required>
+
+the sentence, on one line
+
+</scalar-field>
+
+<scalar-field name="offset" type="i32" required>
+
+where it starts in the section's own text
+
+</scalar-field>
+
+#### CheckLeftover.level
+
+Its BCP 14 keyword.
+
+```ts
+level: string
+```
+
+#### CheckLeftover.offset
+
+Where it starts in the section's own text, on one line.
+
+```ts
+offset: i32
+```
+
+#### CheckLeftover.section
+
+The section it stands in.
+
+```ts
+section: string
+```
+
+#### CheckLeftover.text
+
+The sentence, on one line.
+
+```ts
+text: string
+```
+
 ### CheckSourceRun
 
 What running one vector source's command found.
@@ -450,6 +530,14 @@ The report's format: "text", "markdown" or "json".
 
 ```ts
 format: string
+```
+
+#### CheckContext.leftovers
+
+The main source's sentences the contract accounts for nowhere; each run starts empty.
+
+```ts
+leftovers: CheckLeftover[]
 ```
 
 #### CheckContext.moduleFile

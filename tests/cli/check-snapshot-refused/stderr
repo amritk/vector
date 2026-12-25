@@ -1,0 +1,1 @@
+spec check: tests/fixtures/snapshot/contracts/snapshot.coverage.txt was not compared: the check refused the contract

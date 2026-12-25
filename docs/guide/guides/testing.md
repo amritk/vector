@@ -147,9 +147,10 @@ written in, and `--harness <h>` the framework that runs it:
 | Rust | `rust` | `standalone` (the default), `cargo` | `VECTOR_RUSTC`, else `rustc` |
 | Go | `go` | `standalone` (the default), `gotest` | `VECTOR_GO`, else `go` |
 | TypeScript | `typescript` | `standalone` (the default), `node` | `VECTOR_NODE`, else `node` |
+| Java | `java` | `standalone` (the default), `junit` | `VECTOR_JAVAC` and `VECTOR_JAVA`, else `javac` and `java` |
 
 The other languages vector has a naming table for (`ruby`, `zig`, `cpp`,
-`csharp`, `c`, `java`, `kotlin`, `php`, `swift` and `dart`) have no emitter yet, and `--lang` says so (exit 2):
+`csharp`, `c`, `kotlin`, `php`, `swift` and `dart`) have no emitter yet, and `--lang` says so (exit 2):
 
 <!-- exit 2 -->
 ```sh
@@ -157,16 +158,15 @@ The other languages vector has a naming table for (`ruby`, `zig`, `cpp`,
 ```
 
 ```text
-vector: spec emit: --lang zig: vector has no emitter for zig yet (it has: nish, python, rust, go, typescript)
+vector: spec emit: --lang zig: vector has no emitter for zig yet (it has: nish, python, rust, go, typescript, java)
 ```
 
 A function is called by its name in the language, from the contract's
 language table: a contract's `toHex` is Python's `to_hex`, unless the contract
 names it for Python itself. A name the language cannot use, such as a
 keyword, or two functions that would share one name, is refused (exit 1).
-Word arrays (`u16[]`, `u32[]`, `u64[]`) are emitted for Nish only: another
-language refuses a function that takes or returns one, naming it and the
-word type (exit 1), so emit the Nish test for it.
+What an implementation takes and returns for each shape is in
+[Shapes in each language](#shapes-in-each-language).
 
 A segment of a module path may join words with `-`
 (`nish/net/quic-packet`). A file keeps the `-` (`std/net/quic-packet.ts`,
@@ -239,6 +239,94 @@ when they are not the defaults. A harness the language has not is bad usage:
 ```text
 vector: spec run: --harness junit: python tests run standalone or pytest
 ```
+
+### Shapes in each language
+
+Beside scalars, bytes and strings, a signature may hold these shapes, and each
+language has its own idiom for them:
+
+| Contract | Python | Rust | Go | TypeScript | Java |
+| --- | --- | --- | --- | --- | --- |
+| `u32[]` passed | a `list` of `int` | `&[u32]` | `[]uint32` | `Uint32Array` | `long[]` |
+| `u32[] \| null` passed | the list or `None` | `Option<&[u32]>` | `*[]uint32` | `Uint32Array \| undefined` | `long[]`, null when absent |
+| `u32[]` returned | any iterable of `int` | anything that derefs to `[u32]` | `[]uint32` | a `Uint32Array` or an array | `long[]` |
+| `u32[] \| null` returned | that or `None` | an `Option` of that | `([]uint32, error)` | that, `null` or `undefined` | `Optional<long[]>` |
+| `u8[] /* window */` | a `memoryview` | `&[u8]` | `[]byte` | a `Uint8Array` | `byte[] buf, int off, int len` |
+| `u8[] /* out CAP */` passed | `out: bytearray, at: int` | `out: &mut [u8], at: usize` | `out []byte, at int` | `out: Uint8Array, at: number` | `byte[] out, int at` |
+| its end returned | an `int` | a `usize` | an `int` | a `number` | an `int` |
+| its end, or `null` | that or `None` | `Option<usize>` | `(int, error)` | that, `null` or `undefined` | `OptionalInt` |
+
+`u16[]` and `u64[]` follow the same pattern, except that Java's `u16[]` is an
+`int[]`. A `u64[]` in TypeScript is a
+`BigUint64Array`, and its words are `bigint`s: a `number` in a 64-bit result
+fails, since it cannot hold every value. In Python, TypeScript and Java, where the
+type does not fix a word's width, a result with a word outside its unsigned
+range fails with that word's index and value. A failure prints both arrays in
+hex, as the Nish test does (`expected "[ffff 00ff]", got "[00ff ffff]"`).
+
+A window is one argument here, not Nish's `(buf, off, len)`: a view of the
+window's bytes, which is what such a function takes in these languages. Java
+has no such view, so there it stays the three arguments. The
+test lays the bytes between three guard bytes on each side of a larger buffer,
+so a function that looks past its view, through a slice's capacity in Go, the
+view's `.buffer` in TypeScript or its `.obj` in Python, gives a wrong answer. A
+port that needs `bytes` in Python copies the view with `bytes(buf)`.
+
+An out buffer stays the two arguments it is in Nish, in the place the contract
+gives them, and the function returns the index after the last byte it wrote.
+The test hands it the capacity plus ten guard bytes, with `at` = 5, and checks
+the end, every byte outside `[at, end)` and then the bytes written:
+
+```sh
+./dist/vector spec run tests/fixtures/base64-out/contracts/base64-out.json --lang python --package nish=tests/fixtures/python/nish
+```
+
+```text
+SATISFIED: base64-out (exit 0)
+  pass  R-B64-ENCODE
+  pass  R-B64-END
+```
+
+A port that adds a NUL terminator fails with `base64EncodeInto wrote outside
+[at, end) = [5, 13), at 13`. A Python port that resizes the `bytearray` fails
+too, and in TypeScript `out` starts 8 bytes into its `ArrayBuffer`, so one that
+writes through `out.buffer` and ignores `byteOffset` is caught.
+
+#### Classes in each language
+
+A [class argument](writing-a-spec.md#a-class-argument-or-result) is built by the
+test, from the vector's plain arguments, and passed in its place. A class result
+is read back through the contract's projection:
+
+| Contract | Python | Rust | Go | TypeScript | Java |
+| --- | --- | --- | --- | --- | --- |
+| `make new Key(…)` | `Key(…)` | `Key::new(…)` | `NewKey(…)` | `new Key(…)` | `new Key(…)` |
+| `make keyMake(…)` | `key_make(…)` | `key_make(…)` | `KeyMake(…)` | `keyMake(…)` | `Keys.keyMake(…)` |
+| the object, or a make's `null` | it or `None` | `Key` or `Option<Key>` | `*Key`, `Key`, or either with an `error` | it, `null` or `undefined` | it, `null` or an `Optional` |
+| the object passed | the object | `&Key` or `&mut Key` | what the make returned | the object | the object |
+| `project .offsetAt(…)` | `z.offset_at(…)` | `z.offset_at(…)` | `z.OffsetAt(…)` | `z.offsetAt(…)` | `z.offsetAt(…)` |
+| `project zoneName(…)` | `zone_name(z, …)` | `zone_name(&mut z, …)`, which a `&Zone` parameter also takes | `ZoneName(z, …)` | `zoneName(z, …)` | `Keys.zoneName(z, …)` |
+
+A Rust class owns its data, with no lifetime parameter. In Go a `nil` pointer
+or a non-nil `error` is the contract's `null`. A Java class is a public
+top-level class in the package of the module's class (`Keys` above), which
+holds the exported functions as static methods.
+
+A make or class result that is `null` fails the clause, naming the function
+that answered it (`keyMake returned null for key`):
+
+```sh
+./dist/vector spec run tests/fixtures/class-args/contracts/class-zone.json --lang go --package fix=tests/fixtures/class-args/go/fix
+```
+
+```text
+SATISFIED: class-zone (exit 0)
+  pass  R-OFFSET
+```
+
+`spec emit` refuses a class, make or projection whose name in the language is a
+keyword, a name the test uses itself, or the name of something else the test
+imports.
 
 ### Rust
 
@@ -396,6 +484,64 @@ SATISFIED: rfc5869-hkdf-sha256 (exit 0)
   pass  R-OKM-LEN
   pass  R-OKM-FIRST
   pass  R-T
+```
+
+### Java
+
+A Java test is one `.java` file that needs the JDK alone, 11 or later. Its
+class, in the unnamed package, is the contract's id in UpperCamelCase with
+`Test` after it (`VectorCoreHexTest`), so save the file under that name. Each
+function is a public static method called by its Java name (`toHex`) on the
+class its module names: `vector/core/hex` is `vector.core.Hex`. A `java`
+override in `target.modules` names another class.
+
+Java has no unsigned types, so an integer is passed, and must come back, in
+the type that holds it:
+
+| Contract | Java |
+| --- | --- |
+| `u8[]` | `byte[]` |
+| `string` | `String` |
+| `i8`, `i16`, `i32`, `i64` | `byte`, `short`, `int`, `long` |
+| `u8`, `u16` | `int`, 0 to 255 or 65535 |
+| `u32` | `long`, 0 to 4294967295 |
+| `u64` | `long`, its 64 bits read unsigned (`Long.toUnsignedString`) |
+
+A result outside its unsigned range fails: a `u8` that comes back as -1 is not
+taken for 255. An absent optional input is `null`, and a function that may
+refuse returns an `Optional`, empty for the refusal. Arrays compare by content.
+`tests/fixtures/java/` holds the ports vector checks its Java tests against:
+
+```sh
+./dist/vector spec run contracts/vector-core-hex.json --lang java --package vector=tests/fixtures/java/vector
+```
+
+```text
+SATISFIED: vector-core-hex (exit 0)
+  pass  R-HEX-LEN
+  pass  R-HEX-DIGITS
+  pass  R-SHA256
+```
+
+`spec run` compiles the test with `javac` in a temporary directory, then runs
+it with `java`; set `VECTOR_JAVAC` and `VECTOR_JAVA` to use others.
+`--package vector=src/java` finds `vector/core/hex` at
+`src/java/core/Hex.java`, whose package is `vector.core`. For classes already
+compiled, leave `--package` out and put their directory or jar on `CLASSPATH`,
+which both commands read. The contract's `+`, `-` and `*` wrap, as Java's do. A
+check that throws fails with the exception, and a test that does not compile
+prints no transcript, so its verdict is ERROR, with javac's messages.
+
+With `--harness junit` the class also has one JUnit 5 `@Test` method for each
+clause, so your build runs the same checks when the file is under
+`src/test/java`, and a failing clause fails with the detail the transcript
+prints. A property with no samples is `@Disabled`. The file then needs the
+JUnit API to compile, so `spec run` finds it on `CLASSPATH`; in a clone of
+vector, `scripts/fetch-junit.sh` puts it at `.junit/junit.jar`:
+
+<!-- illustrative -->
+```sh
+CLASSPATH=.junit/junit.jar ./dist/vector spec run contracts/rfc5869-hkdf-sha256.json --lang java --harness junit --package nish=tests/fixtures/java/nish
 ```
 
 ## Run it
@@ -633,6 +779,7 @@ string's alphabet, digits first. The line under the sample is one of:
 - The search is in the emitted test, so pytest, `cargo test`, `go test` and
   node print the same input without vector. A module that keeps state between
   calls sees the extra calls before the next clause runs.
+- A Java test does not shrink: it reports the failing sample alone.
 - Set `VECTOR_NO_SHRINK=1` to turn it off. `spec mutate` does.
 
 `--format json` gives the line as the clause's `"shrunk"`.

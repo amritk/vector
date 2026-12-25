@@ -33,6 +33,8 @@ npm ci
 
 Both scripts are pinned and idempotent: run again, they report the version already installed and exit. The compiler's pin is `.nish-version`; `NISH_VERSION` overrides it, to try another release.
 
+`npm test` also runs the tests vector emits for other languages, so it needs `python3`, `rustc`, `go` and a JDK (11 or later) on your `PATH`, and JUnit, which `bash scripts/fetch-junit.sh` puts into `.junit/`. Building and using vector needs none of them.
+
 vector runs the z3 that `VECTOR_Z3` names, if set; otherwise `.z3/z3` in the checkout it was built from, and failing that `z3` on your `PATH`. It never runs a z3 from the directory you run it in.
 
 ## Build

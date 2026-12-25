@@ -1,0 +1,5 @@
+PROVEN  readsWhereItIs
+PROVEN  shortSumIsSmall
+
+2 of 2 claims proven for every input
+the compiled program answered as vector's model did on 79 inputs (byteAt, sumBytes)

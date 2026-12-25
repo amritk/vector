@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/checksum-window/contracts/checksum-window.json --lang typescript --package nish=tests/fixtures/typescript/broken/nish

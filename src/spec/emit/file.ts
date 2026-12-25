@@ -12,6 +12,7 @@ import { Contract } from "../contract/types"
 import { sourceInstallRoot } from "../source/path"
 import { EmitOptions, emitProgram } from "./emit"
 import { emitGoProgram } from "./go"
+import { emitJavaProgram } from "./java"
 import { EmitPackages, emitPackageFlags, emitParsePackages, emitResolveModules } from "./packages"
 import { emitPyProgram } from "./python"
 import { emitRsProgram } from "./rust"
@@ -98,7 +99,9 @@ export const emitContractFile = (
           ? emitGoProgram(c, checked.samples, opts, target.harness)
           : target.lang === "typescript"
             ? emitTsProgram(c, checked.samples, opts, target.harness)
-            : emitProgram(c, checked.samples, opts)
+            : target.lang === "java"
+              ? emitJavaProgram(c, checked.samples, opts, target.harness)
+              : emitProgram(c, checked.samples, opts)
   if (program.isErr()) {
     return Err(emitRefuseAll(path, program.error))
   }

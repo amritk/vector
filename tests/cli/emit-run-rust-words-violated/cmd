@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/chacha20/contracts/rfc8439-quarter-round.json --lang rust --package fixture=tests/fixtures/rust/broken/fixture

@@ -1,0 +1,29 @@
+REFUTED  sumIsLess
+  sumIsLess(xs = [255]): it is false
+REFUTED  upToTheLength
+  upToTheLength(xs = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], i = 16): an index outside the array at tests/fixtures/prove/bytes.ts:69:58, which panics
+REFUTED  fromMinusOne
+  fromMinusOne(xs = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], i = -1): an index outside the array at tests/fixtures/prove/bytes.ts:69:58, which panics
+REFUTED  isNotCutDown
+  isNotCutDown(xs = [0, 0]): an index outside the array at tests/fixtures/prove/bytes.ts:71:62, which panics
+REFUTED  alwaysFinds
+  alwaysFinds(xs = [0, 0, 0, 0, 0, 0, 0], b = 8): an index outside the array at tests/fixtures/prove/bytes.ts:63:10, which panics
+REFUTED  lowByteFirst
+  lowByteFirst(v = 1): it is false
+REFUTED  neverLong
+  neverLong(xs = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]): it is false
+REFUTED  neverSixteen
+  neverSixteen(xs = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]): it is false
+UNSUPPORTED  writes
+  tests/fixtures/prove/bytes.ts:96:3: clears uses a write to an array, which vector cannot model yet
+UNSUPPORTED  pushes
+  tests/fixtures/prove/bytes.ts:101:3: grows uses a write to something other than a local, which vector cannot model yet
+UNSUPPORTED  isItself
+  tests/fixtures/prove/bytes.ts:105:75: sameArray uses `===` on u8[] and u8[], which vector cannot model yet
+UNSUPPORTED  readsTable
+  tests/fixtures/prove/bytes.ts:109:61: fromTable uses an array or string access, which vector cannot model yet
+UNSUPPORTED  words
+  words takes readonly u32[], which vector cannot model yet
+
+0 of 13 claims proven for every input
+the compiled program answered as vector's model did on 8 inputs

@@ -11,6 +11,10 @@ errors are the shape gate's findings, in the same report), 2 for bad usage,
 a contract that cannot be read or is not JSON, or a tool (z3, a source
 command's shell) that failed.
 
+With `--snapshot <file>` it also compares the contract's coverage snapshot
+(src/spec/report/snapshot.ts) with that file, and exits 1 with their diff
+when they differ; with `--update` it writes the file instead.
+
 Generated from [src/cli/spec-check.ts](https://github.com/amritk/vector/blob/main/src/cli/spec-check.ts).
 
 ## Exports
@@ -53,6 +57,8 @@ new SpecCheckCommand(
   moduleFlag: CliFlag,
   nishRootFlag: CliFlag,
   formatFlag: CliFlag,
+  snapshotFlag: CliFlag,
+  updateFlag: CliFlag,
   contractJsonArg: CliArgument,
 ): SpecCheckCommand
 ```
@@ -84,6 +90,18 @@ the `--nish-root <dir>` flag
 <scalar-field name="formatFlag" type="CliFlag" required>
 
 the `--format <f>` flag
+
+</scalar-field>
+
+<scalar-field name="snapshotFlag" type="CliFlag" required>
+
+the `--snapshot <file>` flag
+
+</scalar-field>
+
+<scalar-field name="updateFlag" type="CliFlag" required>
+
+the `--update` flag
 
 </scalar-field>
 
@@ -133,12 +151,28 @@ The `--run-sources` flag.
 runSourcesFlag: CliFlag
 ```
 
+#### SpecCheckCommand.snapshotFlag
+
+The `--snapshot <file>` flag.
+
+```ts
+snapshotFlag: CliFlag
+```
+
 #### SpecCheckCommand.specFlag
 
 The `--spec <file>` flag.
 
 ```ts
 specFlag: CliFlag
+```
+
+#### SpecCheckCommand.updateFlag
+
+The `--update` flag.
+
+```ts
+updateFlag: CliFlag
 ```
 
 #### SpecCheckCommand.run

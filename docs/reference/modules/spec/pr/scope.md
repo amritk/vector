@@ -16,7 +16,10 @@ Generated from [src/spec/pr/scope.ts](https://github.com/amritk/vector/blob/main
 
 - [`ScopeDecl`](#scopedecl)
 - [`ScopeModule`](#scopemodule)
+- [`scopeLastLine`](#scopelastline)
 - [`scopeReach`](#scopereach)
+- [`scopeReachIn`](#scopereachin)
+- [`scopeMark`](#scopemark)
 - [`scopeIn`](#scopein)
 - [`scopeOwners`](#scopeowners)
 
@@ -73,6 +76,14 @@ its first token
 the index after its last token
 
 </scalar-field>
+
+#### ScopeDecl.excluded
+
+Whether it is test code beside the module's own (Rust's `#[cfg(test)]`): never reached, nor mutated.
+
+```ts
+excluded: boolean
+```
 
 #### ScopeDecl.first
 
@@ -166,6 +177,26 @@ Why every line counts as reached, or "" when the split holds.
 whole: string
 ```
 
+### scopeLastLine
+
+The last line a token covers: its own, plus the line breaks inside it.
+
+```ts
+function scopeLastLine(t: LexToken): Result<i32, string>
+```
+
+<scalar-field name="t" type="LexToken" required>
+
+the token
+
+</scalar-field>
+
+<scalar-field name="returns" type="Result&lt;i32, string&gt;">
+
+the line, or `Err` past the largest one
+
+</scalar-field>
+
 ### scopeReach
 
 The module's top-level declarations, each marked reached when the
@@ -198,6 +229,82 @@ its scope; `whole` is set, and every line counts as reached, when
 
 </scalar-field>
 
+### scopeReachIn
+
+As scopeReach, for a module in Nish or TypeScript, which share a grammar.
+
+```ts
+function scopeReachIn(lang: string, text: string, roots: string[]): ScopeModule
+```
+
+<scalar-field name="lang" type="string" required>
+
+"nish" or "typescript"
+
+</scalar-field>
+
+<scalar-field name="text" type="string" required>
+
+the module
+
+</scalar-field>
+
+<scalar-field name="roots" type="string[]" required>
+
+the contract's function names, as the module spells them
+
+</scalar-field>
+
+<scalar-field name="returns" type="ScopeModule">
+
+its scope, as scopeReach
+
+</scalar-field>
+
+### scopeMark
+
+Marks the declarations the contract's functions reach, in any language.
+
+```ts
+function scopeMark(
+  toks: LexToken[],
+  decls: ScopeDecl[],
+  roots: string[],
+  skipMembers: boolean,
+): ScopeModule
+```
+
+<scalar-field name="toks" type="LexToken[]" required>
+
+the module's tokens
+
+</scalar-field>
+
+<scalar-field name="decls" type="ScopeDecl[]" required>
+
+its top-level declarations
+
+</scalar-field>
+
+<scalar-field name="roots" type="string[]" required>
+
+the contract's function names, as the module spells them
+
+</scalar-field>
+
+<scalar-field name="skipMembers" type="boolean" required>
+
+whether a name after a `.` is never a top-level
+  declaration's; false where it may be one's method, so it counts as a use
+
+</scalar-field>
+
+<scalar-field name="returns" type="ScopeModule">
+
+the scope; `whole` is set when a root is not declared
+
+</scalar-field>
+
 ### scopeIn
 
 Whether a line lies in code the contract's functions reach.
@@ -220,7 +327,8 @@ the 1-based line
 
 <scalar-field name="returns" type="boolean">
 
-true inside a reached declaration, or anywhere when `whole` is set
+true inside a reached declaration, or anywhere when `whole` is
+  set; never inside an excluded one
 
 </scalar-field>
 

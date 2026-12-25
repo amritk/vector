@@ -10,11 +10,15 @@ its own that imports the functions it is about. Its parameters are the
 inputs, all of them, and it holds when it returns `true` and nothing in it
 panics whatever they are.
 
+A `u8[]` is tried up to a length. A claim proven that far is `BOUNDED`; it
+is `PROVEN` only when z3 also says that no longer array breaks it.
+
 Generated from [src/prove/prove.ts](https://github.com/amritk/vector/blob/main/src/prove/prove.ts).
 
 ## Exports
 
 - [`CLAIM_PROVEN`](#claim_proven)
+- [`CLAIM_BOUNDED`](#claim_bounded)
 - [`CLAIM_REFUTED`](#claim_refuted)
 - [`CLAIM_TRIVIAL`](#claim_trivial)
 - [`CLAIM_UNKNOWN`](#claim_unknown)
@@ -35,6 +39,16 @@ The claim holds for every input.
 
 ```ts
 const CLAIM_PROVEN: string = "PROVEN"
+```
+
+<a id="claim_bounded"></a>
+
+### CLAIM_BOUNDED
+
+The claim holds for arrays up to a length, and longer ones are not proven.
+
+```ts
+const CLAIM_BOUNDED: string = "BOUNDED"
 ```
 
 <a id="claim_refuted"></a>
@@ -260,7 +274,11 @@ Proves every claim in a file, then runs the compiled program against the
 model the proofs are about.
 
 ```ts
-function proveFile(nish: string, file: string): Result<ProveOutcome, string>
+function proveFile(
+  nish: string,
+  file: string,
+  maxLength: i32,
+): Result<ProveOutcome, string>
 ```
 
 <scalar-field name="nish" type="string" required>
@@ -272,6 +290,12 @@ the compiler
 <scalar-field name="file" type="string" required>
 
 the claims' file
+
+</scalar-field>
+
+<scalar-field name="maxLength" type="i32" required>
+
+the most bytes a `u8[]` parameter is given
 
 </scalar-field>
 

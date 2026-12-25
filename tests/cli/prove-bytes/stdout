@@ -1,0 +1,18 @@
+BOUNDED  sumIsSmall
+  proven only for arrays of length 0..16; a longer one may still break it
+BOUNDED  orderDoesNotMatter
+  proven only for arrays of length 0..16; a longer one may still break it
+BOUNDED  skipsNothing
+  proven only for arrays of length 0..16; a longer one may still break it
+BOUNDED  findsIt
+  proven only for arrays of length 0..16; a longer one may still break it
+BOUNDED  loopsOverTheFirst
+  proven only for arrays of length 0..16; a longer one may still break it
+PROVEN  shortSumIsSmall
+PROVEN  longerIsLonger
+PROVEN  readsWhereItIs
+PROVEN  roundTrips
+
+4 of 9 claims proven for every input
+5 more proven only for arrays of length 0..16, which does not pass
+the compiled program answered as vector's model did on 414 inputs (sumBytes, xorBytes, xorBack, xorSkips, indexOfByte, switches, longer, byteAt, writeU16, readU16)

@@ -8,9 +8,8 @@ vector does three things, none with a model:
 - **`verify` and `diff`** prove a small numeric program (a spec plan plus a
   program, both JSON) with z3, then emit it as TypeScript. The loop is in the
   [`vector` skill](../.claude/skills/vector/SKILL.md).
-- **`prove`** proves claims about existing Nish functions: each exported
-  boolean function in a `.ts` file is one. Any verdict but `PROVEN` exits 1. See
-  [Proving Nish functions](guide/guides/proving-nish.md).
+- **`prove`** proves a file's exported boolean Nish functions. All but `PROVEN`
+  exit 1: `BOUNDED` is proven only for a `u8[]` to `--max-length`. See [Proving Nish functions](guide/guides/proving-nish.md).
 - **`spec …`** turns a spec or an RFC into a contract, emits a test from the
   contract, runs it, and gates a spec-first PR. The loop is in the
   [`vector-spec` skill](../.claude/skills/vector-spec/SKILL.md).
@@ -44,11 +43,10 @@ vector does three things, none with a model:
    each `requires` after the first lean only on the checks before them.
    So `x != 0 and 1 / x > 0` is safe, not `1 / x > 0 and x != 0`.
 9. **`--emit` writes only on `PROVEN`**, else leaves it alone.
-10. **`spec run` `SATISFIED` is evidence, not proof.** The implementation
-   returned the printed vectors and held each property at its samples.
-   A failure prints `shrunk`.
-   `spec mutate` (no `--nish`; own modules: `--package <name>=<dir>`) finds bugs
-   the contract misses in tested code; exits 1 when no
+10. **`spec run` `SATISFIED` is evidence, not proof.** The code returned
+   the printed vectors and held each property at its samples. A failure is
+   `shrunk`. `spec mutate` (own modules: `--package <name>=<dir>`;
+   `--lang <id>`, as for `spec exports`) finds bugs it misses; exits 1 when no
    changed line, or some deciding one, has a mutant. See [What a pass means](guide/guides/testing.md#what-a-pass-means).
 11. **Never hand-edit a generated file.** `spec extract` writes
    `contracts/*.json`, `scripts/build-spec.sh` builds `specs/*.xml` from
@@ -66,20 +64,21 @@ vector does three things, none with a model:
 - **Exit codes.** 0 passed, 1 refused the input, 2 could not run, a
   `MISMATCH`, or `diff`'s `INVALID` or `ERROR`. See
   [Exit codes](guide/guides/exit-codes.md#by-command).
-- **z3.** vector finds z3 at `$VECTOR_Z3`, then at `.z3/z3` in the
-  checkout that built the binary, then on `PATH`. See [Finding z3](guide/guides/exit-codes.md#finding-z3).
+- **z3.** `$VECTOR_Z3`, else `.z3/z3` in the checkout that built the
+  binary, else on `PATH`. See [Finding z3](guide/guides/exit-codes.md#finding-z3).
 - **The files.** A spec plan holds the axioms and the units, and a program
   holds one expression per unit, with `requires` and `ensures` clauses. Each
-  clause names the axiom it enforces; every axiom needs one. Their shapes are in [File formats](guide/guides/file-formats.md),
+  clause names the axiom it enforces; every axiom needs one. Shapes: [File formats](guide/guides/file-formats.md),
   [spec plan](reference/formats/spec-plan.md) and
   [program](reference/formats/program.md).
-- **The repair loop.** Read `feedback` and `items[]`, and change only what
+- **The repair loop.** Read `feedback` and `items[]`; change only what
   was refuted. Keep every clause that proved. Fix the program, not the spec,
-  unless the spec misread the request. After about four attempts, stop and
+  unless the spec misread the request. After about 4 tries, stop and
   report the last feedback. Never edit vector to make a proof pass. A
-  `MISMATCH` is a bug in vector: report it, change nothing.
+  `MISMATCH` is a vector bug: report it, change nothing.
 - **A contract's gates.** `spec check` wants quotes in their section,
-  MUST and SHALL tested or excluded, values whole and named (or a
+  MUST and SHALL tested or excluded (SHOULD warns; `--snapshot <file>`
+  pins coverage; `--update` writes it), values whole and named (or a
   `Format:` part, by reason or cite, or `Tail:`), one case per vector (`= hex` lines, call
   labels in order, `With …:` headings, rounds, sentence/row), a run
   over 4096 bytes on one line with its count, and a call argument
@@ -99,6 +98,6 @@ vector does three things, none with a model:
 - A function calls only those layered below it: no recursion.
 - Strings, arrays, IO, loops, state and data structures do not fit: offer to
   verify the numeric core alone.
-- Nish-only forms (vectors, not properties): `u8[] /* window */` is
-  `(buf, off, len)`, `u8[] /* out CAP */` `(out, at) -> end`;
-  class `C /* make f(a: T) */` in, `/* project .m(): R */` out.
+- `u8[] /* window */` is `(buf, off, len)`; a view but in Nish, Java.
+  `u8[] /* out CAP */` is `(out, at) -> end`.
+  Vectors only: class `C /* make f(a: T) */` in, `/* project .m(): R */` out.

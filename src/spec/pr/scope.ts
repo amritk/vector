@@ -8,7 +8,7 @@
  * and `whole` says why, so the gate never silently mutates fewer lines.
  */
 
-import { LEX_IDENT, LEX_PUNCT, LexSpan, LexToken, lexStatements, lexTokens } from "./lex"
+import { LEX_IDENT, LEX_PUNCT, LexSpan, LexToken, lexStatements, lexTokens, lexTypescript } from "./lex"
 
 /** One top-level declaration: the names it declares and the lines it spans. */
 export class ScopeDecl {
@@ -24,6 +24,8 @@ export class ScopeDecl {
   to: i32
   /** Whether the contract's functions reach it. */
   reached: boolean
+  /** Whether it is test code beside the module's own (Rust's `#[cfg(test)]`): never reached, nor mutated. */
+  excluded: boolean
 
   /**
    * Makes a declaration, not yet reached.
@@ -41,6 +43,7 @@ export class ScopeDecl {
     this.from = from
     this.to = to
     this.reached = false
+    this.excluded = false
   }
 }
 
@@ -150,8 +153,13 @@ const scopeNames = (toks: LexToken[], from: i32, to: i32): string[] => {
   return name === "" ? [] : [name]
 }
 
-/** The last line a token covers: its own, plus the line breaks inside it; Err past the largest line. */
-const scopeLastLine = (t: LexToken): Result<i32, string> => {
+/**
+ * The last line a token covers: its own, plus the line breaks inside it.
+ *
+ * @param t the token
+ * @returns the line, or `Err` past the largest one
+ */
+export const scopeLastLine = (t: LexToken): Result<i32, string> => {
   let line = t.line
   for (let c = 0; c < t.text.length; c++) {
     if (t.text.charCodeAt(c) === 10) {
@@ -170,7 +178,7 @@ const scopeLastLine = (t: LexToken): Result<i32, string> => {
  * top-level code, kept with no names. Returns why it cannot split the module,
  * or "".
  */
-const scopeSplit = (toks: LexToken[], spans: LexSpan[], out: ScopeDecl[]): string => {
+const scopeSplit = (toks: LexToken[], spans: LexSpan[], out: ScopeDecl[], lang: string): string => {
   for (const span of spans) {
     const from = span.from
     const to = span.to
@@ -194,12 +202,22 @@ const scopeSplit = (toks: LexToken[], spans: LexSpan[], out: ScopeDecl[]): strin
       return lastLine.error
     }
     const last = lastLine.value
-    // Nish refuses `export default`, so `export default function f` naming only `default` loses nothing.
-    if (exported && scopeIdent(toks, at, to) === "default") {
-      out.push(new ScopeDecl(["default"], first, last, from, to))
+    if (lang === "typescript" && scopeListOnly(toks, exported, at, to)) {
       continue
     }
-    const names = scopeNames(toks, at, to)
+    // Nish refuses `export default`, so `export default function f` naming only `default` loses nothing.
+    if (exported && scopeIdent(toks, at, to) === "default") {
+      const names: string[] = ["default"]
+      if (lang === "typescript" && at < toks.length) {
+        for (const n of scopeNames(toks, at + 1, to)) {
+          names.push(n)
+        }
+      }
+      out.push(new ScopeDecl(names, first, last, from, to))
+      continue
+    }
+    const nameless: string[] = []
+    const names = lang === "typescript" && scopeDestructures(toks, at, to) ? nameless : scopeNames(toks, at, to)
     if (names.length === 0 && exported) {
       return `line ${first} exports a declaration the scanner cannot name`
     }
@@ -208,10 +226,37 @@ const scopeSplit = (toks: LexToken[], spans: LexSpan[], out: ScopeDecl[]): strin
   return ""
 }
 
+/** Whether a TypeScript statement only exports types by a list: `export type { T }`, `export type * from "m"`. */
+const scopeListOnly = (toks: LexToken[], exported: boolean, at: i32, to: i32): boolean =>
+  exported &&
+  at >= 0 &&
+  at < toks.length &&
+  scopeIdent(toks, at, to) === "type" &&
+  (scopePunct(toks, at + 1, to, "{") || scopePunct(toks, at + 1, to, "*"))
+
+/**
+ * Whether a TypeScript `const`, `let` or `var` at token `i` destructures one
+ * of its declarators, so its names cannot be listed: it is kept as top-level
+ * code, always reached.
+ */
+const scopeDestructures = (toks: LexToken[], i: i32, to: i32): boolean => {
+  const word = scopeIdent(toks, i, to)
+  if (word !== "const" && word !== "let" && word !== "var") {
+    return false
+  }
+  for (let k = i; k >= 0 && k < to && k < toks.length; k++) {
+    const starts = k === i || (toks[k].depth === 0 && scopePunct(toks, k, to, ","))
+    if (starts && (scopePunct(toks, k + 1, to, "{") || scopePunct(toks, k + 1, to, "["))) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Whether one of `decls` declares `name`. */
 const scopeDeclares = (decls: ScopeDecl[], name: string): boolean => {
   for (const d of decls) {
-    if (d.names.indexOf(name) >= 0) {
+    if (!d.excluded && d.names.indexOf(name) >= 0) {
       return true
     }
   }
@@ -222,15 +267,23 @@ const scopeDeclares = (decls: ScopeDecl[], name: string): boolean => {
  * Marks the declarations `name` names reached, and queues the identifiers
  * each newly reached one names.
  */
-const scopeVisit = (m: ScopeModule, toks: LexToken[], name: string, seen: Set<string>, queue: string[]): void => {
+const scopeVisit = (
+  m: ScopeModule,
+  toks: LexToken[],
+  name: string,
+  seen: Set<string>,
+  queue: string[],
+  skipMembers: boolean,
+): void => {
   for (const d of m.decls) {
-    if (d.reached || d.names.indexOf(name) < 0) {
+    if (d.reached || d.excluded || d.names.indexOf(name) < 0) {
       continue
     }
     d.reached = true
     for (let i = d.from; i >= 0 && i < d.to && i < toks.length; i++) {
       const t = toks[i]
-      const member = i > d.from && (scopePunct(toks, i - 1, d.to, ".") || scopePunct(toks, i - 1, d.to, "?."))
+      const member =
+        skipMembers && i > d.from && (scopePunct(toks, i - 1, d.to, ".") || scopePunct(toks, i - 1, d.to, "?."))
       if (t.kind === LEX_IDENT && !member && !seen.has(t.text)) {
         seen.add(t.text)
         queue.push(t.text)
@@ -252,23 +305,45 @@ const scopeVisit = (m: ScopeModule, toks: LexToken[], name: string, seen: Set<st
  *   the module cannot be lexed, an export cannot be named, or a root is not
  *   a top-level declaration of the module
  */
-export const scopeReach = (text: string, roots: string[]): ScopeModule => {
-  const lexed = lexTokens(text)
+export const scopeReach = (text: string, roots: string[]): ScopeModule => scopeReachIn("nish", text, roots)
+
+/**
+ * As scopeReach, for a module in Nish or TypeScript, which share a grammar.
+ *
+ * @param lang "nish" or "typescript"
+ * @param text the module
+ * @param roots the contract's function names, as the module spells them
+ * @returns its scope, as scopeReach
+ */
+export const scopeReachIn = (lang: string, text: string, roots: string[]): ScopeModule => {
+  const lexed = lang === "typescript" ? lexTypescript(text) : lexTokens(text)
   if (lexed.isErr()) {
     return new ScopeModule([], `the module cannot be lexed: ${lexed.error}`)
   }
   const toks = lexed.value
   const decls: ScopeDecl[] = []
-  const why = scopeSplit(toks, lexStatements(toks), decls)
-  if (why !== "") {
-    return new ScopeModule([], why)
-  }
+  const why = scopeSplit(toks, lexStatements(toks), decls, lang)
+  return why !== "" ? new ScopeModule([], why) : scopeMark(toks, decls, roots, true)
+}
+
+/**
+ * Marks the declarations the contract's functions reach, in any language.
+ *
+ * @param toks the module's tokens
+ * @param decls its top-level declarations
+ * @param roots the contract's function names, as the module spells them
+ * @param skipMembers whether a name after a `.` is never a top-level
+ *   declaration's; false where it may be one's method, so it counts as a use
+ * @returns the scope; `whole` is set when a root is not declared
+ */
+export const scopeMark = (toks: LexToken[], decls: ScopeDecl[], roots: string[], skipMembers: boolean): ScopeModule => {
   const m = new ScopeModule(decls, "")
   const seen = new Set<string>()
   const queue: string[] = []
   for (const root of roots) {
     if (!scopeDeclares(decls, root)) {
-      return new ScopeModule([], `the contract's function ${root} is not a top-level declaration of the module`)
+      const tests = decls.filter((d) => d.excluded)
+      return new ScopeModule(tests, `the contract's function ${root} is not a top-level declaration of the module`)
     }
     if (!seen.has(root)) {
       seen.add(root)
@@ -276,7 +351,7 @@ export const scopeReach = (text: string, roots: string[]): ScopeModule => {
     }
   }
   for (const d of decls) {
-    if (d.names.length === 0) {
+    if (d.names.length === 0 && !d.excluded) {
       d.reached = true
       for (let i = d.from; i >= 0 && i < d.to && i < toks.length; i++) {
         const t = toks[i]
@@ -288,7 +363,7 @@ export const scopeReach = (text: string, roots: string[]): ScopeModule => {
     }
   }
   for (let q = 0; q < queue.length; q++) {
-    scopeVisit(m, toks, queue[q], seen, queue)
+    scopeVisit(m, toks, queue[q], seen, queue, skipMembers)
   }
   return m
 }
@@ -298,9 +373,15 @@ export const scopeReach = (text: string, roots: string[]): ScopeModule => {
  *
  * @param m the module's scope (scopeReach)
  * @param line the 1-based line
- * @returns true inside a reached declaration, or anywhere when `whole` is set
+ * @returns true inside a reached declaration, or anywhere when `whole` is
+ *   set; never inside an excluded one
  */
 export const scopeIn = (m: ScopeModule, line: i32): boolean => {
+  for (const d of m.decls) {
+    if (d.excluded && d.first <= line && line <= d.last) {
+      return false
+    }
+  }
   if (m.whole !== "") {
     return true
   }

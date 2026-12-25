@@ -7,21 +7,28 @@
  * errors are the shape gate's findings, in the same report), 2 for bad usage,
  * a contract that cannot be read or is not JSON, or a tool (z3, a source
  * command's shell) that failed.
+ *
+ * With `--snapshot <file>` it also compares the contract's coverage snapshot
+ * (src/spec/report/snapshot.ts) with that file, and exits 1 with their diff
+ * when they differ; with `--update` it writes the file instead.
  */
 
 import { Cli, CliArgument, CliFlag, ParseResult } from "nish/cli-args"
-import { trim } from "nish/text"
-import { EXIT_PASS, EXIT_REFUSED, EXIT_USAGE, report, usageError } from "../core/diag"
+import { trim, trimEnd } from "nish/text"
+import { EXIT_PASS, EXIT_REFUSED, refusal, report, usageError } from "../core/diag"
 import { joinPath, readTextOrNull, realpathOrNull } from "../core/fs"
+import { utf8Bytes } from "../core/hex"
 import { newJsonDocument, parseJson } from "../core/json"
 import { runProcess } from "../core/process"
 import { CheckContext, CheckReport, checkContract, checkGates, checkPassed, checkRefused } from "../spec/check"
 import { contractFromJson } from "../spec/contract/read"
 import { Contract } from "../spec/contract/types"
+import { extractUnifiedDiff } from "../spec/extract"
 import { gateRunCommands } from "../spec/gates/run"
 import { reportSafe } from "../spec/report/common"
 import { reportJson } from "../spec/report/json"
 import { reportMarkdown } from "../spec/report/markdown"
+import { reportSnapshot, SNAPSHOT_HEADER } from "../spec/report/snapshot"
 import { reportText } from "../spec/report/text"
 import { sourceInstallRoot } from "../spec/source/path"
 
@@ -40,6 +47,10 @@ export class SpecCheckCommand {
   nishRootFlag: CliFlag
   /** The `--format <f>` flag. */
   formatFlag: CliFlag
+  /** The `--snapshot <file>` flag. */
+  snapshotFlag: CliFlag
+  /** The `--update` flag. */
+  updateFlag: CliFlag
   /** The `<contract.json>` argument. */
   contractJsonArg: CliArgument
 
@@ -51,6 +62,8 @@ export class SpecCheckCommand {
    * @param moduleFlag the `--module <file>` flag
    * @param nishRootFlag the `--nish-root <dir>` flag
    * @param formatFlag the `--format <f>` flag
+   * @param snapshotFlag the `--snapshot <file>` flag
+   * @param updateFlag the `--update` flag
    * @param contractJsonArg the `<contract.json>` argument
    */
   constructor(
@@ -59,6 +72,8 @@ export class SpecCheckCommand {
     moduleFlag: CliFlag,
     nishRootFlag: CliFlag,
     formatFlag: CliFlag,
+    snapshotFlag: CliFlag,
+    updateFlag: CliFlag,
     contractJsonArg: CliArgument,
   ) {
     this.specFlag = specFlag
@@ -66,6 +81,8 @@ export class SpecCheckCommand {
     this.moduleFlag = moduleFlag
     this.nishRootFlag = nishRootFlag
     this.formatFlag = formatFlag
+    this.snapshotFlag = snapshotFlag
+    this.updateFlag = updateFlag
     this.contractJsonArg = contractJsonArg
   }
 
@@ -80,6 +97,11 @@ export class SpecCheckCommand {
     const format = r.readValue(this.formatFlag) ?? "text"
     if (format !== "text" && format !== "markdown" && format !== "json") {
       return report(usageError(`spec check: --format expects text, markdown or json, not ${format}`))
+    }
+    const snapshot = r.readValue(this.snapshotFlag)
+    const update = r.readFlag(this.updateFlag)
+    if (update && snapshot === null) {
+      return report(usageError("spec check: --update needs --snapshot <file>"))
     }
     const spec = r.readValue(this.specFlag)
     if (spec !== null && realpathSync(spec).isErr()) {
@@ -118,8 +140,52 @@ export class SpecCheckCommand {
       return report(usageError(`spec check: ${failure}`))
     }
     console.log(specCheckRender(ctx, found))
-    return checkPassed(found) ? EXIT_PASS : EXIT_REFUSED
+    if (!checkPassed(found)) {
+      if (snapshot !== null) {
+        console.error(
+          `spec check: ${snapshot} was not ${update ? "written" : "compared"}: the check refused the contract`,
+        )
+      }
+      return EXIT_REFUSED
+    }
+    return snapshot === null ? EXIT_PASS : specCheckSnapshot(ctx, snapshot, update)
   }
+}
+
+/**
+ * Compares the coverage snapshot of a contract every gate passed with a file,
+ * or writes it there. What differs is printed to stderr, so stdout holds the
+ * report alone. It never writes over a file that is not a snapshot.
+ *
+ * @param ctx the check's context, after the gates ran
+ * @param file the snapshot's file
+ * @param update whether to write it
+ * @returns 0 when the file holds the snapshot, 1 when it differs, 2 when it
+ *   cannot be read or written, or `update` would overwrite another file
+ */
+const specCheckSnapshot = (ctx: CheckContext, file: string, update: boolean): i32 => {
+  // A snapshot not there yet is empty; one there that cannot be read is an error.
+  const read = readTextOrNull(file)
+  if (read === null && realpathSync(file).isOk()) {
+    return report(usageError(`spec check: cannot read ${file}`))
+  }
+  const now = read ?? ""
+  const want = reportSnapshot(ctx)
+  if (now === want) {
+    return EXIT_PASS
+  }
+  if (now !== "" && !now.startsWith(SNAPSHOT_HEADER)) {
+    return report(usageError(`spec check: --snapshot ${file} is not a coverage snapshot`))
+  }
+  if (!update) {
+    console.error(trimEnd(extractUnifiedDiff(now, want, file, `${file} (from ${ctx.contractPath})`)))
+    const run = `vector spec check ${ctx.contractPath} --snapshot ${file} --update`
+    return report(refusal(file, 0, `is not the coverage of ${ctx.contractPath}; run: ${run}`))
+  }
+  if (writeFileSync(file, utf8Bytes(want)).isErr()) {
+    return report(usageError(`spec check: cannot write ${file}`))
+  }
+  return EXIT_PASS
 }
 
 /**
@@ -214,6 +280,21 @@ export const registerSpecCheck = (cli: Cli, parent: i32): Result<SpecCheckComman
     .tryFlag(handle, "--nish-root <dir>", "a nish checkout: finds the module and the compiler")
     .orReturn()
   const formatFlag = cli.tryFlag(handle, "--format <f>", "text (default), markdown (a PR comment) or json").orReturn()
+  const snapshotFlag = cli
+    .tryFlag(handle, "--snapshot <file>", "compare the contract's coverage with this file; exit 1 when it differs")
+    .orReturn()
+  const updateFlag = cli.tryFlag(handle, "--update", "write the --snapshot file instead of comparing it").orReturn()
   const contractJsonArg = cli.tryArgument(handle, "<contract.json>", "the contract").orReturn()
-  return Ok(new SpecCheckCommand(specFlag, runSourcesFlag, moduleFlag, nishRootFlag, formatFlag, contractJsonArg))
+  return Ok(
+    new SpecCheckCommand(
+      specFlag,
+      runSourcesFlag,
+      moduleFlag,
+      nishRootFlag,
+      formatFlag,
+      snapshotFlag,
+      updateFlag,
+      contractJsonArg,
+    ),
+  )
 }
