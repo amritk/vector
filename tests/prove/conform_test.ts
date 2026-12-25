@@ -1,7 +1,16 @@
 import { Suite } from "nish/testing"
 import { proveAsk } from "../../src/prove/ask"
-import { ProveSample, proveCallText, proveConform, proveSamples, proveShow } from "../../src/prove/conform"
+import {
+  ProveSample,
+  proveCallText,
+  proveConform,
+  proveReads,
+  proveSamples,
+  proveShow,
+  proveShowRead,
+} from "../../src/prove/conform"
 import { proveLoad } from "../../src/prove/prove"
+import { ProveCtx, ProveVal, proveDeclare } from "../../src/prove/smt"
 
 const NISH: string = ".nish/bin/nish"
 
@@ -95,7 +104,7 @@ export const main = (): i32 => {
     "a function vector can run on no input is not one it has checked",
     slow !== null && proveSamples(endless, slow, []).isErr(),
   )
-  t.ok("an array has no model to sample", proveSamples(program, total, []).isErr())
+  t.ok("an array of i32 has no model to sample", proveSamples(program, total, []).isErr())
 
   t.eqStr(
     "a wrong answer",
@@ -113,6 +122,61 @@ export const main = (): i32 => {
     "a panic the model does not have",
     proveConform(program, NISH, [new ProveSample(ratio, ["8", "0"], "0")]).expect("run"),
     "ratio(a = 8, b = 0) is 0 in vector's model and a panic in the compiled program",
+  )
+
+  const bytes = proveLoad(NISH, "tests/fixtures/prove/bytes-bad-claims.ts").expect("the bytes")
+  bytes.maxLength = 3
+  const c = new ProveCtx(bytes, false)
+  const xs = proveDeclare(c, "u8[]")
+  const reads = proveReads(c, new ProveVal("u8[]", xs))
+  t.eqI32("a length and three bytes are read", toI32(reads.length), 4)
+  t.eqStr("a value is read as itself", proveReads(c, new ProveVal("i32", "x")).join(" "), "x")
+  const sizes: string[] = ["0", "1", "2", "3", "4"]
+  const arrays: string[] = ["[]", "[7]", "[7, 255]", "[7, 255, 0]", ""]
+  for (let i = 0; i < sizes.length && i < arrays.length; i++) {
+    const asked = proveAsk(
+      `${c.lines.join("\n")}\n(assert (and (= (bytesLen ${xs}) (_ bv${sizes[i]} 32)) (= (select (bytesAt ${xs}) (_ bv0 32)) #x07) (= (select (bytesAt ${xs}) (_ bv1 32)) #xff) (= (select (bytesAt ${xs}) (_ bv2 32)) #x00)))\n(echo "@@Q0")\n(check-sat)\n(get-value (${reads.join(" ")}))\n`,
+      1,
+    ).expect("z3")
+    t.eqStr(`an array of ${sizes[i]}`, proveShowRead("u8[]", reads, asked.answers[0]), arrays[i])
+  }
+
+  const byteAt = bytes.bySymbol("byteAt")
+  const writeU16 = bytes.bySymbol("writeU16")
+  const clears = bytes.bySymbol("clears")
+  if (byteAt === null || writeU16 === null || clears === null) {
+    t.fail("bytes.ts has byteAt, writeU16 and clears", "not found")
+    return t.done()
+  }
+  t.ok("a function that writes is not sampled", proveSamples(bytes, clears, []).isErr())
+  const read: ProveSample[] = []
+  t.ok("byteAt is sampled", proveSamples(bytes, byteAt, read).isOk())
+  let full = false
+  let empty = false
+  for (const s of read) {
+    full = full || (s.args[0] === "[1, 2, 3]" && s.expected !== "a panic")
+    empty = empty || (s.args[0] === "[]" && s.expected === "a panic")
+  }
+  t.ok("a sample reads a full array", full)
+  t.ok("a sample reads an empty one", empty)
+  t.eqStr("the compiled byteAt agrees", proveConform(bytes, NISH, read).expect("run"), "")
+  t.eqStr(
+    "a wrong byte",
+    proveConform(bytes, NISH, [new ProveSample(byteAt, ["[1, 2]", "1"], "1")]).expect("run"),
+    "byteAt(xs = [1, 2], i = 1) is 1 in vector's model and 2 in the compiled program",
+  )
+  t.eqStr(
+    "a read past the end the model lets through",
+    proveConform(bytes, NISH, [new ProveSample(byteAt, ["[1, 2]", "2"], "0")]).expect("run"),
+    "byteAt(xs = [1, 2], i = 2) is 0 in vector's model and a panic in the compiled program",
+  )
+  t.eqStr(
+    "a wrong array",
+    proveConform(bytes, NISH, [
+      new ProveSample(writeU16, ["258"], "[1, 2]"),
+      new ProveSample(writeU16, ["258"], "[2, 1]"),
+    ]).expect("run"),
+    "writeU16(v = 258) is [2, 1] in vector's model and [1, 2] in the compiled program",
   )
   t.ok("a compiler that cannot run", proveConform(program, "tests/absent", samples).isErr())
   return t.done()

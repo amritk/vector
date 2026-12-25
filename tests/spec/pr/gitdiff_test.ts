@@ -8,6 +8,7 @@ import {
   gitdiffCompare,
   gitdiffExportName,
   gitdiffExports,
+  gitdiffExportsTypescript,
   gitdiffForkPoint,
   gitdiffGit,
   gitdiffHunk,
@@ -323,6 +324,8 @@ export const main = (): i32 => {
   t.eqStr("a comma in a template's substitution", gitdiffTestNames("export const a = `${x, y}`, b = 1\n"), "MANY")
   t.eqStr("a template alone is one name", gitdiffTestNames("export const a = `${f(x, y)}`\n"), "a")
   t.eqStr("a regular expression is refused", gitdiffTestNames("export const a = /,/, b = 1\n"), "READ")
+  const re = gitdiffExportsTypescript("export const a = /,/\nexport const b = 1\n")
+  t.ok("but not in TypeScript", re.length === 2 && re[0].name === "a" && re[1].name === "b")
   t.eqStr("a parenthesised comma then a comma", gitdiffTestNames("export const a = (1, 2), b = 3\n"), "MANY")
   t.eqStr("an object then a comma", gitdiffTestNames("export const a = {x: 1, y: 2}, b = 3\n"), "MANY")
   t.eqStr("a comma in a line comment", gitdiffTestNames("export const a = 1 // , b = 2\n"), "a")

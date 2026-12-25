@@ -251,7 +251,16 @@ export const capacityParse = (text: string): Result<CapacityExpr, string> => {
   return Ok(e)
 }
 
-const capacityShowIn = (e: CapacityExpr, len: (name: string) => string, num: (text: string) => string): string => {
+/**
+ * A capacity in a language's own spelling: `+`, `*` and parentheses as the
+ * contract has them, with the lengths and numbers the caller writes.
+ *
+ * @param e the expression
+ * @param len a parameter's length, given its name
+ * @param num a decimal number, given its text
+ * @returns the expression's text
+ */
+export const capacityIn = (e: CapacityExpr, len: (name: string) => string, num: (text: string) => string): string => {
   const l = e.left
   const r = e.right
   if (e.kind === CAPACITY_NUM) {
@@ -261,13 +270,11 @@ const capacityShowIn = (e: CapacityExpr, len: (name: string) => string, num: (te
     return len(e.text)
   }
   if (e.kind === CAPACITY_ADD) {
-    return `${capacityShowIn(l, len, num)} + ${capacityShowIn(r, len, num)}`
+    return `${capacityIn(l, len, num)} + ${capacityIn(r, len, num)}`
   }
-  const ls = l.kind === CAPACITY_ADD ? `(${capacityShowIn(l, len, num)})` : capacityShowIn(l, len, num)
+  const ls = l.kind === CAPACITY_ADD ? `(${capacityIn(l, len, num)})` : capacityIn(l, len, num)
   const rs =
-    r.kind === CAPACITY_ADD || r.kind === CAPACITY_MUL
-      ? `(${capacityShowIn(r, len, num)})`
-      : capacityShowIn(r, len, num)
+    r.kind === CAPACITY_ADD || r.kind === CAPACITY_MUL ? `(${capacityIn(r, len, num)})` : capacityIn(r, len, num)
   return `${ls} * ${rs}`
 }
 
@@ -279,7 +286,7 @@ const capacityShowIn = (e: CapacityExpr, len: (name: string) => string, num: (te
  * @returns the text the contract records
  */
 export const capacityShow = (e: CapacityExpr): string =>
-  capacityShowIn(
+  capacityIn(
     e,
     (name: string): string => `${name}.length`,
     (text: string): string => text,
@@ -295,7 +302,7 @@ export const capacityShow = (e: CapacityExpr): string =>
  * @returns the Nish expression
  */
 export const capacityNish = (e: CapacityExpr, prefix: string): string =>
-  capacityShowIn(
+  capacityIn(
     e,
     (name: string): string => `toF64(${prefix}${name}.length)`,
     (text: string): string => `toF64(${text})`,

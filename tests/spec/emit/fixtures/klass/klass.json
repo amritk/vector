@@ -1,0 +1,496 @@
+{
+  "contract": "class-emit",
+  "source": {
+    "title": "T",
+    "rfc": 9999
+  },
+  "target": {
+    "module": "fixture/klass"
+  },
+  "requirements": [
+    {
+      "id": "R-1",
+      "section": "1",
+      "level": "MUST",
+      "quote": "It MUST sign."
+    }
+  ],
+  "functions": [
+    {
+      "name": "sign",
+      "params": [
+        {
+          "name": "alg",
+          "type": "string"
+        },
+        {
+          "name": "k",
+          "type": "bytes"
+        },
+        {
+          "name": "m",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes",
+      "objects": [
+        {
+          "name": "key",
+          "class": "HmacKey",
+          "make": "keyMake",
+          "at": 0,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "signNew",
+      "params": [
+        {
+          "name": "k",
+          "type": "bytes"
+        },
+        {
+          "name": "m",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes",
+      "objects": [
+        {
+          "name": "key",
+          "class": "HmacKey",
+          "make": "new",
+          "at": 0,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "bump",
+      "params": [
+        {
+          "name": "n",
+          "type": "u32"
+        }
+      ],
+      "returns": "u32",
+      "objects": [
+        {
+          "name": "s",
+          "class": "Scratch",
+          "make": "scratchNew",
+          "at": 1,
+          "count": 0
+        }
+      ]
+    },
+    {
+      "name": "zoneAt",
+      "params": [
+        {
+          "name": "b",
+          "type": "bytes"
+        },
+        {
+          "name": "at",
+          "type": "i64"
+        }
+      ],
+      "returns": "i64",
+      "project": {
+        "class": "TzifZone",
+        "call": ".offsetAt",
+        "count": 1
+      }
+    },
+    {
+      "name": "zoneName",
+      "params": [
+        {
+          "name": "b",
+          "type": "bytes"
+        }
+      ],
+      "returns": "string",
+      "project": {
+        "class": "TzifZone",
+        "call": "zoneLabel",
+        "count": 0
+      }
+    },
+    {
+      "name": "zoneKeyed",
+      "params": [
+        {
+          "name": "k",
+          "type": "bytes"
+        },
+        {
+          "name": "b",
+          "type": "bytes"
+        },
+        {
+          "name": "at",
+          "type": "i64"
+        }
+      ],
+      "returns": "i64",
+      "objects": [
+        {
+          "name": "r",
+          "class": "HmacKey",
+          "make": "new",
+          "at": 0,
+          "count": 1
+        }
+      ],
+      "project": {
+        "class": "TzifZone",
+        "call": ".offsetAt",
+        "count": 1
+      }
+    },
+    {
+      "name": "signSecret",
+      "params": [
+        {
+          "name": "k",
+          "type": "secret-bytes"
+        },
+        {
+          "name": "m",
+          "type": "bytes",
+          "form": "window"
+        }
+      ],
+      "returns": "bytes",
+      "objects": [
+        {
+          "name": "key",
+          "class": "HmacKey",
+          "make": "new",
+          "at": 0,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "mix",
+      "params": [
+        {
+          "name": "a",
+          "type": "u32"
+        },
+        {
+          "name": "k",
+          "type": "bytes"
+        },
+        {
+          "name": "b",
+          "type": "u32"
+        }
+      ],
+      "returns": "u32",
+      "objects": [
+        {
+          "name": "key",
+          "class": "HmacKey",
+          "make": "new",
+          "at": 1,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "zoneWindow",
+      "params": [
+        {
+          "name": "b",
+          "type": "bytes",
+          "form": "window"
+        }
+      ],
+      "returns": "string",
+      "project": {
+        "class": "TzifZone",
+        "call": "zoneLabel",
+        "count": 0
+      }
+    },
+    {
+      "name": "zoneAbbrev",
+      "params": [
+        {
+          "name": "b",
+          "type": "bytes"
+        },
+        {
+          "name": "at",
+          "type": "i64"
+        }
+      ],
+      "returns": "string?",
+      "project": {
+        "class": "TzifZone",
+        "call": ".abbrevAt",
+        "count": 1
+      }
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "V-SIGN",
+      "title": "made key",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "sign",
+      "args": [
+        {
+          "str": "HS256"
+        },
+        {
+          "hex": "0102"
+        },
+        {
+          "hex": "03"
+        }
+      ],
+      "expect": {
+        "hex": "010203"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-NEW",
+      "title": "new key",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "signNew",
+      "args": [
+        {
+          "hex": "0a"
+        },
+        {
+          "hex": "0b0c"
+        }
+      ],
+      "expect": {
+        "hex": "0a0b0c"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-BUMP",
+      "title": "scratch",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "bump",
+      "args": [
+        {
+          "int": 4
+        }
+      ],
+      "expect": {
+        "int": 5
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-AT",
+      "title": "offset",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "zoneAt",
+      "args": [
+        {
+          "hex": "07"
+        },
+        {
+          "int": 1
+        }
+      ],
+      "expect": {
+        "int": 7
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-NAME",
+      "title": "name",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "zoneName",
+      "args": [
+        {
+          "hex": "07"
+        }
+      ],
+      "expect": {
+        "str": "UTC+7"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-KEYED",
+      "title": "an object named r",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "zoneKeyed",
+      "args": [
+        {
+          "hex": "01"
+        },
+        {
+          "hex": "07"
+        },
+        {
+          "int": 1
+        }
+      ],
+      "expect": {
+        "int": 7
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-SECRET",
+      "title": "a secret key and a window",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "signSecret",
+      "args": [
+        {
+          "hex": "0a"
+        },
+        {
+          "hex": "0b0c"
+        }
+      ],
+      "expect": {
+        "hex": "0a0b0c"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-MIX",
+      "title": "an object between two numbers",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "mix",
+      "args": [
+        {
+          "int": 1
+        },
+        {
+          "hex": "0203"
+        },
+        {
+          "int": 4
+        }
+      ],
+      "expect": {
+        "int": 25
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-WIN",
+      "title": "a zone from a window",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "zoneWindow",
+      "args": [
+        {
+          "hex": "07"
+        }
+      ],
+      "expect": {
+        "str": "UTC+7"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-ABBREV",
+      "title": "an abbreviation",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "zoneAbbrev",
+      "args": [
+        {
+          "hex": "07"
+        },
+        {
+          "int": 1
+        }
+      ],
+      "expect": {
+        "str": "T7"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-ABBREV-NONE",
+      "title": "no abbreviation",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "zoneAbbrev",
+      "args": [
+        {
+          "hex": "07"
+        },
+        {
+          "int": 0
+        }
+      ],
+      "expect": {
+        "null": true
+      }
+    }
+  ]
+}

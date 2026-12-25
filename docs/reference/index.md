@@ -20,7 +20,7 @@ The 3 JSON Schemas in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 129 source files of `src/`, from their doc comments.
+The 136 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -93,10 +93,12 @@ The 129 source files of `src/`, from their doc comments.
 | [`spec/contract/typing`](modules/spec/contract/typing.md) | the types of a property clause's expressions. |
 | [`spec/contract/vocab`](modules/spec/contract/vocab.md) | the neutral vocabulary a contract is written in: the value types of a signature, the literal kinds, the expression operators, the requirement levels and the languages a name can be overridden for. |
 | [`spec/contract/write`](modules/spec/contract/write.md) | a contract written back as canonical JSON, the bytes `contracts/*.json` holds. |
+| [`spec/emit/classes`](modules/spec/emit/classes.md) | what every emitter needs to test a function that takes objects or returns one: which of a vector's arguments build each object, which go to the function and which to the projection that reads its result back, and what each language calls the classes, makes and projections. |
 | [`spec/emit/emit`](modules/spec/emit/emit.md) | a contract and its samples as a Nish test program. |
 | [`spec/emit/file`](modules/spec/emit/file.md) | from a contract file to its test's text, and the test written to disk: what `vector spec emit` and `vector spec run` share. |
 | [`spec/emit/go`](modules/spec/emit/go.md) | a contract and its samples as a Go test. |
 | [`spec/emit/helpers`](modules/spec/emit/helpers.md) | the Nish helpers an emitted test may define. |
+| [`spec/emit/java`](modules/spec/emit/java.md) | a contract and its samples as a Java test. |
 | [`spec/emit/lit`](modules/spec/emit/lit.md) | contract values as Nish source text: integers at their type, f64s, string literals, and the bytes a literal stands for. |
 | [`spec/emit/packages`](modules/spec/emit/packages.md) | `--package <name>=<dir>`: where the modules of your own project live, so a test can import a module outside nish/. |
 | [`spec/emit/python`](modules/spec/emit/python.md) | a contract and its samples as a Python test. |
@@ -125,8 +127,13 @@ The 129 source files of `src/`, from their doc comments.
 | [`spec/pr/exports`](modules/spec/pr/exports.md) | every export a PR adds to or changes in a contract's target module is tested by the contract (one of its `functions`) or listed in its `outOfScope` with a reason, so no new surface lands untested. |
 | [`spec/pr/frozen`](modules/spec/pr/frozen.md) | a PR changes the spec side (specs/, contracts/, rfcs/, and .refcache/, the kramdown-rfc reference cache a spec's build reads) or the implementation, never both, so a test cannot be loosened to match the code it tests; the one exception is a change that is only the rename of contracted exports on both sides (spec/pr/rename). |
 | [`spec/pr/gitdiff`](modules/spec/pr/gitdiff.md) | what a change touches, read from git: the files it changes against a base and the lines of each it adds, and the exports a TypeScript module declares. |
+| [`spec/pr/langexports`](modules/spec/pr/langexports.md) | what a TypeScript, Python, Rust or Go module exports, as gitdiffExports reads it from a Nish one. |
+| [`spec/pr/langlex`](modules/spec/pr/langlex.md) | a Python, Rust or Go module's tokens, as far as the mutate and exports gates need them. |
+| [`spec/pr/langscope`](modules/spec/pr/langscope.md) | a Python, Rust or Go module split into the top-level declarations scopeMark marks. |
+| [`spec/pr/langsites`](modules/spec/pr/langsites.md) | the mutants of a Python, Rust or Go module's changed lines: mutate.ts's operators, found over langlex's tokens. |
 | [`spec/pr/lex`](modules/spec/pr/lex.md) | a TypeScript module's tokens and top-level statements, as far as the export scanner needs them. |
 | [`spec/pr/mutate`](modules/spec/pr/mutate.md) | the mutants of a module's changed lines, and the verdict on how the test met them. |
+| [`spec/pr/mutatelang`](modules/spec/pr/mutatelang.md) | how `spec mutate` builds and runs a test in each language but nish, whose steps are mutaterun's own. |
 | [`spec/pr/mutaterun`](modules/spec/pr/mutaterun.md) | runs a test against each mutant of a module, several at once. |
 | [`spec/pr/rename`](modules/spec/pr/rename.md) | the one change that may touch both sides of a frozen contract: renaming the functions it tests, and nothing else. |
 | [`spec/pr/report`](modules/spec/pr/report.md) | what a PR gate found, and how it prints: as text, as markdown for a PR comment, or as JSON. |

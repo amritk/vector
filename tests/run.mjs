@@ -37,6 +37,10 @@
 // VECTOR_Z3 set to the repository's .z3/z3 when it exists and VECTOR_Z3 is not
 // already set. Golden cases run dist/vector without it, so they exercise
 // the lookup beside the binary.
+//
+// Every child finds JUnit, which `--lang java --harness junit` compiles
+// against, through CLASSPATH: .junit/junit.jar (scripts/fetch-junit.sh), when
+// CLASSPATH is not already set.
 
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -74,6 +78,9 @@ const VERSION = JSON.parse(
   readFileSync(join(root, "package.json"), "utf8"),
 ).version;
 const realRoot = realpathSync(root);
+const repoJunit = join(root, ".junit/junit.jar");
+if (!process.env.CLASSPATH && existsSync(repoJunit))
+  process.env.CLASSPATH = repoJunit;
 const repoZ3 = join(root, ".z3/z3");
 const unitEnv =
   process.env.VECTOR_Z3 || !existsSync(repoZ3)

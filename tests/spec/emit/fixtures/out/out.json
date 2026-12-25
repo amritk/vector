@@ -1,0 +1,375 @@
+{
+  "contract": "out-emit",
+  "source": {
+    "title": "T",
+    "rfc": 9999
+  },
+  "target": {
+    "module": "fixture/out"
+  },
+  "requirements": [
+    {
+      "id": "R-1",
+      "section": "1",
+      "level": "MUST",
+      "quote": "It MUST write."
+    }
+  ],
+  "functions": [
+    {
+      "name": "outCopy",
+      "params": [
+        {
+          "name": "d",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes",
+      "out": {
+        "at": 1,
+        "capacity": "d.length"
+      }
+    },
+    {
+      "name": "outMaybe",
+      "params": [
+        {
+          "name": "d",
+          "type": "bytes"
+        }
+      ],
+      "returns": "bytes?",
+      "out": {
+        "at": 1,
+        "capacity": "d.length + 1"
+      }
+    },
+    {
+      "name": "outWin",
+      "params": [
+        {
+          "name": "n",
+          "type": "u32"
+        },
+        {
+          "name": "d",
+          "type": "bytes",
+          "form": "window"
+        }
+      ],
+      "returns": "bytes",
+      "out": {
+        "at": 0,
+        "capacity": "1 + d.length"
+      }
+    },
+    {
+      "name": "outMix",
+      "params": [
+        {
+          "name": "o",
+          "type": "bytes?"
+        },
+        {
+          "name": "w",
+          "type": "words32"
+        },
+        {
+          "name": "n",
+          "type": "u64"
+        },
+        {
+          "name": "b",
+          "type": "bool"
+        },
+        {
+          "name": "s",
+          "type": "string"
+        },
+        {
+          "name": "x",
+          "type": "f64"
+        }
+      ],
+      "returns": "bytes",
+      "out": {
+        "at": 2,
+        "capacity": "32"
+      }
+    },
+    {
+      "name": "outSeed",
+      "params": [
+        {
+          "name": "n",
+          "type": "u32"
+        }
+      ],
+      "returns": "bytes"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "V-COPY",
+      "title": "three bytes",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "outCopy",
+      "args": [
+        {
+          "hex": "010203"
+        }
+      ],
+      "expect": {
+        "hex": "010203"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-COPY-EMPTY",
+      "title": "no bytes",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "outCopy",
+      "args": [
+        {
+          "hex": ""
+        }
+      ],
+      "expect": {
+        "hex": ""
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-COPY-IT",
+      "title": "copied three times",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "outCopy",
+      "args": [
+        {
+          "hex": "0a0b"
+        }
+      ],
+      "expect": {
+        "hex": "0a0b"
+      },
+      "iterate": {
+        "count": 3,
+        "names": ["d"],
+        "next": [
+          {
+            "call": "outCopy",
+            "args": [
+              {
+                "var": "d"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-MAYBE",
+      "title": "a byte and a zero",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "outMaybe",
+      "args": [
+        {
+          "hex": "07"
+        }
+      ],
+      "expect": {
+        "hex": "0700"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-MAYBE-NULL",
+      "title": "nothing",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "outMaybe",
+      "args": [
+        {
+          "hex": ""
+        }
+      ],
+      "expect": {
+        "null": true
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-WIN",
+      "title": "a byte, then the window",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "outWin",
+      "args": [
+        {
+          "int": 258
+        },
+        {
+          "hex": "0c0d"
+        }
+      ],
+      "expect": {
+        "hex": "020c0d"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-MIX",
+      "title": "every kind of parameter",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "outMix",
+      "args": [
+        {
+          "hex": "0a"
+        },
+        {
+          "words32": ["0x01020304"]
+        },
+        {
+          "int": "18446744073709551615"
+        },
+        {
+          "bool": true
+        },
+        {
+          "str": "hi"
+        },
+        {
+          "f64": "2"
+        }
+      ],
+      "expect": {
+        "hex": "0a01020304ffffffffffffffff01686902"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-MIX-NULL",
+      "title": "and no bytes",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "outMix",
+      "args": [
+        {
+          "null": true
+        },
+        {
+          "words32": ["0x00000005"]
+        },
+        {
+          "int": 1
+        },
+        {
+          "bool": false
+        },
+        {
+          "str": ""
+        },
+        {
+          "f64": "0"
+        }
+      ],
+      "expect": {
+        "hex": "0000000500000000000000010000"
+      }
+    },
+    {
+      "kind": "vector",
+      "id": "V-SEED",
+      "title": "a computed argument",
+      "covers": ["R-1"],
+      "source": {
+        "cite": {
+          "section": "1"
+        }
+      },
+      "call": "outCopy",
+      "args": [
+        {
+          "call": "outSeed",
+          "args": [
+            {
+              "int": 3
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "hex": "000102"
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-COPY",
+      "title": "a copy is its input",
+      "covers": ["R-1"],
+      "forall": [
+        {
+          "name": "d",
+          "type": "bytes",
+          "minLen": 0,
+          "maxLen": 4
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "outCopy",
+            "args": [
+              {
+                "var": "d"
+              }
+            ]
+          },
+          {
+            "var": "d"
+          }
+        ]
+      }
+    }
+  ]
+}

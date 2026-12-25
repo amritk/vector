@@ -8,9 +8,8 @@ vector does three things, none with a model:
 - **`verify` and `diff`** prove a small numeric program (a spec plan plus a
   program, both JSON) with z3, then emit it as TypeScript. The loop is in the
   [`vector` skill](../.claude/skills/vector/SKILL.md).
-- **`prove`** proves claims about existing Nish functions: each exported
-  boolean function in a `.ts` file is one. Any verdict but `PROVEN` exits 1. See
-  [Proving Nish functions](guide/guides/proving-nish.md).
+- **`prove`** proves a file's exported boolean Nish functions. All but `PROVEN`
+  exit 1: `BOUNDED` is proven only for a `u8[]` to `--max-length`. See [Proving Nish functions](guide/guides/proving-nish.md).
 - **`spec …`** turns a spec or an RFC into a contract, emits a test from the
   contract, runs it, and gates a spec-first PR. The loop is in the
   [`vector-spec` skill](../.claude/skills/vector-spec/SKILL.md).
@@ -46,8 +45,8 @@ vector does three things, none with a model:
 9. **`--emit` writes only on `PROVEN`**, else leaves it alone.
 10. **`spec run` `SATISFIED` is evidence, not proof.** The implementation
    returned the printed vectors and held each property at its samples.
-   `spec mutate` (no `--nish`; own modules: `--package <name>=<dir>`) finds bugs
-   the contract misses in tested code; exits 1 when no
+   `spec mutate` (own modules: `--package <name>=<dir>`; `--lang <id>`, as
+   for `spec exports`) finds bugs the contract misses; exits 1 when no
    changed line there, or some deciding one, has a mutant. See [What a pass means](guide/guides/testing.md#what-a-pass-means).
 11. **Never hand-edit a generated file.** `spec extract` writes
    `contracts/*.json`, `scripts/build-spec.sh` builds `specs/*.xml` from
@@ -99,6 +98,6 @@ vector does three things, none with a model:
 - A function calls only those layered below it: no recursion.
 - Strings, arrays, IO, loops, state and data structures do not fit: offer to
   verify the numeric core alone.
-- Nish-only forms (vectors, not properties): `u8[] /* window */` is
-  `(buf, off, len)`, `u8[] /* out CAP */` `(out, at) -> end`;
-  class `C /* make f(a: T) */` in, `/* project .m(): R */` out.
+- `u8[] /* window */` is `(buf, off, len)`; a view but in Nish, Java.
+  `u8[] /* out CAP */` is `(out, at) -> end`.
+  Vectors only: class `C /* make f(a: T) */` in, `/* project .m(): R */` out.

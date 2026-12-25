@@ -1,0 +1,6 @@
+BOUNDED  countsThemAll
+  proven only for arrays of length 0..256; a longer one may still break it
+
+0 of 1 claim proven for every input
+1 more proven only for arrays of length 0..256, which does not pass
+the compiled program answered as vector's model did on 45 inputs (countBytes)

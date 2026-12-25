@@ -11,17 +11,23 @@ tests fails too: its test can no longer build. A change that adds an export
 the scanner cannot name or resolve (`export *`, a re-export from another
 module, `export { a }` of an imported `a`) fails closed.
 
+With a language other than nish the module is one a `--package` places, in
+its own repository, its exports are langexportsOf's, and the contract's
+names are compared as that language spells them.
+
 Generated from [src/spec/pr/exports.ts](https://github.com/amritk/vector/blob/main/src/spec/pr/exports.ts).
 
 ## Exports
 
 - [`ExportsChange`](#exportschange)
 - [`exportsDiff`](#exportsdiff)
+- [`exportsDiffIn`](#exportsdiffin)
 - [`exportsTested`](#exportstested)
 - [`exportsJudge`](#exportsjudge)
 - [`exportsJudgeAll`](#exportsjudgeall)
 - [`exportsCheck`](#exportscheck)
 - [`exportsCheckAll`](#exportscheckall)
+- [`exportsCheckIn`](#exportscheckin)
 
 ## Declarations
 
@@ -112,18 +118,61 @@ the changes
 
 </scalar-field>
 
+### exportsDiffIn
+
+The exports that differ between two versions of a module in any language
+vector reads (exportsDiff says how).
+
+```ts
+function exportsDiffIn(
+  lang: string,
+  before: string,
+  after: string,
+): ExportsChange[]
+```
+
+<scalar-field name="lang" type="string" required>
+
+"nish", "typescript", "python", "rust" or "go"
+
+</scalar-field>
+
+<scalar-field name="before" type="string" required>
+
+the module at the fork point; "" when it did not exist
+
+</scalar-field>
+
+<scalar-field name="after" type="string" required>
+
+the module now; "" when it is gone
+
+</scalar-field>
+
+<scalar-field name="returns" type="ExportsChange[]">
+
+the changes
+
+</scalar-field>
+
 ### exportsTested
 
 The names a contract tests in its target module: its functions whose
 module is the target's, or not given.
 
 ```ts
-function exportsTested(c: Contract): string[]
+function exportsTested(c: Contract, lang: string): string[]
 ```
 
 <scalar-field name="c" type="Contract" required>
 
 the contract
+
+</scalar-field>
+
+<scalar-field name="lang" type="string" required>
+
+the module's language, whose spelling the names have (langNameIn); nish keeps the contract's
 
 </scalar-field>
 
@@ -171,6 +220,7 @@ where each alone leaves the other's functions uncovered.
 function exportsJudgeAll(
   r: PrReport,
   cs: Contract[],
+  lang: string,
   changes: ExportsChange[],
   where: string,
 ): void
@@ -185,6 +235,12 @@ the report to fill
 <scalar-field name="cs" type="Contract[]" required>
 
 the contracts, all targeting the module
+
+</scalar-field>
+
+<scalar-field name="lang" type="string" required>
+
+the module's language
 
 </scalar-field>
 
@@ -273,5 +329,51 @@ the ref the change is against
 
 the report, or `Err` when no contract is given, a contract cannot
   be read, a target is outside nish, a module exists but cannot be read, or git fails
+
+</scalar-field>
+
+### exportsCheckIn
+
+Checks the exports a change makes to every Python, Rust, Go or TypeScript
+module the contracts target, each in the repository its `--package` places
+it in, against that repository's fork point from `base`.
+
+```ts
+function exportsCheckIn(
+  contractPaths: string[],
+  lang: string,
+  packages: EmitPackages,
+  base: string,
+): Result<PrReport, string>
+```
+
+<scalar-field name="contractPaths" type="string[]" required>
+
+the contract files, at least one
+
+</scalar-field>
+
+<scalar-field name="lang" type="string" required>
+
+"typescript", "python", "rust" or "go"
+
+</scalar-field>
+
+<scalar-field name="packages" type="EmitPackages" required>
+
+where each package's modules live (emitParsePackages)
+
+</scalar-field>
+
+<scalar-field name="base" type="string" required>
+
+the ref the change is against
+
+</scalar-field>
+
+<scalar-field name="returns" type="Result&lt;PrReport, string&gt;">
+
+the report, or `Err` when no contract is given, a contract cannot
+  be read, no package places a target, a module exists but cannot be read, or git fails
 
 </scalar-field>

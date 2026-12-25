@@ -1,0 +1,1 @@
+vector spec emit tests/fixtures/class-args/contracts/class-key.json --lang java -o dist/class-emit-key-java-golden

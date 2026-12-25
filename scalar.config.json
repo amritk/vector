@@ -482,6 +482,11 @@
                     "title": "spec/contract/write",
                     "filepath": "docs/reference/modules/spec/contract/write.md"
                   },
+                  "/spec-emit-classes": {
+                    "type": "page",
+                    "title": "spec/emit/classes",
+                    "filepath": "docs/reference/modules/spec/emit/classes.md"
+                  },
                   "/spec-emit-emit": {
                     "type": "page",
                     "title": "spec/emit/emit",
@@ -501,6 +506,11 @@
                     "type": "page",
                     "title": "spec/emit/helpers",
                     "filepath": "docs/reference/modules/spec/emit/helpers.md"
+                  },
+                  "/spec-emit-java": {
+                    "type": "page",
+                    "title": "spec/emit/java",
+                    "filepath": "docs/reference/modules/spec/emit/java.md"
                   },
                   "/spec-emit-lit": {
                     "type": "page",
@@ -642,6 +652,26 @@
                     "title": "spec/pr/gitdiff",
                     "filepath": "docs/reference/modules/spec/pr/gitdiff.md"
                   },
+                  "/spec-pr-langexports": {
+                    "type": "page",
+                    "title": "spec/pr/langexports",
+                    "filepath": "docs/reference/modules/spec/pr/langexports.md"
+                  },
+                  "/spec-pr-langlex": {
+                    "type": "page",
+                    "title": "spec/pr/langlex",
+                    "filepath": "docs/reference/modules/spec/pr/langlex.md"
+                  },
+                  "/spec-pr-langscope": {
+                    "type": "page",
+                    "title": "spec/pr/langscope",
+                    "filepath": "docs/reference/modules/spec/pr/langscope.md"
+                  },
+                  "/spec-pr-langsites": {
+                    "type": "page",
+                    "title": "spec/pr/langsites",
+                    "filepath": "docs/reference/modules/spec/pr/langsites.md"
+                  },
                   "/spec-pr-lex": {
                     "type": "page",
                     "title": "spec/pr/lex",
@@ -651,6 +681,11 @@
                     "type": "page",
                     "title": "spec/pr/mutate",
                     "filepath": "docs/reference/modules/spec/pr/mutate.md"
+                  },
+                  "/spec-pr-mutatelang": {
+                    "type": "page",
+                    "title": "spec/pr/mutatelang",
+                    "filepath": "docs/reference/modules/spec/pr/mutatelang.md"
                   },
                   "/spec-pr-mutaterun": {
                     "type": "page",

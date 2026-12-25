@@ -26,9 +26,21 @@ the commit the change is against
 
 </scalar-field>
 
+<scalar-field name="--lang" type="&lt;id&gt;">
+
+the language of the module: nish, typescript, python, go or rust (default: nish)
+
+</scalar-field>
+
 <scalar-field name="--nish-root" type="&lt;dir&gt;">
 
 a nish checkout: finds the module and the compiler
+
+</scalar-field>
+
+<scalar-field name="--package" type="&lt;pkg&gt;">
+
+a package of your own, &lt;name&gt;=&lt;dir&gt;: modules &lt;name&gt;/&lt;path&gt; are &lt;dir&gt;/&lt;path&gt; and the extension of --lang (repeatable) May be given more than once.
 
 </scalar-field>
 

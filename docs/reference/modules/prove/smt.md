@@ -18,6 +18,10 @@ one more turn are recorded as an overrun, and nothing is proven until z3
 shows there are none. So what decides when to stop (a counter whose value
 is known, or a question to z3) can only cost an answer, never make one wrong.
 
+A `u8[]` is a value: its length and its bytes. That is exact because every
+write to an array is refused, so which names share one cannot be observed.
+A read outside it panics, whatever the type of the index.
+
 Generated from [src/prove/smt.ts](https://github.com/amritk/vector/blob/main/src/prove/smt.ts).
 
 ## Exports
@@ -28,6 +32,7 @@ Generated from [src/prove/smt.ts](https://github.com/amritk/vector/blob/main/src
 - [`ProveCtx`](#provectx)
 - [`proveRange`](#proverange)
 - [`proveBase`](#provebase)
+- [`proveIsBytes`](#proveisbytes)
 - [`proveInRange`](#proveinrange)
 - [`proveAnyOf`](#proveanyof)
 - [`proveWidth`](#provewidth)
@@ -35,6 +40,7 @@ Generated from [src/prove/smt.ts](https://github.com/amritk/vector/blob/main/src
 - [`proveDef`](#provedef)
 - [`proveDeclare`](#provedeclare)
 - [`proveApply`](#proveapply)
+- [`proveInputs`](#proveinputs)
 
 ## Declarations
 
@@ -102,7 +108,7 @@ type: string
 
 #### ProveVal.value
 
-Its value when known; 1 and 0 for true and false.
+Its value when known; 1 and 0 for true and false, and the length of a `u8[]`.
 
 ```ts
 value: i32
@@ -210,6 +216,14 @@ For each of `armKeys`, the Bool that holds when it is reached.
 arms: string[]
 ```
 
+#### ProveCtx.hasBytes
+
+Whether `lines` declares the sort of a `u8[]`: only a script with an array in it does, as z3 decides others faster without.
+
+```ts
+hasBytes: boolean
+```
+
 #### ProveCtx.havoc
 
 Whether a call into another module answers an arbitrary value instead of its body's.
@@ -224,6 +238,22 @@ The script's declarations and definitions, in order.
 
 ```ts
 lines: string[]
+```
+
+#### ProveCtx.long
+
+Whether arrays have any length, so that a loop over one is given up on early rather than unrolled in full.
+
+```ts
+long: boolean
+```
+
+#### ProveCtx.longest
+
+The most bytes an array of this evaluation has, unless it is `long`.
+
+```ts
+longest: i32
 ```
 
 #### ProveCtx.overruns
@@ -323,7 +353,27 @@ the Nish type
 
 <scalar-field name="returns" type="string">
 
-`i32` for `integer<Lo, Hi>`, and any other type as it is
+`i32` for `integer<Lo, Hi>`, `u8[]` for `readonly u8[]`, and any other type as it is
+
+</scalar-field>
+
+### proveIsBytes
+
+Whether a type is the one array vector has a model of.
+
+```ts
+function proveIsBytes(type: string): boolean
+```
+
+<scalar-field name="type" type="string" required>
+
+the Nish type
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+true for `u8[]` and `readonly u8[]`
 
 </scalar-field>
 
@@ -447,7 +497,8 @@ the name
 
 ### proveDeclare
 
-Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range.
+Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range,
+and a `u8[]` has any length nish can count, which is an i32.
 
 ```ts
 function proveDeclare(c: ProveCtx, type: string): string
@@ -511,5 +562,33 @@ the Bool that holds when the call is reached
 <scalar-field name="returns" type="Result&lt;ProveVal, string&gt;">
 
 what it returns, or `Err` naming the first form vector cannot model
+
+</scalar-field>
+
+### proveInputs
+
+An arbitrary value for each parameter of `fn`. An array has at most
+`program.maxLength` bytes, or, in a `long` evaluation, any number of them
+with one array longer than that: the inputs the first kind leaves out.
+
+```ts
+function proveInputs(c: ProveCtx, fn: ProveFn): Result<ProveVal[], string>
+```
+
+<scalar-field name="c" type="ProveCtx" required>
+
+the context to declare them in
+
+</scalar-field>
+
+<scalar-field name="fn" type="ProveFn" required>
+
+the function
+
+</scalar-field>
+
+<scalar-field name="returns" type="Result&lt;ProveVal[], string&gt;">
+
+the values, or `Err` for a type with no model
 
 </scalar-field>

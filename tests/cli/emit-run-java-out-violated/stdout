@@ -1,0 +1,19 @@
+VIOLATED: base64-out (exit 1)
+  fail  R-B64-ENCODE
+  fail  R-B64-END
+FAIL  [V1] whole groups (R-B64-ENCODE, R-B64-END)
+      base64EncodeInto wrote outside [at, end) = [5, 13), at 13
+FAIL  [V2] one pad character (R-B64-ENCODE, R-B64-END)
+      base64EncodeInto wrote outside [at, end) = [5, 9), at 9
+FAIL  [V3] two pad characters (R-B64-ENCODE, R-B64-END)
+      base64EncodeInto wrote outside [at, end) = [5, 9), at 9
+FAIL  [V4] nothing written: the end is the index (R-B64-END)
+      base64EncodeInto wrote outside [at, end) = [5, 5), at 5
+FAIL  [V5] one whole group (R-B64-ENCODE, R-B64-END)
+      base64EncodeInto wrote outside [at, end) = [5, 9), at 9
+FAIL  [V6] a group, then two pad characters (R-B64-ENCODE, R-B64-END)
+      base64EncodeInto wrote outside [at, end) = [5, 13), at 13
+FAIL  [V7] a group, then one pad character (R-B64-ENCODE, R-B64-END)
+      base64EncodeInto wrote outside [at, end) = [5, 13), at 13
+FAIL  [P-LENGTH] every 3 bytes, or the 1 or 2 left over, end 4 characters on (R-B64-END)
+      sample 1 of 29 (len(d) = 1): base64EncodeInto wrote outside [at, end) = [5, 9), at 9
