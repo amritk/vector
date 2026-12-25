@@ -26,6 +26,7 @@ Generated from [src/spec/emit/lit.ts](https://github.com/amritk/vector/blob/main
 - [`emitWordDigits`](#emitworddigits)
 - [`emitWordsList`](#emitwordslist)
 - [`emitWordsWant`](#emitwordswant)
+- [`emitShownArg`](#emitshownarg)
 
 ## Declarations
 
@@ -457,5 +458,27 @@ the literal
 <scalar-field name="returns" type="string">
 
 the text, such as `[00ff ffff]`
+
+</scalar-field>
+
+### emitShownArg
+
+A call's argument as a failure message prints it: bytes in hex, a long
+value cut to its first bytes with its length, text quoted, words in
+brackets, and anything else as the contract writes it.
+
+```ts
+function emitShownArg(lit: Literal): string
+```
+
+<scalar-field name="lit" type="Literal" required>
+
+the argument's value
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+its text, in no language's syntax
 
 </scalar-field>

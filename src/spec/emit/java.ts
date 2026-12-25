@@ -72,6 +72,7 @@ import {
   emitTargetFirst,
   emitTargetOutArgs,
   emitTargetOutFns,
+  emitTargetSequenceRefusals,
   emitTargetWindowArgs,
 } from "./target"
 
@@ -245,7 +246,7 @@ const emitJavaNameUse = (name: string, _method: boolean): string | null =>
  * @returns one message per refusal; empty when Java can express it all
  */
 export const emitJavaRefusals = (c: Contract): string[] => {
-  const out: string[] = []
+  const out: string[] = emitTargetSequenceRefusals(c, "Java")
   const names: string[] = []
   const modules: string[] = []
   for (const f of c.functions) {

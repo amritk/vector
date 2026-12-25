@@ -329,6 +329,9 @@ export class Projection {
   }
 }
 
+/** What a constructor, and a method that returns nothing, returns. */
+export const TYPES_VOID: string = "void"
+
 /** A function under test: its name and signature. */
 export class FnSig {
   /** The function's name. */
@@ -352,6 +355,20 @@ export class FnSig {
     this.name = ""
     this.returns = ""
     this.params = []
+  }
+}
+
+/** A class whose objects a sequence builds and calls: its constructor and its methods. */
+export class ClassSig {
+  /** The constructor: the class's name and its parameters, returning nothing. */
+  make: FnSig
+  /** The methods a step may call, each named without its dot; one that returns nothing returns `void`. */
+  methods: FnSig[]
+  /** Starts with no name, parameters or methods. */
+  constructor() {
+    this.make = new FnSig()
+    this.make.returns = TYPES_VOID
+    this.methods = []
   }
 }
 
@@ -546,11 +563,16 @@ export enum ClauseKind {
   Vector = 0,
   /** A property over a domain. */
   Property = 1,
+  /** An object built and then called in order, each call a step. */
+  Sequence = 2,
 }
 
-/** A clause: a test vector or a property. */
+/**
+ * A clause: a test vector, a property or a sequence. A sequence's own `call`,
+ * `args` and `source` are its construction, whose `call` is the class.
+ */
 export class Clause {
-  /** Whether it is a vector or a property. */
+  /** Whether it is a vector, a property or a sequence. */
   kind: ClauseKind
   /** A stable id for the clause. */
   id: string
@@ -587,9 +609,14 @@ export class Clause {
   /** A property's total samples, boundaries included, 1..256; -1 when absent (the sampler's default). */
   samples: i32 = -1
   /**
+   * A sequence's calls on its object, in order: each a vector whose `call` is
+   * a method, and whose `expect` is null when its result is not checked.
+   */
+  steps: Clause[]
+  /**
    * Starts a clause of one kind, with the rest empty.
    *
-   * @param kind a vector or a property
+   * @param kind a vector, a property or a sequence
    */
   constructor(kind: ClauseKind) {
     this.id = ""
@@ -599,6 +626,7 @@ export class Clause {
     this.covers = []
     this.args = []
     this.forall = []
+    this.steps = []
   }
 }
 
@@ -648,7 +676,9 @@ export class Contract {
   exclusions: Exclusion[] | null = null
   /** The signatures of the functions under test. */
   functions: FnSig[]
-  /** The vectors and properties that test the requirements. */
+  /** The classes whose objects the sequences call; null when there is none. */
+  classes: ClassSig[] | null = null
+  /** The vectors, properties and sequences that test the requirements. */
   clauses: Clause[]
   /** Exports deliberately not tested. */
   outOfScope: OutOfScope[] | null = null
@@ -751,4 +781,80 @@ export const typesCallCount = (f: FnSig): i32 => {
   const p = f.project
   // Both are at most 255 apart in a read contract; the sum stays far inside i64.
   return toI32(toI64(f.params.length) - toI64(p === null ? 0 : p.count))
+}
+
+/**
+ * The calls a clause makes with values the spec prints, in order: a vector
+ * itself; a sequence's construction, which is the sequence, then its steps;
+ * none for a property.
+ *
+ * @param k the clause
+ * @returns those calls, each a clause with its own args, expect and source
+ */
+export const typesCalls = (k: Clause): Clause[] => {
+  if (k.kind === ClauseKind.Property) {
+    return []
+  }
+  const out: Clause[] = [k]
+  for (const s of k.steps) {
+    out.push(s)
+  }
+  return out
+}
+
+/**
+ * The contract's class of a name.
+ *
+ * @param c the contract
+ * @param name the class's name
+ * @returns the class, or null when the contract declares none of that name
+ */
+export const typesClass = (c: Contract, name: string): ClassSig | null => {
+  for (const x of c.classes ?? []) {
+    if (x.make.name === name) {
+      return x
+    }
+  }
+  return null
+}
+
+/** The signature of a name among some, or null. */
+const typesNamed = (fns: FnSig[], name: string): FnSig | null => {
+  for (const f of fns) {
+    if (f.name === name) {
+      return f
+    }
+  }
+  return null
+}
+
+/**
+ * A class's method of a name.
+ *
+ * @param x the class
+ * @param name the method's name, without its dot
+ * @returns the method's signature, or null when the class declares none of that name
+ */
+export const typesMethod = (x: ClassSig, name: string): FnSig | null => {
+  return typesNamed(x.methods, name)
+}
+
+/**
+ * The signature a call of a clause runs: a vector's function, a sequence's
+ * constructor, or a step's method.
+ *
+ * @param c the contract
+ * @param k the clause
+ * @param call `k`, or one of its steps
+ * @returns the signature, or null when the contract declares none
+ */
+export const typesSig = (c: Contract, k: Clause, call: Clause): FnSig | null => {
+  if (k.kind === ClauseKind.Sequence) {
+    const x = typesClass(c, k.call)
+    if (x === null) {
+      return null
+    }
+    return call.kind === ClauseKind.Sequence ? x.make : typesMethod(x, call.call)
+  }
+  return typesNamed(c.functions, call.call)
 }

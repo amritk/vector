@@ -1,0 +1,4 @@
+VIOLATED: rfc8448-transcript (exit 1)
+  fail  R-TRANSCRIPT
+FAIL  [TS-1] the simple 1-RTT handshake (R-TRANSCRIPT)
+      step 5 of 5 (TS-1-AP), .digest(): expected 9608102a0f1ccc6db6250b7b7e417b1a000eaada3daae4777a7686c9ff83df13, got 31ee5cea40f94ad06555412047dedd9a454948e88ae19306cea03cae541f7361

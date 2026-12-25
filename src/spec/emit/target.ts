@@ -10,7 +10,7 @@
  */
 
 import { capacityIn, capacityParse } from "../contract/capacity"
-import { Clause, ClauseKind, FnSig, LitKind, OutBuffer, typesIsWindow } from "../contract/types"
+import { Clause, ClauseKind, Contract, FnSig, LitKind, OutBuffer, typesIsWindow } from "../contract/types"
 import { typeCallsIn } from "../contract/typing"
 import { vocabLanguages } from "../contract/vocab"
 
@@ -256,4 +256,24 @@ export const emitTargetFirst = (first: string, rest: string[]): string => {
     all.push(r)
   }
   return all.join(", ")
+}
+
+/**
+ * Why a contract's sequences cannot be tested in a language whose emitter
+ * builds no object yet: each class is one its sequences construct and then
+ * call step by step. Only the Nish emitter does.
+ *
+ * @param c the contract
+ * @param language the language's name, as a message spells it (`Rust`)
+ * @returns one refusal per class; empty when the contract has none
+ */
+export const emitTargetSequenceRefusals = (c: Contract, language: string): string[] => {
+  const out: string[] = []
+  for (const x of c.classes ?? []) {
+    const n = x.make.name
+    out.push(
+      `${n}: a sequence builds it by new ${n} and calls it step by step, which is not emitted for ${language} yet; emit the Nish test`,
+    )
+  }
+  return out
 }

@@ -2,8 +2,8 @@
 
 # spec/gates/ids
 
-`spec/gates/ids` — the ids gate: every requirement, function and clause id
-is unique, so a citation or a call names exactly one thing.
+`spec/gates/ids` — the ids gate: every requirement, function, class
+and clause id is unique, so a citation or a call names exactly one thing.
 
 Generated from [src/spec/gates/ids.ts](https://github.com/amritk/vector/blob/main/src/spec/gates/ids.ts).
 
@@ -15,7 +15,7 @@ Generated from [src/spec/gates/ids.ts](https://github.com/amritk/vector/blob/mai
 
 ### gateIds
 
-The ids gate: a requirement, function or clause id given twice.
+The ids gate: a requirement, function, class, method or clause id given twice.
 
 ```ts
 function gateIds(ctx: CheckContext): string[]

@@ -78,6 +78,7 @@ import {
   emitTargetFirst,
   emitTargetOutArgs,
   emitTargetOutFns,
+  emitTargetSequenceRefusals,
   emitTargetWindowArgs,
 } from "./target"
 
@@ -231,7 +232,7 @@ const emitTsNameUse = (n: string, method: boolean): string | null => {
  * @returns one message per refusal; empty when TypeScript can express it all
  */
 export const emitTsRefusals = (c: Contract): string[] => {
-  const out: string[] = []
+  const out: string[] = emitTargetSequenceRefusals(c, "TypeScript")
   const names: string[] = []
   for (const f of c.functions) {
     const n = emitTsName(f)

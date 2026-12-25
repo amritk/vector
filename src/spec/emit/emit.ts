@@ -22,6 +22,7 @@ import { checkSamplesOf, Sample, SampleTable } from "../check"
 import { capacityNish, capacityParse } from "../contract/capacity"
 import { shapeNishModuleFile } from "../contract/shape"
 import {
+  ClassSig,
   Clause,
   ClauseKind,
   Contract,
@@ -31,9 +32,11 @@ import {
   Literal,
   LitKind,
   typesCallCount,
+  typesClass,
   typesInObject,
   typesIsWindow,
   typesIsWords,
+  typesMethod,
 } from "../contract/types"
 import { TypeEnv, typeCallsIn, typeEnvBind, typeIntBase, typeOf } from "../contract/typing"
 import {
@@ -64,6 +67,7 @@ import {
   emitQuote,
   emitRepeatLong,
   emitRunHex,
+  emitShownArg,
   emitToInt,
   emitWordDigits,
   emitWordsWant,
@@ -258,6 +262,9 @@ const emitFnOf = (c: Contract, name: string): FnSig | null => {
  * make, a class or a projection, the module of the function that uses it.
  */
 const emitModuleOf = (ctx: EmitContext, name: string): string => {
+  if (typesClass(ctx.c, name) !== null) {
+    return ctx.c.target.module
+  }
   const f = emitFn(ctx, name)
   if (f !== null) {
     return f.module ?? ctx.c.target.module
@@ -1053,6 +1060,129 @@ const emitVector = (ctx: EmitContext, k: Clause): string => {
   return `const ${emitClauseFn(k)} = (t: Suite): boolean => ${emitVectorCheck(ctx, k, sig, expect, name, emitCall(ctx, sig, args))};`
 }
 
+/** A constructor's or method's arguments in Nish. */
+const emitStepArgs = (ctx: EmitContext, k: Clause, sig: FnSig): string => {
+  const args: string[] = []
+  const params = sig.params
+  // literalsSettleArgs checks a call's arity at extraction; this guards a contract built by hand.
+  if (k.args.length !== params.length) {
+    ctx.errors.push(`${k.id}: ${k.call} takes ${params.length} arguments, got ${k.args.length}`)
+    return ""
+  }
+  for (let i = 0; i < k.args.length && i < params.length; i++) {
+    args.push(emitLiteral(ctx, k.args[i], vocabValueType(params[i].type)))
+  }
+  return args.join(", ")
+}
+
+/**
+ * A sequence's check, as one arrow: a fresh object, `seq_o`, then its calls
+ * in order. The first result that differs fails the clause, naming the step
+ * and its arguments, and the calls after it are not made. The clause reports
+ * once, whatever its length, so a later step never reads as passed.
+ */
+const emitSequence = (ctx: EmitContext, k: Clause): string => {
+  const x = typesClass(ctx.c, k.call)
+  if (x === null) {
+    ctx.errors.push(`${k.id}: no class ${k.call}`)
+    return ""
+  }
+  const name = emitQuote(emitTestName(k))
+  const lines: string[] = [`const ${emitClauseFn(k)} = (t: Suite): boolean => {`]
+  lines.push(`  const seq_o: ${k.call} = new ${k.call}(${emitStepArgs(ctx, k, x.make)});`)
+  const steps = k.steps
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i]
+    const n = i + 1
+    const m = typesMethod(x, s.call)
+    if (m === null) {
+      ctx.errors.push(`${s.id}: ${k.call} has no method ${s.call}`)
+      continue
+    }
+    const call = `seq_o.${s.call}(${emitStepArgs(ctx, s, m)})`
+    lines.push(`  // ${n}. ${emitCommentText(`${s.id}: ${s.title}`)}`)
+    const expect = s.expect
+    if (expect === null) {
+      lines.push(`  ${call};`)
+      continue
+    }
+    const shown = s.args.map((a: Literal): string => emitShownArg(a)).join(", ")
+    const step = `step ${n} of ${steps.length} (${s.id}), .${s.call}(${shown})`
+    emitStepCheck(ctx, s, m, expect, call, `seq_${n}`, lines)
+    lines.push(`    const seq_at: string = ${emitQuote(step)};`)
+    lines.push(`    return t.fail(${name}, \`\${seq_at}: expected ${emitStepWithin(s, expect, `seq_${n}`)}\`);`)
+    lines.push("  }")
+  }
+  lines.push(`  return t.pass(${name});`)
+  lines.push("};")
+  return lines.join("\n")
+}
+
+/** A checked step's expected and actual values in its failure message, with the tolerance it is held to. */
+const emitStepWithin = (s: Clause, expect: Literal, v: string): string => {
+  const tol = s.tolerance
+  if (expect.kind !== LitKind.F64) {
+    return `\${${v}_want}, got \${${v}_got}`
+  }
+  if (tol === null || !emitF64IsFinite(expect.text, expect.bits)) {
+    return `\${${v}_want}, got \${${v}_got} (compared bit for bit)`
+  }
+  return `\${${v}_want} within ${tol.isUlps ? `${tol.ulps} ulps` : tol.abs}, got \${${v}_got}`
+}
+
+/** Binds a step's result and expected value to `v` and `v`_want, and opens the `if` its failure goes in. */
+const emitStepCheck = (
+  ctx: EmitContext,
+  s: Clause,
+  m: FnSig,
+  expect: Literal,
+  call: string,
+  v: string,
+  lines: string[],
+): void => {
+  const ret = vocabValueType(m.returns)
+  if (ret === "f64") {
+    const tol = s.tolerance
+    let differs = `f64ToBits(${v}_got) !== f64ToBits(${v}_want)`
+    if (tol !== null && emitF64IsFinite(expect.text, expect.bits)) {
+      if (tol.isUlps) {
+        differs = `!${emitUse(ctx, "isNearUlps")}(${v}_got, ${v}_want, ${emitIntLit(`${tol.ulps}`, "i64")})`
+      } else {
+        const by = emitF64Lit(tol.abs, null)
+        differs = `!(${v}_got - ${v}_want <= ${by} && ${v}_want - ${v}_got <= ${by})`
+      }
+    }
+    lines.push(`  const ${v}_got: f64 = ${call};`)
+    lines.push(`  const ${v}_want: f64 = ${emitF64Lit(expect.text, expect.bits)};`)
+    lines.push(`  if (${differs}) {`)
+    return
+  }
+  let got = ""
+  let want = expect.kind === LitKind.Null ? '"null"' : emitQuote(expect.text)
+  if (ret === "bytes" || ret === "bytes?") {
+    got = `${emitUse(ctx, ret === "bytes" ? "hexOf" : "hexOrNull")}(${call})`
+    want = expect.kind === LitKind.Null ? want : emitNishHexText(ctx, expect)
+  } else if (ret === "bool") {
+    got = `\`\${${call}}\``
+    want = expect.flag ? '"true"' : '"false"'
+  } else if (vocabIsIntType(ret)) {
+    got = `\`\${${call}}\``
+  } else if (ret === "string") {
+    got = call
+  } else if (ret === "string?") {
+    got = `${emitUse(ctx, "strOrNull")}(${call})`
+    want = expect.kind === LitKind.Null ? want : emitQuote(`"${expect.text}"`)
+  } else if (vocabIsWordType(vocabBaseOf(ret))) {
+    got = `${emitUse(ctx, `wordsHex${vocabBaseOf(ret).substring(5, 7)}`)}(${call})`
+    want = expect.kind === LitKind.Null ? want : `"${emitWordsWant(expect)}"`
+  } else {
+    ctx.errors.push(`${s.id}: Nish cannot check a ${m.returns} result`)
+  }
+  lines.push(`  const ${v}_got: string = ${got};`)
+  lines.push(`  const ${v}_want: string = ${want};`)
+  lines.push(`  if (${v}_got !== ${v}_want) {`)
+}
+
 /** How an object is built: `new C(args)`, or its make called on them. */
 const emitMakeCall = (className: string, make: string, args: string[]): string =>
   make === "new" ? `new ${className}(${args.join(", ")})` : `${make}(${args.join(", ")})`
@@ -1454,6 +1584,37 @@ const emitTypeRefusal = (at: string, t: string): string | null => {
   return null
 }
 
+/**
+ * What of a class sequences build Nish cannot express: a constructor's or a
+ * method's type `emitTypeRefusal` refuses, or a Secret, which nothing here wipes.
+ */
+const emitClassRefusals = (x: ClassSig, out: string[]): void => {
+  const name = x.make.name
+  emitMemberRefusals(`new ${name}`, x.make, out)
+  for (const m of x.methods) {
+    emitMemberRefusals(`${name}.${m.name}`, m, out)
+  }
+}
+
+/** Pushes why Nish cannot express the constructor or method `m`, named `at`: one refusal per type. */
+const emitMemberRefusals = (at: string, m: FnSig, out: string[]): void => {
+  const secret = "a Secret in a class that a sequence builds is not emitted yet"
+  for (const p of m.params) {
+    const why = emitIsSecret(p.type)
+      ? `${at}(${p.name}) is ${p.type}: ${secret}`
+      : emitTypeRefusal(`${at}(${p.name})`, p.type)
+    if (why !== null) {
+      out.push(why)
+    }
+  }
+  const why = emitIsSecret(m.returns)
+    ? `${at}'s result is ${m.returns}: ${secret}`
+    : emitTypeRefusal(`${at}'s result`, m.returns)
+  if (why !== null) {
+    out.push(why)
+  }
+}
+
 /** The refusal of a module that is neither nish's nor placed by `--package`. */
 const emitNotPlaced = (m: string): string =>
   `${m} is not a nish/ module: give --package <name>=<dir> to say where your own modules live`
@@ -1501,6 +1662,10 @@ export const emitRefusals = (c: Contract, local: string[]): string[] => {
   for (const f of c.functions) {
     names.push(f.name)
   }
+  for (const x of c.classes ?? []) {
+    names.push(x.make.name)
+    emitClassRefusals(x, out)
+  }
   const fns: string[] = []
   const clashes: string[] = []
   for (const k of c.clauses) {
@@ -1509,7 +1674,8 @@ export const emitRefusals = (c: Contract, local: string[]): string[] => {
       out.push(`${k.id}: its check would be ${fn}, which an earlier clause's id already makes`)
     }
     if (names.indexOf(fn) >= 0) {
-      clashes.push(`${k.id}: its check would be ${fn}, which is a contract function's name`)
+      const what = typesClass(c, fn) === null ? "function" : "class"
+      clashes.push(`${k.id}: its check would be ${fn}, which is a contract ${what}'s name`)
     }
     fns.push(fn)
     for (const own of [shrinkFn("where", fn), shrinkFn("fails", fn), shrinkFn("again", fn), shrinkFn("shrink", fn)]) {
@@ -1677,6 +1843,9 @@ export const emitProgram = (c: Contract, table: SampleTable, opts: EmitOptions):
         }
       }
       bodies.push(`${emitDocComment(c, k)}\n${emitVector(ctx, k)}`)
+    } else if (k.kind === ClauseKind.Sequence) {
+      called.push(k.call)
+      bodies.push(`${emitDocComment(c, k)}\n${emitSequence(ctx, k)}`)
     } else {
       const assert = k.assert
       if (assert !== null) {

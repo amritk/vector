@@ -130,7 +130,8 @@ export const exportsDiffIn = (lang: string, before: string, after: string): Expo
 
 /**
  * The names a contract tests in its target module: its functions whose
- * module is the target's, or not given.
+ * module is the target's, or not given, and, in Nish, the classes its
+ * sequences build.
  *
  * @param c the contract
  * @param lang the module's language, whose spelling the names have (langNameIn); nish keeps the contract's
@@ -142,6 +143,12 @@ export const exportsTested = (c: Contract, lang: string): string[] => {
     const m = f.module
     if (m === null || m === c.target.module) {
       out.push(lang === "nish" ? f.name : langNameIn(lang, f.name, true, f.names))
+    }
+  }
+  // Only the Nish test builds a class (emitTargetSequenceRefusals), so in another language it is untested.
+  if (lang === "nish") {
+    for (const x of c.classes ?? []) {
+      out.push(x.make.name)
     }
   }
   return out

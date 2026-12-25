@@ -10,7 +10,7 @@
 
 import { jsonStringifyString } from "nish/json"
 import { CheckContext } from "../check"
-import { ClauseKind, Requirement } from "../contract/types"
+import { Clause, ClauseKind, Requirement } from "../contract/types"
 import { typeCallsIn } from "../contract/typing"
 import { vocabIsBinding, vocabIsPermission } from "../contract/vocab"
 import { sourceMainId } from "../source/load"
@@ -34,6 +34,18 @@ const gateCoverageOrder = (x: string, y: string): i32 => {
     }
   }
   return x.length - y.length
+}
+
+/** Whether some step of the sequences `runs` calls `method`. */
+const gateCoverageCalled = (runs: Clause[], method: string): boolean => {
+  for (const k of runs) {
+    for (const s of k.steps) {
+      if (s.call === method) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 /**
@@ -78,7 +90,8 @@ export const gateCoverage = (ctx: CheckContext): string[] => {
   }
   const targets = gateTargets(c)
   const module = c.target.module
-  if (targets.length === 0) {
+  const classes = c.classes ?? []
+  if (targets.length === 0 && classes.length === 0) {
     gateIssue(
       ctx,
       out,
@@ -86,6 +99,19 @@ export const gateCoverage = (ctx: CheckContext): string[] => {
       "functions",
       `${module}, the module under test, declares no function, so no clause can test it`,
     )
+  }
+  for (const x of classes) {
+    const name = x.make.name
+    const runs = c.clauses.filter((k: Clause): boolean => k.kind === ClauseKind.Sequence && k.call === name)
+    if (runs.length === 0) {
+      gateIssue(ctx, out, g, name, `no sequence builds ${name}, so nothing here tests it`)
+      continue
+    }
+    for (const m of x.methods) {
+      if (!gateCoverageCalled(runs, m.name)) {
+        gateWarn(ctx, g, name, `no sequence calls ${name}.${m.name}, so nothing here tests it`)
+      }
+    }
   }
   let anyProperty = false
   for (const k of c.clauses) {
@@ -99,6 +125,10 @@ export const gateCoverage = (ctx: CheckContext): string[] => {
           `calls ${k.call}, a reference function, not a function of ${module}, the module under test, so it checks nothing here`,
         )
       }
+      continue
+    }
+    if (k.kind === ClauseKind.Sequence) {
+      // Its class is the module under test's: a class block names no other module.
       continue
     }
     anyProperty = true

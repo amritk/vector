@@ -158,7 +158,8 @@ the changes
 ### exportsTested
 
 The names a contract tests in its target module: its functions whose
-module is the target's, or not given.
+module is the target's, or not given, and, in Nish, the classes its
+sequences build.
 
 ```ts
 function exportsTested(c: Contract, lang: string): string[]

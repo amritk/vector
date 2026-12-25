@@ -310,6 +310,73 @@ const e2eTestHyphenModule = (t: Suite, dir: string): Result<boolean, string> => 
   return Ok(true)
 }
 
+/**
+ * A nish checkout whose class a sequence tests: `exports` counts the class as
+ * tested, not one named like it, and `mutate` mutates a changed method.
+ */
+const e2eTestClass = (t: Suite, dir: string): Result<boolean, string> => {
+  const contract = `{
+  "contract": "c1",
+  "source": {"title": "T", "rfc": 4648, "sha256": "${sha256Hex(E2E_TEST_RFC)}"},
+  "target": {"module": "nish/hex"},
+  "requirements": [{"id": "R1", "section": "1", "level": "MUST", "quote": "It MUST work."}],
+  "functions": [],
+  "classes": [{"name": "Enc", "params": [], "methods": [{"name": "size", "params": [], "returns": "i32"}]}],
+  "clauses": [
+    {"kind": "sequence", "id": "S1", "title": "t", "covers": ["R1"], "call": "Enc", "args": [], "steps": [
+      {"id": "S1-A", "title": "a", "source": {"cite": {"section": "1"}}, "call": "size", "args": [], "expect": {"int": 1}}]}
+  ]
+}
+`
+  const module = (size: string, more: string): string =>
+    `/** Encodes. */\nexport class Enc {\n  size(): i32 {\n    return ${size}\n  }\n}\n${more}`
+  prTestWrite(dir, "nish/std/hex.ts", module("3", "")).orReturn()
+  prTestWrite(dir, "c.json", contract).orReturn()
+  prTestWrite(dir, "nish/bin/nish", E2E_TEST_NISH).orReturn()
+  prTestWrite(dir, "t.sh", "exit 0\n").orReturn()
+  const root = `${dir}/nish`
+  runProcess(["chmod", "+x", "--", `${root}/bin/nish`], "", 10000).orReturn()
+  prTestCommit(dir, "base").orReturn()
+  prTestGit(dir, ["checkout", "-q", "-b", "work"]).orReturn()
+  const c = `${dir}/c.json`
+  prTestWrite(dir, "nish/std/hex.ts", module("7", "")).orReturn()
+  t.eqStr(
+    "exports counts a changed class a sequence builds as tested",
+    e2eTestRun(dir, ["spec", "exports", "--base", "main", "--nish-root", root, c]),
+    "exit 0\nspec exports of std/hex.ts against main: OK\n\n  changed Enc (tested)\n",
+  )
+  const mutate = [
+    "spec",
+    "mutate",
+    "--base",
+    "main",
+    "--nish-root",
+    root,
+    "--nish",
+    "bin/nish",
+    "--test",
+    `${dir}/t.sh`,
+    c,
+  ]
+  t.eqStr(
+    "mutate reaches a changed method of the class",
+    e2eTestRun(dir, mutate),
+    "exit 1\nspec mutate std/hex.ts against main: FAILED\n\n  survived std/hex.ts:4:12 int: return 8\n  survived std/hex.ts:4:12 int: return 6\n  survived std/hex.ts:4:5 return-null: return null\n\nproblems:\n  ✗ survivor std/hex.ts:4 (4:12:int:+1): `return 8` passes the test: behaviour no requirement pins down\n  ✗ survivor std/hex.ts:4 (4:12:int:-1): `return 6` passes the test: behaviour no requirement pins down\n  ✗ survivor std/hex.ts:4 (4:5:return-null): `return null` passes the test: behaviour no requirement pins down\n",
+  )
+  prTestWrite(dir, "nish/std/hex.ts", module("3", "export class Encs {\n  n: i32 = 5\n}\n")).orReturn()
+  t.eqStr(
+    "exports refuses a class no sequence builds, though its name starts like one",
+    e2eTestRun(dir, ["spec", "exports", "--base", "main", "--nish-root", root, c]),
+    "exit 1\nspec exports of std/hex.ts against main: FAILED\n\n  added Encs\n\nproblems:\n  ✗ export Encs is added, but the contract neither tests it nor lists it in outOfScope with a reason\n",
+  )
+  t.eqStr(
+    "mutate leaves the other class",
+    e2eTestRun(dir, mutate),
+    "exit 1\nspec mutate std/hex.ts against main: FAILED\n\nnotes:\n  - 1 changed line outside the tested functions was not mutated: Encs\n\nproblems:\n  ✗ no mutants: no line the change adds to std/hex.ts lies in code the contract's functions reach\n",
+  )
+  return Ok(true)
+}
+
 /** A compiler stub for a seed: links a test binary that passes, reading no std at all. */
 const E2E_TEST_BLIND_NISH: string = `#!/bin/sh
 printf '#!/bin/sh\\nexit 0\\n' > "$4"
@@ -458,6 +525,7 @@ export const main = (): i32 => {
   e2eTestIn(t, "vector-e2e-frozen-", e2eTestFrozen)
   e2eTestIn(t, "vector-e2e-module-", e2eTestModule)
   e2eTestIn(t, "vector-e2e-hyphen-", e2eTestHyphenModule)
+  e2eTestIn(t, "vector-e2e-class-", e2eTestClass)
   e2eTestIn(t, "vector-e2e-overlay-", e2eTestOverlay)
   return t.done()
 }

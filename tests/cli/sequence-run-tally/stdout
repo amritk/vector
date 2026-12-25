@@ -1,0 +1,7 @@
+SATISFIED: tally (exit 0)
+  pass  R-TALLY
+  pass  R-EMPTY
+  pass  R-FULL
+  pass  R-NONE
+  pass  R-ROOT
+  pass  R-THIRD

@@ -1,6 +1,6 @@
 # Using vector: the rules card
 
-What an agent needs before it runs vector, traps first. The [guide](guide/index.md)
+Read this before you run vector. The [guide](guide/index.md)
 and the [command-line reference](reference/command-line.md) win over it.
 
 vector does three things, none with a model:
@@ -88,16 +88,17 @@ vector does three things, none with a model:
 - **Module paths.** Two or more `/`-split segments, each
   `[a-z][a-z0-9_]*(-[a-z0-9][a-z0-9_]*)*`. See [Modules and names](guide/guides/writing-a-spec.md#modules-and-names).
 - **A spec-first PR** is gated by `spec frozen`, `spec stale`,
-  `spec exports` and `spec mutate`, in that order. See
+  `spec exports` and `spec mutate`, in order. See
   [Gating a spec-first PR](guide/guides/pr-gates.md#the-workflow-in-order).
 
 ## Known limits
 
-- `verify` handles 1 to 4 layered functions over `Real`, `Int` and `Bool`.
-  Its expressions: numbers, booleans, variables, operators, `ite`, calls.
-- A function calls only those layered below it: no recursion.
-- Strings, arrays, IO, loops, state and data structures do not fit: offer to
-  verify the numeric core alone.
+- `verify`: 1 to 4 layered functions over `Real`, `Int` and `Bool`.
+  Expressions: numbers, booleans, variables, operators, `ite`, calls.
+- No recursion: a function calls only those below it.
+- No strings, arrays, IO, loops, state or data structures: verify the
+  numeric core.
 - `u8[] /* window */` is `(buf, off, len)`; a view but in Nish, Java.
   `u8[] /* out CAP */` is `(out, at) -> end`.
   Vectors only: class `C /* make f(a: T) */` in, `/* project .m(): R */` out.
+  Nish only: [sequences](guide/guides/writing-a-spec.md#sequences).

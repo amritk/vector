@@ -211,6 +211,8 @@ fresh, a stale, an unmarked and a doubly marked test.
 `spec exports <contracts.json...> --nish-root <dir> --base <ref>` lists the
 exports of the contract's module that the change adds or changes, and refuses
 one the contract neither tests nor lists in its `outOfScope` with a reason.
+A class a [sequence](writing-a-spec.md#sequences) builds counts as
+tested, in Nish alone.
 `--nish-root` is required, and must be a git checkout of nish: the change is
 read from its history. Make one from the pinned install, outside this
 repository so `frozen` does not count it:

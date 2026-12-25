@@ -83,6 +83,7 @@ import {
   emitTargetFirst,
   emitTargetOutArgs,
   emitTargetOutFns,
+  emitTargetSequenceRefusals,
   emitTargetWindowArgs,
 } from "./target"
 
@@ -228,7 +229,7 @@ const emitPyNameUse = (n: string, method: boolean): string | null => {
  * @returns one message per refusal; empty when Python can express it all
  */
 export const emitPyRefusals = (c: Contract): string[] => {
-  const out: string[] = []
+  const out: string[] = emitTargetSequenceRefusals(c, "Python")
   const names: string[] = []
   for (const f of c.functions) {
     const n = emitPyName(f)

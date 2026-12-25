@@ -34,6 +34,7 @@ import {
 import {
   AllowedSurvivor,
   Citation,
+  ClassSig,
   Clause,
   ClauseKind,
   Contract,
@@ -54,8 +55,11 @@ import {
   Tail,
   Tolerance,
   Truncate,
+  TYPES_VOID,
   typesCallCount,
+  typesClass,
   typesIsWords,
+  typesMethod,
   typesWordsKey,
   VectorSourceKind,
 } from "./types"
@@ -102,6 +106,7 @@ export const shapeTestNames = (): string[] => [
   "remU64",
   "eqF64Bits",
   "nearUlpsF64",
+  "isNearUlps",
   "intBytes",
   "bytesInt",
   "strEq",
@@ -149,7 +154,7 @@ export const shapeTestNames = (): string[] => [
  *
  * @returns the reserved prefixes
  */
-export const shapeTestPrefixes = (): string[] => ["plain_", "clause_", "table_", "v_", "a_", "s_"]
+export const shapeTestPrefixes = (): string[] => ["plain_", "clause_", "table_", "v_", "a_", "s_", "seq_"]
 
 /**
  * The named character classes a string variable's alphabet may use.
@@ -599,14 +604,95 @@ const shapeIsRepoPath = (p: string): boolean => {
   return shapeIsPathPart(p.substring(start, p.length))
 }
 
+/** Whether the generated test uses a name itself, so that it cannot import one spelt so. */
+const shapeTaken = (name: string): boolean => {
+  if (vocabHas(shapeTestNames(), name)) {
+    return true
+  }
+  return shapeTestPrefixes().some((p: string): boolean => name.startsWith(p))
+}
+
+const shapeTakenText = (name: string, what: string): string =>
+  `"${name}" is a name the generated test uses itself (its helpers and locals, and names starting ${shapeTestPrefixes().join(" ")}), so the test cannot ${what}`
+
+const shapeParams = (s: ShapeContext, f: FnSig, at: string): void => {
+  const sig = vocabSigTypes()
+  for (let j = 0; j < f.params.length; j++) {
+    const p = f.params[j]
+    const pat = `${at}.params[${j}]`
+    if (!charsIsIdent(p.name)) {
+      shapeFail(s, `${pat}.name`, "an identifier")
+    }
+    shapeOverrides(s, p.names, `${pat}.names`)
+    if (!vocabHas(sig, p.type)) {
+      shapeFail(s, `${pat}.type`, `one of ${sig.join(" ")}`)
+    }
+    const form = p.form
+    if (form !== null) {
+      if (form !== "window") {
+        shapeFail(s, `${pat}.form`, `"window", or absent`)
+      } else if (p.type !== "bytes") {
+        shapeFail(s, `${pat}.form`, `absent: a window is a bytes parameter, not ${p.type}`)
+      }
+    }
+  }
+}
+
+/** The classes sequences build: identifiers, plain parameters, and methods returning a plain value or `void`. */
+const shapeClasses = (s: ShapeContext): void => {
+  const xs: ClassSig[] = s.c.classes ?? []
+  if (s.c.classes !== null && xs.length === 0) {
+    shapeFail(s, "contract.classes", "a non-empty array, or absent")
+  }
+  for (let i = 0; i < xs.length; i++) {
+    const x = xs[i]
+    const at = `classes[${i}]`
+    const name = x.make.name
+    if (!charsIsIdent(name)) {
+      shapeFail(s, `${at}.name`, "a class name")
+    } else if (shapeTaken(name)) {
+      shapeFail(s, `${at}.name`, shapeTakenText(name, "build such a class"))
+    }
+    shapePlainParams(s, x.make, at)
+    if (x.methods.length === 0) {
+      shapeFail(s, `${at}.methods`, "a non-empty array")
+    }
+    shapeMethods(s, x, at)
+  }
+}
+
+/** A class's methods: each named, with plain parameters, returning one plain value or nothing. */
+const shapeMethods = (s: ShapeContext, x: ClassSig, at: string): void => {
+  const sig = vocabSigTypes()
+  for (let j = 0; j < x.methods.length; j++) {
+    const m = x.methods[j]
+    const mat = `${at}.methods[${j}]`
+    if (!charsIsIdent(m.name) || m.name === "constructor") {
+      shapeFail(s, `${mat}.name`, "a method name")
+    }
+    shapePlainParams(s, m, mat)
+    if (m.returns !== TYPES_VOID && !vocabHas(sig, m.returns)) {
+      shapeFail(s, `${mat}.returns`, `void, or one of ${sig.join(" ")}`)
+    }
+  }
+}
+
+/** A constructor's or method's parameters, each one plain value. */
+const shapePlainParams = (s: ShapeContext, f: FnSig, at: string): void => {
+  shapeParams(s, f, at)
+  for (let j = 0; j < f.params.length; j++) {
+    if (f.params[j].form !== null) {
+      shapeFail(s, `${at}.params[${j}].form`, "absent: a constructor or method takes a parameter as one value")
+    }
+  }
+}
+
 const shapeFunctions = (s: ShapeContext): void => {
   const fns = s.c.functions
-  if (fns.length === 0) {
+  if (fns.length === 0 && s.c.classes === null) {
     shapeFail(s, "contract.functions", "a non-empty array")
   }
   const sig = vocabSigTypes()
-  const reserved = shapeTestNames()
-  const prefixes = shapeTestPrefixes()
   for (let i = 0; i < fns.length; i++) {
     const f = fns[i]
     const at = `functions[${i}]`
@@ -617,41 +703,13 @@ const shapeFunctions = (s: ShapeContext): void => {
     shapeOverrides(s, f.names, `${at}.names`)
     if (!charsIsIdent(f.name)) {
       shapeFail(s, `${at}.name`, "an identifier")
-    } else {
-      let taken = vocabHas(reserved, f.name)
-      for (const p of prefixes) {
-        taken = taken || f.name.startsWith(p)
-      }
-      if (taken) {
-        shapeFail(
-          s,
-          `${at}.name`,
-          `"${f.name}" is a name the generated test uses itself (its helpers and locals, and names starting ${prefixes.join(" ")}), so the test cannot call such a function`,
-        )
-      }
+    } else if (shapeTaken(f.name)) {
+      shapeFail(s, `${at}.name`, shapeTakenText(f.name, "call such a function"))
     }
     if (!vocabHas(sig, f.returns)) {
       shapeFail(s, `${at}.returns`, `one of ${sig.join(" ")}`)
     }
-    for (let j = 0; j < f.params.length; j++) {
-      const p = f.params[j]
-      const pat = `${at}.params[${j}]`
-      if (!charsIsIdent(p.name)) {
-        shapeFail(s, `${pat}.name`, "an identifier")
-      }
-      shapeOverrides(s, p.names, `${pat}.names`)
-      if (!vocabHas(sig, p.type)) {
-        shapeFail(s, `${pat}.type`, `one of ${sig.join(" ")}`)
-      }
-      const form = p.form
-      if (form !== null) {
-        if (form !== "window") {
-          shapeFail(s, `${pat}.form`, `"window", or absent`)
-        } else if (p.type !== "bytes") {
-          shapeFail(s, `${pat}.form`, `absent: a window is a bytes parameter, not ${p.type}`)
-        }
-      }
-    }
+    shapeParams(s, f, at)
     const out = f.out
     if (out !== null) {
       shapeOut(s, f, out, `${at}.out`)
@@ -1065,6 +1123,82 @@ const shapeForall = (s: ShapeContext, v: ForallVar, at: string): void => {
   }
 }
 
+/**
+ * One call of a sequence: its construction or a step. A call whose result is
+ * not checked still says where its arguments are printed, and has no source
+ * when it has none.
+ */
+const shapeSequenceCall = (s: ShapeContext, k: Clause, at: string): void => {
+  for (let j = 0; j < k.args.length; j++) {
+    if (k.args[j].kind === LitKind.Call) {
+      shapeFail(s, `${at}.args[${j}]`, "a literal: a sequence's argument is not a call")
+    } else {
+      shapeLiteral(s, k.args[j], `${at}.args[${j}]`, false)
+    }
+  }
+  const expect = k.expect
+  const src = k.source
+  if (expect !== null) {
+    if (src === null) {
+      shapeFail(s, `${at}.source`, "where the expected value comes from")
+    }
+    shapeLiteral(s, expect, `${at}.expect`, false)
+    shapeVectorSource(s, k, at)
+    return
+  }
+  if (k.tolerance !== null) {
+    shapeFail(s, `${at}.tolerance`, "absent: the step's result is not checked")
+  }
+  if (src === null) {
+    if (k.args.length > 0) {
+      shapeFail(s, `${at}.source`, "where the arguments are printed")
+    }
+    if (k.section !== null || k.sectionSource !== null) {
+      shapeFail(s, `${at}.section`, "absent: the call has no source")
+    }
+  } else if (k.args.length === 0) {
+    shapeFail(s, `${at}.source`, "absent: the call has no arguments and nothing checked, so nothing comes from it")
+  } else if (src.kind === VectorSourceKind.Cite) {
+    shapeVectorSource(s, k, at)
+  } else {
+    // A command computes an expected value, and a section of our own states one.
+    shapeFail(s, `${at}.source`, "a citation of the section that prints the arguments: no result is checked")
+  }
+}
+
+/** A sequence: a construction, then steps that call the class's methods, at least one of them checked. */
+const shapeSequence = (s: ShapeContext, k: Clause, at: string): void => {
+  const x = typesClass(s.c, k.call)
+  if (x === null) {
+    shapeFail(s, `${at}.call`, `a class of "classes"`)
+  }
+  shapeSequenceCall(s, k, at)
+  if (!k.steps.some((p: Clause): boolean => p.expect !== null)) {
+    shapeFail(s, `${at}.steps`, "at least one step with an expect: a sequence that checks nothing tests nothing")
+  }
+  for (let i = 0; i < k.steps.length; i++) {
+    const p = k.steps[i]
+    const pat = `${at}.steps[${i}]`
+    if (!charsIsId(p.id)) {
+      shapeFail(s, `${pat}.id`, "an id")
+    }
+    shapeText(s, p.title, `${pat}.title`)
+    const tol = p.tolerance
+    if (tol !== null) {
+      shapeTolerance(s, tol, `${pat}.tolerance`)
+    }
+    if (x !== null) {
+      const m = typesMethod(x, p.call)
+      if (m === null) {
+        shapeFail(s, `${pat}.call`, `a method of ${k.call}`)
+      } else if (m.returns === TYPES_VOID && p.expect !== null) {
+        shapeFail(s, `${pat}.expect`, `absent: ${k.call}.${m.name} returns nothing`)
+      }
+    }
+    shapeSequenceCall(s, p, pat)
+  }
+}
+
 const shapeClauses = (s: ShapeContext): void => {
   const ks = s.c.clauses
   if (ks.length === 0) {
@@ -1108,6 +1242,8 @@ const shapeClauses = (s: ShapeContext): void => {
       if (expect !== null) {
         shapeLiteral(s, expect, `${at}.expect`, false)
       }
+    } else if (k.kind === ClauseKind.Sequence) {
+      shapeSequence(s, k, at)
     } else {
       for (let j = 0; j < k.forall.length; j++) {
         shapeForall(s, k.forall[j], `${at}.forall[${j}]`)
@@ -1148,7 +1284,7 @@ const shapePropertyObjects = (s: ShapeContext, k: Clause, at: string): void => {
   }
 }
 
-/** The functions the contract tests in its target module. */
+/** The functions and classes the contract tests in its target module. */
 const shapeTested = (c: Contract): string[] => {
   const out: string[] = []
   for (const f of c.functions) {
@@ -1156,6 +1292,9 @@ const shapeTested = (c: Contract): string[] => {
     if (m === null || m === c.target.module) {
       out.push(f.name)
     }
+  }
+  for (const x of c.classes ?? []) {
+    out.push(x.make.name)
   }
   return out
 }
@@ -1180,7 +1319,8 @@ const shapeOutOfScope = (s: ShapeContext): void => {
       }
       seen.push(x.name)
       if (vocabHas(tested, x.name)) {
-        shapeFail(s, `${at}.name`, `"${x.name}" is a function the contract tests, so it cannot be out of scope`)
+        const what = typesClass(s.c, x.name) === null ? "function" : "class"
+        shapeFail(s, `${at}.name`, `"${x.name}" is a ${what} the contract tests, so it cannot be out of scope`)
       }
     }
   }
@@ -1231,6 +1371,7 @@ export const contractShapeErrors = (c: Contract): string[] => {
   shapeOverrides(s, c.target.modules, "contract.target.modules")
   shapeRequirements(s)
   shapeFunctions(s)
+  shapeClasses(s)
   shapeOutOfScope(s)
   shapeAllowSurvivors(s)
   shapeClauses(s)

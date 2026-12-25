@@ -78,6 +78,7 @@ import {
   emitTargetFirst,
   emitTargetOutArgs,
   emitTargetOutFns,
+  emitTargetSequenceRefusals,
   emitTargetWindowArgs,
 } from "./target"
 
@@ -225,7 +226,7 @@ const emitRsNameUse = (n: string, method: boolean): string | null => {
  * @returns one message per refusal; empty when Rust can express it all
  */
 export const emitRsRefusals = (c: Contract): string[] => {
-  const out: string[] = []
+  const out: string[] = emitTargetSequenceRefusals(c, "Rust")
   const names: string[] = []
   for (const f of c.functions) {
     const n = emitRsName(f)

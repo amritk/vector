@@ -19,6 +19,7 @@ import {
   Exclusion,
   Expr,
   ExprKind,
+  FnSig,
   ForallVar,
   Iterate,
   Literal,
@@ -288,7 +289,53 @@ const writeForall = (x: ForallVar): WriteNode => {
   return o
 }
 
+/** A sequence's construction or a step: the fields the two share. */
+const writeSequenceCall = (o: WriteNode, c: Clause): void => {
+  const source = c.source
+  if (source !== null) {
+    writeSet(o, "source", writeVectorSource(source))
+  }
+  writeSetStr(o, "section", c.section)
+  writeSetStr(o, "sectionSource", c.sectionSource)
+  writeSet(o, "call", writeStr(c.call))
+  const args = writeArr()
+  for (const a of c.args) {
+    writePush(args, writeLiteral(a))
+  }
+  writeSet(o, "args", args)
+}
+
+const writeSequence = (c: Clause): WriteNode => {
+  const o = writeObj()
+  writeSet(o, "kind", writeStr("sequence"))
+  writeSet(o, "id", writeStr(c.id))
+  writeSet(o, "title", writeStr(c.title))
+  writeSet(o, "covers", writeStrings(c.covers))
+  writeSequenceCall(o, c)
+  const steps = writeArr()
+  for (const s of c.steps) {
+    const b = writeObj()
+    writeSet(b, "id", writeStr(s.id))
+    writeSet(b, "title", writeStr(s.title))
+    writeSequenceCall(b, s)
+    const expect = s.expect
+    if (expect !== null) {
+      writeSet(b, "expect", writeLiteral(expect))
+    }
+    const tol = s.tolerance
+    if (tol !== null) {
+      writeSet(b, "tolerance", writeTolerance(tol))
+    }
+    writePush(steps, b)
+  }
+  writeSet(o, "steps", steps)
+  return o
+}
+
 const writeClause = (c: Clause): WriteNode => {
+  if (c.kind === ClauseKind.Sequence) {
+    return writeSequence(c)
+  }
   const o = writeObj()
   writeSet(o, "kind", writeStr(c.kind === ClauseKind.Vector ? "vector" : "property"))
   writeSet(o, "id", writeStr(c.id))
@@ -354,6 +401,20 @@ const writeSurvivor = (s: AllowedSurvivor): WriteNode => {
   writeSet(o, "line", writeRaw(`${s.line}`))
   writeSet(o, "reason", writeStr(s.reason))
   return o
+}
+
+/** A function's, constructor's or method's `params`. */
+const writeParams = (f: FnSig): WriteNode => {
+  const params = writeArr()
+  for (const fp of f.params) {
+    const p = writeObj()
+    writeSet(p, "name", writeStr(fp.name))
+    writeSet(p, "type", writeStr(fp.type))
+    writeSetStr(p, "form", fp.form)
+    writeOverrides(p, "names", fp.names)
+    writePush(params, p)
+  }
+  return params
 }
 
 /** The contract as a tree of nodes, each object's keys in canonical order. */
@@ -427,18 +488,7 @@ const writeTree = (c: Contract): WriteNode => {
     const o = writeObj()
     writeSet(o, "name", writeStr(f.name))
     writeSetStr(o, "module", f.module)
-    const params = writeArr()
-    const fparams = f.params
-    for (let j = 0; j < fparams.length; j++) {
-      const fp = fparams[j]
-      const p = writeObj()
-      writeSet(p, "name", writeStr(fp.name))
-      writeSet(p, "type", writeStr(fp.type))
-      writeSetStr(p, "form", fp.form)
-      writeOverrides(p, "names", fp.names)
-      writePush(params, p)
-    }
-    writeSet(o, "params", params)
+    writeSet(o, "params", writeParams(f))
     writeSet(o, "returns", writeStr(f.returns))
     const out = f.out
     if (out !== null) {
@@ -473,6 +523,26 @@ const writeTree = (c: Contract): WriteNode => {
     writePush(fns, o)
   }
   writeSet(root, "functions", fns)
+  const classes = c.classes
+  if (classes !== null) {
+    const a = writeArr()
+    for (const x of classes) {
+      const o = writeObj()
+      writeSet(o, "name", writeStr(x.make.name))
+      writeSet(o, "params", writeParams(x.make))
+      const ms = writeArr()
+      for (const m of x.methods) {
+        const b = writeObj()
+        writeSet(b, "name", writeStr(m.name))
+        writeSet(b, "params", writeParams(m))
+        writeSet(b, "returns", writeStr(m.returns))
+        writePush(ms, b)
+      }
+      writeSet(o, "methods", ms)
+      writePush(a, o)
+    }
+    writeSet(root, "classes", a)
+  }
   const clauses = writeArr()
   const cs = c.clauses
   for (let i = 0; i < cs.length; i++) {

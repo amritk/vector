@@ -301,6 +301,32 @@ const exportslangTestRefusals = (t: Suite, vector: string, d: string, o: string)
   return Ok(true)
 }
 
+/** A class a sequence builds is tested in Nish alone, so another language's change to it is refused. */
+const exportslangTestClass = (t: Suite, vector: string, d: string, o: string): Result<boolean, string> => {
+  const enc = (size: string): string => `export class Enc {\n  size(): number {\n    return ${size}\n  }\n}\n`
+  prTestWrite(d, "src/m.ts", enc("1")).orReturn()
+  prTestCommit(d, "base").orReturn()
+  prTestWrite(d, "src/m.ts", enc("2")).orReturn()
+  prTestWrite(o, "rfc9999.txt", EXPORTSLANG_TEST_RFC).orReturn()
+  const contract = `{
+  "contract": "c1",
+  "source": {"title": "T", "rfc": 9999, "sha256": "${sha256Hex(EXPORTSLANG_TEST_RFC)}"},
+  "target": {"module": "acme/m"},
+  "requirements": [{"id": "R1", "section": "1", "level": "MUST", "quote": "It MUST work."}],
+  "functions": [],
+  "classes": [{"name": "Enc", "params": [], "methods": [{"name": "size", "params": [], "returns": "i32"}]}],
+  "clauses": [{"kind": "sequence", "id": "S1", "title": "t", "covers": ["R1"], "call": "Enc", "args": [], "steps": [
+    {"id": "S1-A", "title": "a", "source": {"cite": {"section": "1"}}, "call": "size", "args": [], "expect": {"int": 1}}]}]
+}`
+  prTestWrite(o, "c.json", contract).orReturn()
+  t.eqStr(
+    "typescript: a class only the Nish test builds is not tested",
+    exportslangTestRun(vector, d, o, exportslangTestArgs("typescript", ["<o>/c.json"])),
+    "1 | spec exports of src/m.ts against main: FAILED\n\n  changed Enc\n\nproblems:\n  ✗ export Enc is changed, but the contract neither tests it nor lists it in outOfScope with a reason\n | ",
+  )
+  return Ok(true)
+}
+
 const exportslangTestAll = (t: Suite): Result<boolean, string> => {
   const vector = realpathOrNull("dist/vector")
   if (vector === null) {
@@ -320,6 +346,12 @@ const exportslangTestAll = (t: Suite): Result<boolean, string> => {
   prTestRemove(d)
   prTestRemove(o)
   ran.orReturn()
+  const cd = prTestRepo("vector-exportslang-").orReturn()
+  const co = prTestRepo("vector-exportslang-out-").orReturn()
+  const classRan = exportslangTestClass(t, vector, cd, co)
+  prTestRemove(cd)
+  prTestRemove(co)
+  classRan.orReturn()
   return Ok(true)
 }
 

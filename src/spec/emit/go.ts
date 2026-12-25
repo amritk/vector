@@ -86,6 +86,7 @@ import {
   emitTargetFirst,
   emitTargetOutArgs,
   emitTargetOutFns,
+  emitTargetSequenceRefusals,
   emitTargetWindowArgs,
 } from "./target"
 
@@ -164,7 +165,7 @@ const emitGoNameUse = (n: string, _method: boolean): string | null =>
  * @returns one message per refusal; empty when Go can express it all
  */
 export const emitGoRefusals = (c: Contract): string[] => {
-  const out: string[] = []
+  const out: string[] = emitTargetSequenceRefusals(c, "Go")
   const names: string[] = []
   for (const f of c.functions) {
     const n = emitGoName(f)

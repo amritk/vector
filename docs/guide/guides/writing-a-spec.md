@@ -31,6 +31,7 @@ becomes in the XML.
 | a vector's `truncate` | a paragraph `Truncate: V1 to 128 bits` (or `to 16 bytes`) in the same run after the vector table (see [Truncations](#truncations)) | the next sibling `<t>Truncate: …</t>` |
 | a concat part's `format` | a paragraph `Format: V1 expect.concat[0] is 04, <reason>` or `…, {{Section 2.2 of EC-SPKI}}` in the same run (see [Byte parts](#byte-parts)) | the next sibling `<t>Format: …</t>` |
 | a vector's `tail` | a paragraph `Tail: V1 expect is the last 16 bytes of the value args[0] is printed in, <reason>` in the same run (see [Byte parts](#byte-parts)) | the next sibling `<t>Tail: …</t>` |
+| a sequence, several calls on one object | consecutive rows of the vector table: `new C(…)`, then a row per `.method(…)` call (see [Sequences](#sequences)) | rows of the `<table>` |
 | an `outOfScope` export | a paragraph `Out of scope: <export>, <the reason no clause tests it>`, anywhere in the body | `<t>Out of scope: …</t>` |
 | a requirement's or vector's `section` | the enclosing numbered section (`--- back` gives appendices A, B, …) | the section number `xml2rfc` gives |
 
@@ -519,6 +520,65 @@ iterated vector.
 Extract refuses a class parameter with no make, a make or projection that
 takes a class, `new` of another class, and a projection that returns a
 class.
+
+### Sequences
+
+A vector is one call. For an object that carries state from call to call,
+such as a transcript hash or a header compression table, write a
+**sequence**: build the object once, call its methods in order, and check
+what you can along the way. Declare the class in the `ts-interface` block:
+
+~~~ ts-interface
+// module: fix/transcript
+export class Transcript {
+  constructor();
+  update(data: u8[]): void;
+  digest(): u8[];
+}
+~~~
+
+`void` is a method's result only. Parameters and results are otherwise the
+plain types above, with no `make`, `project`, window, out buffer or
+`Secret`. Leave out a constructor that takes no arguments, or write it.
+
+The sequence is consecutive rows of the vector table. A Call that is
+`new C(…)` begins it, and each Call after it that starts with a dot is its
+next step, in the order written (from [a spec of RFC 8448 §3][transcript], bytes cut here):
+
+~~~
+| Id | Call | Expected | Covers | Source | Title |
+| --- | --- | --- | --- | --- | --- |
+| TS-1 | `new Transcript()` | not checked | R-TRANSCRIPT | | the simple handshake |
+| TS-1-CH | `.update(ClientHello (196 octets) = 0100…)` | not checked | | {{Section 3 of RFC8448}} | add the ClientHello |
+| TS-1-SH | `.update(ServerHello (90 octets) = 0200…)` | not checked | | {{Section 3 of RFC8448}} | add the ServerHello |
+| TS-1-HS | `.digest()` | `hash (32 octets) = 860c…` | | {{Section 3 of RFC8448}} | the hash so far |
+~~~
+
+- The `new` row gives the sequence its id, title and Covers. A step has an id
+  and a title of its own, and a blank Covers.
+- Expected is a value, or the plain words `not checked`: always for the
+  `new` row and a `void` method, and by choice for any other step. A sequence
+  whose every step is `not checked` is refused, as it tests nothing.
+- Source is each row's own, and the gates check its arguments and expected
+  value as they would a vector's. Only a row with no arguments and nothing
+  checked leaves it blank. A `not checked` row can only cite a section.
+- An argument is a literal, not a call. `Iterate:`, `Truncate:` and `Tail:`
+  cannot name a step; `Tolerance:` can, if the step is checked.
+
+Each sequence builds a fresh object, so two share nothing the module does not
+share itself. It is one clause, passed or failed as a whole. The first step
+to fail ends it and is named, and no later step runs:
+
+```
+FAIL  [TS-1] the simple 1-RTT handshake (R-TRANSCRIPT)
+      step 3 of 5 (TS-1-HS), .digest(): expected 860c…, got ed88…
+```
+
+Two limits. Every value is checked against its section, but not that the
+steps come from one example or in the RFC's order: two hashes swapped
+between steps pass `spec check`, and fail only against a correct
+implementation. And only the Nish emitter writes a sequence; the others
+refuse the contract, naming the class.
 
 ### Literals in the contract
 
@@ -1178,6 +1238,7 @@ too.
   rule it names is the same.
 
 [profile-hex]: https://github.com/amritk/vector/blob/main/tests/fixtures/profile/profile-hex.md
+[transcript]: https://github.com/amritk/vector/blob/main/tests/fixtures/transcript/specs/rfc8448-transcript.md
 [survival]: https://github.com/amritk/vector/blob/main/tests/fixtures/kramdown/SURVIVAL.md
 [rfc-main]: https://github.com/amritk/vector/tree/main/tests/fixtures/rfc-main
 [result-ed25519]: https://github.com/amritk/vector/tree/main/tests/fixtures/result-ed25519

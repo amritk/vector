@@ -1,0 +1,1 @@
+vector spec check tests/fixtures/transcript/contracts/rfc8448-transcript.json --module tests/fixtures/transcript/nish/fix/transcript.ts

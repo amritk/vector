@@ -115,7 +115,7 @@ The 137 source files of `src/`, from their doc comments.
 | [`spec/gates/domain`](modules/spec/gates/domain.md) | every property's domain is inhabited, and its inputs are chosen. |
 | [`spec/gates/exchange`](modules/spec/gates/exchange.md) | Example exchanges as RFC 5802 section 5 and RFC 7677 section 3 print them: a paragraph whose last sentence introduces the example, then, after only blank lines, a transcript of messages, each opening with its sender's one-letter label (`C: n,,n=user`, `S: r=...`). |
 | [`spec/gates/fidelity`](modules/spec/gates/fidelity.md) | the contract says what its sources say. |
-| [`spec/gates/ids`](modules/spec/gates/ids.md) | the ids gate: every requirement, function and clause id is unique, so a citation or a call names exactly one thing. |
+| [`spec/gates/ids`](modules/spec/gates/ids.md) | the ids gate: every requirement, function, class and clause id is unique, so a citation or a call names exactly one thing. |
 | [`spec/gates/note`](modules/spec/gates/note.md) | how a gate records what it found. |
 | [`spec/gates/provenance`](modules/spec/gates/provenance.md) | every vector's expected value comes from somewhere, and that holds. |
 | [`spec/gates/result`](modules/spec/gates/result.md) | whether a section states a vector's result (null, true or false) rather than printing it. |
