@@ -2,10 +2,9 @@ import { Suite } from "nish/testing"
 import { makeTempDir } from "../../../src/core/fs"
 import { SampleTable } from "../../../src/spec/check"
 import { contractParse } from "../../../src/spec/contract/read"
-import { Contract, FnSig } from "../../../src/spec/contract/types"
+import { Contract } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram, emitRefusals } from "../../../src/spec/emit/emit"
 import { emitWriteFile } from "../../../src/spec/emit/file"
-import { emitTargetWindowRefusal } from "../../../src/spec/emit/target"
 import { runFormat } from "../../../src/spec/run/command"
 import { RunOutcome, runTestFile } from "../../../src/spec/run/run"
 
@@ -148,32 +147,10 @@ const classEmitProgram = (c: Contract): string => {
   return p.isOk() ? p.value : `REFUSED\n${p.error.join("\n")}`
 }
 
-/** The contract's function `name`. */
-const classEmitFn = (c: Contract, name: string): FnSig => {
-  for (const f of c.functions) {
-    if (f.name === name) {
-      return f
-    }
-  }
-  return c.functions[0]
-}
-
-/** Class arguments and results in the Nish emitter, and their refusal by the others. */
+/** Class arguments and results in the Nish emitter; `classes_test.ts` holds the other languages. */
 export const main = (): i32 => {
   const t = new Suite("spec/emit class")
   const c = contractParse(classEmitContract("", ""), "class-emit").expect("parse the class contract")
-
-  const names: string[] = ["sign", "signNew", "zoneAt", "zoneName", "bump"]
-  const want: string[] = [
-    "sign: key is a HmacKey built by keyMake, which is not emitted for Python yet; emit the Nish test",
-    "signNew: key is a HmacKey built by new HmacKey, which is not emitted for Python yet; emit the Nish test",
-    "zoneAt: its result is a TzifZone read back by .offsetAt, which is not emitted for Python yet; emit the Nish test",
-    "zoneName: its result is a TzifZone read back by zoneLabel, which is not emitted for Python yet; emit the Nish test",
-    "bump: s is a Scratch built by scratchNew, which is not emitted for Python yet; emit the Nish test",
-  ]
-  for (let i = 0; i < names.length; i++) {
-    t.eqStr(`${names[i]} is refused`, emitTargetWindowRefusal(classEmitFn(c, names[i]), "Python") ?? "", want[i])
-  }
 
   const program = classEmitProgram(c)
   t.ok("the program emits", !program.startsWith("REFUSED"))

@@ -364,3 +364,41 @@ export const emitHexText = (lit: Literal, pre: string, mid: string, post: string
   }
   return out.join(join)
 }
+
+/**
+ * A word's hex digits: the word as the contract prints it, without its `0x`.
+ *
+ * @param w the word, lowercase and at its full width
+ * @returns its digits
+ */
+export const emitWordDigits = (w: string): string => (w.startsWith("0x") ? w.substring(2, w.length) : w)
+
+/**
+ * A word-array literal's words as a target language's integer literals.
+ *
+ * @param lit the literal
+ * @param post what follows each word's `0x` digits: a suffix such as `u64` or `n`, or nothing
+ * @returns the literals, separated by `, `
+ */
+export const emitWordsList = (lit: Literal, post: string): string => {
+  const words: string[] = []
+  for (const w of lit.words) {
+    words.push(`0x${emitWordDigits(w)}${post}`)
+  }
+  return words.join(", ")
+}
+
+/**
+ * A word-array literal as every emitted test prints an array: each word at
+ * its full width in hex, separated by a space, in brackets.
+ *
+ * @param lit the literal
+ * @returns the text, such as `[00ff ffff]`
+ */
+export const emitWordsWant = (lit: Literal): string => {
+  const words: string[] = []
+  for (const w of lit.words) {
+    words.push(emitWordDigits(w))
+  }
+  return `[${words.join(" ")}]`
+}

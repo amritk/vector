@@ -25,6 +25,7 @@ Generated from [src/spec/pr/lex.ts](https://github.com/amritk/vector/blob/main/s
 - [`lexInfix`](#lexinfix)
 - [`lexEnds`](#lexends)
 - [`lexTokens`](#lextokens)
+- [`lexTypescript`](#lextypescript)
 - [`lexStatements`](#lexstatements)
 
 ## Declarations
@@ -304,6 +305,28 @@ own, so `>>` closes two type arguments and `<<` is two operators.
 
 ```ts
 function lexTokens(text: string): Result<LexToken[], string>
+```
+
+<scalar-field name="text" type="string" required>
+
+the module's source
+
+</scalar-field>
+
+<scalar-field name="returns" type="Result&lt;LexToken[], string&gt;">
+
+its tokens, or `Err` naming the line it cannot read
+
+</scalar-field>
+
+### lexTypescript
+
+The tokens of a TypeScript module that is not Nish: as lexTokens, with a
+regular expression literal read as one LEX_STRING token and a `#!` first
+line skipped. Where a `/` could divide or open a literal, it refuses.
+
+```ts
+function lexTypescript(text: string): Result<LexToken[], string>
 ```
 
 <scalar-field name="text" type="string" required>

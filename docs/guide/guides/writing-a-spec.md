@@ -435,8 +435,10 @@ vector and property passes it plain bytes (`crc32("123456789")`). The
 signatures gate checks it against the export's `(u8[], i32, i32)`, in that
 place. The Nish test copies the bytes between guard bytes, three on each
 side, and passes the offset 3 and their length, so an implementation
-that reads from 0 or past `len` fails. Only the Nish emitter expands a
-window; the others refuse the function, naming the parameter.
+that reads from 0 or past `len` fails. A Python, Rust, Go or TypeScript test
+passes the window as one view of the same guarded copy, and a Java test as the
+same three arguments
+([Shapes in each language](testing.md#shapes-in-each-language)).
 
 Extract refuses `/* window */` after any type but `u8[]`, twice on one
 parameter, and any other comment on an interface parameter.
@@ -469,8 +471,10 @@ returns `i32`. The Nish test hands it a buffer of the capacity plus ten
 guard bytes, with `at` = 5, and fails a call whose `end` is outside
 `[at, at + capacity]` or that writes a byte outside `[at, end)`. A capacity
 that is not at most 2^20 on a sample, NaN included, fails that clause
-before anything is allocated. Only the
-Nish emitter writes an out buffer; the others refuse the function.
+before anything is allocated. A Python, Rust, Go, TypeScript or Java test makes the
+same checks of a function that takes `(out, at)` and returns `end`
+([Shapes in each language](testing.md#shapes-in-each-language)); `null` there
+is the language's own, not a negative `end`.
 
 Extract refuses `/* out CAP */` with no capacity, after any type but
 `u8[]`, twice on one function or on a window, a capacity of more than 256 tokens (numbers, names and punctuation), one
@@ -503,9 +507,10 @@ which are which.
 The signatures gate checks the make, the constructor, the method or the
 function against the module. The Nish test builds each object, fails the
 clause when a make or the class result is `null`, and reads the result
-back. Only vectors may call such a function: a property is refused. Only
-the Nish emitter writes one; the others refuse the function, naming the
-class.
+back. So do the Python, Rust, Go, TypeScript and Java tests, each in its
+language's idiom (see [Classes in each language](testing.md#classes-in-each-language)).
+Only vectors may call such a function: a property is refused, and so is an
+iterated vector.
 
 Extract refuses a class parameter with no make, a make or projection that
 takes a class, `new` of another class, and a projection that returns a
@@ -563,9 +568,9 @@ lives ([Test your own modules](testing.md#test-your-own-modules)).
   2^53; an `i64` builds those bits in `u64` and reads them back with `toI64`.
 - A word is a typed literal (`toU32(0) + 0x01020304`); a `u64` word past 32
   bits is its two halves, shifted and joined. A word-array result is
-  compared as its words in hex, so a failure prints both arrays. Only the
-  Nish test holds word arrays: `--lang rust`, `go`, `python` and
-  `typescript` refuse a function that takes or returns one.
+  compared as its words in hex, so a failure prints both arrays. What the
+  other languages pass is in [Shapes in each
+  language](testing.md#shapes-in-each-language).
 - An f64 is its shortest round-tripping decimal, or, for `-0`, `NaN` and the
   infinities, its bits.
 - `i32` and `i64` `+ - *` are emitted as `wrappingAdd`, `wrappingSub` and
