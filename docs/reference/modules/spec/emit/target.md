@@ -21,9 +21,12 @@ Generated from [src/spec/emit/target.ts](https://github.com/amritk/vector/blob/m
 - [`emitTargetParse`](#emittargetparse)
 - [`emitTargetFlags`](#emittargetflags)
 - [`emitTargetExt`](#emittargetext)
-- [`emitTargetWordsRefusal`](#emittargetwordsrefusal)
-- [`emitTargetWindowRefusal`](#emittargetwindowrefusal)
-- [`emitTargetOutRefusal`](#emittargetoutrefusal)
+- [`emitTargetWindowArgs`](#emittargetwindowargs)
+- [`emitTargetCalled`](#emittargetcalled)
+- [`emitTargetOutFns`](#emittargetoutfns)
+- [`emitTargetOutArgs`](#emittargetoutargs)
+- [`emitTargetCapacity`](#emittargetcapacity)
+- [`emitTargetFirst`](#emittargetfirst)
 
 ## Declarations
 
@@ -185,87 +188,199 @@ a language id
 
 </scalar-field>
 
-### emitTargetWordsRefusal
+### emitTargetWindowArgs
 
-Why a function cannot be tested in a language whose emitter has no word
-arrays yet: it takes or returns one. Only the Nish emitter holds them.
+A call's arguments in a language that passes a window as one view: each
+window argument goes through the test's `_window`, which copies it between
+guard bytes and returns a view of the copy alone. The Nish emitter, whose
+windows are `(buf, off, len)`, wraps the whole function instead.
 
 ```ts
-function emitTargetWordsRefusal(f: FnSig, language: string): string | null
+function emitTargetWindowArgs(
+  f: FnSig,
+  args: string[],
+  open: string,
+  close: string,
+): string[]
 ```
 
 <scalar-field name="f" type="FnSig" required>
 
-the function
+the function called
 
 </scalar-field>
 
-<scalar-field name="language" type="string" required>
+<scalar-field name="args" type="string[]" required>
 
-the language's name, as a message spells it (`Rust`)
-
-</scalar-field>
-
-<scalar-field name="returns" type="string | null">
-
-the refusal, or null when no parameter or result is a word array
+its arguments' text, one per parameter
 
 </scalar-field>
 
-### emitTargetWindowRefusal
+<scalar-field name="open" type="string" required>
 
-Why a function cannot be tested in a language whose emitter has no windows
-yet: a parameter is a window, which the real function takes as
-`(buf, off, len)`, or it takes a class built from plain values or returns
-one read back through a projection. Only the Nish emitter expands either.
+what goes before a window's text (`_window(`)
+
+</scalar-field>
+
+<scalar-field name="close" type="string" required>
+
+what goes after it (`)`)
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+the arguments, a window's wrapped
+
+</scalar-field>
+
+### emitTargetCalled
+
+The contract functions a clause's check calls: a vector's own and each one a
+computed argument calls, or every call in a property's assertion.
 
 ```ts
-function emitTargetWindowRefusal(f: FnSig, language: string): string | null
+function emitTargetCalled(k: Clause): string[]
+```
+
+<scalar-field name="k" type="Clause" required>
+
+the clause
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+their contract names, repeated as they are called
+
+</scalar-field>
+
+### emitTargetOutFns
+
+The functions some clause calls that write into `(out, at)`, each once: the
+test wraps each in an `_out_<name>` that hands it a guarded buffer.
+
+```ts
+function emitTargetOutFns(functions: FnSig[], clauses: Clause[]): FnSig[]
+```
+
+<scalar-field name="functions" type="FnSig[]" required>
+
+the contract's functions
+
+</scalar-field>
+
+<scalar-field name="clauses" type="Clause[]" required>
+
+the clauses to look in
+
+</scalar-field>
+
+<scalar-field name="returns" type="FnSig[]">
+
+those functions, in the contract's order
+
+</scalar-field>
+
+### emitTargetOutArgs
+
+The arguments an out function is called with inside its wrapper: the
+wrapper's own, with `out` and `at` where the function takes them.
+
+```ts
+function emitTargetOutArgs(out: OutBuffer, args: string[]): string[]
+```
+
+<scalar-field name="out" type="OutBuffer" required>
+
+where the buffer goes and how much it holds
+
+</scalar-field>
+
+<scalar-field name="args" type="string[]" required>
+
+the other arguments, one per contract parameter
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+the real call's arguments
+
+</scalar-field>
+
+### emitTargetCapacity
+
+An out function's capacity in a language's own spelling.
+
+```ts
+function emitTargetCapacity(
+  f: FnSig,
+  capacity: string,
+  len: (name: string) => string,
+  num: (text: string) => string,
+  errors: string[],
+): string
 ```
 
 <scalar-field name="f" type="FnSig" required>
 
-the function
+the function, for the message
 
 </scalar-field>
 
-<scalar-field name="language" type="string" required>
+<scalar-field name="capacity" type="string" required>
 
-the language's name, as a message spells it (`Rust`)
-
-</scalar-field>
-
-<scalar-field name="returns" type="string | null">
-
-the refusal, naming the first class argument or result or else
-  every window, or null when there is neither
+the capacity as the contract has it
 
 </scalar-field>
 
-### emitTargetOutRefusal
+<scalar-field name="len" type="(name: string) =&gt; string" required>
 
-Why a function cannot be tested in a language whose emitter has no out
-buffers yet: the function writes its result into `(out, at)` and returns
-where it stopped. Only the Nish emitter guards one.
+a `bytes` parameter's length as a double, given its name
+
+</scalar-field>
+
+<scalar-field name="num" type="(text: string) =&gt; string" required>
+
+a whole number as a double, given its digits
+
+</scalar-field>
+
+<scalar-field name="errors" type="string[]" required>
+
+where a capacity that cannot be read is said
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the expression, or "" once the error is recorded
+
+</scalar-field>
+
+### emitTargetFirst
+
+An argument or parameter list with one put before the rest.
 
 ```ts
-function emitTargetOutRefusal(f: FnSig, language: string): string | null
+function emitTargetFirst(first: string, rest: string[]): string
 ```
 
-<scalar-field name="f" type="FnSig" required>
+<scalar-field name="first" type="string" required>
 
-the function
-
-</scalar-field>
-
-<scalar-field name="language" type="string" required>
-
-the language's name, as a message spells it (`Rust`)
+the entry to put first
 
 </scalar-field>
 
-<scalar-field name="returns" type="string | null">
+<scalar-field name="rest" type="string[]" required>
 
-the refusal, or null when the function has no out buffer
+the others, in order
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the list, separated by commas
 
 </scalar-field>

@@ -166,8 +166,14 @@ const runGoTest = (c: Contract, file: string, packages: string[]): Result<RunRes
  * built by `runGo` in a module of its own with the packages; TypeScript by
  * `runNode`, its type stripping's warning silenced; Nish by
  * `--nish` as it is, else in a scratch copy of the nish root.
+ *
+ * @param req the run: its packages, its nish install and whether slow vectors run
+ * @param target the test's language
+ * @param c the contract the test was emitted from
+ * @param file the emitted test
+ * @returns the judged run, or why the test could not be started
  */
-const runWith = (req: RunRequest, target: EmitTarget, c: Contract, file: string): Result<RunResult, string> => {
+export const runWith = (req: RunRequest, target: EmitTarget, c: Contract, file: string): Result<RunResult, string> => {
   if (target.lang === "python") {
     return runTestCommand(c, [runPython(), "-B", file], RUN_TIMEOUT_MS)
   }

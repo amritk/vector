@@ -164,9 +164,8 @@ A function is called by its name in the language, from the contract's
 language table: a contract's `toHex` is Python's `to_hex`, unless the contract
 names it for Python itself. A name the language cannot use, such as a
 keyword, or two functions that would share one name, is refused (exit 1).
-Word arrays (`u16[]`, `u32[]`, `u64[]`) are emitted for Nish only: another
-language refuses a function that takes or returns one, naming it and the
-word type (exit 1), so emit the Nish test for it.
+What an implementation takes and returns for each shape is in
+[Shapes in each language](#shapes-in-each-language).
 
 A segment of a module path may join words with `-`
 (`nish/net/quic-packet`). A file keeps the `-` (`std/net/quic-packet.ts`,
@@ -239,6 +238,89 @@ when they are not the defaults. A harness the language has not is bad usage:
 ```text
 vector: spec run: --harness junit: python tests run standalone or pytest
 ```
+
+### Shapes in each language
+
+Beside scalars, bytes and strings, a signature may hold these shapes, and each
+language has its own idiom for them:
+
+| Contract | Python | Rust | Go | TypeScript |
+| --- | --- | --- | --- | --- |
+| `u32[]` passed | a `list` of `int` | `&[u32]` | `[]uint32` | `Uint32Array` |
+| `u32[] \| null` passed | the list or `None` | `Option<&[u32]>` | `*[]uint32` | `Uint32Array \| undefined` |
+| `u32[]` returned | any iterable of `int` | anything that derefs to `[u32]` | `[]uint32` | a `Uint32Array` or an array |
+| `u32[] \| null` returned | that or `None` | an `Option` of that | `([]uint32, error)` | that, `null` or `undefined` |
+| `u8[] /* window */` | a `memoryview` | `&[u8]` | `[]byte` | a `Uint8Array` |
+| `u8[] /* out CAP */` passed | `out: bytearray, at: int` | `out: &mut [u8], at: usize` | `out []byte, at int` | `out: Uint8Array, at: number` |
+| its end returned | an `int` | a `usize` | an `int` | a `number` |
+| its end, or `null` | that or `None` | `Option<usize>` | `(int, error)` | that, `null` or `undefined` |
+
+`u16[]` and `u64[]` follow the same pattern. A `u64[]` in TypeScript is a
+`BigUint64Array`, and its words are `bigint`s: a `number` in a 64-bit result
+fails, since it cannot hold every value. In Python and TypeScript, where the
+type does not fix a word's width, a result with a word outside its unsigned
+range fails with that word's index and value. A failure prints both arrays in
+hex, as the Nish test does (`expected "[ffff 00ff]", got "[00ff ffff]"`).
+
+A window is one argument here, not Nish's `(buf, off, len)`: a view of the
+window's bytes, which is what such a function takes in these languages. The
+test lays the bytes between three guard bytes on each side of a larger buffer,
+so a function that looks past its view, through a slice's capacity in Go, the
+view's `.buffer` in TypeScript or its `.obj` in Python, gives a wrong answer. A
+port that needs `bytes` in Python copies the view with `bytes(buf)`.
+
+An out buffer stays the two arguments it is in Nish, in the place the contract
+gives them, and the function returns the index after the last byte it wrote.
+The test hands it the capacity plus ten guard bytes, with `at` = 5, and checks
+the end, every byte outside `[at, end)` and then the bytes written:
+
+```sh
+./dist/vector spec run tests/fixtures/base64-out/contracts/base64-out.json --lang python --package nish=tests/fixtures/python/nish
+```
+
+```text
+SATISFIED: base64-out (exit 0)
+  pass  R-B64-ENCODE
+  pass  R-B64-END
+```
+
+A port that adds a NUL terminator fails with `base64EncodeInto wrote outside
+[at, end) = [5, 13), at 13`. A Python port that resizes the `bytearray` fails
+too, and in TypeScript `out` starts 8 bytes into its `ArrayBuffer`, so one that
+writes through `out.buffer` and ignores `byteOffset` is caught.
+
+#### Classes in each language
+
+A [class argument](writing-a-spec.md#a-class-argument-or-result) is built by the
+test, from the vector's plain arguments, and passed in its place. A class result
+is read back through the contract's projection:
+
+| Contract | Python | Rust | Go | TypeScript |
+| --- | --- | --- | --- | --- |
+| `make new Key(…)` | `Key(…)` | `Key::new(…)` | `NewKey(…)` | `new Key(…)` |
+| `make keyMake(…)` | `key_make(…)` | `key_make(…)` | `KeyMake(…)` | `keyMake(…)` |
+| the object, or a make's `null` | it or `None` | `Key` or `Option<Key>` | `*Key`, `Key`, or either with an `error` | it, `null` or `undefined` |
+| the object passed | the object | `&Key` or `&mut Key` | what the make returned | the object |
+| `project .offsetAt(…)` | `z.offset_at(…)` | `z.offset_at(…)` | `z.OffsetAt(…)` | `z.offsetAt(…)` |
+| `project zoneName(…)` | `zone_name(z, …)` | `zone_name(&mut z, …)`, which a `&Zone` parameter also takes | `ZoneName(z, …)` | `zoneName(z, …)` |
+
+A Rust class owns its data, with no lifetime parameter. In Go a `nil` pointer
+or a non-nil `error` is the contract's `null`. A make or class
+result that is `null` fails the clause, naming the function that answered it
+(`keyMake returned null for key`):
+
+```sh
+./dist/vector spec run tests/fixtures/class-args/contracts/class-zone.json --lang go --package fix=tests/fixtures/class-args/go/fix
+```
+
+```text
+SATISFIED: class-zone (exit 0)
+  pass  R-OFFSET
+```
+
+`spec emit` refuses a class, make or projection whose name in the language is a
+keyword, a name the test uses itself, or the name of something else the test
+imports.
 
 ### Rust
 
