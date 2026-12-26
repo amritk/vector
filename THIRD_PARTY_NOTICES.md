@@ -199,12 +199,14 @@ vector commits fetched BibXML in two places:
 
 - `.refcache/reference.RFC.2119.xml`, `.refcache/reference.RFC.4648.xml`,
   `.refcache/reference.RFC.5869.xml`, `.refcache/reference.RFC.7748.xml`,
-  `.refcache/reference.RFC.8174.xml` and `.refcache/reference.RFC.8439.xml`
+  `.refcache/reference.RFC.8032.xml`, `.refcache/reference.RFC.8174.xml` and
+  `.refcache/reference.RFC.8439.xml`
   are the `<reference>`s kramdown-rfc fetched from bib.ietf.org when it built
   `specs/*.xml` and `tests/fixtures/rfc7748/specs/rfc7748-iterated.xml`, kept
   unedited so a rebuild needs no network.
 - Each built spec XML (`specs/example-hex.xml`,
-  `specs/rfc5869-hkdf-sha256.xml`, `specs/rfc8439-chacha20-poly1305.xml`,
+  `specs/rfc5869-hkdf-sha256.xml`, `specs/rfc7748-x25519.xml`,
+  `specs/rfc8032-ed25519.xml`, `specs/rfc8439-chacha20-poly1305.xml`,
   `tests/fixtures/rfc7748/specs/rfc7748-iterated.xml`)
   embeds those `<reference>`s in its back matter, as kramdown-rfc wrote them.
 

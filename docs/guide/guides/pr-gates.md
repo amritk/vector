@@ -91,6 +91,8 @@ spec frozen against HEAD: OK
 
   ✓ contract contracts/example-hex.json
   ✓ contract contracts/rfc5869-hkdf-sha256.json
+  ✓ contract contracts/rfc7748-x25519.json
+  ✓ contract contracts/rfc8032-ed25519.json
   ✓ contract contracts/rfc8439-chacha20-poly1305.json
   ✓ contract contracts/vector-core-hex.json
   ✓ contract contracts/vector-lang-names.json
@@ -110,6 +112,8 @@ spec frozen against HEAD: FAILED
 
   ✓ contract contracts/example-hex.json
   ✓ contract contracts/rfc5869-hkdf-sha256.json
+  ✓ contract contracts/rfc7748-x25519.json
+  ✓ contract contracts/rfc8032-ed25519.json
   ✓ contract contracts/rfc8439-chacha20-poly1305.json
   ✓ contract contracts/vector-core-hex.json
   ✓ contract contracts/vector-lang-names.json

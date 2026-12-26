@@ -601,7 +601,11 @@ caught at boundaries too:
 | the AEAD pads block-aligned AAD with 16 zeros instead of none | P-TAG-IS-POLY1305 | `len(aad) = 0` |
 
 The third passes every vector RFC 8439 prints: only the properties that
-rebuild the MAC input from the other functions catch it.
+rebuild the MAC input from the other functions catch it. A Poly1305 that
+makes one final carry pass instead of two passes all 325 ChaCha20-Poly1305
+vectors in Wycheproof; the contract's CARRY-POLY1305 vector, computed by a
+`command` source, drives the accumulator to a state where it differs
+(`tests/fixtures/python/carry/` is that bug in a Python port).
 
 ## The verdicts
 
