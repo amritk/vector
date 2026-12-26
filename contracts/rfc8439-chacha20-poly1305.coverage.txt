@@ -1,11 +1,17 @@
 # vector coverage snapshot
 # Written by `vector spec check <contract.json> --snapshot <file> --update`. Do not edit.
+§2.3 DEFINITION tested(property) R-KEY-256 "A 256-bit key, treated as a concatenation of eight 32-bit little- endian integers."
+§2.3 DEFINITION tested(property) R-NONCE-96 "A 96-bit nonce, treated as a concatenation of three 32-bit little- endian integers."
 §2.3 DEFINITION tested(vector, property) R-BLOCK "The output is 64 random-looking bytes."
 §2.3 MUST excluded "Words 13-15 are a nonce, which MUST not be repeated for the same key." reason "an obligation on the caller: a pure function cannot see its other invocations"
 §2.4 DEFINITION tested(vector, property) R-STREAM "ChaCha20 successively calls the ChaCha20 block function, with the same key and nonce, and with successively increasing block counter parameters. ChaCha20 then serializes the resulting state by writing the numbers in little-endian order, creating a keystream block. Concatenating the keystream blocks from the successive blocks forms a keystream. The ChaCha20 function then performs an XOR of this keystream with the plaintext."
 §2.4 MAY untested "Specific protocols MAY require that the plaintext and ciphertext have certain length."
+§2.4 DEFINITION tested(vector, property) R-COUNTER "A 32-bit initial counter. This can be set to any number, but will usually be zero or one."
 §2.5 DEFINITION tested(vector, property) R-POLY "Poly1305 takes a 32-byte one-time key and a message and produces a 16-byte tag."
 §2.5 MUST/MAY excluded "The pair (r,s) should be unique, and MUST be unpredictable for each invocation (that is why it was originally obtained by encrypting a nonce), while \"r\" MAY be constant, but needs to be modified as follows before being used: (\"r\" is treated as a 16-octet little-endian number):" reason "the AEAD derives (r,s) per invocation from key and nonce (P-KEYGEN-IS-BLOCK0, P-TAG-IS-POLY1305); unpredictability is a property of the key, which no functional test observes"
+§2.5 DEFINITION tested(vector, property) R-CLAMP "First, the \"r\" value is clamped."
+§2.5 DEFINITION tested(vector, property) R-MOD-P "Set the accumulator to the result modulo p. To summarize: Acc = ((Acc+block)*r) % p."
+§2.5 DEFINITION tested(vector) R-ADD-S "Finally, the value of the secret key \"s\" is added to the accumulator, and the 128 least significant bits are serialized in little-endian order to form the tag."
 §2.6 MUST excluded "Any document that specifies the use of Poly1305 as a MAC algorithm for some protocol MUST specify that 256 bits are allocated for the integrity key." reason "an obligation on protocol specifications, not on this module"
 §2.6 MUST/MUST NOT excluded "This MUST be unique per invocation with the same key, so it MUST NOT be randomly generated." reason "nonce management is the caller's"
 §2.6 SHOULD untested "This will usually be zero, but for protocols with multiple senders it may be different for each sender, but SHOULD be the same for all invocations of the function with the same key by a particular sender."

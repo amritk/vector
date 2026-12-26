@@ -119,7 +119,8 @@ unless a vector's Source is a command (see below).
 - A spec has one such key. A misspelt key, an RFC not under `normative:`,
   and an RFC nothing cites are refused.
 - The RFC may be `.xml` or `.txt`; [`tests/fixtures/rfc-main/`][rfc-main]
-  has both. `specs/rfc5869-hkdf-sha256.md` and
+  has both. `specs/rfc5869-hkdf-sha256.md`,
+  `specs/rfc7748-x25519.md`, `specs/rfc8032-ed25519.md` and
   `specs/rfc8439-chacha20-poly1305.md` are the committed profiles.
 
 Such a contract records the RFC, not the spec, so `spec check

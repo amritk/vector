@@ -1,0 +1,25 @@
+VIOLATED: rfc8032-ed25519 (exit 1)
+  fail  R-DEC-RANGE
+  pass  R-DEC-NOROOT
+  fail  R-DEC-X0
+  pass  R-PRIV
+  pass  R-PUB
+  pass  R-SIGN
+  pass  R-SIG-FORM
+  fail  R-SPLIT
+  fail  R-DEC-RS
+  fail  R-INVALID
+  pass  R-VERIFY-EQ
+  fail  R-MALLEABLE
+FAIL  [P-SIG-SIZE] a signature other than 64 octets is invalid, each length from 0 to 130 tried, whether a valid signature is cut short or has bytes after it (R-SPLIT, R-INVALID)
+      sample 4 of 131 (n = 65): the assertion is false
+      no smaller input failed the same way (tries: 8): n = 65
+FAIL  [P-S-RANGE] an S from L to L + 18, or of 2^256 - 1, is invalid, even under the identity key with R the identity, where [S]B is all that remains of the equation (R-DEC-RS, R-INVALID, R-MALLEABLE)
+      sample 6 of 64 (len(msg) = 0, t = 0): the assertion is false
+      no smaller input failed the same way (tries: 0): msg = hex "", t = 0
+FAIL  [P-NONCANON] a public key or an R whose y-coordinate is p + t, t from 0 to 18, is invalid with either sign bit, though for t = 1 it names the identity, under which a zero S verifies (R-DEC-RANGE, R-INVALID)
+      sample 7 of 64 (len(msg) = 8, t = 1): the assertion is false
+      shrunk (tries: 5): msg = hex "", t = 1
+FAIL  [P-X0] the points with x = 0 (y = 1 and y = p - 1) encoded with the sign bit set are invalid as a public key or as R (R-DEC-X0, R-INVALID)
+      sample 1 of 32 (len(msg) = 7): the assertion is false
+      shrunk (tries: 1): msg = hex ""

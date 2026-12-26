@@ -1,0 +1,1 @@
+vector spec run contracts/rfc8439-chacha20-poly1305.json --lang python --package nish=tests/fixtures/python/carry/nish

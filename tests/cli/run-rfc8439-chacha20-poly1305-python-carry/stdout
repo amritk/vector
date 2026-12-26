@@ -1,0 +1,24 @@
+VIOLATED: rfc8439-chacha20-poly1305 (exit 1)
+  pass  R-BLOCK
+  pass  R-KEY-256
+  pass  R-NONCE-96
+  pass  R-STREAM
+  pass  R-COUNTER
+  pass  R-POLY
+  pass  R-CLAMP
+  fail  R-MOD-P
+  pass  R-ADD-S
+  pass  R-KEYGEN
+  pass  R-OTK
+  pass  R-CTR1
+  pass  R-PAD
+  pass  R-MAC-INPUT
+  pass  R-OUTPUT
+  pass  R-DECRYPT
+  pass  R-AUTH
+  pass  R-K-LEN
+  pass  R-N-LEN
+  pass  R-FULL-TAG
+  pass  R-NO-TRUNCATION
+FAIL  [CARRY-POLY1305] r = 2^26 - 5 and one block h with h times r = 33339337 * p + 2^27: the accumulator is p + 2^27 with its lowest limb 2^26 - 5, so one carry pass leaves the lowest limb at 2^26 and only a second brings it below (R-MOD-P)
+      expected "00000008000000000000000000000000", got "00000004000000000000000000000000"

@@ -1,0 +1,20 @@
+VIOLATED: rfc7748-x25519 (exit 1)
+  pass  R-FUNC
+  pass  R-SIZE
+  pass  R-U-FIELD
+  pass  R-MASK
+  fail  R-NONCANON
+  fail  R-NONCANON-RANGE
+  pass  R-CLAMP
+  fail  R-OUT-TOPBIT
+  pass  R-ITER
+  pass  R-BASE
+  pass  R-DH
+  fail  R-SMALL-ORDER
+  skip  5.2-ITER-1M (slow; pass --slow)
+FAIL  [P-NONCANON] each non-canonical u-coordinate p + n, n from 0 to 18, gives what n gives, with and without the masked top bit set, and a result from 2 up, where the point is not of small order (R-NONCANON, R-NONCANON-RANGE)
+      sample 1 of 19 (n = 1): the assertion is false
+      shrunk (tries: 1): n = 0
+FAIL  [P-SMALL-ORDER] the u-coordinates of points of order 1, 2, 4 and 8 (0, 1, p - 1 and the two of order 8) give the all-zero value (R-SMALL-ORDER, R-OUT-TOPBIT)
+      sample 1 of 32 (len(k) = 32): the assertion is false
+      shrunk (tries: 1): k = hex "0000000000000000000000000000000000000000000000000000000000000000"
