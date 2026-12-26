@@ -6,8 +6,8 @@
 import { toHex, utf8Bytes } from "../../core/hex"
 import { charsCodePointAt, charsIsControl, charsSequenceLength } from "../contract/chars"
 import { contractF64Bits, contractF64Parse } from "../contract/f64"
-import { LITERALS_REPEAT_INLINE, literalsRepeatText } from "../contract/literals"
-import { Literal, LitKind } from "../contract/types"
+import { LITERALS_REPEAT_INLINE, literalsByteLength, literalsRepeatText } from "../contract/literals"
+import { Literal, LitKind, typesIsWords } from "../contract/types"
 import { vocabCompareDecimal, vocabFitsInt } from "../contract/vocab"
 
 /**
@@ -363,4 +363,84 @@ export const emitHexText = (lit: Literal, pre: string, mid: string, post: string
     out.push(p.count === 1 ? `"${p.hex}"` : `${pre}"${p.hex}"${mid}${p.count}${post}`)
   }
   return out.join(join)
+}
+
+/**
+ * A word's hex digits: the word as the contract prints it, without its `0x`.
+ *
+ * @param w the word, lowercase and at its full width
+ * @returns its digits
+ */
+export const emitWordDigits = (w: string): string => (w.startsWith("0x") ? w.substring(2, w.length) : w)
+
+/**
+ * A word-array literal's words as a target language's integer literals.
+ *
+ * @param lit the literal
+ * @param post what follows each word's `0x` digits: a suffix such as `u64` or `n`, or nothing
+ * @returns the literals, separated by `, `
+ */
+export const emitWordsList = (lit: Literal, post: string): string => {
+  const words: string[] = []
+  for (const w of lit.words) {
+    words.push(`0x${emitWordDigits(w)}${post}`)
+  }
+  return words.join(", ")
+}
+
+/**
+ * A word-array literal as every emitted test prints an array: each word at
+ * its full width in hex, separated by a space, in brackets.
+ *
+ * @param lit the literal
+ * @returns the text, such as `[00ff ffff]`
+ */
+export const emitWordsWant = (lit: Literal): string => {
+  const words: string[] = []
+  for (const w of lit.words) {
+    words.push(emitWordDigits(w))
+  }
+  return `[${words.join(" ")}]`
+}
+
+/** The most bytes of an argument a failure message prints; a longer one is cut and its length given. */
+const EMIT_SHOWN_BYTES: i32 = 64
+
+/** A bytes literal as a message prints it: its hex, cut past `EMIT_SHOWN_BYTES` bytes, with how many there are. */
+const emitShownBytes = (lit: Literal): string => {
+  const max = EMIT_SHOWN_BYTES * 2
+  let head = ""
+  for (const p of emitHexPieces(lit)) {
+    for (let i: i32 = 0; i < p.count && head.length <= max; i++) {
+      head = `${head}${p.hex}`
+    }
+  }
+  return head.length <= max ? `0x${head}` : `0x${head.substring(0, max)}... (${literalsByteLength(lit)} bytes)`
+}
+
+/**
+ * A call's argument as a failure message prints it: bytes in hex, a long
+ * value cut to its first bytes with its length, text quoted, words in
+ * brackets, and anything else as the contract writes it.
+ *
+ * @param lit the argument's value
+ * @returns its text, in no language's syntax
+ */
+export const emitShownArg = (lit: Literal): string => {
+  if (lit.kind === LitKind.Null) {
+    return "null"
+  }
+  if (lit.kind === LitKind.Bool) {
+    return lit.flag ? "true" : "false"
+  }
+  if (lit.kind === LitKind.Str) {
+    return emitQuote(lit.text)
+  }
+  if (typesIsWords(lit.kind)) {
+    return emitWordsWant(lit)
+  }
+  if (lit.kind === LitKind.Hex || lit.kind === LitKind.Ascii || lit.kind === LitKind.Concat) {
+    return emitShownBytes(lit)
+  }
+  return lit.text
 }

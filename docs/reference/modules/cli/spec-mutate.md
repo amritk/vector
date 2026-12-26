@@ -43,6 +43,7 @@ Holds what `registerSpecMutate` declared for `vector spec mutate`.
 ```ts
 new SpecMutateCommand(
   baseFlag: CliFlag,
+  langFlag: CliFlag,
   nishRootFlag: CliFlag,
   nishFlag: CliFlag,
   testFlag: CliFlag,
@@ -57,6 +58,12 @@ new SpecMutateCommand(
 <scalar-field name="baseFlag" type="CliFlag" required>
 
 the `--base <ref>` flag
+
+</scalar-field>
+
+<scalar-field name="langFlag" type="CliFlag" required>
+
+the `--lang <id>` flag
 
 </scalar-field>
 
@@ -138,6 +145,14 @@ The `--jobs <n>` flag.
 
 ```ts
 jobsFlag: CliFlag
+```
+
+#### SpecMutateCommand.langFlag
+
+The `--lang <id>` flag.
+
+```ts
+langFlag: CliFlag
 ```
 
 #### SpecMutateCommand.maxFlag

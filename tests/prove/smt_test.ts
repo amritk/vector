@@ -1,5 +1,6 @@
 import { Suite } from "nish/testing"
 import { runZ3 } from "../../src/core/z3"
+import { ProveFn, ProveProgram } from "../../src/prove/program"
 import { proveLoad } from "../../src/prove/prove"
 import {
   ProveCtx,
@@ -10,13 +11,25 @@ import {
   proveBase,
   proveDeclare,
   proveDef,
+  proveInputs,
   proveInRange,
+  proveIsBytes,
   proveRange,
   proveSort,
   proveWidth,
 } from "../../src/prove/smt"
 
 const NISH: string = ".nish/bin/nish"
+
+/** What z3 says of an input to `fn` of `size` bytes, in an evaluation that is or is not `long`. */
+const smtSized = (program: ProveProgram, fn: ProveFn, long: boolean, size: i32): string => {
+  const c = new ProveCtx(program, false)
+  c.long = long
+  const args = proveInputs(c, fn).expect("the inputs")
+  const n = size < 0 ? `(bvneg (_ bv${0 - size} 32))` : `(_ bv${size} 32)`
+  const script = `${c.lines.join("\n")}\n(assert (= (bytesLen ${args[0].term}) ${n}))\n(echo "@@Q0")\n(check-sat)\n`
+  return runZ3(script, 1).expect("z3").answers[0].result
+}
 
 export const main = (): i32 => {
   const t = new Suite("prove/smt")
@@ -39,12 +52,31 @@ export const main = (): i32 => {
   t.eqStr("none of none", proveAnyOf([]), "(or false)")
   t.eqStr("one of two", proveAnyOf([new ProvePanic("p", "", ""), new ProvePanic("q", "", "")]), "(or false p q)")
 
+  const arrays: string[] = ["u8[]", "readonly u8[]", "u8", "i32[]", "u8[][]", "readonly u32[]", "string"]
+  const sorts: string[] = ["Bytes", "Bytes", "(_ BitVec 8)", "", "", "", ""]
+  for (let i = 0; i < arrays.length && i < sorts.length; i++) {
+    t.eqStr(`the sort of ${arrays[i]}`, proveSort(arrays[i]), sorts[i])
+    t.ok(`whether ${arrays[i]} is bytes`, proveIsBytes(arrays[i]) === i < 2)
+  }
+  t.eqStr("a readonly array is read as an array", proveBase("readonly u8[]"), "u8[]")
+
   const program = proveLoad(NISH, "tests/fixtures/prove/bad-claims.ts").expect("the program")
   const c = new ProveCtx(program, false)
   const a = proveDeclare(c, "i32")
   t.eqStr("a declaration", c.lines[0], `(declare-const ${a} (_ BitVec 32))`)
   const b = proveDef(c, "Bool", `(= ${a} ${a})`)
   t.eqStr("a definition", c.lines[1], `(define-fun ${b} () Bool (= ${a} ${a}))`)
+
+  const b2 = new ProveCtx(program, false)
+  proveDeclare(b2, "u8")
+  proveDeclare(b2, "u8[]")
+  proveDeclare(b2, "u8[]")
+  let declared = 0
+  for (const line of b2.lines) {
+    declared = declared + (line.startsWith("(declare-datatypes ") ? 1 : 0)
+  }
+  t.ok("the sort of an array is declared with the first array", b2.lines[1].startsWith("(declare-datatypes "))
+  t.eqI32("and once", declared, 1)
 
   // half(-7) is -3, toward zero, by the terms alone.
   const half = program.bySymbol("half")
@@ -66,6 +98,23 @@ export const main = (): i32 => {
   r2.arm("b", "q")
   r2.arm("a", "r")
   t.eqStr("a branch met twice is one branch", `${r2.armKeys.join(" ")} ${toI32(r2.arms.length)}`, "a b 2")
+
+  // Up to the bound without `long`, past it with: no length is in both or in neither.
+  const bytes = proveLoad(NISH, "tests/fixtures/prove/bytes-bad-claims.ts").expect("the bytes")
+  const isLong = bytes.bySymbol("isLong")
+  const words = bytes.bySymbol("sumWords")
+  if (isLong === null || words === null) {
+    t.fail("bytes.ts has isLong and sumWords", "not found")
+    return t.done()
+  }
+  const sizes: i32[] = [-1, 0, 15, 16, 17]
+  const within: string[] = ["unsat", "sat", "sat", "sat", "unsat"]
+  const past: string[] = ["unsat", "unsat", "unsat", "unsat", "sat"]
+  for (let i = 0; i < sizes.length && i < within.length && i < past.length; i++) {
+    t.eqStr(`${sizes[i]} bytes in the bound`, smtSized(bytes, isLong, false, sizes[i]), within[i])
+    t.eqStr(`${sizes[i]} bytes past it`, smtSized(bytes, isLong, true, sizes[i]), past[i])
+  }
+  t.ok("an array of anything else has no input", proveInputs(new ProveCtx(bytes, false), words).isErr())
 
   t.ok("an argument too few is refused", proveApply(c, half, [], "true").isErr())
   return t.done()

@@ -31,6 +31,7 @@ becomes in the XML.
 | a vector's `truncate` | a paragraph `Truncate: V1 to 128 bits` (or `to 16 bytes`) in the same run after the vector table (see [Truncations](#truncations)) | the next sibling `<t>Truncate: …</t>` |
 | a concat part's `format` | a paragraph `Format: V1 expect.concat[0] is 04, <reason>` or `…, {{Section 2.2 of EC-SPKI}}` in the same run (see [Byte parts](#byte-parts)) | the next sibling `<t>Format: …</t>` |
 | a vector's `tail` | a paragraph `Tail: V1 expect is the last 16 bytes of the value args[0] is printed in, <reason>` in the same run (see [Byte parts](#byte-parts)) | the next sibling `<t>Tail: …</t>` |
+| a sequence, several calls on one object | consecutive rows of the vector table: `new C(…)`, then a row per `.method(…)` call (see [Sequences](#sequences)) | rows of the `<table>` |
 | an `outOfScope` export | a paragraph `Out of scope: <export>, <the reason no clause tests it>`, anywhere in the body | `<t>Out of scope: …</t>` |
 | a requirement's or vector's `section` | the enclosing numbered section (`--- back` gives appendices A, B, …) | the section number `xml2rfc` gives |
 
@@ -71,7 +72,9 @@ paragraph after it.
 
 - An `Untested:` paragraph that follows nothing it can exclude is refused.
 - A `MUST`, `MUST NOT`, `SHALL`, `SHALL NOT`, `REQUIRED` or `DEFINITION`
-  requirement that no clause covers is refused.
+  requirement that no clause covers is refused. A `SHOULD`, `SHOULD NOT`,
+  `RECOMMENDED` or `NOT RECOMMENDED` one is a warning, which leaves the exit
+  code alone; a `MAY` or `OPTIONAL` one is neither.
 - A requirement followed by `Untested:` is an exclusion, not a requirement:
   no vector's Covers and no property may name it. The reason is the rest of
   the paragraph, kept whole, including any `Checked by: …`.
@@ -90,7 +93,9 @@ unless a vector's Source is a command (see below).
   `SHALL NOT` and `REQUIRED` sentence of RFC N must be quoted in a
   requirement or in an excluded blockquote. A miss names the RFC section
   (`Section 2 of RFC9990: MUST NOT sentence is neither a requirement nor an
-  exclusion`).
+  exclusion`). A `SHOULD`, `SHOULD NOT`, `RECOMMENDED` or `NOT RECOMMENDED`
+  one is a warning in the same words. Quote it, or exclude it with the reason,
+  to clear it.
 - Everything a requirement holds must be RFC text. A `Definition:`
   paragraph, an anchored BCP 14 paragraph, an excluded paragraph, a vector
   Source naming a section of the spec, and any BCP 14 sentence of the spec's
@@ -436,8 +441,10 @@ vector and property passes it plain bytes (`crc32("123456789")`). The
 signatures gate checks it against the export's `(u8[], i32, i32)`, in that
 place. The Nish test copies the bytes between guard bytes, three on each
 side, and passes the offset 3 and their length, so an implementation
-that reads from 0 or past `len` fails. Only the Nish emitter expands a
-window; the others refuse the function, naming the parameter.
+that reads from 0 or past `len` fails. A Python, Rust, Go or TypeScript test
+passes the window as one view of the same guarded copy, and a Java test as the
+same three arguments
+([Shapes in each language](testing.md#shapes-in-each-language)).
 
 Extract refuses `/* window */` after any type but `u8[]`, twice on one
 parameter, and any other comment on an interface parameter.
@@ -470,8 +477,10 @@ returns `i32`. The Nish test hands it a buffer of the capacity plus ten
 guard bytes, with `at` = 5, and fails a call whose `end` is outside
 `[at, at + capacity]` or that writes a byte outside `[at, end)`. A capacity
 that is not at most 2^20 on a sample, NaN included, fails that clause
-before anything is allocated. Only the
-Nish emitter writes an out buffer; the others refuse the function.
+before anything is allocated. A Python, Rust, Go, TypeScript or Java test makes the
+same checks of a function that takes `(out, at)` and returns `end`
+([Shapes in each language](testing.md#shapes-in-each-language)); `null` there
+is the language's own, not a negative `end`.
 
 Extract refuses `/* out CAP */` with no capacity, after any type but
 `u8[]`, twice on one function or on a window, a capacity of more than 256 tokens (numbers, names and punctuation), one
@@ -504,13 +513,73 @@ which are which.
 The signatures gate checks the make, the constructor, the method or the
 function against the module. The Nish test builds each object, fails the
 clause when a make or the class result is `null`, and reads the result
-back. Only vectors may call such a function: a property is refused. Only
-the Nish emitter writes one; the others refuse the function, naming the
-class.
+back. So do the Python, Rust, Go, TypeScript and Java tests, each in its
+language's idiom (see [Classes in each language](testing.md#classes-in-each-language)).
+Only vectors may call such a function: a property is refused, and so is an
+iterated vector.
 
 Extract refuses a class parameter with no make, a make or projection that
 takes a class, `new` of another class, and a projection that returns a
 class.
+
+### Sequences
+
+A vector is one call. For an object that carries state from call to call,
+such as a transcript hash or a header compression table, write a
+**sequence**: build the object once, call its methods in order, and check
+what you can along the way. Declare the class in the `ts-interface` block:
+
+~~~ ts-interface
+// module: fix/transcript
+export class Transcript {
+  constructor();
+  update(data: u8[]): void;
+  digest(): u8[];
+}
+~~~
+
+`void` is a method's result only. Parameters and results are otherwise the
+plain types above, with no `make`, `project`, window, out buffer or
+`Secret`. Leave out a constructor that takes no arguments, or write it.
+
+The sequence is consecutive rows of the vector table. A Call that is
+`new C(…)` begins it, and each Call after it that starts with a dot is its
+next step, in the order written (from [a spec of RFC 8448 §3][transcript], bytes cut here):
+
+~~~
+| Id | Call | Expected | Covers | Source | Title |
+| --- | --- | --- | --- | --- | --- |
+| TS-1 | `new Transcript()` | not checked | R-TRANSCRIPT | | the simple handshake |
+| TS-1-CH | `.update(ClientHello (196 octets) = 0100…)` | not checked | | {{Section 3 of RFC8448}} | add the ClientHello |
+| TS-1-SH | `.update(ServerHello (90 octets) = 0200…)` | not checked | | {{Section 3 of RFC8448}} | add the ServerHello |
+| TS-1-HS | `.digest()` | `hash (32 octets) = 860c…` | | {{Section 3 of RFC8448}} | the hash so far |
+~~~
+
+- The `new` row gives the sequence its id, title and Covers. A step has an id
+  and a title of its own, and a blank Covers.
+- Expected is a value, or the plain words `not checked`: always for the
+  `new` row and a `void` method, and by choice for any other step. A sequence
+  whose every step is `not checked` is refused, as it tests nothing.
+- Source is each row's own, and the gates check its arguments and expected
+  value as they would a vector's. Only a row with no arguments and nothing
+  checked leaves it blank. A `not checked` row can only cite a section.
+- An argument is a literal, not a call. `Iterate:`, `Truncate:` and `Tail:`
+  cannot name a step; `Tolerance:` can, if the step is checked.
+
+Each sequence builds a fresh object, so two share nothing the module does not
+share itself. It is one clause, passed or failed as a whole. The first step
+to fail ends it and is named, and no later step runs:
+
+```
+FAIL  [TS-1] the simple 1-RTT handshake (R-TRANSCRIPT)
+      step 3 of 5 (TS-1-HS), .digest(): expected 860c…, got ed88…
+```
+
+Two limits. Every value is checked against its section, but not that the
+steps come from one example or in the RFC's order: two hashes swapped
+between steps pass `spec check`, and fail only against a correct
+implementation. And only the Nish emitter writes a sequence; the others
+refuse the contract, naming the class.
 
 ### Literals in the contract
 
@@ -564,9 +633,9 @@ lives ([Test your own modules](testing.md#test-your-own-modules)).
   2^53; an `i64` builds those bits in `u64` and reads them back with `toI64`.
 - A word is a typed literal (`toU32(0) + 0x01020304`); a `u64` word past 32
   bits is its two halves, shifted and joined. A word-array result is
-  compared as its words in hex, so a failure prints both arrays. Only the
-  Nish test holds word arrays: `--lang rust`, `go`, `python` and
-  `typescript` refuse a function that takes or returns one.
+  compared as its words in hex, so a failure prints both arrays. What the
+  other languages pass is in [Shapes in each
+  language](testing.md#shapes-in-each-language).
 - An f64 is its shortest round-tripping decimal, or, for `-0`, `NaN` and the
   infinities, its bits.
 - `i32` and `i64` `+ - *` are emitted as `wrappingAdd`, `wrappingSub` and
@@ -1170,6 +1239,7 @@ too.
   rule it names is the same.
 
 [profile-hex]: https://github.com/amritk/vector/blob/main/tests/fixtures/profile/profile-hex.md
+[transcript]: https://github.com/amritk/vector/blob/main/tests/fixtures/transcript/specs/rfc8448-transcript.md
 [survival]: https://github.com/amritk/vector/blob/main/tests/fixtures/kramdown/SURVIVAL.md
 [rfc-main]: https://github.com/amritk/vector/tree/main/tests/fixtures/rfc-main
 [result-ed25519]: https://github.com/amritk/vector/tree/main/tests/fixtures/result-ed25519

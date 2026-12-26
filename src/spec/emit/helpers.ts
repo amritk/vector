@@ -5,6 +5,7 @@
  */
 
 import { emitToInt } from "./lit"
+import { SHRINK_NISH, SHRINK_NISH_BYTES, SHRINK_NISH_GAP, SHRINK_NISH_TEXT } from "./shrink"
 
 /**
  * Every helper a test can define, in the order a test defines them.
@@ -34,6 +35,7 @@ export const emitHelperNames = (): string[] => [
   "remU64",
   "eqF64Bits",
   "nearUlpsF64",
+  "isNearUlps",
   "intBytes",
   "strEq",
   "isNullStr",
@@ -51,6 +53,10 @@ export const emitHelperNames = (): string[] => [
   "unwrapStr",
   "bytesInt",
   "OutFault",
+  "Shrink",
+  "shrinkGap",
+  "shrinkBytes",
+  "shrinkText",
 ]
 
 /**
@@ -72,6 +78,9 @@ export const emitHelperDeps = (name: string): string[] => {
   if (name === "flipBit") {
     return ["sliceBytes"]
   }
+  if (name === "shrinkBytes") {
+    return ["unhex", "hexOf"]
+  }
   if (name === "unwrapStr" || name === "bytesInt") {
     return ["Unwrap"]
   }
@@ -80,6 +89,25 @@ export const emitHelperDeps = (name: string): string[] => {
   }
   return []
 }
+
+/** Sets `near`: whether `actual` and `expected` are at most `ulps` apart on the line of ordered bit patterns. */
+const EMIT_NEAR_ULPS: string = `  const lo: i64 = -9007199254740992;
+  const sign: i64 = lo << 10;
+  const x: i64 = f64ToBits(actual);
+  const y: i64 = f64ToBits(expected);
+  const mx: i64 = x & ~sign;
+  const my: i64 = y & ~sign;
+  let near: boolean = false;
+  if (ulps >= 0 && mx >= 0 && my >= 0) {
+    if ((x < 0) === (y < 0)) {
+      near = mx - my <= ulps && my - mx <= ulps;
+    } else {
+      near = mx <= ulps && my <= ulps - mx;
+    }
+  }
+  if (actual !== actual || expected !== expected) {
+    near = false;
+  }`
 
 /**
  * The contract's `a % b` at an integer type other than i32: truncating, and 0
@@ -376,27 +404,21 @@ const eqF64Bits = (t: Suite, name: string, actual: f64, expected: f64): boolean 
  * A NaN is never near anything.
  */
 const nearUlpsF64 = (t: Suite, name: string, actual: f64, expected: f64, ulps: i64): boolean => {
-  const lo: i64 = -9007199254740992;
-  const sign: i64 = lo << 10;
-  const x: i64 = f64ToBits(actual);
-  const y: i64 = f64ToBits(expected);
-  const mx: i64 = x & ~sign;
-  const my: i64 = y & ~sign;
-  let near: boolean = false;
-  if (ulps >= 0 && mx >= 0 && my >= 0) {
-    if ((x < 0) === (y < 0)) {
-      near = mx - my <= ulps && my - mx <= ulps;
-    } else {
-      near = mx <= ulps && my <= ulps - mx;
-    }
-  }
-  if (actual !== actual || expected !== expected) {
-    near = false;
-  }
+${EMIT_NEAR_ULPS}
   if (near) {
     return t.pass(name);
   }
   return t.fail(name, \`expected \${expected} within \${ulps} ulps, got \${actual}\`);
+};`
+  }
+  if (name === "isNearUlps") {
+    return `/**
+ * Whether \`actual\` is at most \`ulps\` binary64 units in the last place from
+ * \`expected\` (IEEE 754-2019 §3.4). A NaN is never near anything.
+ */
+const isNearUlps = (actual: f64, expected: f64, ulps: i64): boolean => {
+${EMIT_NEAR_ULPS}
+  return near;
 };`
   }
   if (name === "intBytes") {
@@ -521,6 +543,18 @@ const copyBytes = (b: u8[]): u8[] => {
   }
   return out;
 };`
+  }
+  if (name === "Shrink") {
+    return SHRINK_NISH
+  }
+  if (name === "shrinkGap") {
+    return SHRINK_NISH_GAP
+  }
+  if (name === "shrinkBytes") {
+    return SHRINK_NISH_BYTES
+  }
+  if (name === "shrinkText") {
+    return SHRINK_NISH_TEXT
   }
   if (name === "OutFault") {
     return EMIT_OUT_FAULT

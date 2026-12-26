@@ -1,6 +1,6 @@
 # Using vector: the rules card
 
-What an agent needs before it runs vector, traps first. The [guide](guide/index.md)
+Read this before you run vector. The [guide](guide/index.md)
 and the [command-line reference](reference/command-line.md) win over it.
 
 vector does three things, none with a model:
@@ -8,9 +8,8 @@ vector does three things, none with a model:
 - **`verify` and `diff`** prove a small numeric program (a spec plan plus a
   program, both JSON) with z3, then emit it as TypeScript. The loop is in the
   [`vector` skill](../.claude/skills/vector/SKILL.md).
-- **`prove`** proves claims about existing Nish functions: each exported
-  boolean function in a `.ts` file is one. Any verdict but `PROVEN` exits 1. See
-  [Proving Nish functions](guide/guides/proving-nish.md).
+- **`prove`** proves a file's exported boolean Nish functions. All but `PROVEN`
+  exit 1: `BOUNDED` is proven only for a `u8[]` to `--max-length`. See [Proving Nish functions](guide/guides/proving-nish.md).
 - **`spec …`** turns a spec or an RFC into a contract, emits a test from the
   contract, runs it, and gates a spec-first PR. The loop is in the
   [`vector-spec` skill](../.claude/skills/vector-spec/SKILL.md).
@@ -44,11 +43,11 @@ vector does three things, none with a model:
    each `requires` after the first lean only on the checks before them.
    So `x != 0 and 1 / x > 0` is safe, not `1 / x > 0 and x != 0`.
 9. **`--emit` writes only on `PROVEN`**, else leaves it alone.
-10. **`spec run` `SATISFIED` is evidence, not proof.** The implementation
-   returned the printed vectors and held each property at its samples.
-   `spec mutate` (no `--nish`; own modules: `--package <name>=<dir>`) finds bugs
-   the contract misses in tested code; exits 1 when no
-   changed line there, or some deciding one, has a mutant. See [What a pass means](guide/guides/testing.md#what-a-pass-means).
+10. **`spec run` `SATISFIED` is evidence, not proof.** The code returned
+   the printed vectors and held each property at its samples. A failure is
+   `shrunk`. `spec mutate` (own modules: `--package <name>=<dir>`;
+   `--lang <id>`, as for `spec exports`) finds bugs it misses; exits 1 when no
+   changed line, or some deciding one, has a mutant. See [What a pass means](guide/guides/testing.md#what-a-pass-means).
 11. **Never hand-edit a generated file.** `spec extract` writes
    `contracts/*.json`, `scripts/build-spec.sh` builds `specs/*.xml` from
    `specs/*.md`, and `spec emit` writes the test. Change the source, rerun
@@ -65,20 +64,21 @@ vector does three things, none with a model:
 - **Exit codes.** 0 passed, 1 refused the input, 2 could not run, a
   `MISMATCH`, or `diff`'s `INVALID` or `ERROR`. See
   [Exit codes](guide/guides/exit-codes.md#by-command).
-- **z3.** vector finds z3 at `$VECTOR_Z3`, then at `.z3/z3` in the
-  checkout that built the binary, then on `PATH`. See [Finding z3](guide/guides/exit-codes.md#finding-z3).
+- **z3.** `$VECTOR_Z3`, else `.z3/z3` in the checkout that built the
+  binary, else on `PATH`: [Finding z3](guide/guides/exit-codes.md#finding-z3).
 - **The files.** A spec plan holds the axioms and the units, and a program
   holds one expression per unit, with `requires` and `ensures` clauses. Each
-  clause names the axiom it enforces; every axiom needs one. Their shapes are in [File formats](guide/guides/file-formats.md),
+  clause names the axiom it enforces; every axiom needs one. Shapes: [File formats](guide/guides/file-formats.md),
   [spec plan](reference/formats/spec-plan.md) and
   [program](reference/formats/program.md).
-- **The repair loop.** Read `feedback` and `items[]`, and change only what
+- **The repair loop.** Read `feedback` and `items[]`; change only what
   was refuted. Keep every clause that proved. Fix the program, not the spec,
-  unless the spec misread the request. After about four attempts, stop and
+  unless the spec misread the request. After about 4 tries, stop and
   report the last feedback. Never edit vector to make a proof pass. A
-  `MISMATCH` is a bug in vector: report it, change nothing.
+  `MISMATCH` is a vector bug: report it, change nothing.
 - **A contract's gates.** `spec check` wants quotes in their section,
-  MUST and SHALL tested or excluded, values whole and named (or a
+  MUST and SHALL tested or excluded (SHOULD warns; `--snapshot <file>`
+  pins coverage; `--update` writes it), values whole and named (or a
   `Format:` part, by reason or cite, or `Tail:`), one case per vector (`= hex` lines, call
   labels in order, `With …:` headings, rounds, sentence/row), a run
   over 4096 bytes on one line with its count, and a call argument
@@ -88,16 +88,17 @@ vector does three things, none with a model:
 - **Module paths.** Two or more `/`-split segments, each
   `[a-z][a-z0-9_]*(-[a-z0-9][a-z0-9_]*)*`. See [Modules and names](guide/guides/writing-a-spec.md#modules-and-names).
 - **A spec-first PR** is gated by `spec frozen`, `spec stale`,
-  `spec exports` and `spec mutate`, in that order. See
+  `spec exports` and `spec mutate`, in order. See
   [Gating a spec-first PR](guide/guides/pr-gates.md#the-workflow-in-order).
 
 ## Known limits
 
-- `verify` handles 1 to 4 layered functions over `Real`, `Int` and `Bool`.
-  Its expressions: numbers, booleans, variables, operators, `ite`, calls.
-- A function calls only those layered below it: no recursion.
-- Strings, arrays, IO, loops, state and data structures do not fit: offer to
-  verify the numeric core alone.
-- Nish-only forms (vectors, not properties): `u8[] /* window */` is
-  `(buf, off, len)`, `u8[] /* out CAP */` `(out, at) -> end`;
-  class `C /* make f(a: T) */` in, `/* project .m(): R */` out.
+- `verify`: 1 to 4 layered functions over `Real`, `Int` and `Bool`.
+  Expressions: numbers, booleans, variables, operators, `ite`, calls.
+- No recursion: a function calls only those below it.
+- No strings, arrays, IO, loops, state or data structures: verify the
+  numeric core.
+- `u8[] /* window */` is `(buf, off, len)`; a view but in Nish, Java.
+  `u8[] /* out CAP */` is `(out, at) -> end`.
+  Vectors only: class `C /* make f(a: T) */` in, `/* project .m(): R */` out.
+  Nish only: [sequences](guide/guides/writing-a-spec.md#sequences).

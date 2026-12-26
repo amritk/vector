@@ -43,6 +43,7 @@ import {
   LitKind,
   Tail,
   Truncate,
+  typesCalls,
   typesIsWords,
   VectorSourceKind,
 } from "../contract/types"
@@ -158,6 +159,8 @@ class GateLits {
   /** The findings and warnings, copied into the context when the vector is done. */
   notes: CheckNote[]
   id: string
+  /** What the vector calls: a function, or a step's class and method, `Transcript.digest`. */
+  callee: string
   where: string
   /** `RFC §2.2 ("Title")`. */
   inSection: string
@@ -191,6 +194,7 @@ class GateLits {
    */
   constructor(id: string, where: string, sec: RfcSection, byteLists: boolean) {
     this.notes = []
+    this.callee = ""
     this.id = id
     this.where = where
     this.inSection = `${where} ("${sec.title}")`
@@ -2794,7 +2798,7 @@ const gateVariantNote = (
   if (siblings.length === 0) {
     return
   }
-  const named = gateDigitRuns(k.call)
+  const named = gateDigitRuns(l.callee)
   const mine = gateDigitRuns(label)
   const all = [label]
   for (const s of siblings) {
@@ -2849,14 +2853,14 @@ const gateVariantNote = (
     gateNote(
       l,
       at,
-      `${subject} in ${inSection}, but ${k.call} names ${other}, as in "${otherFrom}": a vector uses the value printed for the variant its function computes`,
+      `${subject} in ${inSection}, but ${l.callee} names ${other}, as in "${otherFrom}": a vector uses the value printed for the variant its function computes`,
       false,
     )
   } else {
     gateNote(
       l,
       at,
-      `${subject}, one of ${gateQuoted(shownAll)} in ${inSection}, and nothing in the name ${k.call} says which variant it computes: not checked that this is its own`,
+      `${subject}, one of ${gateQuoted(shownAll)} in ${inSection}, and nothing in the name ${l.callee} says which variant it computes: not checked that this is its own`,
       true,
     )
   }
@@ -3008,8 +3012,8 @@ const gateFormatCites = (ctx: CheckContext, out: string[], set: SourceSet, lit: 
   }
 }
 
-/** One vector's values, tolerance and stated result against its section. */
-const gateFidelityVector = (ctx: CheckContext, out: string[], set: SourceSet, k: Clause): void => {
+/** The values, tolerance and stated result of one vector, or one call of a sequence, against its section. */
+const gateFidelityVector = (ctx: CheckContext, out: string[], set: SourceSet, k: Clause, callee: string): void => {
   const g = GATE_FIDELITY
   const tol = k.tolerance
   if (tol !== null) {
@@ -3053,6 +3057,7 @@ const gateFidelityVector = (ctx: CheckContext, out: string[], set: SourceSet, k:
     where = `${where}, ${tc}`
   }
   const l = new GateLits(k.id, where, sec, xml)
+  l.callee = callee
   const own = k.source
   if (own !== null && own.kind === VectorSourceKind.Command) {
     l.command = rfcNormalize(own.text)
@@ -3126,8 +3131,8 @@ export const gateFidelity = (ctx: CheckContext): string[] => {
     }
   }
   for (const k of ctx.contract.clauses) {
-    if (k.kind === ClauseKind.Vector) {
-      gateFidelityVector(ctx, out, set, k)
+    for (const call of typesCalls(k)) {
+      gateFidelityVector(ctx, out, set, call, call === k ? k.call : `${k.call}.${call.call}`)
     }
   }
   return out

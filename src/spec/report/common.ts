@@ -273,6 +273,15 @@ export const reportEvidence = (ctx: CheckContext, k: Clause): string => {
     const tc = cite.testCase
     return `vector, ${reportCite(ctx.contract, cite.source, cite.section)}${tc === null ? "" : `, ${tc}`}`
   }
+  if (k.kind === ClauseKind.Sequence) {
+    const checked = k.steps.filter((p: Clause): boolean => p.expect !== null)
+    const each: string[] = []
+    for (const p of checked) {
+      each.push(`${p.id}: ${reportEvidence(ctx, p)}`)
+    }
+    const calls = k.steps.length === 1 ? "1 call" : `${k.steps.length} calls`
+    return `sequence of ${calls}, ${checked.length} checked (${each.join("; ")})`
+  }
   const stat = reportStat(ctx, k.id)
   return stat === null ? "property" : `${reportSampleCount(ctx, k.id)} samples (${stat.boundary} boundary)`
 }
@@ -343,6 +352,12 @@ const reportFormatsIn = (out: ReportFormat[], lit: Literal, at: string, main: st
  */
 export const reportFormats = (c: Contract, k: Clause): ReportFormat[] => {
   const out: ReportFormat[] = []
+  for (let i = 0; i < k.steps.length; i++) {
+    for (const f of reportFormats(c, k.steps[i])) {
+      f.at = `steps[${i}].${f.at}`
+      out.push(f)
+    }
+  }
   const main = sourceMainId(c)
   for (let i = 0; i < k.args.length; i++) {
     reportFormatsIn(out, k.args[i], `args[${i}]`, main)

@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/shrink/contracts/mini-copy-crash.json --lang go --package mini=tests/fixtures/shrink/broken/go/mini

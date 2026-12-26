@@ -1154,7 +1154,7 @@ export function g(a: &amp;&amp;&amp;, b: @@): string
       `<section><name>I</name>${profileCasesTestIface(`${PROFILE_CASES_IFACE_CODE}export function plain_x(a: string): string\n`)}</section>`,
     ),
     [
-      "7 function plain_x: the generated test uses this name itself (its helpers, and names starting plain_ clause_ table_ v_ a_ s_), so it cannot call such a function",
+      "7 function plain_x: the generated test uses this name itself (its helpers, and names starting plain_ clause_ table_ v_ a_ s_ seq_), so it cannot call such a function",
     ],
   )
   profileCasesTestRefused(

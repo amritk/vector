@@ -32,6 +32,8 @@ Generated from [src/spec/pr/mutate.ts](https://github.com/amritk/vector/blob/mai
 - [`mutateLine`](#mutateline)
 - [`MutateSites`](#mutatesites)
 - [`mutateSites`](#mutatesites)
+- [`mutateSitesIn`](#mutatesitesin)
+- [`mutateSitesOver`](#mutatesitesover)
 - [`mutateOutsideNote`](#mutateoutsidenote)
 - [`mutatePick`](#mutatepick)
 - [`mutateApply`](#mutateapply)
@@ -198,7 +200,8 @@ line: i32
 #### MutateMutant.op
 
 The operator: relational, logical, arithmetic, bitwise, drop-not, int,
-if-false, while-false, ternary-false, delete-statement or return-null.
+if-false, while-false, ternary-false, ternary-true, delete-statement,
+return-null or return-default.
 
 ```ts
 op: string
@@ -428,6 +431,100 @@ the contract's function names
 
 the mutants and the changed lines left out, or `Err` naming the
   line the lexer cannot read
+
+</scalar-field>
+
+### mutateSitesIn
+
+As mutateSites, for a module in Nish or TypeScript, which share a grammar.
+
+```ts
+function mutateSitesIn(
+  lang: string,
+  text: string,
+  changed: GitdiffFile,
+  roots: string[],
+): Result<MutateSites, string>
+```
+
+<scalar-field name="lang" type="string" required>
+
+"nish" or "typescript"
+
+</scalar-field>
+
+<scalar-field name="text" type="string" required>
+
+the module now
+
+</scalar-field>
+
+<scalar-field name="changed" type="GitdiffFile" required>
+
+the module's changes since the base (gitdiffChanged)
+
+</scalar-field>
+
+<scalar-field name="roots" type="string[]" required>
+
+the contract's function names, as the module spells them
+
+</scalar-field>
+
+<scalar-field name="returns" type="Result&lt;MutateSites, string&gt;">
+
+as mutateSites
+
+</scalar-field>
+
+### mutateSitesOver
+
+The sites of a module's changed lines, in any language, from each line's
+own mutants and the module's scope.
+
+```ts
+function mutateSitesOver(
+  lines: string[],
+  mutants: MutateMutant[][],
+  decides: boolean[],
+  changed: GitdiffFile,
+  scope: ScopeModule,
+): MutateSites
+```
+
+<scalar-field name="lines" type="string[]" required>
+
+the module's lines
+
+</scalar-field>
+
+<scalar-field name="mutants" type="MutateMutant[][]" required>
+
+each line's mutants
+
+</scalar-field>
+
+<scalar-field name="decides" type="boolean[]" required>
+
+whether each line decides something, so having no mutant is refused
+
+</scalar-field>
+
+<scalar-field name="changed" type="GitdiffFile" required>
+
+the module's changes since the base (gitdiffChanged)
+
+</scalar-field>
+
+<scalar-field name="scope" type="ScopeModule" required>
+
+the module's scope
+
+</scalar-field>
+
+<scalar-field name="returns" type="MutateSites">
+
+the mutants and the changed lines left out
 
 </scalar-field>
 

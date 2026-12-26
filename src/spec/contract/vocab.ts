@@ -264,6 +264,27 @@ export const vocabIsBinding = (level: string): boolean =>
   level === "SHALL NOT" ||
   level === "DEFINITION"
 
+/**
+ * Whether a level is a recommendation (RFC 2119 §3, §4): one an
+ * implementation may leave with a reason, so leaving it untested is a
+ * warning, not a refusal. NOT RECOMMENDED is a keyword of a source's text; a
+ * contract writes its level as SHOULD NOT.
+ *
+ * @param level a requirement level, or a BCP 14 keyword
+ * @returns true for SHOULD, SHOULD NOT, RECOMMENDED and NOT RECOMMENDED
+ */
+export const vocabIsRecommended = (level: string): boolean =>
+  level === "SHOULD" || level === "SHOULD NOT" || level === "RECOMMENDED" || level === "NOT RECOMMENDED"
+
+/**
+ * Whether a level is a permission (RFC 2119 §5), which asks nothing of an
+ * implementation, so leaving it untested is not even a warning.
+ *
+ * @param level a requirement level, or a BCP 14 keyword
+ * @returns true for MAY and OPTIONAL
+ */
+export const vocabIsPermission = (level: string): boolean => level === "MAY" || level === "OPTIONAL"
+
 /** How a signature type is read: plainly, or with its `?` meaning absence. */
 export enum Outcome {
   /** A plain type: the value is always there. */

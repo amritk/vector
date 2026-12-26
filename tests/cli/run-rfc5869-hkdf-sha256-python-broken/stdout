@@ -9,5 +9,7 @@ VIOLATED: rfc5869-hkdf-sha256 (exit 1)
   fail  R-T
 FAIL  [P-T-I] block i of OKM is T(i) = HMAC-Hash(PRK, T(i-1) | info | i), up to T(255) (R-T)
       sample 1 of 37 (len(prk) = 62, len(info) = 15, i = 239): the assertion is false
+      shrunk (tries: 37): prk = hex "0000000000000000000000000000000000000000000000000000000000000000", info = hex "", i = 128
 FAIL  [P-NEGATIVE-L] a negative L is no length and is refused (R-L)
       sample 1 of 37 (len(prk) = 49, len(info) = 20, n = -1930071943): the assertion is false
+      shrunk (tries: 6): prk = hex "0000000000000000000000000000000000000000000000000000000000000000", info = hex "", n = -1

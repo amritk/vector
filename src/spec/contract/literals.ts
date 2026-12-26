@@ -1585,6 +1585,43 @@ export const literalsSettleVector = (
   fns: FnSig[],
 ): Result<SettledVector, CellError[]> => {
   const errors: CellError[] = []
+  const out = literalsArgs(fn, args, fns, errors)
+  const ret = vocabValueType(fn.returns)
+  const e = literalsSettle(expect, ret)
+  if (e.isErr()) {
+    errors.push(new CellError("Expected", e.error))
+  } else if (!typeLiteralFits(e.value, ret)) {
+    errors.push(
+      new CellError(
+        "Expected",
+        `${fn.name} returns ${ret}, not ${literalsKindOf(e.value)}${literalsIntSuffix(e.value)}${literalsZeroHint(expect, ret)}`,
+      ),
+    )
+  }
+  if (errors.length > 0 || e.isErr()) {
+    return Err(errors)
+  }
+  return Ok(new SettledVector(out, e.value))
+}
+
+/**
+ * Settles a call's arguments alone, for a call whose result is not checked.
+ *
+ * @param fn the callee's signature
+ * @param args the Call cell's raw arguments, none written as a call
+ * @returns the settled arguments, or a refusal of each that does not fit
+ */
+export const literalsSettleArgs = (fn: FnSig, args: RawLiteral[]): Result<Literal[], CellError[]> => {
+  const errors: CellError[] = []
+  const out = literalsArgs(fn, args, [], errors)
+  if (errors.length > 0) {
+    return Err(errors)
+  }
+  return Ok(out)
+}
+
+/** Settles each argument against its parameter, adding a refusal to `errors` for each that does not fit. */
+const literalsArgs = (fn: FnSig, args: RawLiteral[], fns: FnSig[], errors: CellError[]): Literal[] => {
   if (args.length !== fn.params.length) {
     errors.push(new CellError("Call", `${fn.name} takes ${fn.params.length} argument(s), not ${args.length}`))
   }
@@ -1616,20 +1653,5 @@ export const literalsSettleVector = (
       out.push(lit.value)
     }
   }
-  const ret = vocabValueType(fn.returns)
-  const e = literalsSettle(expect, ret)
-  if (e.isErr()) {
-    errors.push(new CellError("Expected", e.error))
-  } else if (!typeLiteralFits(e.value, ret)) {
-    errors.push(
-      new CellError(
-        "Expected",
-        `${fn.name} returns ${ret}, not ${literalsKindOf(e.value)}${literalsIntSuffix(e.value)}${literalsZeroHint(expect, ret)}`,
-      ),
-    )
-  }
-  if (errors.length > 0 || e.isErr()) {
-    return Err(errors)
-  }
-  return Ok(new SettledVector(out, e.value))
+  return out
 }

@@ -14,7 +14,17 @@
 import { splitWhitespace } from "nish/text"
 import { readTextOrNull } from "../../core/fs"
 import { CheckContext } from "../check"
-import { Contract, FnSig, ObjectArg, OutBuffer, Projection, typesInObject, typesIsWindow } from "../contract/types"
+import {
+  Contract,
+  FnSig,
+  ObjectArg,
+  OutBuffer,
+  Param,
+  Projection,
+  TYPES_VOID,
+  typesInObject,
+  typesIsWindow,
+} from "../contract/types"
 import { vocabBaseTypes, vocabIsWordType } from "../contract/vocab"
 import { gateTargets } from "./cite"
 import { gateIssue, gateWarn } from "./note"
@@ -355,6 +365,24 @@ export const gateNishType = (t: string): string => {
   return vocabBaseTypes().indexOf(name) >= 0 ? `${name}${opt}` : `?${t}`
 }
 
+/** What is wrong with a class's constructor or method `f` in the module, or "". */
+const gateSigMember = (f: FnSig, cls: string, make: boolean, classes: GateModuleSig[], module: string): string => {
+  const name = make ? `${cls}.constructor` : `${cls}.${f.name}`
+  const real = gateSigFind(classes, name)
+  if (real === null) {
+    return make
+      ? `${module} exports no class ${cls} with a constructor`
+      : `${module} exports no class ${cls} with a method ${f.name}`
+  }
+  const ret = make ? cls : f.returns
+  const want = `(${f.params.map((p: Param): string => p.type).join(", ")}) -> ${ret}`
+  const back = real.returns === cls || real.returns === TYPES_VOID ? real.returns : gateNishType(real.returns)
+  const got = `(${real.params.map((p: string): string => gateNishType(p)).join(", ")}) -> ${back}`
+  return want === got
+    ? ""
+    : `${name} is declared ${want}, but ${module} has (${real.params.join(", ")}): ${real.returns}`
+}
+
 /** The source file of the module under test: `--module`, else under `--nish-root`. */
 const gateModuleFile = (ctx: CheckContext, c: Contract): string | null => {
   const file = ctx.moduleFile
@@ -392,6 +420,19 @@ export const gateSignatures = (ctx: CheckContext): string[] => {
   const sigs = gateModuleSignatures(text)
   const classes = gateModuleClasses(text)
   const module = c.target.module
+  for (const x of c.classes ?? []) {
+    const cls = x.make.name
+    const made = gateSigMember(x.make, cls, true, classes, module)
+    if (made.length > 0) {
+      gateIssue(ctx, out, g, cls, made)
+    }
+    for (const m of x.methods) {
+      const why = gateSigMember(m, cls, false, classes, module)
+      if (why.length > 0) {
+        gateIssue(ctx, out, g, `${cls}.${m.name}`, why)
+      }
+    }
+  }
   for (const name of gateTargets(c)) {
     const ri = sigs.findIndex((s: GateModuleSig): boolean => s.name === name)
     if (!(ri >= 0 && ri < sigs.length)) {

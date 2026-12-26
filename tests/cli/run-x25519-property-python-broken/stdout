@@ -3,3 +3,4 @@ VIOLATED: x25519-property (exit 1)
   pass  R-DH
 FAIL  [P-BASE] the base point's u-coordinate is 9 (R-FUNC)
       sample 1 of 8 (len(a) = 32): the assertion is false
+      shrunk (tries: 1): a = hex "0000000000000000000000000000000000000000000000000000000000000000"

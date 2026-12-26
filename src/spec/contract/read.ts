@@ -23,6 +23,7 @@ import { newJsonDocument, parseJson } from "../../core/json"
 import {
   AllowedSurvivor,
   Citation,
+  ClassSig,
   Clause,
   ClauseKind,
   Contract,
@@ -634,6 +635,65 @@ const readProject = (r: ContractReader, o: JsonValue, at: string): Projection | 
   return p
 }
 
+/** A function's, constructor's or method's `params`. */
+const readParams = (r: ContractReader, item: JsonValue, at: string): Param[] => {
+  const out: Param[] = []
+  const params: JsonValue[] = readArray(r, item, "params", at, true) ?? []
+  for (let j = 0; j < params.length; j++) {
+    const param = params[j]
+    const pat = `${at}.params[${j}]`
+    if (readObject(r, param, pat, ["name", "type", "form", "names"])) {
+      const p = new Param()
+      p.name = readRequiredString(r, param, "name", pat)
+      p.type = readRequiredString(r, param, "type", pat)
+      p.form = readString(r, param, "form", pat, false)
+      p.names = readOverrides(r, param, "names", pat)
+      out.push(p)
+    }
+  }
+  return out
+}
+
+/** A class's methods. */
+const readMethods = (r: ContractReader, cls: JsonValue, at: string): FnSig[] => {
+  const out: FnSig[] = []
+  const items: JsonValue[] = readArray(r, cls, "methods", at, true) ?? []
+  for (let i = 0; i < items.length; i++) {
+    const mat = `${at}.methods[${i}]`
+    const method = items[i]
+    if (readObject(r, method, mat, ["name", "params", "returns"])) {
+      const m = new FnSig()
+      m.name = readRequiredString(r, method, "name", mat)
+      m.params = readParams(r, method, mat)
+      m.returns = readRequiredString(r, method, "returns", mat)
+      out.push(m)
+    }
+  }
+  return out
+}
+
+/** The contract's `classes`; null when it has none. */
+const readClasses = (r: ContractReader, root: JsonValue): ClassSig[] | null => {
+  const found = readArray(r, root, "classes", "contract", false)
+  if (found === null) {
+    return null
+  }
+  const items: JsonValue[] = found
+  const out: ClassSig[] = []
+  for (let i = 0; i < items.length; i++) {
+    const at = `classes[${i}]`
+    const item = items[i]
+    if (readObject(r, item, at, ["name", "params", "methods"])) {
+      const x = new ClassSig()
+      x.make.name = readRequiredString(r, item, "name", at)
+      x.make.params = readParams(r, item, at)
+      x.methods = readMethods(r, item, at)
+      out.push(x)
+    }
+  }
+  return out
+}
+
 const readFunctions = (r: ContractReader, root: JsonValue, c: Contract): void => {
   const items: JsonValue[] = readArray(r, root, "functions", "contract", true) ?? []
   for (let i = 0; i < items.length; i++) {
@@ -648,19 +708,7 @@ const readFunctions = (r: ContractReader, root: JsonValue, c: Contract): void =>
       f.objects = readObjects(r, item, at)
       f.project = readProject(r, item, at)
       f.names = readOverrides(r, item, "names", at)
-      const params: JsonValue[] = readArray(r, item, "params", at, true) ?? []
-      for (let j = 0; j < params.length; j++) {
-        const param = params[j]
-        const pat = `${at}.params[${j}]`
-        if (readObject(r, param, pat, ["name", "type", "form", "names"])) {
-          const p = new Param()
-          p.name = readRequiredString(r, param, "name", pat)
-          p.type = readRequiredString(r, param, "type", pat)
-          p.form = readString(r, param, "form", pat, false)
-          p.names = readOverrides(r, param, "names", pat)
-          f.params.push(p)
-        }
-      }
+      f.params = readParams(r, item, at)
       c.functions.push(f)
     }
   }
@@ -850,6 +898,69 @@ const readForall = (r: ContractReader, v: JsonValue, at: string): ForallVar | nu
   return x
 }
 
+/**
+ * A sequence's construction or a step: the fields the two share, whose
+ * `source` is absent only for a call with nothing to check, and no arguments.
+ */
+const readSequenceCall = (r: ContractReader, v: JsonValue, at: string, c: Clause): void => {
+  c.id = readRequiredString(r, v, "id", at)
+  c.title = readRequiredString(r, v, "title", at)
+  c.call = readRequiredString(r, v, "call", at)
+  const args: JsonValue[] = readArray(r, v, "args", at, true) ?? []
+  for (let i = 0; i < args.length; i++) {
+    const a = readArgument(r, args[i], `${at}.args[${i}]`)
+    if (a !== null) {
+      c.args.push(a)
+    }
+  }
+  const src = r.doc.get(v, "source")
+  if (r.doc.kind(src) !== JSON_VALUE_NONE) {
+    c.source = readVectorSource(r, src, `${at}.source`)
+  }
+  c.section = readString(r, v, "section", at, false)
+  c.sectionSource = readString(r, v, "sectionSource", at, false)
+}
+
+/** A sequence clause: its construction, then its steps, each covering what the sequence covers. */
+const readSequence = (r: ContractReader, v: JsonValue, at: string): Clause => {
+  const c = new Clause(ClauseKind.Sequence)
+  readObject(r, v, at, ["kind", "id", "title", "covers", "source", "section", "sectionSource", "call", "args", "steps"])
+  readSequenceCall(r, v, at, c)
+  c.covers = readStrings(r, v, "covers", at, true) ?? []
+  const steps: JsonValue[] = readArray(r, v, "steps", at, true) ?? []
+  for (let i = 0; i < steps.length; i++) {
+    const sat = `${at}.steps[${i}]`
+    const step = steps[i]
+    if (
+      readObject(r, step, sat, [
+        "id",
+        "title",
+        "source",
+        "section",
+        "sectionSource",
+        "call",
+        "args",
+        "expect",
+        "tolerance",
+      ])
+    ) {
+      const s = new Clause(ClauseKind.Vector)
+      readSequenceCall(r, step, sat, s)
+      s.covers = c.covers
+      const expect = r.doc.get(step, "expect")
+      if (r.doc.kind(expect) !== JSON_VALUE_NONE) {
+        s.expect = readLiteral(r, expect, `${sat}.expect`)
+      }
+      const tol = r.doc.get(step, "tolerance")
+      if (r.doc.kind(tol) !== JSON_VALUE_NONE) {
+        s.tolerance = readTolerance(r, tol, `${sat}.tolerance`)
+      }
+      c.steps.push(s)
+    }
+  }
+  return c
+}
+
 const readClause = (r: ContractReader, v: JsonValue, at: string): Clause | null => {
   if (!readIsKind(r, v, JSON_VALUE_OBJECT)) {
     readFail(r, at, "an object")
@@ -860,8 +971,11 @@ const readClause = (r: ContractReader, v: JsonValue, at: string): Clause | null 
     return null
   }
   const kind: string = kindOrNull
+  if (kind === "sequence") {
+    return readSequence(r, v, at)
+  }
   if (kind !== "vector" && kind !== "property") {
-    readFail(r, `${at}.kind`, `"vector" or "property"`)
+    readFail(r, `${at}.kind`, `"vector", "property" or "sequence"`)
     return null
   }
   const isVector = kind === "vector"
@@ -1023,6 +1137,7 @@ export const contractFromJson = (doc: JsonDocument, root: JsonValue): Result<Con
       "target",
       "requirements",
       "functions",
+      "classes",
       "clauses",
       "exclusions",
       "outOfScope",
@@ -1039,6 +1154,7 @@ export const contractFromJson = (doc: JsonDocument, root: JsonValue): Result<Con
   readRequirements(r, root, c)
   readExclusions(r, root, c)
   readFunctions(r, root, c)
+  c.classes = readClasses(r, root)
   readClauses(r, root, c)
   readOutOfScope(r, root, c)
   readAllowSurvivors(r, root, c)

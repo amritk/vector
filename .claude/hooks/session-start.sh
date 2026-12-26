@@ -1,7 +1,7 @@
 #!/bin/bash
 # Cloud sessions start from a bare clone. This installs what the repo's gates
-# need (the pinned nish compiler, the pinned z3, an LLVM toolchain for
-# `nish --link`, and the npm dev tools), then puts nish and z3 on the
+# need (the pinned nish compiler, the pinned z3 and JUnit, an LLVM toolchain
+# for `nish --link`, and the npm dev tools), then puts nish and z3 on the
 # session's PATH, so a session runs `npm run build`, `npm test`, `npm run
 # lint` and `npm run tested-exports` instead of guessing at them. Local
 # sessions are left alone.
@@ -35,6 +35,7 @@ fi
 
 bash scripts/fetch-nish.sh || say "fetching the pinned nish failed; npm run build and npm test need it"
 bash scripts/fetch-z3.sh || say "fetching the pinned z3 failed; set VECTOR_Z3 or put z3 on PATH"
+bash scripts/fetch-junit.sh || say "fetching the pinned JUnit failed; the Java JUnit tests need it"
 npm ci --no-audit --no-fund >/dev/null 2>&1 || say "npm ci failed; npm run lint needs biome"
 
 if [ -n "${CLAUDE_ENV_FILE:-}" ]; then

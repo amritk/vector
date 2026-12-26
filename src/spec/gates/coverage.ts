@@ -3,14 +3,18 @@
  * clause, and every clause checks the module under test. Covering a
  * requirement is a claim, so the clause making it must call a function of the
  * target module: a property whose assertion calls nothing, or only reference
- * functions (HMAC under HKDF), holds whatever the implementation does.
+ * functions (HMAC under HKDF), holds whatever the implementation does. A
+ * recommendation (SHOULD and the like) no clause checks is a warning; a
+ * permission (MAY, OPTIONAL) no clause checks is nothing to report.
  */
 
+import { jsonStringifyString } from "nish/json"
 import { CheckContext } from "../check"
-import { ClauseKind, Requirement } from "../contract/types"
+import { Clause, ClauseKind, Requirement } from "../contract/types"
 import { typeCallsIn } from "../contract/typing"
-import { vocabIsBinding } from "../contract/vocab"
+import { vocabIsBinding, vocabIsPermission } from "../contract/vocab"
 import { sourceMainId } from "../source/load"
+import { rfcNormalize } from "../source/rfc"
 import { gateFunction, gateTargets } from "./cite"
 import { gateIssue, gateWarn } from "./note"
 
@@ -30,6 +34,18 @@ const gateCoverageOrder = (x: string, y: string): i32 => {
     }
   }
   return x.length - y.length
+}
+
+/** Whether some step of the sequences `runs` calls `method`. */
+const gateCoverageCalled = (runs: Clause[], method: string): boolean => {
+  for (const k of runs) {
+    for (const s of k.steps) {
+      if (s.call === method) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 /**
@@ -65,21 +81,17 @@ export const gateCoverage = (ctx: CheckContext): string[] => {
     if (list !== undefined && list.length > 0) {
       continue
     }
+    const what = `${r.level} requirement (${rfc}${gateCoverageCite(ctx, r)}) is not checked by any clause`
     if (vocabIsBinding(r.level)) {
-      gateIssue(
-        ctx,
-        out,
-        g,
-        r.id,
-        `${r.level} requirement (${rfc}${gateCoverageCite(ctx, r)}) is not checked by any clause`,
-      )
-    } else {
-      gateWarn(ctx, g, r.id, `${r.level} requirement is not checked by any clause`)
+      gateIssue(ctx, out, g, r.id, what)
+    } else if (!vocabIsPermission(r.level)) {
+      gateWarn(ctx, g, r.id, `${what}: ${jsonStringifyString(rfcNormalize(r.quote))}`)
     }
   }
   const targets = gateTargets(c)
   const module = c.target.module
-  if (targets.length === 0) {
+  const classes = c.classes ?? []
+  if (targets.length === 0 && classes.length === 0) {
     gateIssue(
       ctx,
       out,
@@ -87,6 +99,19 @@ export const gateCoverage = (ctx: CheckContext): string[] => {
       "functions",
       `${module}, the module under test, declares no function, so no clause can test it`,
     )
+  }
+  for (const x of classes) {
+    const name = x.make.name
+    const runs = c.clauses.filter((k: Clause): boolean => k.kind === ClauseKind.Sequence && k.call === name)
+    if (runs.length === 0) {
+      gateIssue(ctx, out, g, name, `no sequence builds ${name}, so nothing here tests it`)
+      continue
+    }
+    for (const m of x.methods) {
+      if (!gateCoverageCalled(runs, m.name)) {
+        gateWarn(ctx, g, name, `no sequence calls ${name}.${m.name}, so nothing here tests it`)
+      }
+    }
   }
   let anyProperty = false
   for (const k of c.clauses) {
@@ -100,6 +125,10 @@ export const gateCoverage = (ctx: CheckContext): string[] => {
           `calls ${k.call}, a reference function, not a function of ${module}, the module under test, so it checks nothing here`,
         )
       }
+      continue
+    }
+    if (k.kind === ClauseKind.Sequence) {
+      // Its class is the module under test's: a class block names no other module.
       continue
     }
     anyProperty = true

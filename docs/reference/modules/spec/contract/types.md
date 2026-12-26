@@ -27,7 +27,9 @@ Generated from [src/spec/contract/types.ts](https://github.com/amritk/vector/blo
 - [`OutBuffer`](#outbuffer)
 - [`ObjectArg`](#objectarg)
 - [`Projection`](#projection)
+- [`TYPES_VOID`](#types_void)
 - [`FnSig`](#fnsig)
+- [`ClassSig`](#classsig)
 - [`Citation`](#citation)
 - [`VectorSourceKind`](#vectorsourcekind)
 - [`VectorSource`](#vectorsource)
@@ -48,6 +50,10 @@ Generated from [src/spec/contract/types.ts](https://github.com/amritk/vector/blo
 - [`typesObjectsAt`](#typesobjectsat)
 - [`typesInObject`](#typesinobject)
 - [`typesCallCount`](#typescallcount)
+- [`typesCalls`](#typescalls)
+- [`typesClass`](#typesclass)
+- [`typesMethod`](#typesmethod)
+- [`typesSig`](#typessig)
 
 ## Declarations
 
@@ -891,6 +897,16 @@ How many contract parameters, at the end, are the projection's arguments.
 count: i32
 ```
 
+<a id="types_void"></a>
+
+### TYPES_VOID
+
+What a constructor, and a method that returns nothing, returns.
+
+```ts
+const TYPES_VOID: string = "void"
+```
+
 ### FnSig
 
 A function under test: its name and signature.
@@ -969,6 +985,38 @@ Its result type, like `bytes` or `i32?`.
 
 ```ts
 returns: string
+```
+
+### ClassSig
+
+A class whose objects a sequence builds and calls: its constructor and its methods.
+
+```ts
+class ClassSig
+```
+
+#### new ClassSig
+
+Starts with no name, parameters or methods.
+
+```ts
+new ClassSig(): ClassSig
+```
+
+#### ClassSig.make
+
+The constructor: the class's name and its parameters, returning nothing.
+
+```ts
+make: FnSig
+```
+
+#### ClassSig.methods
+
+The methods a step may call, each named without its dot; one that returns nothing returns `void`.
+
+```ts
+methods: FnSig[]
 ```
 
 ### Citation
@@ -1439,6 +1487,12 @@ A property over a domain.
 
 </scalar-field>
 
+<scalar-field name="Sequence" type="2">
+
+An object built and then called in order, each call a step.
+
+</scalar-field>
+
 <scalar-field name="Vector" type="0">
 
 A known-answer test vector.
@@ -1447,7 +1501,8 @@ A known-answer test vector.
 
 ### Clause
 
-A clause: a test vector or a property.
+A clause: a test vector, a property or a sequence. A sequence's own `call`,
+`args` and `source` are its construction, whose `call` is the class.
 
 ```ts
 class Clause
@@ -1463,7 +1518,7 @@ new Clause(kind: ClauseKind): Clause
 
 <scalar-field name="kind" type="ClauseKind" required>
 
-a vector or a property
+a vector, a property or a sequence
 
 </scalar-field>
 
@@ -1533,7 +1588,7 @@ iterate: Iterate | null
 
 #### Clause.kind
 
-Whether it is a vector or a property.
+Whether it is a vector, a property or a sequence.
 
 ```ts
 kind: ClauseKind
@@ -1569,6 +1624,15 @@ A vector's provenance.
 
 ```ts
 source: VectorSource | null
+```
+
+#### Clause.steps
+
+A sequence's calls on its object, in order: each a vector whose `call` is
+a method, and whose `expect` is null when its result is not checked.
+
+```ts
+steps: Clause[]
 ```
 
 #### Clause.tail
@@ -1707,9 +1771,17 @@ Lines whose surviving mutants are accepted.
 allowSurvivors: AllowedSurvivor[] | null
 ```
 
+#### Contract.classes
+
+The classes whose objects the sequences call; null when there is none.
+
+```ts
+classes: ClassSig[] | null
+```
+
 #### Contract.clauses
 
-The vectors and properties that test the requirements.
+The vectors, properties and sequences that test the requirements.
 
 ```ts
 clauses: Clause[]
@@ -1940,5 +2012,112 @@ the function
 <scalar-field name="returns" type="i32">
 
 the count
+
+</scalar-field>
+
+### typesCalls
+
+The calls a clause makes with values the spec prints, in order: a vector
+itself; a sequence's construction, which is the sequence, then its steps;
+none for a property.
+
+```ts
+function typesCalls(k: Clause): Clause[]
+```
+
+<scalar-field name="k" type="Clause" required>
+
+the clause
+
+</scalar-field>
+
+<scalar-field name="returns" type="Clause[]">
+
+those calls, each a clause with its own args, expect and source
+
+</scalar-field>
+
+### typesClass
+
+The contract's class of a name.
+
+```ts
+function typesClass(c: Contract, name: string): ClassSig | null
+```
+
+<scalar-field name="c" type="Contract" required>
+
+the contract
+
+</scalar-field>
+
+<scalar-field name="name" type="string" required>
+
+the class's name
+
+</scalar-field>
+
+<scalar-field name="returns" type="ClassSig | null">
+
+the class, or null when the contract declares none of that name
+
+</scalar-field>
+
+### typesMethod
+
+A class's method of a name.
+
+```ts
+function typesMethod(x: ClassSig, name: string): FnSig | null
+```
+
+<scalar-field name="x" type="ClassSig" required>
+
+the class
+
+</scalar-field>
+
+<scalar-field name="name" type="string" required>
+
+the method's name, without its dot
+
+</scalar-field>
+
+<scalar-field name="returns" type="FnSig | null">
+
+the method's signature, or null when the class declares none of that name
+
+</scalar-field>
+
+### typesSig
+
+The signature a call of a clause runs: a vector's function, a sequence's
+constructor, or a step's method.
+
+```ts
+function typesSig(c: Contract, k: Clause, call: Clause): FnSig | null
+```
+
+<scalar-field name="c" type="Contract" required>
+
+the contract
+
+</scalar-field>
+
+<scalar-field name="k" type="Clause" required>
+
+the clause
+
+</scalar-field>
+
+<scalar-field name="call" type="Clause" required>
+
+`k`, or one of its steps
+
+</scalar-field>
+
+<scalar-field name="returns" type="FnSig | null">
+
+the signature, or null when the contract declares none
 
 </scalar-field>

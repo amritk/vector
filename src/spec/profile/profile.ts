@@ -17,6 +17,9 @@
  *                 in `<front>` names; it must be under `normative:` and cited
  *   property      a `ts-property` block, read by its front end
  *   vector        a row of a table headed Id | Call | Expected | Covers | Source | Title
+ *   sequence      consecutive rows of that table: `new C(…)`, then a row per
+ *                 method called on that object, `.m(…)`, its Expected a value
+ *                 or `not checked`
  *   tolerance     a `<t>` directly after the vector table (or another one)
  *                 reading `Tolerance: V1 ulps 1, <xref>: "quote"`, or `abs 1e-9`
  *   iterate       a `<t>` among those tolerances reading
@@ -52,14 +55,17 @@ import {
   literalsParse,
   literalsParseCall,
   literalsPrintable,
+  literalsSettleArgs,
   literalsSettleVector,
   RawCall,
+  RawKind,
   RawLiteral,
   SettledVector,
 } from "../contract/literals"
 import { contractShapeErrors, shapeTestNames, shapeTestPrefixes } from "../contract/shape"
 import {
   Citation,
+  ClassSig,
   Clause,
   ClauseKind,
   Contract,
@@ -78,6 +84,9 @@ import {
   Target,
   Tolerance,
   Truncate,
+  TYPES_VOID,
+  typesCalls,
+  typesMethod,
   VectorSource,
   VectorSourceKind,
 } from "../contract/types"
@@ -123,6 +132,8 @@ const PROFILE_TAIL_FORM: string =
 const PROFILE_TAIL_MAX_BYTES: i64 = 65536
 const PROFILE_STRAY_TAIL: string =
   "this Tail: paragraph follows no vector table; it must directly follow the vector table or a Tolerance:, Iterate:, Truncate:, Format: or Tail: paragraph, like Tail: V1 expect is the last 16 bytes of the value args[0] is printed in, <why the RFC prints them as one>"
+const PROFILE_NEW: string = "new "
+const PROFILE_NOT_CHECKED: string = "not checked"
 const PROFILE_MAIN_KEY: string = "vector-main-"
 const PROFILE_ID_RULE: string = `is not letters, digits, ".", "_" and "-", starting with a letter or digit`
 
@@ -411,6 +422,14 @@ class ProfileContext {
   module: string
   functions: FnSig[]
   fnLocs: ProfileLoc[]
+  /** The classes the ts-interface block declares, and (alongside) where. */
+  classes: ClassSig[]
+  classLocs: ProfileLoc[]
+  /** The id of each row of a sequence, and the constructor or method it calls. */
+  stepSigs: Map<string, FnSig>
+  /** The steps' ids, and (alongside) their rows. */
+  stepIds: string[]
+  stepLocs: ProfileLoc[]
   byNode: Map<XmlNode, XmlNormative[]>
   handled: Set<XmlNode>
   unclaimed: Set<XmlNode>
@@ -466,6 +485,11 @@ class ProfileContext {
     this.module = ""
     this.functions = []
     this.fnLocs = []
+    this.classes = []
+    this.classLocs = []
+    this.stepSigs = new Map<string, FnSig>()
+    this.stepIds = []
+    this.stepLocs = []
     this.byNode = new Map<XmlNode, XmlNormative[]>()
     this.handled = new Set<XmlNode>()
     this.unclaimed = new Set<XmlNode>()
@@ -1430,6 +1454,9 @@ const profileReadInterface = (c: ProfileContext, code: XmlNode[]): void => {
         c.ifaceLater.add(f.name)
         c.ifaceLaterFns.push(f)
       }
+      for (const x of later.value.classes) {
+        c.ifaceLater.add(x.make.name)
+      }
     }
   }
   const code0 = xmlCodeOf(iface)
@@ -1444,6 +1471,7 @@ const profileReadInterface = (c: ProfileContext, code: XmlNode[]): void => {
   }
   const got = r.value
   c.functions = got.functions
+  c.classes = got.classes
   c.ifaceRead = true
   c.module = got.module
   const at = new ProfileLoc(code0.line, code0.mdLine, code0.markLine, "")
@@ -1454,6 +1482,11 @@ const profileReadInterface = (c: ProfileContext, code: XmlNode[]): void => {
     locs.push(profileBelow(at, l, l >= 1 && l <= ifaceLines.length ? ifaceLines[l - 1] : ""))
   }
   c.fnLocs = locs
+  const classLocs: ProfileLoc[] = []
+  for (const l of got.classLines) {
+    classLocs.push(profileBelow(at, l, l >= 1 && l <= ifaceLines.length ? ifaceLines[l - 1] : ""))
+  }
+  c.classLocs = classLocs
   profileCheckText(c, profileLocOf(iface), "the ts-interface block's module", c.module)
   const names = shapeTestNames()
   const prefixes = shapeTestPrefixes()
@@ -1475,6 +1508,19 @@ const profileReadInterface = (c: ProfileContext, code: XmlNode[]): void => {
         c,
         loc,
         `function ${name}: the generated test uses this name itself (its helpers, and names starting ${prefixes.join(" ")}), so it cannot call such a function`,
+        0,
+      )
+    }
+  }
+  // The block gives a line per class; `i < classLocs.length` is for the prover.
+  for (let i = 0; i < got.classes.length && i < classLocs.length; i++) {
+    const name = got.classes[i].make.name
+    const loc = classLocs[i]
+    if (vocabHas(names, name) || prefixes.some((p: string): boolean => name.startsWith(p))) {
+      profileRefuseAt(
+        c,
+        loc,
+        `class ${name}: the generated test uses this name itself (its helpers, and names starting ${prefixes.join(" ")}), so it cannot build such a class`,
         0,
       )
     }
@@ -1776,6 +1822,10 @@ const profileCheckOutOfScope = (c: ProfileContext): void => {
       profileRefuseAt(c, loc, `${name} is a function under test, so it cannot be out of scope`, 0)
       continue
     }
+    if (c.classes.some((x: ClassSig): boolean => x.make.name === name)) {
+      profileRefuseAt(c, loc, `${name} is a class under test, so it cannot be out of scope`, 0)
+      continue
+    }
     for (const k of c.properties) {
       const a = k.assert
       if (a !== null && vocabHas(typeCallsIn(a), name)) {
@@ -2065,12 +2115,36 @@ const profileReadTable = (c: ProfileContext, t: ProfileTable): void => {
   // refused again.
   const rowIds = new Set<string>()
   const read = new Map<string, Clause>()
+  let open: ProfileSequence | null = null
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i]
     const cells = profileCellsOf(row)
     if (cells.length > 0) {
       rowIds.add(profileCellText(cells[0]))
     }
+    const callText = cells.length > 1 ? profileCellText(cells[1]) : ""
+    if (callText.startsWith(PROFILE_NEW)) {
+      profileEndSequence(c, open)
+      open = new ProfileSequence(row)
+      const made = profileReadStep(c, cells, section, row, open)
+      if (made !== null) {
+        c.vectors.push(made)
+        c.vectorLocs.push(profileLocOf(row))
+        read.set(made.id, made)
+      }
+      continue
+    }
+    if (callText.startsWith(".")) {
+      const step = profileReadStep(c, cells, section, row, open)
+      if (step !== null) {
+        c.stepIds.push(step.id)
+        c.stepLocs.push(profileLocOf(row))
+        read.set(step.id, step)
+      }
+      continue
+    }
+    profileEndSequence(c, open)
+    open = null
     const v = profileReadRow(c, cells, section, row)
     if (v !== null) {
       c.vectors.push(v)
@@ -2078,21 +2152,42 @@ const profileReadTable = (c: ProfileContext, t: ProfileTable): void => {
       read.set(v.id, v)
     }
   }
+  profileEndSequence(c, open)
   for (const p of t.tolerances) {
     profileReadTolerance(c, p, section, rowIds, read)
   }
   for (const p of t.iterates) {
-    profileReadIterate(c, p, rowIds, read)
+    if (!profileNamesStep(c, p, PROFILE_ITERATE)) {
+      profileReadIterate(c, p, rowIds, read)
+    }
   }
   for (const p of t.truncates) {
-    profileReadTruncate(c, p, rowIds, read)
+    if (!profileNamesStep(c, p, PROFILE_TRUNCATE)) {
+      profileReadTruncate(c, p, rowIds, read)
+    }
   }
   for (const p of t.formats) {
     profileReadFormat(c, p, rowIds, read)
   }
   for (const p of t.tails) {
-    profileReadTail(c, p, rowIds, read)
+    if (!profileNamesStep(c, p, PROFILE_TAIL)) {
+      profileReadTail(c, p, rowIds, read)
+    }
   }
+}
+
+/** Whether a follow-on paragraph names a row of a sequence, which takes none of its kind; refused if so. */
+const profileNamesStep = (c: ProfileContext, p: XmlNode, head: string): boolean => {
+  const id = profileUpTo(profileTrim(profileAfter(c, p, head)), " ")
+  if (!c.stepSigs.has(id)) {
+    return false
+  }
+  profileRefuse(
+    c,
+    p,
+    `${profileTrim(head)} names ${id}, a call of a sequence; only a vector that is one call of a function takes one`,
+  )
+  return true
 }
 
 /** A paragraph's text after `head`, split at its first ", " into the words before it and the reason after; null when it has none. */
@@ -2612,7 +2707,12 @@ const profileReadTolerance = (
     profileRefuse(c, p, `${id} has a tolerance already; a vector has at most one`)
     return
   }
-  const fn = profileFn(c, v.call)
+  const sig = c.stepSigs.get(id)
+  if (sig !== undefined && v.expect === null) {
+    profileRefuse(c, p, `${id}'s result is not checked, so nothing is compared within a tolerance`)
+    return
+  }
+  const fn = sig !== undefined ? sig : profileFn(c, v.call)
   const ret = fn !== null ? fn.returns : ""
   if (ret !== "f64") {
     profileRefuse(c, p, `${id}'s ${v.call} returns ${ret}, and only an f64 result is compared within a tolerance`)
@@ -2998,6 +3098,15 @@ const profileReadRow = (c: ProfileContext, cells: XmlNode[], section: string, tr
   v.id = id
   v.title = title
   v.covers = covers
+  profilePlace(v, source, section)
+  v.call = pcall.call
+  v.args = sv.args
+  v.expect = sv.expect
+  return v
+}
+
+/** Gives a call its source, and the section its values are at. */
+const profilePlace = (v: Clause, source: VectorSource, section: string): void => {
   v.source = source
   // A cited vector's section is in its source; a vector whose result is
   // cited apart from its inputs is at the inputs' section, carried here.
@@ -3008,9 +3117,267 @@ const profileReadRow = (c: ProfileContext, cells: XmlNode[], section: string, tr
   } else if (source.kind !== VectorSourceKind.Cite) {
     v.section = section
   }
+}
+
+// ── Sequences ──────────────────────────────────────────────────────────────
+
+/** A run of rows on one object: a `new` row, then its steps, while the table is read. */
+class ProfileSequence {
+  /** The `new` row. */
+  row: XmlNode
+  /** The class it builds; null when the row names none declared. */
+  cls: ClassSig | null
+  /** The clause; null when the `new` row was refused. */
+  clause: Clause | null
+  /** Whether a step row followed, refused or not. */
+  stepped: boolean
+  /** Whether a step gives an Expected value, refused or not. */
+  checked: boolean
+  constructor(row: XmlNode) {
+    this.row = row
+    this.cls = null
+    this.clause = null
+    this.stepped = false
+    this.checked = false
+  }
+}
+
+/** Refuses a sequence that ends with nothing checked. */
+const profileEndSequence = (c: ProfileContext, open: ProfileSequence | null): void => {
+  if (open === null || open.checked) {
+    return
+  }
+  const cells = profileCellsOf(open.row)
+  const id = cells.length > 0 ? profileCellText(cells[0]) : ""
+  profileRefuse(
+    c,
+    open.row,
+    open.stepped
+      ? `sequence ${id} checks nothing: every step is ${PROFILE_NOT_CHECKED}; give at least one an Expected value`
+      : `sequence ${id} has no step: a "new" row is followed by a row per method call, like .update([00])`,
+  )
+}
+
+/** The constructor or method a row of a sequence calls, or null, refused, when the interface declares none. */
+const profileStepSig = (
+  c: ProfileContext,
+  td: XmlNode,
+  name: string,
+  make: boolean,
+  open: ProfileSequence,
+): FnSig | null => {
+  if (make) {
+    for (const x of c.classes) {
+      if (x.make.name === name) {
+        open.cls = x
+        return x.make
+      }
+    }
+    if (!profileIfaceCascade(c, name)) {
+      profileRefuse(c, td, `"${name}" is not a class of the ts-interface block`)
+    }
+    return null
+  }
+  const x = open.cls
+  if (x === null) {
+    // The "new" row was refused for its class.
+    return null
+  }
+  const m = typesMethod(x, name)
+  if (m === null) {
+    profileRefuse(c, td, `"${name}" is not a method of ${x.make.name} in the ts-interface block`)
+  }
+  return m
+}
+
+/** A step's Expected cell, or null when it has none to compare: `not checked`, or refused. */
+const profileStepExpected = (
+  c: ProfileContext,
+  td: XmlNode,
+  make: boolean,
+  sig: FnSig | null,
+  open: ProfileSequence,
+): RawLiteral | null => {
+  if (td.first !== null && xmlElements(td).length === 0 && profileCellText(td) === PROFILE_NOT_CHECKED) {
+    return null
+  }
+  if (make) {
+    profileRefuse(c, td, `Expected: a "new" row builds the object and compares nothing; write ${PROFILE_NOT_CHECKED}`)
+    return null
+  }
+  open.checked = true
+  const only = profileOnly(td)
+  if (only === null || only.name !== "tt") {
+    profileRefuse(c, td, `Expected: a step's is a single code span, or the words ${PROFILE_NOT_CHECKED} as plain text`)
+    return null
+  }
+  if (sig !== null && sig.returns === TYPES_VOID) {
+    profileRefuse(c, td, `Expected: ${sig.name} returns nothing, so write ${PROFILE_NOT_CHECKED}`)
+    return null
+  }
+  const pe = literalsParse(profileRawText(only))
+  if (pe.isErr()) {
+    profileRefuseInCell(c, td, `Expected: ${pe.error.message}`, pe.error.col)
+    return null
+  }
+  return pe.value
+}
+
+/** The Source cell of a sequence's row; null when it is blank, as it is for a call with no arguments and nothing checked, or refused. */
+const profileStepSource = (
+  c: ProfileContext,
+  td: XmlNode,
+  bare: boolean,
+  checked: boolean,
+  expect: Literal | null,
+): VectorSource | null => {
+  const blank = xmlElements(td).length === 0 && profileCellText(td).length === 0
+  if (bare) {
+    if (!blank) {
+      profileRefuse(
+        c,
+        td,
+        "Source: the call has no arguments and nothing checked, so nothing comes from it; leave it blank",
+      )
+    }
+    return null
+  }
+  if (blank) {
+    profileRefuse(c, td, "Source: say where the call's arguments and any Expected value come from")
+    return null
+  }
+  const source = profileSourceCell(c, td, expect)
+  if (source !== null && !checked && source.kind !== VectorSourceKind.Cite) {
+    profileRefuse(
+      c,
+      td,
+      `Source: the result is ${PROFILE_NOT_CHECKED}, so only the arguments have a source, the section that prints them`,
+    )
+    return null
+  }
+  return source
+}
+
+/**
+ * One row of a sequence: `new C(args...)`, which begins it, or
+ * `.method(args...)`, a step added to it.
+ */
+const profileReadStep = (
+  c: ProfileContext,
+  cells: XmlNode[],
+  section: string,
+  tr: XmlNode,
+  sequence: ProfileSequence | null,
+): Clause | null => {
+  const width = profileVectorHeader().length
+  // The header has 6 cells; `cells.length < 6` is for the prover.
+  if (cells.length !== width || cells.length < 6) {
+    if (sequence !== null) {
+      // What the row held is unknown, so the sequence is not also refused as unchecked.
+      sequence.checked = true
+    }
+    profileRefuse(c, tr, `a vector row has ${width} cells, not ${cells.length}`)
+    return null
+  }
+  const idC = cells[0]
+  const callC = cells[1]
+  const expC = cells[2]
+  const coversC = cells[3]
+  const srcC = cells[4]
+  const titleC = cells[5]
+  if (sequence === null) {
+    profileRefuse(
+      c,
+      callC,
+      `Call: ${profileUpTo(profileCellText(callC), "(")} is a step, but no "new" row begins a sequence directly above it`,
+    )
+    return null
+  }
+  const open: ProfileSequence = sequence
+  const make = open.row === tr
+  open.stepped = open.stepped || !make
+  const before = c.refusals.length
+  const id = profileCellText(idC)
+  profileCheckId(c, id, profileLocOf(idC))
+  const what = make ? "sequence" : "step"
+  const title = xmlPlainText(c.doc.text, titleC)
+  if (title.length === 0) {
+    profileRefuse(c, titleC, `${what} ${id} has no title`)
+  } else {
+    profileCheckText(c, profileLocOf(titleC), `${what} ${id}'s title`, title)
+  }
+  const coversText = profileCellText(coversC)
+  const covers: string[] = coversText.length > 0 ? profileTrimmed(split(coversText, ",")) : []
+  if (make) {
+    profileCheckCovers(c, covers, profileLocOf(coversC))
+  } else if (coversText.length > 0) {
+    profileRefuse(c, coversC, `Covers: step ${id} is covered by its sequence's "new" row; leave it blank`)
+  }
+  const callText = profileCodeCell(c, callC)
+  let call: RawCall | null = null
+  if (callText !== null) {
+    const skip = make ? PROFILE_NEW.length : 1
+    const pc = literalsParseCall(callText.substring(skip, callText.length))
+    if (pc.isErr()) {
+      profileRefuseInCell(c, callC, `Call: ${pc.error.message}`, toI32(toI64(pc.error.col) + toI64(skip)))
+    } else {
+      call = pc.value
+    }
+  }
+  const pcall: RawCall | null = call
+  const sig: FnSig | null = pcall === null ? null : profileStepSig(c, callC, pcall.call, make, open)
+  if (sig !== null) {
+    c.stepSigs.set(id, sig)
+  }
+  const expected = profileStepExpected(c, expC, make, sig, open)
+  if (pcall === null || sig === null || c.refusals.length > before) {
+    return null
+  }
+  const v = new Clause(make ? ClauseKind.Sequence : ClauseKind.Vector)
+  if (pcall.args.some((a: RawLiteral): boolean => a.kind === RawKind.Call)) {
+    profileRefuse(c, callC, "Call: a sequence's argument is a literal, not a call of a function")
+    return null
+  }
+  if (expected === null) {
+    const s = literalsSettleArgs(sig, pcall.args)
+    if (s.isErr()) {
+      for (const e of s.error) {
+        profileRefuse(c, callC, `${e.cell}: ${e.message}`)
+      }
+      return null
+    }
+    v.args = s.value
+  } else {
+    const s = literalsSettleVector(sig, pcall.args, expected, [])
+    if (s.isErr()) {
+      for (const e of s.error) {
+        profileRefuse(c, e.cell === "Call" ? callC : expC, `${e.cell}: ${e.message}`)
+      }
+      return null
+    }
+    v.args = s.value.args
+    v.expect = s.value.expect
+  }
+  const source = profileStepSource(c, srcC, v.args.length === 0 && expected === null, expected !== null, v.expect)
+  if (c.refusals.length > before) {
+    return null
+  }
+  if (source !== null) {
+    profilePlace(v, source, section)
+  }
+  v.id = id
+  v.title = title
   v.call = pcall.call
-  v.args = sv.args
-  v.expect = sv.expect
+  if (make) {
+    v.covers = covers
+    open.clause = v
+    return v
+  }
+  const k = open.clause
+  if (k !== null) {
+    v.covers = k.covers
+    k.steps.push(v)
+  }
   return v
 }
 
@@ -3372,9 +3739,11 @@ const profileDeclaresOwn = (c: ProfileContext): boolean => {
     return true
   }
   for (const k of c.vectors) {
-    const ks = k.source
-    if (ks !== null && ks.kind === VectorSourceKind.Command) {
-      return true
+    for (const v of typesCalls(k)) {
+      const ks = v.source
+      if (ks !== null && ks.kind === VectorSourceKind.Command) {
+        return true
+      }
     }
   }
   return false
@@ -3412,9 +3781,11 @@ const profileBuild = (c: ProfileContext, name: string): Contract => {
   // main-RFC spec with one declares the spec too, and the vector names it.
   if (c.mainRfc >= 0) {
     for (const k of c.vectors) {
-      const ks = k.source
-      if (ks !== null && ks.kind === VectorSourceKind.Command) {
-        k.sectionSource = name
+      for (const v of typesCalls(k)) {
+        const ks = v.source
+        if (ks !== null && ks.kind === VectorSourceKind.Command) {
+          v.sectionSource = name
+        }
       }
     }
   }
@@ -3461,6 +3832,9 @@ const profileBuild = (c: ProfileContext, name: string): Contract => {
     out.exclusions = ex
   }
   out.functions = c.functions
+  if (c.classes.length > 0) {
+    out.classes = c.classes
+  }
   for (const k of c.vectors) {
     out.clauses.push(k)
   }
@@ -3502,6 +3876,7 @@ const profileShapeRefusals = (c: ProfileContext, out: Contract, clauseLocs: Prof
     const k = profileIssueIndex(issue, "clauses")
     const f = profileIssueIndex(issue, "functions")
     const o = profileIssueIndex(issue, "outOfScope")
+    const x = profileIssueIndex(issue, "classes")
     if (r >= 0 && r < reqLocs.length) {
       loc = reqLocs[r]
     } else if (e >= 0 && e < exLocs.length) {
@@ -3533,6 +3908,8 @@ const profileShapeRefusals = (c: ProfileContext, out: Contract, clauseLocs: Prof
       loc = c.fnLocs[f]
     } else if (o >= 0 && o < c.outOfScopeLocs.length) {
       loc = c.outOfScopeLocs[o]
+    } else if (x >= 0 && x < c.classLocs.length) {
+      loc = c.classLocs[x]
     }
     shape.push(profileRefusalAt(profileWhereOf(c, loc), 0, `the contract read here is not valid: ${issue}`))
   }
@@ -3706,6 +4083,8 @@ export const profileRead = (
     new ProfilePairs("format paths", c.formatPaths.length, c.formatLocs.length),
     new ProfilePairs("tails", c.tailIds.length, c.tailLocs.length),
     new ProfilePairs("functions", c.functions.length, c.fnLocs.length),
+    new ProfilePairs("classes", c.classes.length, c.classLocs.length),
+    new ProfilePairs("steps", c.stepIds.length, c.stepLocs.length),
     new ProfilePairs("out-of-scope exports", c.outOfScope.length, c.outOfScopeLocs.length),
   ]
   for (const q of pairs) {
@@ -3740,6 +4119,12 @@ export const profileRead = (
   }
   for (let i = 0; i < c.functions.length && i < c.fnLocs.length; i++) {
     profilePut(c, l, c.functions[i].name, c.fnLocs[i])
+  }
+  for (let i = 0; i < c.classes.length && i < c.classLocs.length; i++) {
+    profilePut(c, l, c.classes[i].make.name, c.classLocs[i])
+  }
+  for (let i = 0; i < c.stepIds.length && i < c.stepLocs.length; i++) {
+    profilePut(c, l, c.stepIds[i], c.stepLocs[i])
   }
   for (let i = 0; i < c.outOfScope.length && i < c.outOfScopeLocs.length; i++) {
     profilePut(c, l, `outOfScope[${i}]`, c.outOfScopeLocs[i])

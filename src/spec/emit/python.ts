@@ -19,19 +19,44 @@
 import { langModuleIn, langNameIn } from "../../lang/names"
 import { checkSamplesOf, Sample, SampleTable } from "../check"
 import { contractF64Bits, contractF64Parse } from "../contract/f64"
-import { Clause, ClauseKind, Contract, Expr, ExprKind, FnSig, Literal, LitKind } from "../contract/types"
-import { TypeEnv, typeCallsIn, typeEnvBind, typeIntBase, typeOf } from "../contract/typing"
 import {
+  Clause,
+  ClauseKind,
+  Contract,
+  Expr,
+  ExprKind,
+  FnSig,
+  Literal,
+  LitKind,
+  OutBuffer,
+  Param,
+  typesIsWords,
+} from "../contract/types"
+import { TypeEnv, typeEnvBind, typeIntBase, typeOf } from "../contract/typing"
+import {
+  vocabBaseOf,
   vocabBigEndian,
   vocabByteWidth,
   vocabHas,
   vocabIsIntType,
   vocabIsOptional,
+  vocabIsWordType,
   vocabReadOps,
   vocabReadType,
   vocabValueType,
+  vocabWordDigits,
   vocabWriteOps,
 } from "../contract/vocab"
+import {
+  classesCallArgs,
+  classesFnName,
+  classesImport,
+  classesIn,
+  classesMakeArgs,
+  classesNull,
+  classesProjectArgs,
+  classesRefusals,
+} from "./classes"
 import {
   EmitOptions,
   emitClauseFn,
@@ -41,8 +66,26 @@ import {
   emitTestName,
   emitUndefinedWhy,
 } from "./emit"
-import { EMIT_SLOW_SKIP, emitF64IsFinite, emitHexText, emitQuote, emitRepeatLong, emitRunHex } from "./lit"
-import { emitTargetOutRefusal, emitTargetWindowRefusal, emitTargetWordsRefusal } from "./target"
+import {
+  EMIT_SLOW_SKIP,
+  emitF64IsFinite,
+  emitHexText,
+  emitQuote,
+  emitRepeatLong,
+  emitRunHex,
+  emitWordsList,
+  emitWordsWant,
+} from "./lit"
+import { SHRINK_PY, shrinkAlphabet, shrinkFn, shrinkLeast, shrinkTo, shrinkWanted } from "./shrink"
+import {
+  emitTargetCalled,
+  emitTargetCapacity,
+  emitTargetFirst,
+  emitTargetOutArgs,
+  emitTargetOutFns,
+  emitTargetSequenceRefusals,
+  emitTargetWindowArgs,
+} from "./target"
 
 /** What emitting one Python test has gathered so far. */
 class EmitPyContext {
@@ -161,10 +204,9 @@ const emitPyFn = (ctx: EmitPyContext, name: string): FnSig | null => {
 }
 
 /** Why a function under test cannot keep its Python name in the test, or null. */
-const emitPyNameRefusal = (f: FnSig): string | null => {
-  const n = emitPyName(f)
+const emitPyNameUse = (n: string, method: boolean): string | null => {
   if (emitPyKeywords().indexOf(n) >= 0) {
-    return `${f.name}: its Python name ${n} is a keyword: give it a python name in the contract`
+    return "is a keyword"
   }
   const reserved =
     emitPyTaken().indexOf(n) >= 0 ||
@@ -173,10 +215,7 @@ const emitPyNameRefusal = (f: FnSig): string | null => {
     n.startsWith("test_") ||
     n.startsWith("v_") ||
     n.startsWith("table_")
-  if (reserved) {
-    return `${f.name}: its Python name ${n} is one the test uses for its own: give it a python name in the contract`
-  }
-  return null
+  return reserved && !method ? "is one the test uses for its own" : null
 }
 
 /**
@@ -190,30 +229,21 @@ const emitPyNameRefusal = (f: FnSig): string | null => {
  * @returns one message per refusal; empty when Python can express it all
  */
 export const emitPyRefusals = (c: Contract): string[] => {
-  const out: string[] = []
+  const out: string[] = emitTargetSequenceRefusals(c, "Python")
   const names: string[] = []
   for (const f of c.functions) {
-    const words = emitTargetWordsRefusal(f, "Python")
-    if (words !== null) {
-      out.push(words)
-    }
-    const window = emitTargetWindowRefusal(f, "Python")
-    if (window !== null) {
-      out.push(window)
-    }
-    const buffer = emitTargetOutRefusal(f, "Python")
-    if (buffer !== null) {
-      out.push(buffer)
-    }
-    const why = emitPyNameRefusal(f)
-    if (why !== null) {
-      out.push(why)
-    }
     const n = emitPyName(f)
+    const why = emitPyNameUse(n, false)
+    if (why !== null) {
+      out.push(`${f.name}: its Python name ${n} ${why}: give it a python name in the contract`)
+    }
     if (names.indexOf(n) >= 0) {
       out.push(`${f.name}: its Python name ${n} is another function's too`)
     }
     names.push(n)
+  }
+  for (const why of classesRefusals(c, "python", "Python", false, emitPyNameUse)) {
+    out.push(why)
   }
   const fns: string[] = []
   for (const k of c.clauses) {
@@ -234,10 +264,45 @@ export const emitPyRefusals = (c: Contract): string[] => {
 /** Whether a value type holds bytes, which a call's result is normalized to. */
 const emitPyIsBytes = (t: string): boolean => t === "bytes" || t === "bytes?"
 
-/** A call of a function under test; a bytes result is made `bytes` whatever buffer it came back as. */
+/**
+ * A call of a function under test; a bytes result is made `bytes` and a word
+ * array a list, whatever they came back as. A function that writes into
+ * `(out, at)` is called through its wrapper, which answers the bytes.
+ */
 const emitPyCall = (sig: FnSig, args: string[]): string => {
-  const call = `${emitPyName(sig)}(${args.join(", ")})`
-  return emitPyIsBytes(vocabValueType(sig.returns)) ? `_b(${call})` : call
+  if (sig.out !== null) {
+    return `_out_${sig.name}(${emitTargetFirst("of", args)})`
+  }
+  return emitPyNorm(sig, `${emitPyName(sig)}(${emitTargetWindowArgs(sig, args, "_window(", ")").join(", ")})`)
+}
+
+/** A call's result as the test compares it: words and bytes are type-checked first. */
+const emitPyNorm = (sig: FnSig, call: string): string => {
+  const ret = vocabValueType(sig.returns)
+  if (vocabIsWordType(vocabBaseOf(ret))) {
+    return `_w(${call}, ${vocabBaseOf(ret).substring(5, 7)})`
+  }
+  return emitPyIsBytes(ret) ? `_b(${call})` : call
+}
+
+/**
+ * The wrapper the test calls an out function through: `_OutFault.write` hands
+ * it a buffer between guard bytes and answers the bytes it wrote.
+ */
+const emitPyOutFn = (ctx: EmitPyContext, sig: FnSig, out: OutBuffer): string => {
+  const cap = emitTargetCapacity(
+    sig,
+    out.capacity,
+    (name: string): string => `float(len(a_${name}))`,
+    (text: string): string => `${text}.0`,
+    ctx.errors,
+  )
+  const names = sig.params.map((p: Param): string => `a_${p.name}`)
+  const args = emitTargetOutArgs(out, emitTargetWindowArgs(sig, names, "_window(", ")"))
+  const optional = vocabIsOptional(vocabValueType(sig.returns)) ? "True" : "False"
+  return `def _out_${sig.name}(${emitTargetFirst("of", names)}):
+    cap = ${cap}
+    return of.write("${sig.name}", cap, ${optional}, lambda out, at: ${emitPyName(sig)}(${args.join(", ")}))`
 }
 
 /** An integer literal: its decimal text, in parentheses when negative. */
@@ -270,6 +335,9 @@ const emitPyLiteral = (lit: Literal): string => {
   }
   if (lit.kind === LitKind.Str) {
     return emitQuote(lit.text)
+  }
+  if (typesIsWords(lit.kind)) {
+    return `[${emitWordsList(lit, "")}]`
   }
   if (emitRepeatLong(lit)) {
     return `(bytes.fromhex("${emitRunHex(lit)}") * ${lit.repeat})`
@@ -510,6 +578,36 @@ const emitPyVecArg = (ctx: EmitPyContext, lit: Literal): string => {
   )
 }
 
+/**
+ * A class vector's call: `steps` builds each object, and the result a
+ * projection reads back, each failing the clause by name when it is null.
+ *
+ * @returns the text of the checked value
+ */
+const emitPyClassCall = (ctx: EmitPyContext, sig: FnSig, given: string[], name: string, steps: string[]): string => {
+  const args = emitTargetWindowArgs(sig, given, "_window(", ")")
+  for (const o of sig.objects ?? []) {
+    const make = o.make === "new" ? o.className : classesFnName(ctx.c, sig, "python", o.make)
+    steps.push(`    _obj_${o.name} = ${make}(${classesMakeArgs(o, args).join(", ")})`)
+    steps.push(`    if _obj_${o.name} is None:`)
+    steps.push(`        return t.fail(${name}, ${emitQuote(classesNull(o))})`)
+  }
+  const call = `${emitPyName(sig)}(${classesCallArgs(sig, args, "_obj_").join(", ")})`
+  const p = sig.project
+  if (p === null) {
+    return emitPyNorm(sig, call)
+  }
+  steps.push(`    _proj = ${call}`)
+  steps.push("    if _proj is None:")
+  steps.push(`        return t.fail(${name}, "${sig.name} returned null")`)
+  const own = classesProjectArgs(sig, args)
+  const fn = classesFnName(ctx.c, sig, "python", p.call)
+  return emitPyNorm(
+    sig,
+    p.call.startsWith(".") ? `_proj.${fn}(${own.join(", ")})` : `${fn}(${emitTargetFirst("_proj", own)})`,
+  )
+}
+
 /** A vector clause's check. */
 const emitPyVector = (ctx: EmitPyContext, k: Clause): string => {
   const sig = emitPyFn(ctx, k.call)
@@ -527,8 +625,25 @@ const emitPyVector = (ctx: EmitPyContext, k: Clause): string => {
   if ((it?.slow ?? false) && !ctx.opts.slow) {
     return `def ${emitClauseFn(k)}(t):\n    return t.skip(${name}, "${EMIT_SLOW_SKIP}")`
   }
-  const steps = emitPyIterate(k, sig, args, name)
-  const call = it === null ? emitPyCall(sig, args) : "it_r"
+  const steps: string[] = []
+  if (sig.out !== null) {
+    steps.push("    of = _OutFault()")
+  }
+  for (const s of emitPyIterate(k, sig, args, name)) {
+    steps.push(s)
+  }
+  let call = "it_r"
+  if (it === null) {
+    call = classesIn(sig) ? emitPyClassCall(ctx, sig, args, name, steps) : emitPyCall(sig, args)
+  }
+  if (sig.out !== null) {
+    if (it === null) {
+      steps.push(`    o_r = ${call}`)
+      call = "o_r"
+    }
+    steps.push('    if of.why != "":')
+    steps.push(`        return t.fail(${name}, of.why)`)
+  }
   const ret = vocabValueType(sig.returns)
   let body = ""
   const tr = k.truncate
@@ -550,6 +665,9 @@ const emitPyVector = (ctx: EmitPyContext, k: Clause): string => {
   } else if (ret === "string?") {
     const want = expect.kind === LitKind.Null ? "null" : `"${expect.text}"`
     body = `t.eq_str(${name}, _str_or_null(${call}), ${emitQuote(want)})`
+  } else if (vocabIsWordType(vocabBaseOf(ret))) {
+    const want = expect.kind === LitKind.Null ? "null" : emitWordsWant(expect)
+    body = `t.eq_str(${name}, _words_of(${call}, ${vocabWordDigits(vocabBaseOf(ret))}), "${want}")`
   } else {
     ctx.errors.push(`${k.id}: Python cannot check a ${sig.returns} result`)
   }
@@ -650,6 +768,88 @@ const emitPyTable = (
   out.push("    ]")
 }
 
+/** The functions a property's check calls: whether an input fails and why, its `where`, and the shrinking of one that fails. */
+const emitPyShrink = (ctx: EmitPyContext, k: Clause, assert: Expr): string => {
+  const fn = emitClauseFn(k)
+  const vars = k.forall.map((v) => `v_${v.name}`).join(", ")
+  const out: string[] = []
+  ctx.env = new TypeEnv(ctx.c.functions, true)
+  for (const v of k.forall) {
+    typeEnvBind(ctx.env, v.name, v.type)
+  }
+  const where = k.where
+  if (where !== null) {
+    const partial = emitUndefinedWhy(where) !== null
+    out.push(`def ${shrinkFn("_where", fn)}(${vars}):`)
+    if (partial) {
+      out.push("    u = _Unwrap()")
+    }
+    out.push(`    holds = ${emitPyExpr(ctx, where, null)}`)
+    out.push(partial ? "    return holds and not u.saw_null" : "    return holds")
+    out.push("")
+    out.push("")
+  }
+  const why = emitUndefinedWhy(assert)
+  out.push(`def ${shrinkFn("_fails", fn)}(${vars}):`)
+  if (why !== null) {
+    out.push("    u = _Unwrap()")
+  }
+  const writes = emitTargetOutFns(ctx.c.functions, [k]).length > 0
+  if (writes) {
+    out.push("    of = _OutFault()")
+  }
+  const body = emitPyBindings(ctx, assert, "    ", out)
+  out.push(`    holds = ${emitPyExpr(ctx, body, null)}`)
+  if (writes) {
+    out.push('    if of.why != "":')
+    out.push("        return of.why")
+  }
+  if (why !== null) {
+    out.push("    if u.saw_null:")
+    out.push(`        return ${emitQuote(why)}`)
+  }
+  out.push(`    return "" if holds else "the assertion is false"`)
+  out.push("")
+  out.push("")
+  const rows: string[] = []
+  const reads: string[] = []
+  const starts: string[] = []
+  const shown: string[] = []
+  const lines: string[] = []
+  for (const v of k.forall) {
+    const at = `xs[${reads.length}]`
+    rows.push(`r_${v.name}`)
+    if (v.type === "bytes") {
+      reads.push(`bytes(${at})`)
+      starts.push(`list(bytes.fromhex(r_${v.name}))`)
+      shown.push(`${v.name} = hex "{v_${v.name}.hex()}"`)
+    } else if (v.type === "string") {
+      lines.push(`    a_${v.name} = ${emitQuote(shrinkAlphabet(v))}`)
+      reads.push(`"".join(a_${v.name}[n] for n in ${at})`)
+      starts.push(`[a_${v.name}.index(c) for c in r_${v.name}]`)
+      shown.push(`${v.name} = {_quoted(v_${v.name})}`)
+    } else {
+      reads.push(`_back(${at}[0], r_${v.name}, ${shrinkTo(v)})`)
+      starts.push(`[abs(r_${v.name} - ${emitPyInt(shrinkTo(v))})]`)
+      shown.push(`${v.name} = {v_${v.name}}`)
+    }
+  }
+  const least = k.forall.map((v) => `${shrinkLeast(v)}`).join(", ")
+  out.push(`def ${shrinkFn("_shrink", fn)}(${rows.join(", ")}, why):`)
+  for (const l of lines) {
+    out.push(l)
+  }
+  out.push("    def read(xs):")
+  out.push(`        return (${reads.join(", ")},)`)
+  out.push("")
+  const test = `${shrinkFn("_fails", fn)}(*read(xs)) == why`
+  const same = where === null ? test : `${shrinkFn("_where", fn)}(*read(xs)) and ${test}`
+  out.push(`    s = _Shrink([${starts.join(", ")}], [${least}], lambda xs: ${same})`)
+  out.push(`    (${vars},) = read(s.xs)`)
+  out.push(`    return f'{s.said()}${shown.join(", ")}'`)
+  return out.join("\n")
+}
+
 /** A property clause's check: a loop over its baked samples. */
 const emitPyProperty = (ctx: EmitPyContext, k: Clause, samples: Sample[]): string => {
   const name = emitQuote(emitTestName(k))
@@ -664,13 +864,9 @@ const emitPyProperty = (ctx: EmitPyContext, k: Clause, samples: Sample[]): strin
     const v = k.forall[j]
     emitPyTable(ctx, v.name, v.type, j, samples, out)
   }
-  const undefinedWhy = emitUndefinedWhy(assert)
-  const usesUnwrap = undefinedWhy !== null
   out.push(`    for i in range(${count}):`)
-  ctx.env = new TypeEnv(ctx.c.functions, true)
   const shown: string[] = []
   for (const v of k.forall) {
-    typeEnvBind(ctx.env, v.name, v.type)
     if (v.type === "bytes") {
       out.push(`        v_${v.name} = bytes.fromhex(table_${v.name}[i])`)
       shown.push(`len(${v.name}) = {len(v_${v.name})}`)
@@ -679,22 +875,14 @@ const emitPyProperty = (ctx: EmitPyContext, k: Clause, samples: Sample[]): strin
       shown.push(v.type === "string" ? `len(${v.name}) = {_str_len(v_${v.name})}` : `${v.name} = {v_${v.name}}`)
     }
   }
-  if (usesUnwrap) {
-    out.push("        u = _Unwrap()")
-  }
-  const body = emitPyBindings(ctx, assert, "        ", out)
-  out.push(`        holds = ${emitPyExpr(ctx, body, null)}`)
-  const where = `sample {i + 1} of ${count} (${shown.join(", ")})`
-  if (usesUnwrap) {
-    out.push("        if u.saw_null or not holds:")
-    out.push(`            why = ${emitQuote(undefinedWhy ?? "")} if u.saw_null else "the assertion is false"`)
-    out.push(`            return t.fail(${name}, f"${where}: {why}")`)
-  } else {
-    out.push("        if not holds:")
-    out.push(`            return t.fail(${name}, f"${where}: the assertion is false")`)
-  }
+  const vars = k.forall.map((v) => `v_${v.name}`).join(", ")
+  const rows = k.forall.map((v) => `table_${v.name}[i]`).join(", ")
+  out.push(`        why = ${shrinkFn("_fails", emitClauseFn(k))}(${vars})`)
+  out.push("        if why:")
+  out.push(`            t.fail(${name}, f"sample {i + 1} of ${count} (${shown.join(", ")}): {why}")`)
+  out.push(`            return _shrunk(t, lambda: ${shrinkFn("_shrink", emitClauseFn(k))}(${rows}, why))`)
   out.push(`    return t.ok(${emitQuote(`${emitTestName(k)} — ${count} samples`)})`)
-  return out.join("\n")
+  return `${emitPyShrink(ctx, k, assert)}\n\n\n${out.join("\n")}`
 }
 
 /**
@@ -731,6 +919,11 @@ const emitPyImports = (ctx: EmitPyContext, called: string[]): string => {
     for (const f of fns) {
       if ((f.module ?? ctx.c.target.module) === mod) {
         names.push(emitPyName(f))
+      }
+    }
+    for (const f of fns) {
+      if ((f.module ?? ctx.c.target.module) === mod) {
+        classesImport(ctx.c, f, "python", names)
       }
     }
     const dotted = emitPyModule(ctx.c, mod)
@@ -878,6 +1071,32 @@ def _b(x):
     return x
 
 
+def _window(b):
+    """A window as a view of b between guard bytes: reading outside the view reads a guard."""
+    n = len(b)
+    return memoryview(b"\\xa5" * 3 + b + b"\\x5a" * 3)[3 : 3 + n]
+
+
+def _w(x, bits):
+    """A word-array result as a list of ints; a word that is no unsigned int of its width raises."""
+    if x is None or isinstance(x, (str, bytes, bytearray)) or not hasattr(x, "__iter__"):
+        return x
+    out = list(x)
+    for i, v in enumerate(out):
+        if type(v) is not int or not 0 <= v < 1 << bits:
+            raise ValueError(f"word {i} of the result is {v!r}, not an unsigned {bits}-bit integer")
+    return out
+
+
+def _words_of(w, digits):
+    """A word array as its failure shows it, each word at its full width in hex."""
+    if w is None:
+        return "null"
+    if type(w) is list:
+        return "[" + " ".join(f"{v:0{digits}x}" for v in w) + "]"
+    return repr(w)
+
+
 def _hex_of(b):
     if b is None:
         return "null"
@@ -999,7 +1218,41 @@ class _Unwrap:
         if x is None:
             self.saw_null = True
             return empty
-        return x`
+        return x
+
+
+class _OutFault:
+    """What the out buffers a check handed out showed wrong: the first fault, or ""."""
+
+    def __init__(self):
+        self.why = ""
+
+    def note(self, why):
+        if self.why == "":
+            self.why = why
+        return b""
+
+    def write(self, fn, cap, optional, call):
+        """The bytes fn wrote: call(out, at) with at = 5 and 5 more bytes after its capacity, all guards."""
+        if not cap <= 1048576.0:
+            shown = str(int(cap)) if math.isfinite(cap) else "Infinity" if cap > 0 else "NaN"
+            return self.note(f"{fn}'s capacity is {shown} on this sample, not at most 2^20")
+        last = 5 + int(cap)
+        guard = b"\\xa5" * (last + 5)
+        out = bytearray(guard)
+        end = call(out, 5)
+        if end is None and optional:
+            return None
+        if type(end) is not int:
+            return self.note(f"{fn} returned {end!r}, not the end it wrote to")
+        if len(out) != len(guard):
+            return self.note(f"{fn} resized out from {len(guard)} bytes to {len(out)}")
+        if not 5 <= end <= last:
+            return self.note(f"{fn} returned end {end} outside [at, at + capacity] = [5, {last}]")
+        if out[:5] != guard[:5] or out[end:] != guard[end:]:
+            i = next(i for i, x in enumerate(out) if x != 0xA5 and not 5 <= i < end)
+            return self.note(f"{fn} wrote outside [at, end) = [5, {end}), at {i}")
+        return bytes(out[5:end])`
 
 /** The pytest hook every `test_<clause>` calls. */
 const EMIT_PY_PYTEST: string = `def _pytest(check, name):
@@ -1054,17 +1307,19 @@ export const emitPyProgram = (
   const ctx = new EmitPyContext(c, opts)
   const bodies: string[] = []
   const called: string[] = []
+  for (const f of emitTargetOutFns(c.functions, c.clauses)) {
+    const out = f.out
+    if (out !== null) {
+      bodies.push(emitPyOutFn(ctx, f, out))
+    }
+  }
   for (const k of c.clauses) {
+    for (const n of emitTargetCalled(k)) {
+      called.push(n)
+    }
     if (k.kind === ClauseKind.Vector) {
-      called.push(k.call)
       bodies.push(`${emitPyComment(c, k)}\n${emitPyVector(ctx, k)}`)
     } else {
-      const assert = k.assert
-      if (assert !== null) {
-        for (const n of typeCallsIn(assert)) {
-          called.push(n)
-        }
-      }
       bodies.push(`${emitPyComment(c, k)}\n${emitPyProperty(ctx, k, checkSamplesOf(table, k.id))}`)
     }
   }
@@ -1080,6 +1335,9 @@ export const emitPyProgram = (
     parts.push(imports)
   }
   parts.push(EMIT_PY_RUNTIME)
+  if (shrinkWanted(c, table)) {
+    parts.push(SHRINK_PY)
+  }
   for (const b of bodies) {
     parts.push(b)
   }

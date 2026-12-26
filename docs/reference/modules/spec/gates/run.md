@@ -115,7 +115,8 @@ the run's outcome
 
 ### gateRunCommands
 
-The vector clauses whose source is a command, in contract order.
+The vectors, and the steps of sequences, whose source is a command, in
+contract order.
 
 ```ts
 function gateRunCommands(c: Contract): Clause[]

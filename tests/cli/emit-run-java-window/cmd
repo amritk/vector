@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/checksum-window/contracts/checksum-window.json --lang java --package nish=tests/fixtures/java/nish

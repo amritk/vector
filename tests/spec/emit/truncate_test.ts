@@ -7,11 +7,12 @@ import { contractLoadFile } from "../../../src/spec/contract/contract"
 import { Contract } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram } from "../../../src/spec/emit/emit"
 import { emitGoProgram } from "../../../src/spec/emit/go"
+import { emitJavaProgram } from "../../../src/spec/emit/java"
 import { emitParsePackages, emitResolveModules } from "../../../src/spec/emit/packages"
 import { emitPyProgram } from "../../../src/spec/emit/python"
 import { emitRsProgram } from "../../../src/spec/emit/rust"
 import { emitTsProgram } from "../../../src/spec/emit/typescript"
-import { runGo, runNode, runPython, runRustc } from "../../../src/spec/run/command"
+import { runGo, runJavac, runNode, runPython, runRustc } from "../../../src/spec/run/command"
 import { runDisposeScratch, runMakeScratch, runOutcomeName, runTest, runTestCommand } from "../../../src/spec/run/run"
 
 // A truncated vector, emitted in each language and run: it holds the result's
@@ -99,9 +100,13 @@ const truncEmitText = (t: Suite, c: Contract): void => {
   const ts = emitTsProgram(c, new SampleTable(), opts, "standalone").expect("typescript")
   t.contains("typescript: the call", ts, "_hex_prefix(")
   t.ok("typescript: the helper", ts.indexOf("function _hex_prefix(b: unknown, n: number): string {") >= 0)
-  for (const lang of ["nish", "go", "python", "rust", "typescript"]) {
-    const text = lang === "nish" ? nish : lang === "go" ? go : lang === "python" ? py : lang === "rust" ? rs : ts
-    t.ok(`${lang}: a short result says so`, text.indexOf("shorter than the") >= 0)
+  const java = emitJavaProgram(c, new SampleTable(), opts, "standalone").expect("java")
+  t.contains("java: the call", java, `, 16), "a3b6167473100ee06e0c796c2955552b")`)
+  t.ok("java: the helper", java.indexOf("static String _hexPrefix(byte[] b, int n) {") >= 0)
+  const langs = ["nish", "go", "python", "rust", "typescript", "java"]
+  const texts = [nish, go, py, rs, ts, java]
+  for (let i = 0; i < langs.length && i < texts.length; i++) {
+    t.ok(`${langs[i]}: a short result says so`, texts[i].indexOf("shorter than the") >= 0)
   }
   const plain = replaceAll(nish, "hexPrefix", "")
   t.ok("nish: no clamp to the result's length", plain.indexOf("Math.min") < 0)
@@ -175,19 +180,23 @@ const truncEmitRsHmac = (t5: string): string =>
 const truncEmitTsHmac = (t5: string): string =>
   `export function hmacSha256(_key: Uint8Array, data: Uint8Array): Uint8Array {\n  const h = data.length === 8 ? "${TRUNC_EMIT_FULL}" : "${t5}"\n  return Uint8Array.from(h.match(/../g) ?? [], (x) => Number.parseInt(x, 16))\n}\n`
 
+/** Java's fake hmac, as Go's. */
+const truncEmitJavaHmac = (t5: string): string =>
+  `package nish.crypto;\n\npublic final class Hmac {\n  public static byte[] hmacSha256(byte[] key, byte[] data) {\n    String h = data.length == 8 ? "${TRUNC_EMIT_FULL}" : "${t5}";\n    byte[] out = new byte[h.length() / 2];\n    for (int i = 0; i < out.length; i++) {\n      out[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16);\n    }\n    return out;\n  }\n}\n`
+
 /**
- * The Go, Rust and TypeScript tests, run by the binary against a fake hmac:
+ * The Go, Rust, TypeScript and Java tests, run by the binary against a fake hmac:
  * the whole result passes, a wrong 16th byte fails, and a 15-byte result
  * fails as short. A language whose toolchain is absent is skipped.
  */
 const truncEmitLiveRuns = (t: Suite): void => {
   if (!isExecutableSync("dist/vector")) {
-    t.skip("the truncated vector runs in Go, Rust and TypeScript", "no dist/vector: run npm run build")
+    t.skip("the truncated vector runs in Go, Rust, TypeScript and Java", "no dist/vector: run npm run build")
     return
   }
-  const langs = ["go", "rust", "typescript"]
-  const tools = [runGo(), runRustc(), runNode()]
-  const exts = [".go", ".rs", ".ts"]
+  const langs = ["go", "rust", "typescript", "java"]
+  const tools = [runGo(), runRustc(), runNode(), runJavac()]
+  const exts = [".go", ".rs", ".ts", ".java"]
   for (let l = 0; l < langs.length; l++) {
     const lang = langs[l]
     const has = runProcess([tools[l], lang === "go" ? "version" : "--version"], "", 10000)
@@ -199,8 +208,15 @@ const truncEmitLiveRuns = (t: Suite): void => {
       const t5 = truncEmitResults()[i]
       const dir = makeTempDir("vector-trunc-live-").expect("temp")
       mkdirSync(joinPath(dir, "crypto")).expect("mkdir")
-      const fake = lang === "go" ? truncEmitGoHmac(t5) : lang === "rust" ? truncEmitRsHmac(t5) : truncEmitTsHmac(t5)
-      writeFileSync(joinPath(dir, `crypto/hmac${exts[l]}`), fake, 0o600).expect("write")
+      const fake =
+        lang === "go"
+          ? truncEmitGoHmac(t5)
+          : lang === "rust"
+            ? truncEmitRsHmac(t5)
+            : lang === "java"
+              ? truncEmitJavaHmac(t5)
+              : truncEmitTsHmac(t5)
+      writeFileSync(joinPath(dir, `crypto/${lang === "java" ? "Hmac" : "hmac"}${exts[l]}`), fake, 0o600).expect("write")
       const argv = ["dist/vector", "spec", "run", TRUNC_EMIT_CONTRACT, "--lang", lang, "--package", `nish=${dir}`]
       argv.push("--format")
       argv.push("json")

@@ -4,6 +4,7 @@ import { contractLoadFile } from "../../../src/spec/contract/contract"
 import { Clause, Contract, Expr, ExprKind, Literal, LitKind } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram } from "../../../src/spec/emit/emit"
 import { emitGoProgram } from "../../../src/spec/emit/go"
+import { emitJavaProgram } from "../../../src/spec/emit/java"
 import { emitCommentText, emitLiteralHex, emitQuote } from "../../../src/spec/emit/lit"
 import { EmitPackages, emitModuleFile, emitPackageFlags, emitParsePackages } from "../../../src/spec/emit/packages"
 import { emitPyProgram } from "../../../src/spec/emit/python"
@@ -13,7 +14,7 @@ import { emitTsProgram } from "../../../src/spec/emit/typescript"
 
 const GUARDS_FORMS: string = "tests/spec/emit/fixtures/forms.json"
 /** Every language vector emits. */
-const guardsLangs = (): string[] => ["nish", "go", "rust", "python", "typescript"]
+const guardsLangs = (): string[] => ["nish", "go", "rust", "python", "typescript", "java"]
 
 /** The emitted program in `lang`, or its errors joined by `|` behind `ERR `. */
 const guardsEmit = (lang: string, c: Contract, table: SampleTable, opts: EmitOptions): string => {
@@ -26,7 +27,9 @@ const guardsEmit = (lang: string, c: Contract, table: SampleTable, opts: EmitOpt
           ? emitRsProgram(c, table, opts, "standalone")
           : lang === "python"
             ? emitPyProgram(c, table, opts, "standalone")
-            : emitTsProgram(c, table, opts, "standalone")
+            : lang === "java"
+              ? emitJavaProgram(c, table, opts, "standalone")
+              : emitTsProgram(c, table, opts, "standalone")
   return r.isOk() ? r.value : `ERR ${r.error.join("|")}`
 }
 
@@ -93,7 +96,7 @@ const guardsIn = (
  * vector, walk the lists themselves and index nothing.
  */
 const guardsIndexing = (iterate: boolean): string[] =>
-  iterate ? ["nish", "go", "rust"] : ["nish", "go", "rust", "typescript"]
+  iterate ? ["nish", "go", "rust", "java"] : ["nish", "go", "rust", "typescript", "java"]
 
 /** A vector's and a call's argument count against the function's. */
 const guardsArity = (t: Suite): void => {
@@ -208,7 +211,7 @@ const guardsSamples = (t: Suite): void => {
   )
 }
 
-/** One import path per local module, in every language that imports them (Go imports by package path). */
+/** One import path per local module, in every language that imports them (Go imports by package path, Java by class name). */
 const guardsLocal = (t: Suite): void => {
   const c = guardsOnly("V-I64-MIN")
   if (c === null) {
@@ -315,6 +318,13 @@ const guardsTarget = (t: Suite): void => {
   } else {
     t.fail("a named harness", gt.error)
   }
+  const ju = emitTargetParse("java", "junit")
+  if (ju.isOk()) {
+    t.eqStr("java's named harness", emitTargetFlags(ju.value), " --lang java --harness junit")
+  } else {
+    t.fail("java's named harness", ju.error)
+  }
+  t.ok("go's harness is not java's", emitTargetParse("java", "gotest").isErr())
   t.ok("a harness of another language", emitTargetParse("go", "pytest").isErr())
   t.ok("no such language", emitTargetParse("cobol", null).isErr())
   t.eqStr(

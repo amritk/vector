@@ -1,0 +1,5 @@
+# vector coverage snapshot
+# Written by `vector spec check <contract.json> --snapshot <file> --update`. Do not edit.
+§3.1 MUST tested(vector, property) R-HEX-LEN "toHex MUST return exactly two characters per input byte."
+§3.2 MUST tested(vector, property) R-HEX-DIGITS "toHex MUST write each byte high nibble first, using only the digits 0-9 and a-f."
+§4 MUST tested(vector, property) R-SHA256 "sha256Hex MUST return the SHA-256 digest of the UTF-8 encoding of its text, as FIPS 180-4 defines SHA-256, written as toHex writes bytes."

@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/sequence/contracts/tally.json --nish-root .nish --package fix=tests/fixtures/sequence/nish/fix

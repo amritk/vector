@@ -1,0 +1,426 @@
+{
+  "$schema": "../../../../schemas/rfc-contract.json",
+  "contract": "tally",
+  "source": {
+    "title": "Test fixture: a tally, checked by sequences of calls",
+    "main": "tally",
+    "sha256": "4e4f2a03c88b6b7080c4b81f0f88965338bc1ab52d19a854fefff9d3f0fa690c"
+  },
+  "sources": [
+    {
+      "id": "tally",
+      "path": "../specs/tally.xml"
+    }
+  ],
+  "target": {
+    "module": "fix/tally"
+  },
+  "requirements": [
+    {
+      "id": "R-TALLY",
+      "section": "3",
+      "level": "MUST",
+      "quote": "A tally MUST keep its start and every number added to it."
+    },
+    {
+      "id": "R-EMPTY",
+      "section": "3",
+      "level": "MUST",
+      "quote": "empty MUST return true when nothing was added."
+    },
+    {
+      "id": "R-FULL",
+      "section": "3",
+      "level": "MUST",
+      "quote": "empty MUST return false after a number was added."
+    },
+    {
+      "id": "R-NONE",
+      "section": "3",
+      "level": "MUST",
+      "quote": "last MUST return null when nothing was added."
+    },
+    {
+      "id": "R-ROOT",
+      "section": "3",
+      "level": "MUST",
+      "quote": "root MUST be within 1 ulp of the square root of the total."
+    },
+    {
+      "id": "R-THIRD",
+      "section": "3",
+      "level": "MUST",
+      "quote": "third MUST be within 1e-9 of a third of the total."
+    }
+  ],
+  "exclusions": [],
+  "functions": [
+    {
+      "name": "tallyZero",
+      "params": [],
+      "returns": "i32"
+    }
+  ],
+  "classes": [
+    {
+      "name": "Tally",
+      "params": [
+        {
+          "name": "start",
+          "type": "i32"
+        },
+        {
+          "name": "label",
+          "type": "string"
+        }
+      ],
+      "methods": [
+        {
+          "name": "add",
+          "params": [
+            {
+              "name": "n",
+              "type": "i32"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "name": "addAll",
+          "params": [
+            {
+              "name": "bytes",
+              "type": "bytes"
+            }
+          ],
+          "returns": "i32"
+        },
+        {
+          "name": "total",
+          "params": [],
+          "returns": "i32"
+        },
+        {
+          "name": "wide",
+          "params": [],
+          "returns": "u64"
+        },
+        {
+          "name": "mean",
+          "params": [],
+          "returns": "f64"
+        },
+        {
+          "name": "root",
+          "params": [],
+          "returns": "f64"
+        },
+        {
+          "name": "third",
+          "params": [],
+          "returns": "f64"
+        },
+        {
+          "name": "empty",
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "name": "name",
+          "params": [],
+          "returns": "string"
+        },
+        {
+          "name": "seen",
+          "params": [],
+          "returns": "bytes"
+        },
+        {
+          "name": "words",
+          "params": [],
+          "returns": "words32"
+        },
+        {
+          "name": "last",
+          "params": [],
+          "returns": "bytes?"
+        }
+      ]
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "sequence",
+      "id": "Q-1",
+      "title": "adding numbers",
+      "covers": ["R-TALLY", "R-FULL", "R-ROOT", "R-THIRD"],
+      "source": {
+        "cite": {
+          "section": "3"
+        }
+      },
+      "call": "Tally",
+      "args": [
+        {
+          "int": 2
+        },
+        {
+          "str": "a"
+        }
+      ],
+      "steps": [
+        {
+          "id": "Q-1-ADD",
+          "title": "add three",
+          "source": {
+            "cite": {
+              "section": "3"
+            }
+          },
+          "call": "add",
+          "args": [
+            {
+              "int": 3
+            }
+          ]
+        },
+        {
+          "id": "Q-1-TOTAL",
+          "title": "the first total",
+          "source": {
+            "cite": {
+              "section": "3"
+            }
+          },
+          "call": "total",
+          "args": [],
+          "expect": {
+            "int": 5
+          }
+        },
+        {
+          "id": "Q-1-ALL",
+          "title": "add two bytes",
+          "source": {
+            "cite": {
+              "section": "3"
+            }
+          },
+          "call": "addAll",
+          "args": [
+            {
+              "hex": "0102"
+            }
+          ],
+          "expect": {
+            "int": 8
+          }
+        },
+        {
+          "id": "Q-1-WIDE",
+          "title": "the total, wide",
+          "source": {
+            "cite": {
+              "section": "3"
+            }
+          },
+          "call": "wide",
+          "args": [],
+          "expect": {
+            "int": 8
+          }
+        },
+        {
+          "id": "Q-1-MEAN",
+          "title": "the mean of 2, 3, 1 and 2",
+          "source": {
+            "cite": {
+              "section": "3"
+            }
+          },
+          "call": "mean",
+          "args": [],
+          "expect": {
+            "f64": "2",
+            "bits": "4000000000000000"
+          }
+        },
+        {
+          "id": "Q-1-ROOT",
+          "title": "the square root of 8",
+          "source": {
+            "cite": {
+              "section": "3"
+            }
+          },
+          "call": "root",
+          "args": [],
+          "expect": {
+            "f64": "2.8284271247461903",
+            "bits": "4006a09e667f3bcd"
+          },
+          "tolerance": {
+            "ulps": 1,
+            "section": "3",
+            "quote": "within 1 ulp of the square root of the total"
+          }
+        },
+        {
+          "id": "Q-1-THIRD",
+          "title": "a third of 8",
+          "source": {
+            "cite": {
+              "section": "3"
+            }
+          },
+          "call": "third",
+          "args": [],
+          "expect": {
+            "f64": "2.6666666667",
+            "bits": "4005555555567a89"
+          },
+          "tolerance": {
+            "abs": "1e-9",
+            "section": "3",
+            "quote": "within 1e-9 of a third of the total"
+          }
+        },
+        {
+          "id": "Q-1-EMPTY",
+          "title": "not empty",
+          "source": {
+            "spec": "3"
+          },
+          "section": "4",
+          "call": "empty",
+          "args": [],
+          "expect": {
+            "bool": false
+          }
+        },
+        {
+          "id": "Q-1-NAME",
+          "title": "the label",
+          "source": {
+            "cite": {
+              "section": "3"
+            }
+          },
+          "call": "name",
+          "args": [],
+          "expect": {
+            "str": "a"
+          }
+        },
+        {
+          "id": "Q-1-SEEN",
+          "title": "the numbers added, as bytes",
+          "source": {
+            "cite": {
+              "section": "3"
+            }
+          },
+          "call": "seen",
+          "args": [],
+          "expect": {
+            "hex": "030102",
+            "label": "bytes"
+          }
+        },
+        {
+          "id": "Q-1-WORDS",
+          "title": "the numbers added, as words",
+          "source": {
+            "cite": {
+              "section": "3"
+            }
+          },
+          "call": "words",
+          "args": [],
+          "expect": {
+            "words32": ["0x00000003", "0x00000001", "0x00000002"]
+          }
+        },
+        {
+          "id": "Q-1-LAST",
+          "title": "the last number added, as a byte",
+          "source": {
+            "cite": {
+              "section": "3"
+            }
+          },
+          "call": "last",
+          "args": [],
+          "expect": {
+            "hex": "02",
+            "label": "last"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "vector",
+      "id": "Z-1",
+      "title": "a function between two sequences",
+      "covers": ["R-TALLY"],
+      "source": {
+        "cite": {
+          "section": "3"
+        }
+      },
+      "call": "tallyZero",
+      "args": [],
+      "expect": {
+        "int": 0
+      }
+    },
+    {
+      "kind": "sequence",
+      "id": "Q-2",
+      "title": "nothing added",
+      "covers": ["R-EMPTY", "R-NONE"],
+      "source": {
+        "cite": {
+          "section": "3"
+        }
+      },
+      "call": "Tally",
+      "args": [
+        {
+          "int": 0
+        },
+        {
+          "str": "b"
+        }
+      ],
+      "steps": [
+        {
+          "id": "Q-2-EMPTY",
+          "title": "empty",
+          "source": {
+            "spec": "3"
+          },
+          "section": "4",
+          "call": "empty",
+          "args": [],
+          "expect": {
+            "bool": true
+          }
+        },
+        {
+          "id": "Q-2-LAST",
+          "title": "no last number",
+          "source": {
+            "spec": "3"
+          },
+          "section": "4",
+          "call": "last",
+          "args": [],
+          "expect": {
+            "null": true
+          }
+        }
+      ]
+    }
+  ]
+}

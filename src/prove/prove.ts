@@ -6,6 +6,9 @@
  * its own that imports the functions it is about. Its parameters are the
  * inputs, all of them, and it holds when it returns `true` and nothing in it
  * panics whatever they are.
+ *
+ * A `u8[]` is tried up to a length. A claim proven that far is `BOUNDED`; it
+ * is `PROVEN` only when z3 also says that no longer array breaks it.
  */
 
 import { dirname, realpathOrNull } from "../core/fs"
@@ -13,14 +16,16 @@ import { runProcess } from "../core/process"
 import { QueryAnswer } from "../core/smt"
 import { runNishDumpArgv } from "../spec/run/run"
 import { proveAsk } from "./ask"
-import { ProveSample, proveCallText, proveConform, proveSamples, proveShow } from "./conform"
+import { ProveSample, proveCallText, proveConform, proveReads, proveSamples, proveShowRead } from "./conform"
 import { ProveFn, ProveProgram, proveReadProgram } from "./program"
-import { PROVE_MAX_TURNS, ProveCtx, ProveVal, proveAnyOf, proveApply, proveDeclare, proveWidth } from "./smt"
+import { PROVE_MAX_TURNS, ProveCtx, proveAnyOf, proveApply, proveInputs, proveIsBytes } from "./smt"
 
 const PROVE_DUMP_MS: i32 = 120000
 
 /** The claim holds for every input. */
 export const CLAIM_PROVEN: string = "PROVEN"
+/** The claim holds for arrays up to a length, and longer ones are not proven. */
+export const CLAIM_BOUNDED: string = "BOUNDED"
 /** z3 found an input the claim is false or panics for. */
 export const CLAIM_REFUTED: string = "REFUTED"
 /** The claim is true whatever the functions it calls answer, so it says nothing about them. */
@@ -96,29 +101,17 @@ const proveDump = (nish: string, file: string, flag: string): Result<string, str
   return Ok(ran.stdout)
 }
 
-/** A fresh constant per parameter of `fn`. */
-const proveInputs = (c: ProveCtx, fn: ProveFn): Result<ProveVal[], string> => {
-  const args: ProveVal[] = []
-  for (const type of fn.types) {
-    if (type !== "boolean" && proveWidth(type) === 0) {
-      return Err(`${fn.name} takes ${type}, which vector cannot model yet`)
-    }
-    args.push(new ProveVal(type, proveDeclare(c, type)))
-  }
-  return Ok(args)
-}
-
 /** A claim's answer when z3 gives an input for it: the verdict, the input and what goes wrong. */
 const proveRefuted = (
   c: ProveCtx,
   fn: ProveFn,
-  args: ProveVal[],
+  reads: string[][],
   answer: QueryAnswer,
   samples: ProveSample[],
 ): ClaimResult => {
   const shown: string[] = []
-  for (const a of args) {
-    shown.push(proveShow(a.type, answer.value(a.term) ?? ""))
+  for (let i = 0; i < reads.length && i < fn.types.length; i++) {
+    shown.push(proveShowRead(fn.types[i], reads[i], answer))
   }
   let why = "it is false"
   let expected = "false"
@@ -170,6 +163,28 @@ const proveIsTrivial = (program: ProveProgram, fn: ProveFn): Result<string, stri
 }
 
 /**
+ * Whether a claim proven for arrays up to the bound holds for longer ones
+ * too, as one that starts `xs.length > 16 || ` does. Only z3 saying that no
+ * longer array fails, panics or outlasts a loop is a yes; a form that cannot
+ * be evaluated for any length, or no answer, is a no.
+ */
+const proveIsWhole = (program: ProveProgram, fn: ProveFn): Result<boolean, string> => {
+  const c = new ProveCtx(program, false)
+  c.long = true
+  const args = proveInputs(c, fn).orReturn()
+  const applied = proveApply(c, fn, args, "true")
+  if (applied.isErr()) {
+    return Ok(false)
+  }
+  const fails = `(or (not ${applied.value.term}) ${proveAnyOf(c.panics)} ${proveAnyOf(c.overruns)})`
+  const run = proveAsk(
+    `(set-option :timeout 10000)\n${c.lines.join("\n")}\n(assert ${fails})\n(echo "@@Q0")\n(check-sat)\n`,
+    1,
+  ).orReturn()
+  return Ok(run.answers.length === 1 && run.answers[0].result === "unsat")
+}
+
+/**
  * Proves one claim.
  *
  * @param program the program
@@ -201,8 +216,13 @@ export const proveClaim = (
   }
   const fails: string[] = [`(not ${applied.value.term})`]
   const values: string[] = []
+  const reads: string[][] = []
   for (const a of args) {
-    values.push(a.term)
+    const names = proveReads(c, a)
+    reads.push(names)
+    for (const name of names) {
+      values.push(name)
+    }
   }
   for (const p of c.panics) {
     fails.push(p.term)
@@ -223,7 +243,7 @@ export const proveClaim = (
   }
   const answer = run.answers[0]
   if (answer.result === "sat") {
-    return Ok(proveRefuted(c, fn, args, answer, samples))
+    return Ok(proveRefuted(c, fn, reads, answer, samples))
   }
   if (answer.result !== "unsat") {
     const r = new ClaimResult(fn, CLAIM_UNKNOWN)
@@ -233,16 +253,25 @@ export const proveClaim = (
   if (run.answers[1].result !== "unsat") {
     return Ok(proveOverran(c, fn, run.answers[1]))
   }
+  let bounded = false
+  for (const type of fn.types) {
+    bounded = bounded || proveIsBytes(type)
+  }
+  const lengths = `arrays of length 0..${program.maxLength}`
   const free = proveIsTrivial(program, fn).orReturn()
   if (free !== "sat") {
     const r = new ClaimResult(fn, free === "unsat" ? CLAIM_TRIVIAL : CLAIM_UNKNOWN)
     r.detail =
       free === "unsat"
-        ? "it is true whatever the functions it calls answer, so it says nothing about them"
+        ? `it is true whatever the functions it calls answer${bounded ? ` for ${lengths}` : ""}, so it says nothing about them`
         : "z3 did not decide whether it says anything about the functions it calls"
     return Ok(r)
   }
-  const proven = new ClaimResult(fn, CLAIM_PROVEN)
+  const whole = !bounded || proveIsWhole(program, fn).orReturn()
+  const proven = new ClaimResult(fn, whole ? CLAIM_PROVEN : CLAIM_BOUNDED)
+  if (!whole) {
+    proven.detail = `proven only for ${lengths}; a longer one may still break it`
+  }
   for (const u of c.units) {
     proven.about.push(u.symbol)
     let known = false
@@ -268,11 +297,13 @@ const proveUnsupported = (fn: ProveFn, why: string): ClaimResult => {
  *
  * @param nish the compiler
  * @param file the claims' file
+ * @param maxLength the most bytes a `u8[]` parameter is given
  * @returns the outcome, or `Err` when the file has no claim, nish refuses it,
  *   or a tool could not be run
  */
-export const proveFile = (nish: string, file: string): Result<ProveOutcome, string> => {
+export const proveFile = (nish: string, file: string, maxLength: i32): Result<ProveOutcome, string> => {
   const program = proveLoad(nish, file).orReturn()
+  program.maxLength = maxLength
   const out = new ProveOutcome()
   const units: ProveFn[] = []
   const samples: ProveSample[] = []
@@ -294,7 +325,7 @@ export const proveFile = (nish: string, file: string): Result<ProveOutcome, stri
     proveSampleOrDemote(program, u, samples, out)
   }
   for (const claim of out.claims) {
-    if (claim.verdict === CLAIM_PROVEN) {
+    if (proveHolds(claim)) {
       const picked = proveSamples(program, claim.fn, samples)
       if (picked.isErr()) {
         claim.verdict = CLAIM_UNKNOWN
@@ -309,12 +340,15 @@ export const proveFile = (nish: string, file: string): Result<ProveOutcome, stri
   return Ok(out)
 }
 
+/** Whether z3 proved the claim, for every input or up to the bound. */
+const proveHolds = (claim: ClaimResult): boolean => claim.verdict === CLAIM_PROVEN || claim.verdict === CLAIM_BOUNDED
+
 /** Samples a function claims are about; when it cannot be, no claim about it stays proven. */
 const proveSampleOrDemote = (program: ProveProgram, u: ProveFn, samples: ProveSample[], out: ProveOutcome): void => {
   const picked = proveSamples(program, u, samples)
   if (picked.isErr()) {
     for (const claim of out.claims) {
-      if (claim.verdict === CLAIM_PROVEN && claim.about.indexOf(u.symbol) >= 0) {
+      if (proveHolds(claim) && claim.about.indexOf(u.symbol) >= 0) {
         claim.verdict = CLAIM_UNKNOWN
         claim.detail = picked.error
       }

@@ -7,7 +7,19 @@
  */
 
 import { CheckContext } from "../check"
-import { Clause, ClauseKind, Expr, ExprKind, FnSig, Iterate, Literal, LitKind, typesIsWords } from "../contract/types"
+import {
+  Clause,
+  ClauseKind,
+  Expr,
+  ExprKind,
+  FnSig,
+  Iterate,
+  Literal,
+  LitKind,
+  typesCalls,
+  typesIsWords,
+  typesSig,
+} from "../contract/types"
 import { TypeEnv, typeCallsIn, typeEnvBind, typeLiteralFits, typeOf, typeOfLiteral } from "../contract/typing"
 import {
   vocabBaseOf,
@@ -85,9 +97,8 @@ const gateTypingCallArg = (arg: Literal, at: string, want: string, fns: FnSig[],
   }
 }
 
-/** The typing errors of one vector. */
-const gateTypingVector = (k: Clause, fns: FnSig[], errors: string[]): void => {
-  const sig = gateTypingFn(fns, k.call)
+/** The typing errors of one vector, or of one call of a sequence, against the signature it calls. */
+const gateTypingVector = (k: Clause, sig: FnSig | null, fns: FnSig[], errors: string[]): void => {
   if (sig === null) {
     errors.push(`unknown function "${k.call}"`)
     return
@@ -236,6 +247,17 @@ const gateTypingProperty = (k: Clause, fns: FnSig[], errors: string[]): void => 
   }
 }
 
+/** Refuses a parameter name one signature gives twice. */
+const gateTypingParams = (ctx: CheckContext, out: string[], f: FnSig, at: string): void => {
+  const names = new Map<string, boolean>()
+  for (const p of f.params) {
+    if (names.has(p.name)) {
+      gateIssue(ctx, out, "typing", at, `duplicate parameter "${p.name}"`)
+    }
+    names.set(p.name, true)
+  }
+}
+
 /**
  * The typing gate: a repeated parameter, a call to an undeclared function or
  * with the wrong arguments, a literal of the wrong type, an ill-typed
@@ -248,23 +270,28 @@ export const gateTyping = (ctx: CheckContext): string[] => {
   const out: string[] = []
   const c = ctx.contract
   for (const f of c.functions) {
-    const names = new Map<string, boolean>()
-    for (const p of f.params) {
-      if (names.has(p.name)) {
-        gateIssue(ctx, out, "typing", f.name, `duplicate parameter "${p.name}"`)
-      }
-      names.set(p.name, true)
+    gateTypingParams(ctx, out, f, f.name)
+  }
+  for (const x of c.classes ?? []) {
+    gateTypingParams(ctx, out, x.make, x.make.name)
+    for (const m of x.methods) {
+      gateTypingParams(ctx, out, m, `${x.make.name}.${m.name}`)
     }
   }
   for (const k of c.clauses) {
-    const errors: string[] = []
-    if (k.kind === ClauseKind.Vector) {
-      gateTypingVector(k, c.functions, errors)
-    } else {
-      gateTypingProperty(k, c.functions, errors)
+    for (const call of typesCalls(k)) {
+      const errors: string[] = []
+      gateTypingVector(call, typesSig(c, k, call), c.functions, errors)
+      for (const m of errors) {
+        gateIssue(ctx, out, "typing", call.id, m)
+      }
     }
-    for (const m of errors) {
-      gateIssue(ctx, out, "typing", k.id, m)
+    if (k.kind === ClauseKind.Property) {
+      const errors: string[] = []
+      gateTypingProperty(k, c.functions, errors)
+      for (const m of errors) {
+        gateIssue(ctx, out, "typing", k.id, m)
+      }
     }
   }
   return out

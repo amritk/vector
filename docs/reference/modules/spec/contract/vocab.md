@@ -31,6 +31,8 @@ Generated from [src/spec/contract/vocab.ts](https://github.com/amritk/vector/blo
 - [`vocabReadType`](#vocabreadtype)
 - [`vocabLevels`](#vocablevels)
 - [`vocabIsBinding`](#vocabisbinding)
+- [`vocabIsRecommended`](#vocabisrecommended)
+- [`vocabIsPermission`](#vocabispermission)
 - [`Outcome`](#outcome)
 - [`vocabHas`](#vocabhas)
 - [`vocabIsOptional`](#vocabisoptional)
@@ -311,6 +313,50 @@ a requirement level
 <scalar-field name="returns" type="boolean">
 
 true for MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT and DEFINITION
+
+</scalar-field>
+
+### vocabIsRecommended
+
+Whether a level is a recommendation (RFC 2119 §3, §4): one an
+implementation may leave with a reason, so leaving it untested is a
+warning, not a refusal. NOT RECOMMENDED is a keyword of a source's text; a
+contract writes its level as SHOULD NOT.
+
+```ts
+function vocabIsRecommended(level: string): boolean
+```
+
+<scalar-field name="level" type="string" required>
+
+a requirement level, or a BCP 14 keyword
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+true for SHOULD, SHOULD NOT, RECOMMENDED and NOT RECOMMENDED
+
+</scalar-field>
+
+### vocabIsPermission
+
+Whether a level is a permission (RFC 2119 §5), which asks nothing of an
+implementation, so leaving it untested is not even a warning.
+
+```ts
+function vocabIsPermission(level: string): boolean
+```
+
+<scalar-field name="level" type="string" required>
+
+a requirement level, or a BCP 14 keyword
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+true for MAY and OPTIONAL
 
 </scalar-field>
 

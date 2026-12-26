@@ -1,0 +1,1 @@
+vector spec run contracts/rfc5869-hkdf-sha256.json --lang java --harness junit --package nish=tests/fixtures/java/nish
