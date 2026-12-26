@@ -76,7 +76,7 @@ forall (salt: u8[] /* 0..150 */, ikm: u8[] /* 0..150 */) => hkdfExtractSha256(sa
 > {{Section 2.3 of RFC5869}}
 {: #R-L gi="blockquote"}
 
-Note: The RFC states the bound; refusing a longer L with null is how nish/crypto/hkdf honours it.
+Note: The RFC states the bound; refusing a longer L, or a negative one, with null is how nish/crypto/hkdf honours it.
 
 > info optional context and application specific information (can be a zero-length string)
 > {{Section 2.3 of RFC5869}}
@@ -108,6 +108,19 @@ forall (prk: u8[] /* 32..64 */, info: u8[] /* 0..40 */, n: i32 /* 0..8300 */) =>
 forall (prk: u8[] /* 32..64 */, info: u8[] /* 0..100 */) =>
   unwrap(hkdfExpandSha256(prk, info, 64)).slice(0, 32) === hmacSha256(prk, info.concat([01])) &&
   unwrap(hkdfExpandSha256(prk, info, 64)).slice(32, 64) === hmacSha256(prk, hmacSha256(prk, info.concat([01])).concat(info).concat([02]))
+~~~
+
+~~~ ts-property
+// P-T-I covers R-T — block i of OKM is T(i) = HMAC-Hash(PRK, T(i-1) | info | i), up to T(255)
+forall (prk: u8[] /* 32..64 */, info: u8[] /* 0..40 */, i: i32 /* 2..255 */) => {
+  const okm = unwrap(hkdfExpandSha256(prk, info, 32 * i));
+  return okm.slice(32 * (i - 1), 32 * i) === hmacSha256(prk, okm.slice(32 * (i - 2), 32 * (i - 1)).concat(info).concat(le32(i).slice(0, 1)));
+}
+~~~
+
+~~~ ts-property
+// P-NEGATIVE-L covers R-L — a negative L is no length and is refused
+forall (prk: u8[] /* 32..64 */, info: u8[] /* 0..40 */, n: i32 /* -2147483648..-1 */) => hkdfExpandSha256(prk, info, n) === null
 ~~~
 
 ~~~ ts-property

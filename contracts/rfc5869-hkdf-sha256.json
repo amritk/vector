@@ -41,7 +41,7 @@
       "section": "2.3",
       "level": "DEFINITION",
       "quote": "L length of output keying material in octets (<= 255*HashLen)",
-      "note": "The RFC states the bound; refusing a longer L with null is how nish/crypto/hkdf honours it."
+      "note": "The RFC states the bound; refusing a longer L, or a negative one, with null is how nish/crypto/hkdf honours it."
     },
     {
       "id": "R-INFO-EMPTY",
@@ -726,6 +726,240 @@
                     ]
                   }
                 ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-T-I",
+      "title": "block i of OKM is T(i) = HMAC-Hash(PRK, T(i-1) | info | i), up to T(255)",
+      "covers": ["R-T"],
+      "forall": [
+        {
+          "name": "prk",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 64
+        },
+        {
+          "name": "info",
+          "type": "bytes",
+          "minLen": 0,
+          "maxLen": 40
+        },
+        {
+          "name": "i",
+          "type": "i32",
+          "min": 2,
+          "max": 255
+        }
+      ],
+      "assert": {
+        "let": [
+          {
+            "name": "okm",
+            "value": {
+              "op": "unwrap",
+              "args": [
+                {
+                  "call": "hkdfExpandSha256",
+                  "args": [
+                    {
+                      "var": "prk"
+                    },
+                    {
+                      "var": "info"
+                    },
+                    {
+                      "op": "*",
+                      "args": [
+                        {
+                          "int": 32
+                        },
+                        {
+                          "var": "i"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "in": {
+          "op": "==",
+          "args": [
+            {
+              "op": "slice",
+              "args": [
+                {
+                  "var": "okm"
+                },
+                {
+                  "op": "*",
+                  "args": [
+                    {
+                      "int": 32
+                    },
+                    {
+                      "op": "-",
+                      "args": [
+                        {
+                          "var": "i"
+                        },
+                        {
+                          "int": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "op": "*",
+                  "args": [
+                    {
+                      "int": 32
+                    },
+                    {
+                      "var": "i"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "call": "hmacSha256",
+              "args": [
+                {
+                  "var": "prk"
+                },
+                {
+                  "op": "concat",
+                  "args": [
+                    {
+                      "op": "concat",
+                      "args": [
+                        {
+                          "op": "slice",
+                          "args": [
+                            {
+                              "var": "okm"
+                            },
+                            {
+                              "op": "*",
+                              "args": [
+                                {
+                                  "int": 32
+                                },
+                                {
+                                  "op": "-",
+                                  "args": [
+                                    {
+                                      "var": "i"
+                                    },
+                                    {
+                                      "int": 2
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "op": "*",
+                              "args": [
+                                {
+                                  "int": 32
+                                },
+                                {
+                                  "op": "-",
+                                  "args": [
+                                    {
+                                      "var": "i"
+                                    },
+                                    {
+                                      "int": 1
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "var": "info"
+                        }
+                      ]
+                    },
+                    {
+                      "op": "slice",
+                      "args": [
+                        {
+                          "op": "le32",
+                          "args": [
+                            {
+                              "var": "i"
+                            }
+                          ]
+                        },
+                        {
+                          "int": 0
+                        },
+                        {
+                          "int": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-NEGATIVE-L",
+      "title": "a negative L is no length and is refused",
+      "covers": ["R-L"],
+      "forall": [
+        {
+          "name": "prk",
+          "type": "bytes",
+          "minLen": 32,
+          "maxLen": 64
+        },
+        {
+          "name": "info",
+          "type": "bytes",
+          "minLen": 0,
+          "maxLen": 40
+        },
+        {
+          "name": "n",
+          "type": "i32",
+          "min": -2147483648,
+          "max": -1
+        }
+      ],
+      "assert": {
+        "op": "isNull",
+        "args": [
+          {
+            "call": "hkdfExpandSha256",
+            "args": [
+              {
+                "var": "prk"
+              },
+              {
+                "var": "info"
+              },
+              {
+                "var": "n"
               }
             ]
           }
