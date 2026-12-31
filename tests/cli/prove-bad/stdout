@@ -20,7 +20,10 @@ UNSUPPORTED  arrays
 UNSUPPORTED  recurses
   tests/fixtures/prove/bad.ts:18:1: countdown uses recursion, which vector cannot model yet
 UNSUPPORTED  floats
-  tests/fixtures/prove/bad-claims.ts:39:50: floats uses `scaled`, which takes f64, which vector cannot model yet
+  at least these 3:
+    tests/fixtures/prove/bad-claims.ts:39:50: floats uses `scaled`, which takes f64, which vector cannot model yet
+    tests/fixtures/prove/bad-claims.ts:39:57: floats uses a call of `toF64`, which vector cannot model yet
+    tests/fixtures/prove/bad-claims.ts:39:50: floats uses `scaled`, which returns f64, which vector cannot model yet
 UNSUPPORTED  ambiguous
   tests/fixtures/prove/bad-claims.ts:42:76: ambiguous uses `CEILING`, which vector cannot model yet
 UNKNOWN  tooMany

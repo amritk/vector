@@ -74,6 +74,14 @@ The node's kind with its flags, as the compiler prints it, such as `VAR+const`.
 kind: string
 ```
 
+#### ProveNode.listing
+
+The last listing of blockers that met this node, or walked this function; 0 for none.
+
+```ts
+listing: u32
+```
+
 #### ProveNode.start
 
 The byte offset the node starts at in its file.
@@ -488,6 +496,14 @@ The nish install whose `std/` the program's `std/` paths are in; "" when unknown
 install: string
 ```
 
+#### ProveProgram.listings
+
+How many listings of blockers have been made, which tells their marks on the nodes apart.
+
+```ts
+listings: u32
+```
+
 #### ProveProgram.maxLength
 
 The most bytes a `u8[]` parameter is given: a proof covers the lengths up to it.
@@ -502,6 +518,14 @@ Every module, in the compiler's order.
 
 ```ts
 modules: ProveModule[]
+```
+
+#### ProveProgram.unlisted
+
+The trees of the modules the checker lists nothing for: nothing in one may be answered for.
+
+```ts
+unlisted: ProveNode[]
 ```
 
 #### ProveProgram.bySymbol
@@ -521,6 +545,27 @@ the symbol, without its `@`
 <scalar-field name="returns" type="ProveFn | null">
 
 the function, or null when the program has none
+
+</scalar-field>
+
+#### ProveProgram.hides
+
+Whether a module the checker lists nothing for declares a constant, so
+that an import of one of that name may mean it.
+
+```ts
+hides(name: string): boolean
+```
+
+<scalar-field name="name" type="string" required>
+
+the constant's name
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+true when one does
 
 </scalar-field>
 
@@ -573,7 +618,12 @@ a `SOURCE_FILE` node per module, its text the module's path, or
 
 ### proveReadProgram
 
-Joins the two dumps of one program.
+Joins the two dumps of one program, module by module, by path.
+
+The checker lists no module it needed nothing of: the compiler loads
+`std/array.ts` for a method such as `slice`, and drops it when the array
+has that method built in. Such a tree is kept in `unlisted`, where nothing
+is modelled. A listed module must have exactly one tree.
 
 ```ts
 function proveReadProgram(

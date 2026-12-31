@@ -101,7 +101,7 @@ the compiled program answered as vector's model did on 93 inputs (quicPacketNumb
 | `BOUNDED` | it holds for every `u8[]` up to the [length shown](#byte-arrays), and nothing is known of longer ones: not a proof of the claim |
 | `REFUTED` | it is false or panics on the input shown, which the compiled program confirmed |
 | `TRIVIAL` | it holds whatever the functions it calls answer, so it says nothing about them: its precondition lets no input through, the types alone make it true, or it is true by itself |
-| `UNSUPPORTED` | the claim or a function it calls uses a form vector has no model of, named with its place |
+| `UNSUPPORTED` | the claim or a function it calls uses a form vector has no model of, [named with its place](#what-it-can-read) |
 | `UNKNOWN` | z3 did not decide it in time, or a [loop](#loops) can take more turns than vector unrolls |
 
 Only `PROVEN` for every claim exits 0. Any other verdict exits 1, `BOUNDED`
@@ -137,6 +137,25 @@ refused by name, never approximated:
 UNSUPPORTED  arrays
   tests/fixtures/prove/bad.ts:10:9: total uses a local of type i32[], which vector cannot model yet
 ```
+
+When a claim reaches several such forms, in its own code or in a function it
+calls, each is listed:
+
+```text
+UNSUPPORTED  claimInside
+  at least these 2:
+    tests/fixtures/prove/blockers.ts:63:9: inside uses a local of type Box, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:63:28: inside uses `Math.clz32`, which vector cannot model yet
+```
+
+The first is where the proof stopped. The rest come from reading on past it,
+which can miss a form that only shows once another is gone. So the list is a
+lower bound: removing everything on it may still leave the claim
+`UNSUPPORTED`.
+
+[`scripts/prove-census.txt`](https://github.com/amritk/vector/blob/main/scripts/prove-census.txt)
+counts how many functions of nish's own `std/` vector can read, and what stands
+in the way of the others.
 
 ### Byte arrays
 

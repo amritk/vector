@@ -9,6 +9,7 @@ import {
   proveAnyOf,
   proveApply,
   proveBase,
+  proveBlockers,
   proveDeclare,
   proveDef,
   proveInputs,
@@ -115,6 +116,22 @@ export const main = (): i32 => {
     t.eqStr(`${sizes[i]} bytes past it`, smtSized(bytes, isLong, true, sizes[i]), past[i])
   }
   t.ok("an array of anything else has no input", proveInputs(new ProveCtx(bytes, false), words).isErr())
+
+  // Every form a listing meets in functions vector can read is one it has a
+  // rule for, so it adds nothing to the refusal it was given.
+  const readable: string[] = [
+    "loops-claims.ts",
+    "ops-claims.ts",
+    "bytes-claims.ts",
+    "packet-number.ts",
+    "ranges-claims.ts",
+  ]
+  for (const file of readable) {
+    const read = proveLoad(NISH, `tests/fixtures/prove/${file}`).expect(file)
+    for (const fn of read.modules[0].fns) {
+      t.eqStr(`${file}: ${fn.name} has no blocker`, proveBlockers(read, fn, "first").join(" | "), "first")
+    }
+  }
 
   t.ok("an argument too few is refused", proveApply(c, half, [], "true").isErr())
   return t.done()

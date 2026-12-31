@@ -1,0 +1,12 @@
+PROVEN  claimLowest
+REFUTED  claimNotZero
+  claimNotZero(xs = [0, 0, 0, 0, 0, 0, 0, 0]): it is false
+UNSUPPORTED  claimTail
+  at least these 4:
+    tests/fixtures/prove/unlisted-claims.ts:8:47: claimTail uses the property `length`, which vector cannot model yet
+    tests/fixtures/prove/unlisted-claims.ts:8:47: claimTail uses `tail`, which takes string, which vector cannot model yet
+    tests/fixtures/prove/unlisted-claims.ts:8:47: claimTail uses `tail`, which returns string, which vector cannot model yet
+    tests/fixtures/prove/unlisted.ts:6:47: tail uses a call of the method `slice`, which vector cannot model yet
+
+1 of 3 claims proven for every input
+the compiled program answered as vector's model did on 39 inputs (lowest)

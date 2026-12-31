@@ -1,6 +1,7 @@
 import { Suite } from "nish/testing"
 import { runProcess } from "../../src/core/process"
-import { proveReadProgram, proveReadTrees } from "../../src/prove/program"
+import { ProveProgram, proveReadProgram, proveReadTrees } from "../../src/prove/program"
+import { ProveCtx, proveApply } from "../../src/prove/smt"
 import { runNishDumpArgv } from "../../src/spec/run/run"
 
 const TREE: string = "SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 1 2 f\n    LIST 3 4\nSOURCE_FILE b.ts\n"
@@ -10,6 +11,16 @@ const CHECKED: string =
 /** The error of a pair of dumps that must be refused; "" when it was read. */
 const programRefusal = (ast: string, checked: string): string => {
   const r = proveReadProgram(ast, checked)
+  return r.isErr() ? r.error : ""
+}
+
+/** Why the entry's first function, which takes nothing, could not be modelled; "" when it was. */
+const programCall = (program: ProveProgram): string => {
+  const fns = program.modules[0].fns
+  if (fns.length === 0) {
+    return "no function"
+  }
+  const r = proveApply(new ProveCtx(program, false), fns[0], [], "true")
   return r.isErr() ? r.error : ""
 }
 
@@ -47,11 +58,66 @@ export const main = (): i32 => {
     "another module's tree",
     programRefusal(TREE, "module c.ts (entry)\n").indexOf("disagree about module c.ts") >= 0,
   )
-  t.ok("a module too few", programRefusal(TREE, "module a.ts (entry)\n").indexOf("disagree about the program") >= 0)
+  const fewer = proveReadProgram(TREE, "module a.ts (entry)\n").expect("a module the checker lists nothing for")
+  t.eqI32("is not modelled", toI32(fewer.modules.length), 1)
+  t.eqI32("is kept apart", toI32(fewer.unlisted.length), 1)
+  t.eqStr("by its path", fewer.unlisted[0].text, "b.ts")
+  t.eqI32("nothing is kept apart when all are listed", toI32(p.unlisted.length), 0)
   t.ok(
     "the entry not first",
     programRefusal(TREE, "module a.ts\nmodule b.ts (entry)\n").indexOf("entry module first") >= 0,
   )
+  t.ok(
+    "the entry's tree not first",
+    programRefusal("SOURCE_FILE b.ts\nSOURCE_FILE a.ts\n", CHECKED).indexOf("entry module first") >= 0,
+  )
+  t.ok("no module listed", programRefusal(TREE, "").indexOf("lists no module") >= 0)
+  t.ok("no tree", programRefusal("", "").indexOf("lists no module") >= 0)
+  t.ok(
+    "two trees of a listed module",
+    programRefusal(`${TREE}SOURCE_FILE b.ts\n`, CHECKED).indexOf("disagree about module b.ts") >= 0,
+  )
+  t.ok(
+    "a module listed twice",
+    programRefusal(TREE, "module a.ts (entry)\nmodule b.ts\nmodule b.ts\n").indexOf("lists module b.ts twice") >= 0,
+  )
+
+  // The trees around an unlisted one keep their own modules, in any order.
+  const three = `${TREE}SOURCE_FILE c.ts\n  IMPORT 0 9 ./d\n    LIST 0 9\n      IMPORT_SPEC 0 9 I\n        IDENT 0 1 I\n  MODULE_CONST+const 0 9\n    LIST 0 9\n      VAR_DECL 0 9\n        IDENT 0 1 C\n        TYPE_REF 2 4 u8\n        NUMBER 5 6 1\n`
+  const middle = proveReadProgram(three, "module a.ts (entry)\nmodule c.ts\nconst C: u8 = 1\n").expect("without b.ts")
+  t.eqStr("the tree of the module after it", middle.modules[1].tree.text, "c.ts")
+  t.eqStr("the unlisted one", middle.unlisted[0].text, "b.ts")
+  t.ok("a listed module hides nothing", !middle.hides("C"))
+  const swapped = proveReadProgram(three, "module a.ts (entry)\nmodule c.ts\nmodule b.ts\n").expect("another order")
+  t.eqStr("a module takes the tree of its path", swapped.modules[1].tree.text, "c.ts")
+  t.eqStr("and not of its place", swapped.modules[2].tree.text, "b.ts")
+  const without = proveReadProgram(three, "module a.ts (entry)\nmodule b.ts\n").expect("without c.ts")
+  t.ok("an unlisted module hides its constant", without.hides("C"))
+  t.ok("not one it imports", !without.hides("I"))
+  t.ok("and no other name", !without.hides("f"))
+
+  // `K` is imported, and two modules declare one. The dump does not say which
+  // module an import means, so one the checker does not list still counts.
+  const reads =
+    "SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 1 2 f\n    LIST 3 4\n    TYPE_REF 5 6 u8\n    IDENT 7 8 K\n    LIST 0 0\n"
+  const declares =
+    "  MODULE_CONST+export+const 0 9\n    LIST 0 9\n      VAR_DECL 0 9\n        IDENT 0 1 K\n        TYPE_REF 2 4 u8\n        NUMBER 5 6 7\n"
+  const listed =
+    'module a.ts (entry)\nimport K from "./b" -> const K\nfunction f(): u8 -> @f [exported]\nmodule b.ts\nconst K: u8 = 7 [exported]\n'
+  const alone = proveReadProgram(`${reads}SOURCE_FILE b.ts\n${declares}`, listed).expect("one K")
+  t.ok("a constant one module declares is read", programCall(alone) === "")
+  const beside = proveReadProgram(`${reads}SOURCE_FILE b.ts\n${declares}SOURCE_FILE c.ts\n${declares}`, listed)
+  t.contains("one an unlisted module declares too is not", programCall(beside.expect("two K")), "uses `K`")
+
+  // A function of a module the checker lists nothing for has no body to read.
+  const calls =
+    "SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 1 2 f\n    LIST 3 4\n    TYPE_REF 5 6 u8\n    CALL 7 8\n      IDENT 7 8 g\n      LIST 0 0\n    LIST 0 0\nSOURCE_FILE b.ts\n"
+  const reached = proveReadProgram(
+    calls,
+    'module a.ts (entry)\nimport g from "./b" -> function @g\nfunction f(): u8 -> @f [exported]\n',
+  ).expect("a call into it")
+  t.contains("a call into an unlisted module", programCall(reached), "a call of `g`")
+
   t.ok(
     "a function line it cannot read is refused, not left out",
     programRefusal(TREE, "module a.ts (entry)\nfunction f(a: i32)\nmodule b.ts\n").indexOf("cannot read this line") >=

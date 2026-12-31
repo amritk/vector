@@ -18,6 +18,11 @@
  * A `u8[]` is a value: its length and its bytes. That is exact because every
  * write to an array is refused, so which names share one cannot be observed.
  * A read outside it panics, whatever the type of the index.
+ *
+ * An evaluation ends at the first form it refuses. `proveBlockers` then makes
+ * another that lists the rest: it notes each refusal, puts a value of no
+ * meaning in the place of what was refused, and goes on. It answers with
+ * refusals alone, so no verdict can come from one of those values.
  */
 
 import { proveAsk } from "./ask"
@@ -30,6 +35,9 @@ export const PROVE_MAX_TURNS: i32 = 256
 
 /** The turns of a loop after which an evaluation of any length gives up, when z3 cannot say that they end. */
 const PROVE_LONG_TURNS: u32 = 32
+
+/** The type of a value that stands for one vector could not model; no Nish type is spelled so. */
+const PROVE_UNKNOWN: string = "<unknown>"
 
 /** The sort of a `u8[]`: its length, and a byte at every index, of which those below the length mean something. */
 const PROVE_BYTES: string =
@@ -107,6 +115,10 @@ export class ProveCtx {
   hasBytes: boolean = false
   /** The most bytes an array of this evaluation has, unless it is `long`. */
   longest: i32
+  /** This listing's mark on the nodes it has met when the evaluation lists blockers; 0 when it is a proof's. */
+  listing: u32 = 0
+  /** The refusals a listing has met, each once. */
+  blockers: string[]
 
   /**
    * Makes an evaluation that has met nothing yet.
@@ -125,6 +137,7 @@ export class ProveCtx {
     this.arms = []
     this.units = []
     this.stack = []
+    this.blockers = []
   }
 
   /**
@@ -395,6 +408,46 @@ const proveKnowCompare = (v: ProveVal, op: string, a: ProveVal, b: ProveVal): Pr
 const proveRefuse = (c: ProveCtx, f: ProveFrame, node: ProveNode, what: string): string =>
   `${c.program.place(f.fn.module, node.start)}: ${f.fn.name} uses ${what}, which vector cannot model yet`
 
+/** Adds a refusal to the listing, unless it only follows from an earlier one: it is about a stand-in's type. */
+const proveNote = (c: ProveCtx, why: string): void => {
+  if (why.indexOf(PROVE_UNKNOWN) >= 0) {
+    return
+  }
+  for (const b of c.blockers) {
+    if (b === why) {
+      return
+    }
+  }
+  c.blockers.push(why)
+}
+
+/** Ends a proof's evaluation at a refusal; a listing notes it and goes on. */
+const proveHalt = (c: ProveCtx, why: string): Result<boolean, string> => {
+  if (c.listing === 0) {
+    return Err(why)
+  }
+  proveNote(c, why)
+  return Ok(true)
+}
+
+/** The value a listing goes on with where a proof would have ended. */
+const proveStandIn = (c: ProveCtx, type: string): ProveVal =>
+  proveSort(type) === ""
+    ? new ProveVal(PROVE_UNKNOWN, PROVE_UNKNOWN)
+    : new ProveVal(proveBase(type), proveDeclare(c, type))
+
+/** The refusal of a name with no value here. A listing says nothing of a local: what declares it was refused. */
+const proveNoName = (c: ProveCtx, f: ProveFrame, node: ProveNode): string => {
+  if (c.listing !== 0) {
+    for (const local of f.fn.locals) {
+      if (local === node.text) {
+        return PROVE_UNKNOWN
+      }
+    }
+  }
+  return proveRefuse(c, f, node, `\`${node.text}\``)
+}
+
 /** What a node vector has no rule for is called in a refusal. */
 const proveForm = (node: ProveNode): string => {
   const k = node.kind
@@ -477,8 +530,12 @@ const proveFindConst = (c: ProveCtx, m: ProveModule, name: string): ProveConst |
     return null
   }
   // The dump names the constant and not its module: two modules that declare
-  // the same name are told apart by neither, so that is no answer.
+  // the same name are told apart by neither, so that is no answer. A module
+  // the checker lists nothing for counts too.
   const wanted = from.target.substring(6)
+  if (c.program.hides(wanted)) {
+    return null
+  }
   let found: ProveConst | null = null
   let count = 0
   for (const other of c.program.modules) {
@@ -510,6 +567,9 @@ const proveCallee = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
       return Ok(out)
     }
     return Err(proveRefuse(c, f, node, `\`Math.${callee.text}\``))
+  }
+  if (callee.kind === "MEMBER") {
+    return Err(proveRefuse(c, f, node, `a call of the method \`${callee.text}\``))
   }
   if (callee.kind !== "IDENT" || s.find(callee.text) >= 0) {
     return Err(proveRefuse(c, f, node, "a call of something other than a named function"))
@@ -569,10 +629,11 @@ const proveTypeOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
   if (k === "IDENT") {
     const at = s.find(node.text)
     if (at >= 0 && at < s.vals.length) {
-      return Ok(proveBase(s.vals[at].type))
+      const type = proveBase(s.vals[at].type)
+      return type === PROVE_UNKNOWN ? Err(PROVE_UNKNOWN) : Ok(type)
     }
     const con = proveFindConst(c, f.module, node.text)
-    return con !== null ? Ok(con.type) : Err(proveRefuse(c, f, node, `\`${node.text}\``))
+    return con !== null ? Ok(con.type) : Err(proveNoName(c, f, node))
   }
   if (k === "UNARY+prefix") {
     return node.text === "!" ? Ok("boolean") : proveTypeOf(c, f, s, node.child(0))
@@ -752,7 +813,8 @@ const proveExprAs = (
   const base = proveBase(type)
   const v = proveExpr(c, f, s, node, base).orReturn()
   if (v.type !== base) {
-    return Err(proveRefuse(c, f, node, `${v.type} where nish has ${type}`))
+    proveHalt(c, proveRefuse(c, f, node, `${v.type} where nish has ${type}`)).orReturn()
+    return Ok(proveStandIn(c, type))
   }
   return Ok(proveEnter(c, f, s, node, v, type))
 }
@@ -949,12 +1011,15 @@ const proveCall = (
   for (let i = 0; i < given.length && i < types.length; i++) {
     const type = types[i]
     if (proveSort(type) === "") {
-      return Err(proveRefuse(c, f, node, `\`${fn.name}\`, which takes ${type}`))
+      proveHalt(c, proveRefuse(c, f, node, `\`${fn.name}\`, which takes ${type}`)).orReturn()
+      proveVisitValue(c, f, s, node.child(1).child(i))
+      args.push(proveStandIn(c, type))
+      continue
     }
     args.push(proveExprAs(c, f, s, given[i], type).orReturn())
   }
   if (proveSort(fn.returns) === "") {
-    return Err(proveRefuse(c, f, node, `\`${fn.name}\`, which returns ${fn.returns}`))
+    proveHalt(c, proveRefuse(c, f, node, `\`${fn.name}\`, which returns ${fn.returns}`)).orReturn()
   }
   if (f.fn.module === 0 && fn.module !== 0) {
     let known = false
@@ -971,7 +1036,41 @@ const proveCall = (
   return proveApply(c, fn, args, s.live)
 }
 
+/** Whether a node reads a property of a local a listing has no value for: what declares it was refused. */
+const proveFollows = (s: ProveScope, node: ProveNode): boolean => {
+  if (node.kind !== "MEMBER") {
+    return false
+  }
+  const of = node.child(0)
+  const at = of.kind === "IDENT" ? s.find(of.text) : -1
+  return at >= 0 && at < s.vals.length ? s.vals[at].type === PROVE_UNKNOWN : proveFollows(s, of)
+}
+
+/** The value of an expression; `want` is the type a literal in it takes. */
 const proveExpr = (
+  c: ProveCtx,
+  f: ProveFrame,
+  s: ProveScope,
+  node: ProveNode,
+  want: string,
+): Result<ProveVal, string> => {
+  const v = proveExprOf(c, f, s, node, want)
+  if (c.listing === 0) {
+    return v
+  }
+  node.listing = c.listing
+  if (v.isOk()) {
+    return v
+  }
+  // A listing may read a literal with no type around it, and refuse one that fits the type it has.
+  if (node.kind !== "NUMBER" && !proveFollows(s, node)) {
+    proveNote(c, v.error)
+  }
+  proveVisit(c, f, s, node)
+  return Ok(proveStandIn(c, PROVE_UNKNOWN))
+}
+
+const proveExprOf = (
   c: ProveCtx,
   f: ProveFrame,
   s: ProveScope,
@@ -1005,7 +1104,7 @@ const proveExpr = (
     }
     const con = proveFindConst(c, f.module, node.text)
     const v: ProveVal | null = con === null ? null : proveConstVal(con)
-    return v !== null ? Ok(v) : Err(proveRefuse(c, f, node, `\`${node.text}\``))
+    return v !== null ? Ok(v) : Err(proveNoName(c, f, node))
   }
   if (k === "BINARY") return proveBinary(c, f, s, node, want)
   if (k === "UNARY+prefix") return proveUnary(c, f, s, node, want)
@@ -1017,6 +1116,98 @@ const proveExpr = (
   }
   if (k === "ARRAY" && proveIsBytes(want)) return proveArrayLiteral(c, f, s, node)
   return Err(proveRefuse(c, f, node, proveForm(node)))
+}
+
+/** Whether a node is a value written out, which is refused with the type it has and not a second time. */
+const proveIsWritten = (node: ProveNode): boolean =>
+  node.kind === "STRING" || node.kind === "ARRAY" || node.kind === "OBJECT" || node.kind === "NEW"
+
+const proveIsLoop = (node: ProveNode): boolean =>
+  node.kind === "FOR" || node.kind === "WHILE" || node.kind === "DO" || node.kind === "FOR_OF"
+
+/** Lists what is refused in a value whose own type already is. */
+const proveVisitValue = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): void => {
+  if (proveIsWritten(node)) {
+    proveVisit(c, f, s, node)
+  } else {
+    // A listing's evaluation answers a stand-in, never an Err.
+    proveExpr(c, f, s, node, "").isErr()
+  }
+}
+
+/**
+ * Lists what is refused inside `node`, which was itself refused: every
+ * statement and expression in it that this listing has not met yet.
+ */
+const proveVisit = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): void => {
+  const k = node.kind
+  // What it names or declares comes first, and is no value of its own.
+  const named = k === "CALL" || k === "NEW" || k === "INDEX" || k.startsWith("MEMBER")
+  const declares = k === "VAR_DECL" || k === "FOR_OF"
+  const leaves = k === "SWITCH" || proveIsLoop(node)
+  if (leaves) {
+    f.loops.push(new ProveLoop())
+  }
+  let first = true
+  for (const child of node.children) {
+    const skip = first && (declares || (named && child.kind === "IDENT"))
+    first = false
+    if (skip || child.listing === c.listing) {
+      continue
+    }
+    // A call that was refused names its method already.
+    if (k === "CALL" && child.kind === "MEMBER") {
+      proveVisit(c, f, s, child)
+      continue
+    }
+    proveVisitChild(c, f, s, child, k === "LIST" || k === "VAR_DECL")
+  }
+  if (leaves && f.loops.length > 0) {
+    f.loops.pop()
+  }
+}
+
+const proveVisitChild = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode, isValue: boolean): void => {
+  const k = node.kind
+  // A closure has names of its own, and a type no value.
+  if (k === "EMPTY" || k === "ARROW" || k === "TEMPLATE_TEXT" || k.startsWith("TYPE_")) {
+    return
+  }
+  if (k === "LIST" || k === "CASE" || k === "DEFAULT" || k === "PROPERTY" || k === "SPREAD") {
+    proveVisit(c, f, s, node)
+  } else if (
+    proveIsLoop(node) ||
+    k === "BLOCK" ||
+    k.startsWith("VAR") ||
+    k === "EXPR_STMT" ||
+    k === "IF" ||
+    k === "RETURN" ||
+    k === "SWITCH" ||
+    k === "BREAK" ||
+    k === "CONTINUE" ||
+    k === "THROW"
+  ) {
+    proveStmt(c, f, s, node).isErr()
+  } else if (isValue) {
+    proveVisitValue(c, f, s, node)
+  } else {
+    proveExpr(c, f, s, node, "").isErr()
+  }
+}
+
+/** Lists what is refused inside a statement that is one expression: an assignment's target is written, not read. */
+const proveVisitWrite = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): void => {
+  const steps = node.kind.startsWith("UNARY") && (node.text === "++" || node.text === "--")
+  const assigns = node.kind === "BINARY" && node.text.endsWith("=") && !proveIsCompare(node.text)
+  if (!steps && !assigns) {
+    proveExpr(c, f, s, node, "").isErr()
+    return
+  }
+  node.child(0).listing = c.listing
+  if (node.child(0).kind !== "IDENT") {
+    proveVisit(c, f, s, node.child(0))
+  }
+  proveVisit(c, f, s, node)
 }
 
 /** Every local a body declares, in source order. */
@@ -1043,7 +1234,12 @@ const proveLocalType = (f: ProveFrame, decl: ProveNode): string => {
 const proveLocal = (c: ProveCtx, f: ProveFrame, s: ProveScope, decl: ProveNode): Result<boolean, string> => {
   const type = proveLocalType(f, decl)
   if (decl.child(0).kind !== "IDENT" || decl.child(2).kind === "EMPTY" || proveSort(type) === "") {
-    return Err(proveRefuse(c, f, decl, type.length > 0 ? `a local of type ${type}` : "a local with no single value"))
+    const what = type.length > 0 ? `a local of type ${type}` : "a local with no single value"
+    proveHalt(c, proveRefuse(c, f, decl, what)).orReturn()
+    proveVisit(c, f, s, decl)
+    s.names.push(decl.child(0).text)
+    s.vals.push(proveStandIn(c, PROVE_UNKNOWN))
+    return Ok(true)
   }
   const v = proveExprAs(c, f, s, decl.child(2), type).orReturn()
   s.names.push(decl.child(0).text)
@@ -1079,9 +1275,22 @@ const proveAssigned = (
 
 /** An assignment, as a statement. */
 const proveAssign = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
+  const done = proveAssignOf(c, f, s, node)
+  if (c.listing === 0 || done.isOk()) {
+    return done
+  }
+  proveNote(c, done.error)
+  proveVisitWrite(c, f, s, node)
+  return Ok(true)
+}
+
+const proveAssignOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
   const target = node.child(0)
   const at = target.kind === "IDENT" ? s.find(target.text) : -1
   if (at < 0 || at >= s.vals.length) {
+    if (target.kind === "IDENT" && proveNoName(c, f, target) === PROVE_UNKNOWN) {
+      return Err(PROVE_UNKNOWN)
+    }
     const what = target.kind === "INDEX" ? "a write to an array" : "a write to something other than a local"
     return Err(proveRefuse(c, f, node, what))
   }
@@ -1113,6 +1322,15 @@ const proveIf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Re
 }
 
 const proveReturn = (c: ProveCtx, f: ProveFrame, s: ProveScope, value: ProveNode): Result<boolean, string> => {
+  if (c.listing !== 0) {
+    // What follows is listed too, so the path goes on.
+    if (value.kind !== "EMPTY" && value.kind !== "ABSENT" && proveSort(f.fn.returns) === "") {
+      proveVisitValue(c, f, s, value)
+    } else if (value.kind !== "EMPTY" && value.kind !== "ABSENT") {
+      proveExprAs(c, f, s, value, f.fn.returns).orReturn()
+    }
+    return Ok(true)
+  }
   const v = proveExprAs(c, f, s, value, f.fn.returns).orReturn()
   c.arm(proveArmKey(f, value, "return"), s.live)
   f.ret = f.ret === "" ? v.term : proveDef(c, proveSort(v.type), `(ite ${s.live} ${v.term} ${f.ret})`)
@@ -1121,6 +1339,19 @@ const proveReturn = (c: ProveCtx, f: ProveFrame, s: ProveScope, value: ProveNode
 }
 
 const proveStmt = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
+  const done = proveStmtOf(c, f, s, node)
+  if (c.listing === 0) {
+    return done
+  }
+  node.listing = c.listing
+  if (done.isErr()) {
+    proveNote(c, done.error)
+    proveVisit(c, f, s, node)
+  }
+  return Ok(true)
+}
+
+const proveStmtOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
   const k = node.kind
   if (k === "EMPTY") {
     return Ok(true)
@@ -1142,7 +1373,7 @@ const proveStmt = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
   if (k === "EXPR_STMT") return proveAssign(c, f, s, node.child(0))
   if (k === "IF") return proveIf(c, f, s, node)
   if (k === "RETURN") return proveReturn(c, f, s, node.child(0))
-  if (k === "FOR" || k === "WHILE" || k === "DO" || k === "FOR_OF") return proveLoop(c, f, s, node)
+  if (proveIsLoop(node)) return proveLoop(c, f, s, node)
   if (k === "BREAK" || k === "CONTINUE") return proveJump(c, f, s, node)
   return Err(proveRefuse(c, f, node, proveForm(node)))
 }
@@ -1205,6 +1436,9 @@ const proveEachOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
   }
   const decl = node.child(0).child(0).child(0)
   if (decl.child(0).kind !== "IDENT" || proveLocalType(f, decl) !== "u8") {
+    if (c.listing !== 0 && proveExpr(c, f, s, node.child(1), "").orReturn().type === PROVE_UNKNOWN) {
+      return Err(PROVE_UNKNOWN)
+    }
     return Err(proveRefuse(c, f, node, proveForm(node)))
   }
   return Ok(new ProveEach(decl.child(0).text, proveArrayOf(c, f, s, node, node.child(1)).orReturn()))
@@ -1239,6 +1473,24 @@ const proveLoop = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
   }
   const loop = new ProveLoop()
   f.loops.push(loop)
+  if (c.listing !== 0) {
+    // One turn meets every form in it.
+    if (each !== null) {
+      s.names.push(each.name)
+      s.vals.push(proveStandIn(c, "u8"))
+    } else if (cond.kind !== "EMPTY") {
+      proveExprAs(c, f, s, cond, "boolean").orReturn()
+    }
+    proveStmt(c, f, s, body).orReturn()
+    if (isFor) {
+      proveClause(c, f, s, node.child(2)).orReturn()
+    }
+    if (f.loops.length > 0) {
+      f.loops.pop()
+    }
+    proveClose(s, outer)
+    return Ok(true)
+  }
   let turn: u32 = 0
   let probe: u32 = 1
   let strays = false
@@ -1310,6 +1562,9 @@ const proveJump = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
   if (loops.length === 0 || node.text.length > 0 || node.children.length > 0) {
     return Err(proveRefuse(c, f, node, proveForm(node)))
   }
+  if (c.listing !== 0) {
+    return Ok(true)
+  }
   const loop = loops[loops.length - 1]
   const from = s.fork(s.live)
   if (node.kind === "BREAK") {
@@ -1352,9 +1607,18 @@ export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: str
       return Err(proveRefuse(c, f, node, "recursion"))
     }
   }
+  if (c.listing !== 0 && node.listing === c.listing) {
+    return Ok(proveStandIn(c, fn.returns))
+  }
+  node.listing = c.listing
   const params = node.child(1).children
   const body = node.child(3)
-  if (node.child(4).children.length > 0 || params.length !== args.length || proveSort(fn.returns) === "") {
+  if (body.kind === "EMPTY") {
+    return Err(proveRefuse(c, f, node, "code written outside nish"))
+  }
+  // A listing has noted the return type where the call is.
+  const returns = c.listing !== 0 || proveSort(fn.returns) !== ""
+  if (node.child(4).children.length > 0 || params.length !== args.length || !returns) {
     return Err(proveRefuse(c, f, node, `a signature of type parameters, defaults or ${fn.returns}`))
   }
   const s = new ProveScope(live)
@@ -1362,7 +1626,7 @@ export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: str
     const p = params[i]
     const arg = args[i]
     if (p.kind !== "PARAM" || p.children.length !== 2) {
-      return Err(proveRefuse(c, f, p, "a default or optional parameter"))
+      proveHalt(c, proveRefuse(c, f, p, "a default or optional parameter")).orReturn()
     }
     s.names.push(p.child(0).text)
     s.vals.push(arg)
@@ -1383,6 +1647,9 @@ export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: str
     c.stack.pop()
   }
   done.orReturn()
+  if (c.listing !== 0) {
+    return Ok(proveStandIn(c, fn.returns))
+  }
   if (f.ret === "") {
     return Err(proveRefuse(c, f, node, "no return value"))
   }
@@ -1403,7 +1670,9 @@ export const proveInputs = (c: ProveCtx, fn: ProveFn): Result<ProveVal[], string
   const longer: string[] = []
   for (const type of fn.types) {
     if (proveSort(type) === "") {
-      return Err(`${fn.name} takes ${type}, which vector cannot model yet`)
+      proveHalt(c, `${fn.name} takes ${type}, which vector cannot model yet`).orReturn()
+      args.push(proveStandIn(c, type))
+      continue
     }
     const v = new ProveVal(proveBase(type), proveDeclare(c, type))
     if (proveIsBytes(type)) {
@@ -1419,4 +1688,31 @@ export const proveInputs = (c: ProveCtx, fn: ProveFn): Result<ProveVal[], string
     c.lines.push(`(assert (or false ${longer.join(" ")}))`)
   }
   return Ok(args)
+}
+
+/**
+ * Lists what stands between a function and a model of it, once an evaluation
+ * of it was refused: the forms vector has no rule for, in it and in what it
+ * calls. It is a lower bound. A form inside a closure, a function with type
+ * parameters or one whose arguments do not match is not reached, and a value
+ * whose type is refused is not refused again where it is used.
+ *
+ * @param program the program
+ * @param fn the function
+ * @param first the refusal its evaluation ended at
+ * @returns the refusals, `first` first, each once
+ */
+export const proveBlockers = (program: ProveProgram, fn: ProveFn, first: string): string[] => {
+  const c = new ProveCtx(program, false)
+  program.listings = program.listings + 1
+  c.listing = program.listings
+  c.blockers.push(first)
+  const args = proveInputs(c, fn)
+  if (args.isOk()) {
+    const done = proveApply(c, fn, args.value, "true")
+    if (done.isErr()) {
+      proveNote(c, done.error)
+    }
+  }
+  return c.blockers
 }

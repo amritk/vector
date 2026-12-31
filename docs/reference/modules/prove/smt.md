@@ -22,6 +22,11 @@ A `u8[]` is a value: its length and its bytes. That is exact because every
 write to an array is refused, so which names share one cannot be observed.
 A read outside it panics, whatever the type of the index.
 
+An evaluation ends at the first form it refuses. `proveBlockers` then makes
+another that lists the rest: it notes each refusal, puts a value of no
+meaning in the place of what was refused, and goes on. It answers with
+refusals alone, so no verdict can come from one of those values.
+
 Generated from [src/prove/smt.ts](https://github.com/amritk/vector/blob/main/src/prove/smt.ts).
 
 ## Exports
@@ -41,6 +46,7 @@ Generated from [src/prove/smt.ts](https://github.com/amritk/vector/blob/main/src
 - [`proveDeclare`](#provedeclare)
 - [`proveApply`](#proveapply)
 - [`proveInputs`](#proveinputs)
+- [`proveBlockers`](#proveblockers)
 
 ## Declarations
 
@@ -216,6 +222,14 @@ For each of `armKeys`, the Bool that holds when it is reached.
 arms: string[]
 ```
 
+#### ProveCtx.blockers
+
+The refusals a listing has met, each once.
+
+```ts
+blockers: string[]
+```
+
 #### ProveCtx.hasBytes
 
 Whether `lines` declares the sort of a `u8[]`: only a script with an array in it does, as z3 decides others faster without.
@@ -238,6 +252,14 @@ The script's declarations and definitions, in order.
 
 ```ts
 lines: string[]
+```
+
+#### ProveCtx.listing
+
+This listing's mark on the nodes it has met when the evaluation lists blockers; 0 when it is a proof's.
+
+```ts
+listing: u32
 ```
 
 #### ProveCtx.long
@@ -590,5 +612,45 @@ the function
 <scalar-field name="returns" type="Result&lt;ProveVal[], string&gt;">
 
 the values, or `Err` for a type with no model
+
+</scalar-field>
+
+### proveBlockers
+
+Lists what stands between a function and a model of it, once an evaluation
+of it was refused: the forms vector has no rule for, in it and in what it
+calls. It is a lower bound. A form inside a closure, a function with type
+parameters or one whose arguments do not match is not reached, and a value
+whose type is refused is not refused again where it is used.
+
+```ts
+function proveBlockers(
+  program: ProveProgram,
+  fn: ProveFn,
+  first: string,
+): string[]
+```
+
+<scalar-field name="program" type="ProveProgram" required>
+
+the program
+
+</scalar-field>
+
+<scalar-field name="fn" type="ProveFn" required>
+
+the function
+
+</scalar-field>
+
+<scalar-field name="first" type="string" required>
+
+the refusal its evaluation ended at
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+the refusals, `first` first, each once
 
 </scalar-field>
