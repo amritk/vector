@@ -733,22 +733,23 @@ const extractEditScript = (x: string[], y: string[]): ExtractOp[] => {
   const p = toU32(pre)
   let i: u32 = 0
   let j = 0
-  rows: for (const row of extractTable(xs, ys, whole)) {
-    while (j < ys.length) {
+  for (const row of extractTable(xs, ys, whole)) {
+    let kept = false
+    while (!kept && j < ys.length) {
       if (row.line === ys[j]) {
         ops.push(new ExtractOp(" ", row.line, p + i, p + toU32(j)))
-        i = i + 1
-        j = j + 1
-        continue rows
-      }
-      if (j >= row.remove.length || row.remove[j]) {
+        kept = true
+      } else if (j >= row.remove.length || row.remove[j]) {
         break
+      } else {
+        ops.push(new ExtractOp("+", ys[j], p + i, p + toU32(j)))
       }
-      ops.push(new ExtractOp("+", ys[j], p + i, p + toU32(j)))
       j = j + 1
     }
-    // A deletion before an insertion, as diff -u prints them.
-    ops.push(new ExtractOp("-", row.line, p + i, p + toU32(j)))
+    if (!kept) {
+      // A deletion before an insertion, as diff -u prints them.
+      ops.push(new ExtractOp("-", row.line, p + i, p + toU32(j)))
+    }
     i = i + 1
   }
   for (; j < ys.length; j++) {
