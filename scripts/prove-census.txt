@@ -4,10 +4,10 @@ Written by scripts/prove-census.mjs; do not edit.
 nish 0.77.0, vector 0.9.0
 
   1317  functions exported as a const
-    82  accepted: prove can read the function and all it calls
-   269  refused: a type or form in its code has no model
-   833  not asked: a type in its signature has no model
-   133  not measured
+    85  accepted: prove can read the function and all it calls
+   271  refused: a type or form in its code has no model
+   861  not asked: a type in its signature has no model
+   100  not measured
 
 In each table, `only` counts the functions where that reason is the only
 one found, `first` those where prove meets it first, and `any` all where it
@@ -19,8 +19,8 @@ other than a local. The sets below count those together.
 ## Refused
 
     only   first     any  reason
-      21      46     146  a write to an array
-      19      36      66  an array or string access
+      21      46     147  a write to an array
+      20      38      68  an array or string access
        7       7      12  a switch
        2       2       4  a call of `uncheckedGet`
        1       1      21  a string
@@ -33,7 +33,7 @@ other than a local. The sets below count those together.
        0       9      28  a call of `toF64`
        0       9      15  a local that is another `T | null`
        0       5      17  a local that is a float
-       0       4      26  the property `length`
+       0       4      27  the property `length`
        0       2      40  a constant or function used as a value
        0       2       4  a local that is a string
        0       2       3  a call of the method `decompress`
@@ -110,7 +110,7 @@ The sets of reasons that three functions or more share: a feature opens a
 function when it removes its whole set.
 
       21  a write to an array
-      19  an array or string access
+      20  an array or string access
       18  a call that takes an array of something other than u8 + a constant or function used as a value
       12  a call of the method `push` + a call used for what it does, not its value + a write to an array + a write to something other than a local
       12  a call used for what it does, not its value + a write to an array + a write to something other than a local
@@ -140,44 +140,39 @@ function when it removes its whole set.
 ## Not asked, by the types in the signature
 
     only   first     any  reason
-     159     289     348  a class, enum or other named type
-     123     208     263  a string
-      48     116     158  an array of something other than u8
-      42      42     159  a void result
-      40      54      96  a float
+     168     303     363  a class, enum or other named type
+     124     210     267  a string
+      48     118     161  an array of something other than u8
+      48      62     106  a float
+      44      44     162  a void result
       21      80      89  a Secret
-      20      24     118  another `T | null`
+      20      24     120  another `T | null`
       20      20      57  `u8[] | null`
        0       0       1  another union
 
 ## Not measured
 
-    78  nish does not compile the module by itself
-          failure
-          gfx
-          gfx.wasm32
-          gpu/buffer.wasm32
-          gpu/context.wasm32
-          gpu/frame.wasm32
-          gpu/pipeline.wasm32
-          gpu/texture.wasm32
-          signals
-          threads
-          ui/dirty
-          ui/layout
-          ui/node
-    52  it has type parameters, so nish has no code for it until a call gives them
+    70  it has type parameters, so nish has no code for it until a call gives them
           array
           collections
+          failure
           fsm
           json-number
           json-typed
           map
           net/prefork
-          region
-          secret
+          signals
           sort
           term-io
+          threads
+    27  nish does not compile a program that imports the module
+          gpu/buffer.wasm32
+          gpu/context.wasm32
+          gpu/frame.wasm32
+          gpu/pipeline.wasm32
+          gpu/texture.wasm32
+          region
+          secret
      3  nish lists no function of that name
           net/serve
           sqlite
@@ -208,6 +203,8 @@ function when it removes its whole set.
   fsm: fsmTraceEvent
   fsm: fsmTraceFrom
   fsm: fsmTraceTo
+  gfx.wasm32: adapterName
+  gfx.wasm32: framePresentMode
   gfx/clock: gfxWindowKnown
   gfx/pass: gfxPassCompareKnown
   gfx/pass: gfxPassSamplesKnown
@@ -266,3 +263,4 @@ function when it removes its whole set.
   sync/ring: spscRingBytes
   term: rgb
   ui/display-list: opaque
+  ui/layout: slot

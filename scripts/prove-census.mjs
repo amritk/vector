@@ -79,11 +79,17 @@ export const exportedConsts = (source) =>
     ),
   ].map((m) => ({ name: m[1], generic: m[2] !== undefined }));
 
-/** The functions of the entry module of a `nish --emit-checked` dump: name to its parameter types and result. */
-export const checkedFunctions = (dump) => {
-  const entry = dump.split(/^module /m)[1] ?? "";
+/**
+ * The functions std/`file` exports, from the `nish --emit-checked` dump of a
+ * program that imports it: name to its parameter types and result.
+ */
+export const checkedFunctions = (dump, file) => {
+  const module =
+    dump
+      .split(/^module /m)
+      .find((m) => m.startsWith(`std/${file} [package nish]\n`)) ?? "";
   const found = new Map();
-  for (const m of entry.matchAll(
+  for (const m of module.matchAll(
     /^function (\w+)\((.*)\): (.*?) -> @\S+ \[exported/gm,
   ))
     found.set(m[1], {
@@ -168,6 +174,13 @@ export const claim = (${params.map((t, i) => `p${i}: ${t}`).join(", ")}): boolea
 }
 `;
 };
+
+/** A program that imports `name` from a module, for nish to list what the module exports. */
+export const signaturesFor = (module, name) =>
+  `import { ${name} } from "nish/${module}"
+
+export const claim = (x: i32): i32 => x
+`;
 
 /**
  * Counts each reason over `lists`, one list of reasons per function: as the
@@ -324,12 +337,12 @@ export const census = async (checkout, root, scratch) => {
     const module = file.slice(0, -3);
     const consts = exportedConsts(readFileSync(join(std, file), "utf8"));
     if (consts.length === 0) return;
-    const dump = await run(nish, [
-      join(std, file),
-      "--allow-panics",
-      "--emit-checked",
-    ]);
-    const checked = checkedFunctions(dump.stdout);
+    // Read through an import, as a claim reads it: nish then lists every
+    // function of the module, and does not hold the module to the no-panic rule.
+    const entry = join(scratch, `signatures${files.indexOf(file)}.ts`);
+    writeFileSync(entry, signaturesFor(module, consts[0].name));
+    const dump = await run(nish, [entry, "--emit-checked"]);
+    const checked = checkedFunctions(dump.stdout, file);
     byFile.set(
       file,
       consts.map(({ name, generic }) => {
@@ -339,7 +352,7 @@ export const census = async (checkout, root, scratch) => {
             module,
             name,
             is: "failed",
-            why: ["nish does not compile the module by itself"],
+            why: ["nish does not compile a program that imports the module"],
           };
         if (fn === undefined)
           return {

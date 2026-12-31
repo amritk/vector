@@ -57,7 +57,7 @@ const inTree = async (modules, says, over = {}) => {
     if (over.nish !== false)
       put(
         "nish/bin/nish",
-        '#!/bin/sh\n[ "$1" = --version ] && echo "nish 9.8.7" && exit 0\ncat "$1.dump"\nexit $(cat "$1.exit")\n',
+        '#!/bin/sh\n[ "$1" = --version ] && echo "nish 9.8.7" && exit 0\nat=$(dirname "$0")/../std/$(sed -n \'s/^import .* from "nish\\/\\(.*\\)"$/\\1/p\' "$1").ts\ncat "$at.dump"\nexit $(cat "$at.exit")\n',
         0o755,
       );
     if (over.vector !== false)
@@ -117,16 +117,22 @@ export function old(): i32 { return 1 }
   ]);
 });
 
-test("reads the entry module's exported functions, and no other's", () => {
-  const dump = `module a.ts (entry)
+test("reads the module's exported functions, and no other's", () => {
+  const dump = `module claim.ts (entry)
+function claim(x: i32): i32 -> @claim [exported]
+module std/sub/a.ts [package nish]
+function no(): i32 -> @no [exported]
+module std/a.ts
+function mine(): i32 -> @mine [exported]
+module std/a.ts [package nish]
 function f(a: integer<0, 7>, b: readonly u8[]): u8[] | null -> @f [exported]
 function g(): void -> @g
   facts: effect=none
-module b.ts
+module std/b.ts [package nish]
 function h(): i32 -> @h [exported]
 `;
   assert.deepEqual(
-    [...checkedFunctions(dump)],
+    [...checkedFunctions(dump, "a.ts")],
     [
       [
         "f",
@@ -134,7 +140,7 @@ function h(): i32 -> @h [exported]
       ],
     ],
   );
-  assert.equal(checkedFunctions("").size, 0);
+  assert.equal(checkedFunctions("", "a.ts").size, 0);
 });
 
 test("groups a type, and passes each one prove models", () => {
@@ -242,7 +248,8 @@ export const any = <T>(a: T): T => a
 export const gone = (): i32 => 1
 export const breaks = (): i32 => 1
 `,
-    dump: `module nish/std/a.ts (entry)
+    dump: `module signatures.ts (entry)
+module std/a.ts [package nish]
 function reads(xs: readonly u8[], i: i32): u8 -> @reads [exported]
 function writes(xs: u8[]): i32 -> @writes [exported]
 function says(s: string): void -> @says [exported]
@@ -274,7 +281,7 @@ test("writes every function's count, the unmeasured ones included", async () => 
   assert.match(r.file, /^ {5}1 {2}error: z3 failed$/m);
   assert.match(
     r.file,
-    /^ {5}1 {2}nish does not compile the module by itself\n {10}sub\/b$/m,
+    /^ {5}1 {2}nish does not compile a program that imports the module\n {10}sub\/b$/m,
   );
   assert.match(r.file, /^ {5}1 {2}it has type parameters/m);
   assert.match(r.file, /^ {5}1 {2}nish lists no function of that name$/m);
