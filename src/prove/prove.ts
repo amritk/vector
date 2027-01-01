@@ -111,7 +111,7 @@ const proveRefuted = (
 ): ClaimResult => {
   const shown: string[] = []
   for (let i = 0; i < reads.length && i < fn.types.length; i++) {
-    shown.push(proveShowRead(fn.types[i], reads[i], answer))
+    shown.push(proveShowRead(c.program, fn.types[i], reads[i], answer))
   }
   let why = "it is false"
   let expected = "false"
@@ -145,14 +145,15 @@ const proveOverran = (c: ProveCtx, fn: ProveFn, answer: QueryAnswer): ClaimResul
   return r
 }
 
-/** Whether the claim still holds when the functions it calls may answer anything. */
+/** Whether the claim still holds when the functions it calls may answer anything, or panic when they answer nothing. */
 const proveIsTrivial = (program: ProveProgram, fn: ProveFn): Result<string, string> => {
   const c = new ProveCtx(program, true)
   const args = proveInputs(c, fn).orReturn()
   const ret = proveApply(c, fn, args, "true").orReturn()
   const over = proveAnyOf(c.overruns)
+  const fails = `(or (not ${ret.term}) ${c.mayPanic.join(" ")})`
   const run = proveAsk(
-    `(set-option :timeout 25000)\n${c.lines.join("\n")}\n(push 1)\n(assert (and (not ${over}) (not ${ret.term})))\n(echo "@@Q0")\n(check-sat)\n(pop 1)\n(assert ${over})\n(echo "@@Q1")\n(check-sat)\n`,
+    `(set-option :timeout 25000)\n${c.lines.join("\n")}\n(push 1)\n(assert (and (not ${over}) ${fails}))\n(echo "@@Q0")\n(check-sat)\n(pop 1)\n(assert ${over})\n(echo "@@Q1")\n(check-sat)\n`,
     2,
   ).orReturn()
   if (run.answers.length !== 2) {

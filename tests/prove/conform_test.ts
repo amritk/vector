@@ -138,7 +138,7 @@ export const main = (): i32 => {
       `${c.lines.join("\n")}\n(assert (and (= (bytesLen ${xs}) (_ bv${sizes[i]} 32)) (= (select (bytesAt ${xs}) (_ bv0 32)) #x07) (= (select (bytesAt ${xs}) (_ bv1 32)) #xff) (= (select (bytesAt ${xs}) (_ bv2 32)) #x00)))\n(echo "@@Q0")\n(check-sat)\n(get-value (${reads.join(" ")}))\n`,
       1,
     ).expect("z3")
-    t.eqStr(`an array of ${sizes[i]}`, proveShowRead("u8[]", reads, asked.answers[0]), arrays[i])
+    t.eqStr(`an array of ${sizes[i]}`, proveShowRead(program, "u8[]", reads, asked.answers[0]), arrays[i])
   }
 
   const byteAt = bytes.bySymbol("byteAt")
@@ -178,6 +178,82 @@ export const main = (): i32 => {
     ]).expect("run"),
     "writeU16(v = 258) is [2, 1] in vector's model and [1, 2] in the compiled program",
   )
+
+  // One wrong answer for each form of guards.ts: what the program did is read, whatever the model said.
+  const guards = proveLoad(NISH, "tests/fixtures/prove/guards-claims.ts").expect("the guards")
+  const names: string[] = [
+    "atLeast",
+    "atLeast",
+    "notInFour",
+    "falls",
+    "falls",
+    "weight",
+    "weight",
+    "kindOf",
+    "kindOf",
+    "isOn",
+    "digit",
+    "digit",
+    "leadingZeros",
+    "steps",
+  ]
+  const given: string[][] = [
+    ['"a message"', "1", "2"],
+    ['"a message"', "2", "2"],
+    ["3"],
+    ["1"],
+    ["4"],
+    ["Kind.Top"],
+    ["new Array<Kind>(1)[0]"],
+    ["-5"],
+    ["5"],
+    ["Level.On"],
+    ["4"],
+    ["5"],
+    ["0"],
+    ["7"],
+  ]
+  const right: string[] = [
+    "a panic",
+    "returned",
+    "a panic",
+    "3",
+    "5",
+    "3",
+    "7",
+    "Kind.Low",
+    "Kind.Top",
+    "true",
+    "255",
+    "a panic",
+    "32",
+    "35",
+  ]
+  for (let i = 0; i < names.length && i < given.length && i < right.length; i++) {
+    const fn = guards.bySymbol(names[i])
+    if (fn === null) {
+      t.fail(names[i], "not found")
+      continue
+    }
+    const call = proveCallText(fn, given[i])
+    t.eqStr(`${call} agrees`, proveConform(guards, NISH, [new ProveSample(fn, given[i], right[i])]).expect("run"), "")
+    const wrong = right[i] === "a panic" ? "returned" : "a panic"
+    t.eqStr(
+      `${call} does not`,
+      proveConform(guards, NISH, [new ProveSample(fn, given[i], wrong)]).expect("run"),
+      `${call} is ${wrong} in vector's model and ${right[i]} in the compiled program`,
+    )
+  }
+  const weight = guards.bySymbol("weight")
+  const weighed: ProveSample[] = []
+  t.ok("an enum is sampled", weight !== null && proveSamples(guards, weight, weighed).isOk())
+  const kinds: string[] = []
+  for (const s of weighed) {
+    kinds.push(s.args[0])
+  }
+  for (const kind of ["Kind.Low", "Kind.Mid", "Kind.High", "Kind.Top", "new Array<Kind>(1)[0]"]) {
+    t.ok(`with ${kind}`, kinds.indexOf(kind) >= 0)
+  }
   t.ok("a compiler that cannot run", proveConform(program, "tests/absent", samples).isErr())
   return t.done()
 }

@@ -16,6 +16,7 @@ import {
   proveInRange,
   proveIsBytes,
   proveRange,
+  proveSignedLiteral,
   proveSort,
   proveWidth,
 } from "../../src/prove/smt"
@@ -34,6 +35,8 @@ const smtSized = (program: ProveProgram, fn: ProveFn, long: boolean, size: i32):
 
 export const main = (): i32 => {
   const t = new Suite("prove/smt")
+  t.eqStr("a literal", proveSignedLiteral("7"), "(_ bv7 32)")
+  t.eqStr("the lowest i32", proveSignedLiteral("-2147483648"), "(bvneg (_ bv2147483648 32))")
   const types: string[] = ["i32", "u32", "i64", "u64", "u8", "u16", "boolean", "f64", "integer<0, 5>", "string"]
   const widths: i32[] = [32, 32, 64, 64, 8, 16, 0, 0, 32, 0]
   for (let i = 0; i < types.length && i < widths.length; i++) {

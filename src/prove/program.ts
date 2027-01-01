@@ -6,6 +6,7 @@
  * of its own; every type here is the compiler's.
  */
 
+import { wrappingAdd, wrappingMul, wrappingSub } from "nish:unsafe"
 import { split, trim } from "nish/text"
 import { joinPath, readTextOrNull } from "../core/fs"
 
@@ -55,6 +56,8 @@ export class ProveConst {
   type: string
   /** Its value, as the compiler prints it. */
   value: string
+  /** Whether its module exports it. */
+  exported: boolean = false
 
   /**
    * Makes a constant.
@@ -69,6 +72,38 @@ export class ProveConst {
     this.value = value
   }
 }
+
+/** An enum whose every member is an integer: what a value of it may be. */
+export class ProveEnum {
+  /** Its name, which nothing else at the top of a module of the program has. */
+  name: string
+  /** The index of its module in the program. */
+  module: i32
+  /** Whether its module exports it. */
+  exported: boolean
+  /** Its members' names, in source order. */
+  members: string[]
+  /** Its members' values, at the same index; two may be the same. */
+  values: i32[]
+
+  /**
+   * Makes an enum with no members yet.
+   *
+   * @param name its name
+   * @param module the index of its module
+   * @param exported whether its module exports it
+   */
+  constructor(name: string, module: i32, exported: boolean) {
+    this.name = name
+    this.module = module
+    this.exported = exported
+    this.members = []
+    this.values = []
+  }
+}
+
+/** What the type of a modelled enum starts with here; no type the compiler prints does. */
+export const PROVE_ENUM: string = "enum "
 
 /** A function: the types the checker gave it, and its tree. */
 export class ProveFn {
@@ -179,6 +214,24 @@ export class ProveModule {
   }
 
   /**
+   * Whether a name means something of this module's own, declared or
+   * imported, where it would otherwise be a global such as `panic`.
+   *
+   * @param name the name
+   * @returns true when it does
+   */
+  binds(name: string): boolean {
+    for (const node of this.tree.children) {
+      for (const spec of node.child(0).children) {
+        if (node.kind.startsWith("IMPORT") && spec.text === name) {
+          return true
+        }
+      }
+    }
+    return proveDeclared(this.tree, name) > 0
+  }
+
+  /**
    * The import a module binds to a name.
    *
    * @param local the name in this module
@@ -220,6 +273,8 @@ export class ProveProgram {
   unlisted: ProveNode[]
   /** How many listings of blockers have been made, which tells their marks on the nodes apart. */
   listings: u32 = 0
+  /** The enums that are modelled: a value of one has the type `enum <name>`. */
+  enums: ProveEnum[]
   /** The nish install whose `std/` the program's `std/` paths are in; "" when unknown. */
   install: string = ""
   /** The most bytes a `u8[]` parameter is given: a proof covers the lengths up to it. */
@@ -229,6 +284,7 @@ export class ProveProgram {
   constructor() {
     this.modules = []
     this.unlisted = []
+    this.enums = []
     this.maxLength = PROVE_MAX_LENGTH
   }
 
@@ -267,6 +323,46 @@ export class ProveProgram {
       }
     }
     return false
+  }
+
+  /**
+   * The modelled enum a type is.
+   *
+   * @param type the type, such as `enum Kind`
+   * @returns the enum, or null when the type is none
+   */
+  enumOf(type: string): ProveEnum | null {
+    for (const e of this.enums) {
+      if (type === `${PROVE_ENUM}${e.name}`) {
+        return e
+      }
+    }
+    return null
+  }
+
+  /**
+   * The modelled enum a name means at the top of a module, which declares it
+   * or imports it, under another name perhaps.
+   *
+   * @param module the module's index
+   * @param local the name there
+   * @returns the enum, or null when the name means none
+   */
+  enumNamed(module: i32, local: string): ProveEnum | null {
+    if (module < 0 || module >= this.modules.length) {
+      return null
+    }
+    for (const node of this.modules[module].tree.children) {
+      if (node.kind.startsWith("IMPORT")) {
+        for (const spec of node.child(0).children) {
+          if (spec.kind === "IMPORT_SPEC" && spec.text === local) {
+            return this.enumOf(`${PROVE_ENUM}${spec.child(0).text}`)
+          }
+        }
+      }
+    }
+    const own = this.enumOf(`${PROVE_ENUM}${local}`)
+    return own !== null && own.module === module ? own : null
   }
 
   /**
@@ -409,6 +505,123 @@ const proveAttach = (m: ProveModule): void => {
   }
 }
 
+/** How many declarations at the top of `tree`, imports left out, have the name `name`. */
+const proveDeclared = (tree: ProveNode, name: string): u32 => {
+  let count: u32 = 0
+  for (const node of tree.children) {
+    if (node.child(0).kind === "IDENT" && node.child(0).text === name) {
+      count = count + 1
+    }
+    for (const decl of node.child(0).children) {
+      if (decl.kind === "VAR_DECL" && decl.child(0).text === name) {
+        count = count + 1
+      }
+    }
+  }
+  return count
+}
+
+/** The digit a character code is, in base 16 at most; 99 when it is none. */
+const proveDigit = (code: i32): i64 => {
+  if (code >= 48 && code <= 57) {
+    return toI64(code) - 48
+  }
+  const lower = code >= 65 && code <= 70 ? code + 32 : code
+  return lower >= 97 && lower <= 102 ? toI64(lower) - 87 : 99
+}
+
+/** The value of an integer literal below 2^32; -1 for any other, one with a leading zero included. */
+const proveWhole = (text: string): i64 => {
+  const hex = text.startsWith("0x") || text.startsWith("0X")
+  const bits = text.startsWith("0b") || text.startsWith("0B")
+  const base: i64 = hex ? 16 : bits ? 2 : 10
+  const digits = hex || bits ? text.substring(2) : text
+  if (digits.length === 0 || (base === 10 && digits.length > 1 && digits.startsWith("0"))) {
+    return -1
+  }
+  let value: i64 = 0
+  for (let i = 0; i < digits.length; i++) {
+    const d = proveDigit(toI32(digits.charCodeAt(i)))
+    // No longer than a 32-bit number in base 2, so no step of this can wrap.
+    if (d >= base || digits.length > 32) {
+      return -1
+    }
+    value = wrappingAdd(wrappingMul(value, base), d)
+    if (value > 4294967295) {
+      return -1
+    }
+  }
+  return value
+}
+
+/** The enum `node` declares; null when a member is anything but an i32 written out, or one more than the last. */
+const proveReadEnum = (node: ProveNode, module: i32): ProveEnum | null => {
+  const out = new ProveEnum(node.child(0).text, module, node.kind === "ENUM+export")
+  let next: i32 = 0
+  let full = false
+  for (const member of node.child(1).children) {
+    const init = member.child(1)
+    const minus = init.kind === "UNARY+prefix" && init.text === "-"
+    const number = minus ? init.child(0) : init
+    if (member.kind !== "ENUM_MEMBER" || (number.kind !== "NUMBER" && init.kind !== "EMPTY")) {
+      return null
+    }
+    const size = number.kind === "NUMBER" ? proveWhole(number.text) : toI64(next)
+    if (init.kind === "EMPTY" ? full : size < 0 || size > (minus ? 2147483648 : 2147483647)) {
+      return null
+    }
+    const value = toI32(minus ? wrappingSub(0, size) : size)
+    out.members.push(member.child(0).text)
+    out.values.push(value)
+    full = value === 2147483647
+    next = value < 2147483647 ? value + 1 : 0
+  }
+  return out.members.length > 0 ? out : null
+}
+
+/**
+ * Finds the enums of a program and gives every parameter, result and local of
+ * one its `enum <name>` type. The dumps print a type's name and not its
+ * module, so an enum whose name anything else in the program has is left
+ * alone, and is then a type of no model.
+ */
+const proveAttachEnums = (program: ProveProgram, trees: ProveNode[]): void => {
+  for (let i = 0; i < program.modules.length; i++) {
+    for (const node of program.modules[i].tree.children) {
+      if (!node.kind.startsWith("ENUM")) {
+        continue
+      }
+      const read = proveReadEnum(node, i)
+      let count: u32 = 0
+      for (const tree of trees) {
+        count = count + proveDeclared(tree, node.child(0).text)
+      }
+      if (read !== null && count === 1) {
+        program.enums.push(read)
+      }
+    }
+  }
+  for (const m of program.modules) {
+    for (const fn of m.fns) {
+      const node = fn.node
+      // A type parameter may have an enum's name, and then hides it.
+      if (node !== null && node.child(4).children.length === 0) {
+        fn.returns = proveEnumType(program, fn.returns)
+        for (let i = 0; i < fn.types.length; i++) {
+          fn.types[i] = proveEnumType(program, fn.types[i])
+        }
+        for (let i = 0; i < fn.localTypes.length; i++) {
+          fn.localTypes[i] = proveEnumType(program, fn.localTypes[i])
+        }
+      }
+    }
+  }
+}
+
+/** `enum <type>` when `type` is a modelled enum's name, and `type` when not. */
+const proveEnumType = (program: ProveProgram, type: string): string =>
+  program.enumOf(`${PROVE_ENUM}${type}`) === null ? type : `${PROVE_ENUM}${type}`
+
 /** The one tree of the module at `path`; null when there is none, or more than one. */
 const proveTreeAt = (trees: ProveNode[], path: string): ProveNode | null => {
   let found: ProveNode | null = null
@@ -459,9 +672,10 @@ export const proveReadProgram = (ast: string, checked: string): Result<ProveProg
       fn = null
     } else if (m !== null && line.startsWith("const ")) {
       const rest = proveBefore(line.substring(6), " [exported]")
-      m.consts.push(
-        new ProveConst(proveBefore(rest, ": "), proveBefore(proveAfter(rest, ": "), " = "), proveAfter(rest, " = ")),
-      )
+      const type = proveBefore(proveAfter(rest, ": "), " = ")
+      const read = new ProveConst(proveBefore(rest, ": "), type, proveAfter(rest, " = "))
+      read.exported = line.endsWith(" [exported]")
+      m.consts.push(read)
     } else if (m !== null && line.startsWith("import ")) {
       const rest = line.substring(7)
       const from = proveBefore(proveAfter(rest, ' from "'), '" -> ')
@@ -498,5 +712,6 @@ export const proveReadProgram = (ast: string, checked: string): Result<ProveProg
   for (const module of program.modules) {
     proveAttach(module)
   }
+  proveAttachEnums(program, trees)
   return Ok(program)
 }

@@ -22,6 +22,10 @@ A `u8[]` is a value: its length and its bytes. That is exact because every
 write to an array is refused, so which names share one cannot be observed.
 A read outside it panics, whatever the type of the index.
 
+An enum is the i32 it is at run time: one of its members, or the 0 nish
+fills an array of them with. A string has no term: it may be handed to
+`panic`, through parameters perhaps, and any other use is refused.
+
 An evaluation ends at the first form it refuses. `proveBlockers` then makes
 another that lists the rest: it notes each refusal, puts a value of no
 meaning in the place of what was refused, and goes on. It answers with
@@ -35,6 +39,7 @@ Generated from [src/prove/smt.ts](https://github.com/amritk/vector/blob/main/src
 - [`ProveVal`](#proveval)
 - [`ProvePanic`](#provepanic)
 - [`ProveCtx`](#provectx)
+- [`proveSignedLiteral`](#provesignedliteral)
 - [`proveRange`](#proverange)
 - [`proveBase`](#provebase)
 - [`proveIsBytes`](#proveisbytes)
@@ -230,6 +235,14 @@ The refusals a listing has met, each once.
 blockers: string[]
 ```
 
+#### ProveCtx.ends
+
+How many calls of `panic` were met: each ends its path, as a `return` does.
+
+```ts
+ends: u32
+```
+
 #### ProveCtx.hasBytes
 
 Whether `lines` declares the sort of a `u8[]`: only a script with an array in it does, as z3 decides others faster without.
@@ -278,6 +291,14 @@ The most bytes an array of this evaluation has, unless it is `long`.
 longest: i32
 ```
 
+#### ProveCtx.mayPanic
+
+When `havoc`, the Bool each call of a unit for no value is reached by: it may panic there.
+
+```ts
+mayPanic: string[]
+```
+
 #### ProveCtx.overruns
 
 What ends an unrolled loop too early: the inputs that need another turn, and the loop's place.
@@ -310,6 +331,22 @@ The symbols of the functions being evaluated, outermost first.
 stack: string[]
 ```
 
+#### ProveCtx.tableKeys
+
+The module constants that are arrays, as `<module>:<name>`, once they are defined.
+
+```ts
+tableKeys: string[]
+```
+
+#### ProveCtx.tables
+
+For each of `tableKeys`, the array.
+
+```ts
+tables: ProveVal[]
+```
+
 #### ProveCtx.units
 
 The functions of other modules the entry module calls.
@@ -336,6 +373,26 @@ the branch's place in the source
 <scalar-field name="live" type="string" required>
 
 the Bool that holds when it is reached this time
+
+</scalar-field>
+
+### proveSignedLiteral
+
+A decimal i32 as a term.
+
+```ts
+function proveSignedLiteral(text: string): string
+```
+
+<scalar-field name="text" type="string" required>
+
+the digits, after a `-` perhaps
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the term, 32 bits wide
 
 </scalar-field>
 
@@ -520,7 +577,8 @@ the name
 ### proveDeclare
 
 Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range,
-and a `u8[]` has any length nish can count, which is an i32.
+a `u8[]` has any length nish can count, which is an i32, and one of an enum
+is a member or 0, which `new Array<Kind>(1)` holds whatever the members are.
 
 ```ts
 function proveDeclare(c: ProveCtx, type: string): string
@@ -583,7 +641,7 @@ the Bool that holds when the call is reached
 
 <scalar-field name="returns" type="Result&lt;ProveVal, string&gt;">
 
-what it returns, or `Err` naming the first form vector cannot model
+what it returns, of type `void` when that is nothing, or `Err` naming the first form vector cannot model
 
 </scalar-field>
 
@@ -591,7 +649,8 @@ what it returns, or `Err` naming the first form vector cannot model
 
 An arbitrary value for each parameter of `fn`. An array has at most
 `program.maxLength` bytes, or, in a `long` evaluation, any number of them
-with one array longer than that: the inputs the first kind leaves out.
+with one array longer than that: the inputs the first kind leaves out. A
+string is one only for a function of another module, which samples run.
 
 ```ts
 function proveInputs(c: ProveCtx, fn: ProveFn): Result<ProveVal[], string>
