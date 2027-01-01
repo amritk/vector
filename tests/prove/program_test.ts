@@ -212,6 +212,12 @@ export const main = (): i32 => {
     t.contains(`${refusals[i]} is refused`, done.isErr() ? done.error : "", refusals[i])
   }
 
+  const gives = proveReadProgram(
+    "SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 0 1 f\n    LIST 0 9\n    TYPE_REF 0 1 void\n    BLOCK 0 9\n      RETURN 0 9\n        NUMBER 0 1 1\n    LIST 0 0\n",
+    "module a.ts (entry)\nfunction f(): void -> @f [exported]\n",
+  ).expect("a void function")
+  t.contains("a value a void function returns is refused", programCall(gives), "a value returned by a function of type")
+
   // A function of a module the checker lists nothing for has no body to read.
   const calls =
     "SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 1 2 f\n    LIST 3 4\n    TYPE_REF 5 6 u8\n    CALL 7 8\n      IDENT 7 8 g\n      LIST 0 0\n    LIST 0 0\nSOURCE_FILE b.ts\n"
