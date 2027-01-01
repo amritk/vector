@@ -407,6 +407,11 @@
                     "title": "prove/conform",
                     "filepath": "docs/reference/modules/prove/conform.md"
                   },
+                  "/prove-invariant": {
+                    "type": "page",
+                    "title": "prove/invariant",
+                    "filepath": "docs/reference/modules/prove/invariant.md"
+                  },
                   "/prove-program": {
                     "type": "page",
                     "title": "prove/program",

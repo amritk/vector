@@ -20,7 +20,7 @@ The 3 JSON Schemas in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 137 source files of `src/`, from their doc comments.
+The 138 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -78,6 +78,7 @@ The 137 source files of `src/`, from their doc comments.
 | [`main`](modules/main.md) | the binary's entry point. |
 | [`prove/ask`](modules/prove/ask.md) | one z3 run for `vector prove`, taken whole or refused. |
 | [`prove/conform`](modules/prove/conform.md) | vector's model of a function, held to the compiled one. |
+| [`prove/invariant`](modules/prove/invariant.md) | what one loop keeps true, and whether it ends. |
 | [`prove/program`](modules/prove/program.md) | a checked Nish program, read from what the compiler prints: the tree of every module from `nish --emit-ast`, and the constants, signatures, locals and imports its checker recorded from `nish --emit-checked`. |
 | [`prove/prove`](modules/prove/prove.md) | `vector prove`: claims about Nish functions, proved for every input. |
 | [`prove/smt`](modules/prove/smt.md) | the meaning of a Nish function, as SMT-LIB2 over bit-vectors. |
