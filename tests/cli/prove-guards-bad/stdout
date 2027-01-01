@@ -1,0 +1,33 @@
+REFUTED  guardStopsNone
+  guardStopsNone(n = 0): a call of `panic` at tests/fixtures/prove/guards.ts:18:5, which panics
+REFUTED  arrowGuardStopsNone
+  arrowGuardStopsNone(n = 0): a call of `panic` at tests/fixtures/prove/guards.ts:18:5, which panics
+REFUTED  loopGuardStopsNone
+  loopGuardStopsNone(n = 3): a call of `panic` at tests/fixtures/prove/guards.ts:32:7, which panics
+REFUTED  halfOfAny
+  halfOfAny(n = -2): a call of `panic` at tests/fixtures/prove/guards.ts:18:5, which panics
+REFUTED  neverReturns
+  neverReturns(n = 0): a call of `panic` at tests/fixtures/prove/guards.ts:44:3, which panics
+REFUTED  fallsToNine
+  fallsToNine(n = 9): it is false
+REFUTED  everyKindIsAMember
+  everyKindIsAMember(k = new Array<Kind>(1)[0]): it is false
+REFUTED  kindIsNeverPeak
+  kindIsNeverPeak(n = 1): it is false
+REFUTED  neverOn
+  neverOn(l = Level.On): it is false
+REFUTED  digitsStopAt52
+  digitsStopAt52(i = 4): it is false
+REFUTED  sixDigits
+  sixDigits(i = 5): an index outside the array at tests/fixtures/prove/guards.ts:93:38, which panics
+REFUTED  someBitIsSet
+  someBitIsSet(x = 0): it is false
+REFUTED  lessThanThirtyFive
+  lessThanThirtyFive(n = 7): it is false
+UNSUPPORTED  returnsNothing
+  it returns void; a claim returns boolean, and a helper is not exported
+REFUTED  neverRunsOut
+  neverRunsOut(n = 8): a call of `panic` at tests/fixtures/prove/guards.ts:119:7, which panics
+
+0 of 15 claims proven for every input
+the compiled program answered as vector's model did on 14 inputs

@@ -11,7 +11,8 @@
 // scripts/prove-census.txt, or to --out.
 //
 // Each function std/ exports as a `const` gets a claim that calls it with the
-// claim's own parameters. Class methods are not counted. A function whose
+// claim's own parameters, and a literal for each string, which a claim cannot
+// take. Class methods are not counted. A function whose
 // signature has a type prove does not model is counted by those types and goes
 // no further: no claim can be written for it.
 //
@@ -100,13 +101,31 @@ export const checkedFunctions = (dump, file) => {
 };
 
 const MODELLED =
-  /^(i32|i64|u8|u16|u32|u64|boolean|(readonly )?u8\[\]|integer<-?\d+, -?\d+>)$/;
+  /^(i32|i64|u8|u16|u32|u64|boolean|void|(readonly )?u8\[\]|integer<-?\d+, -?\d+>)$/;
 
-/** What a signature's type is counted as; null when prove models it. */
-export const typeReason = (type) => {
-  if (MODELLED.test(type)) return null;
+/**
+ * The enums of integers std/ exports, by name, with the module to import each
+ * from. A name that two modules declare is left out: a signature does not say
+ * which of them it means.
+ */
+export const integerEnums = (sources) => {
+  const declared = new Map();
+  const found = new Map();
+  for (const [module, source] of sources)
+    for (const m of source.matchAll(
+      /^(export )?(enum|class|interface|type) (\w+)(?:[^{\n]*\{([^}]*)\})?/gm,
+    )) {
+      declared.set(m[3], (declared.get(m[3]) ?? 0) + 1);
+      if (m[1] && m[2] === "enum" && !/=\s*["'`]/.test(m[4] ?? ""))
+        found.set(m[3], module);
+    }
+  return new Map([...found].filter(([name]) => declared.get(name) === 1));
+};
+
+/** What a signature's type is counted as; null when a claim can call with it. */
+export const typeReason = (type, enums = new Map()) => {
+  if (MODELLED.test(type) || enums.has(type)) return null;
   const bare = type.replace(/^readonly /, "");
-  if (bare === "void") return "a void result";
   if (bare === "string") return "a string";
   if (/^(f32|f64|number)$/.test(bare)) return "a float";
   if (bare.includes("=>")) return "a function";
@@ -129,9 +148,7 @@ export const blockerReason = (line) => {
   if (uses === null) return line.replace(/^\s*(\S+:\d+:\d+: )?/, "");
   const called = /^`[^`]+`, which (takes|returns) (.*)$/.exec(uses[1]);
   if (called !== null)
-    return called[2] === "void"
-      ? "a call used for what it does, not its value"
-      : `a call that ${called[1]} ${typeReason(called[2]) ?? called[2]}`;
+    return `a call that ${called[1]} ${typeReason(called[2]) ?? called[2]}`;
   const local = /^a local of type (.*)$/.exec(uses[1]);
   if (local !== null)
     return `a local that is ${typeReason(local[1]) ?? local[1]}`;
@@ -163,13 +180,23 @@ export const readVerdict = (stdout, stderr, code) => {
   return { is: "failed", why: [said || `exit ${code}`] };
 };
 
-/** The claim that calls a function with the claim's own parameters. */
-export const claimFor = (module, name, params) => {
-  const names = params.map((_, i) => `p${i}`);
+/** The claim that calls a function with the claim's own parameters, and a literal for each string. */
+export const claimFor = (
+  module,
+  { name, params, returns },
+  enums = new Map(),
+) => {
+  const taken = params.flatMap((t, i) =>
+    t === "string" ? [] : [`p${i}: ${t}`],
+  );
+  const given = params.map((t, i) => (t === "string" ? '"text"' : `p${i}`));
+  const imports = [...new Set(params)]
+    .filter((t) => enums.has(t))
+    .map((t) => `import { ${t} } from "nish/${enums.get(t)}"\n`);
   return `import { ${name} } from "nish/${module}"
-
-export const claim = (${params.map((t, i) => `p${i}: ${t}`).join(", ")}): boolean => {
-  const _r = ${name}(${names.join(", ")})
+${imports.join("")}
+export const claim = (${taken.join(", ")}): boolean => {
+  ${returns === "void" ? "" : "const _r = "}${name}(${given.join(", ")})
   return true
 }
 `;
@@ -250,9 +277,8 @@ export const report = (nishVersion, vectorVersion, fns) => {
     "In each table, `only` counts the functions where that reason is the only",
     "one found, `first` those where prove meets it first, and `any` all where it",
     "was found. prove lists at least the blockers there are, not always all, so",
-    "`only` is the most that removing one reason could open. One statement can",
-    "give several: a call used for what it does is also a write to something",
-    "other than a local. The sets below count those together.",
+    "`only` is the most that removing one reason could open. The sets below",
+    "count the functions that share every reason.",
     "",
     "## Refused",
     "",
@@ -333,6 +359,9 @@ export const census = async (checkout, root, scratch) => {
 
   const files = modulesIn(std);
   const byFile = new Map();
+  const enums = integerEnums(
+    files.map((f) => [f.slice(0, -3), readFileSync(join(std, f), "utf8")]),
+  );
   await inParallel(files, async (file) => {
     const module = file.slice(0, -3);
     const consts = exportedConsts(readFileSync(join(std, file), "utf8"));
@@ -365,11 +394,14 @@ export const census = async (checkout, root, scratch) => {
                 : "nish lists no function of that name",
             ],
           };
-        const types = [...fn.params, fn.returns].map(typeReason);
+        const types = [
+          ...fn.params.filter((t) => t !== "string"),
+          fn.returns,
+        ].map((t) => typeReason(t, enums));
         const why = [...new Set(types.filter((t) => t !== null))];
         return why.length > 0
           ? { module, name, is: "signature", why }
-          : { module, name, is: "asked", params: fn.params };
+          : { module, name, is: "asked", ...fn };
       }),
     );
   });
@@ -379,7 +411,7 @@ export const census = async (checkout, root, scratch) => {
     fns.filter((f) => f.is === "asked"),
     async (fn, i) => {
       const claim = join(scratch, `claim${i}.ts`);
-      writeFileSync(claim, claimFor(fn.module, fn.name, fn.params));
+      writeFileSync(claim, claimFor(fn.module, fn, enums));
       const said = await run(vector, ["prove", claim, "--nish", nish], {
         VECTOR_Z3: z3,
       });

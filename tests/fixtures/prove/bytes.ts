@@ -104,8 +104,8 @@ export const grows = (xs: u8[]): i32 => {
 
 export const sameArray = (a: readonly u8[], b: readonly u8[]): boolean => a === b
 
-const TABLE: readonly u8[] = [1, 2, 3]
+const TABLE: readonly u16[] = [1, 2, 3]
 
-export const fromTable = (i: i32): u8 => (i >= 0 && i < 3 ? TABLE[i] : 0)
+export const fromTable = (i: i32): u16 => (i >= 0 && i < 3 ? TABLE[i] : 0)
 
 export const sumWords = (xs: readonly u32[]): i32 => xs.length

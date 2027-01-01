@@ -1,0 +1,12 @@
+PROVEN  u16IsLittleEndian
+PROVEN  u16SwapsToBigEndian
+PROVEN  u32IsTwoHalves
+PROVEN  u32BigIsTwoHalves
+PROVEN  u64IsTwoHalves
+PROVEN  u64BigIsTwoHalves
+PROVEN  i32IsTheU32
+REFUTED  readsAnywhere
+  readsAnywhere(b = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], off = -2147483639): a call of `panic` at std/bytes.ts (byte 4919), which panics
+
+7 of 8 claims proven for every input
+the compiled program answered as vector's model did on 341 inputs (getU16LE, getU16BE, getU32LE, getU32BE, getU64LE, getU64BE, getI32LE)

@@ -14,7 +14,7 @@ import { QueryAnswer } from "../core/smt"
 import { emitQuote } from "../spec/emit/lit"
 import { runNishLinkArgv, runRemove } from "../spec/run/run"
 import { proveAsk } from "./ask"
-import { ProveFn, ProveProgram } from "./program"
+import { PROVE_ENUM, ProveEnum, ProveFn, ProveProgram } from "./program"
 import {
   ProveCtx,
   ProvePanic,
@@ -26,6 +26,7 @@ import {
   proveInputs,
   proveIsBytes,
   proveRange,
+  proveSignedLiteral,
   proveSort,
   proveWidth,
 } from "./smt"
@@ -40,6 +41,10 @@ const PROVE_BUILD_MS: i32 = 120000
 const PROVE_RUN_MS: i32 = 10000
 /** What a sample expects when the model panics. */
 const PROVE_PANICS: string = "a panic"
+/** What a sample of a function that returns nothing expects when the model does not panic. */
+const PROVE_RETURNED: string = "returned"
+/** The argument a sample gives for a string, whose text nothing modelled can depend on. */
+const PROVE_MESSAGE: string = '"a message"'
 
 /** One input to run, and what the model answers for it. */
 export class ProveSample {
@@ -47,7 +52,7 @@ export class ProveSample {
   fn: ProveFn
   /** Its arguments, as Nish literals. */
   args: string[]
-  /** What the model answers: the printed value, or `a panic`. */
+  /** What the model answers: the printed value, `returned` for none, or `a panic`. */
   expected: string
 
   /**
@@ -92,14 +97,35 @@ export const proveShow = (type: string, atom: string): string => {
 }
 
 /**
+ * The value a run-time 0 that is no member of an enum is written as. A cast or
+ * a literal is refused; an array is what such a 0 comes from.
+ */
+const proveZeroOf = (e: ProveEnum): string => `new Array<${e.name}>(1)[0]`
+
+/** An enum's value as Nish writes it: the first member that has it, `Kind.Mid`; "" for none. */
+const proveShowEnum = (e: ProveEnum, value: string): string => {
+  const members = e.members
+  const values = e.values
+  for (let i = 0; i < members.length && i < values.length; i++) {
+    if (`${values[i]}` === value) {
+      return `${e.name}.${members[i]}`
+    }
+  }
+  return value === "0" ? proveZeroOf(e) : ""
+}
+
+/**
  * What to read from a model to show a value: the value, or the length and each
- * byte of a `u8[]`.
+ * byte of a `u8[]`; nothing for a string or for no value.
  *
  * @param c the context, which an array's parts are defined in
  * @param v the value
  * @returns the names to pass to `get-value`, and then to `proveShowRead`
  */
 export const proveReads = (c: ProveCtx, v: ProveVal): string[] => {
+  if (v.term.length === 0) {
+    return []
+  }
   if (!proveIsBytes(v.type)) {
     return [v.term]
   }
@@ -113,14 +139,22 @@ export const proveReads = (c: ProveCtx, v: ProveVal): string[] => {
 /**
  * The value a model gives, as Nish writes it: `[1, 255]` for a `u8[]`.
  *
+ * @param program the program, which declares the enums
  * @param type the Nish type
  * @param names what `proveReads` answered for the value
  * @param a the answer that holds the model
  * @returns the literal, or "" when the model leaves out part of it
  */
-export const proveShowRead = (type: string, names: string[], a: QueryAnswer): string => {
+export const proveShowRead = (program: ProveProgram, type: string, names: string[], a: QueryAnswer): string => {
+  if (type === "string" || type === "void") {
+    return type === "void" ? PROVE_RETURNED : PROVE_MESSAGE
+  }
   if (names.length === 0) {
     return ""
+  }
+  const e = program.enumOf(type)
+  if (e !== null) {
+    return proveShowEnum(e, proveShow("i32", a.value(names[0]) ?? ""))
   }
   if (!proveIsBytes(type)) {
     return proveShow(type, a.value(names[0]) ?? "")
@@ -181,8 +215,18 @@ const proveCorner = (type: string, j: u32): string => {
           : `(bvnot ${half})`
 }
 
-/** That `v` is the `j`th corner of its type. For a `u8[]`: full, empty, or one off either, of rising or extreme bytes. */
+/** That `v` is the `j`th corner of its type: of an enum, a member or 0. For a `u8[]`: full, empty, or one off either, of rising or extreme bytes. */
 const provePin = (c: ProveCtx, type: string, v: string, j: u32): string => {
+  if (type === "string") {
+    return "true"
+  }
+  const e = c.program.enumOf(type)
+  if (e !== null) {
+    const values = e.values
+    const turns = toU32(values.length) + 1
+    const at = turns !== 0 ? toI32(j % turns) : 0
+    return `(= ${v} ${proveSignedLiteral(`${at >= 0 && at < values.length ? values[at] : 0}`)})`
+  }
   if (!proveIsBytes(type)) {
     return `(= ${v} ${proveCorner(type, j)})`
   }
@@ -204,6 +248,7 @@ const proveQuery = (id: i32, assertion: string, values: string[]): string =>
 
 /** The sample an answer describes; null when z3 left out a value. */
 const proveSampleOf = (
+  program: ProveProgram,
   fn: ProveFn,
   a: QueryAnswer,
   vars: string[][],
@@ -212,10 +257,10 @@ const proveSampleOf = (
 ): ProveSample | null => {
   const args: string[] = []
   for (let i = 0; i < vars.length && i < fn.types.length; i++) {
-    args.push(proveShowRead(fn.types[i], vars[i], a))
+    args.push(proveShowRead(program, fn.types[i], vars[i], a))
   }
   const panics = a.value(panic) ?? ""
-  const expected = panics === "true" ? PROVE_PANICS : proveShowRead(fn.returns, ret, a)
+  const expected = panics === "true" ? PROVE_PANICS : proveShowRead(program, fn.returns, ret, a)
   for (const arg of args) {
     if (arg.length === 0) {
       return null
@@ -265,7 +310,8 @@ export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSampl
   const lines = c.lines
   lines.push(`(define-fun panics () Bool ${proveAnyOf(c.panics)})`)
   // Read by name: the answer itself may be a literal, which a model has no value for.
-  const answer = proveReads(c, new ProveVal(ret.type, proveDef(c, proveSort(ret.type), ret.term)))
+  const held = ret.type === "void" ? ret : new ProveVal(ret.type, proveDef(c, proveSort(ret.type), ret.term))
+  const answer = proveReads(c, held)
   for (const arm of c.arms) {
     asks.push(`(and ${arm} (not panics))`)
   }
@@ -303,7 +349,7 @@ export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSampl
   for (let i = 0; i < run.answers.length; i++) {
     const a = run.answers[i]
     if (a.result === "sat") {
-      const sample = proveSampleOf(fn, a, vars, answer, "panics")
+      const sample = proveSampleOf(program, fn, a, vars, answer, "panics")
       if (sample === null) {
         return Err(`z3 gave an input for ${fn.name} that vector cannot read, a bug in vector`)
       }
@@ -319,6 +365,46 @@ export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSampl
 const PROVE_SHOW_BYTES: string =
   'const showBytes = (xs: readonly u8[]): string => {\n  const parts: string[] = []\n  for (const x of xs) parts.push(`${x}`)\n  return `[${parts.join(", ")}]`\n}\n\n'
 
+/** What the program prints an enum with, as `proveShowEnum` shows it. */
+const proveShowerText = (e: ProveEnum): string => {
+  const lines: string[] = [`const show${e.name} = (k: ${e.name}): string => {`]
+  for (const member of e.members) {
+    lines.push(`  if (k === ${e.name}.${member}) return "${e.name}.${member}"`)
+  }
+  lines.push(`  return k === ${proveZeroOf(e)} ? "${proveZeroOf(e)}" : "no member"`)
+  return `${lines.join("\n")}\n}\n`
+}
+
+/** A type as a program writes it: one of a modelled enum is its name. */
+const proveWritten = (type: string): string => (type.startsWith(PROVE_ENUM) ? type.substring(PROVE_ENUM.length) : type)
+
+/** What the program in `dir` imports an enum from. */
+const proveEnumFrom = (program: ProveProgram, dir: string, e: ProveEnum): string => {
+  const modules = program.modules
+  const at = e.module
+  const path = at >= 0 && at < modules.length ? modules[at].path : ""
+  const stem = path.endsWith(".ts") ? path.substring(0, path.length - 3) : path
+  return stem.startsWith("std/")
+    ? `nish/${stem.substring(4)}`
+    : relativePath(dir, joinPath(dirname(realpathOrNull(path) ?? path), basename(stem)))
+}
+
+/** Imports the enum `type` is, if it is one, the first time it is met. */
+const proveUseEnum = (
+  program: ProveProgram,
+  dir: string,
+  type: string,
+  enums: string[],
+  imports: string[],
+): ProveEnum | null => {
+  const e = program.enumOf(type)
+  if (e !== null && enums.indexOf(e.name) < 0) {
+    enums.push(e.name)
+    imports.push(`import { ${e.name} } from ${emitQuote(proveEnumFrom(program, dir, e))}`)
+  }
+  return e
+}
+
 /** The program that runs sample `argv[1]` and prints its answer. */
 const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSample[]): Result<string, string> => {
   if (program.modules.length === 0) {
@@ -333,6 +419,7 @@ const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSampl
   const imports: string[] = []
   const calls: string[] = []
   let shows = ""
+  const enums: string[] = []
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i]
     let at = toI32(symbols.indexOf(s.fn.symbol))
@@ -353,14 +440,27 @@ const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSampl
     const names: string[] = []
     calls.push(`  if (which === "${i}") {`)
     for (let k = 0; k < s.args.length && k < s.fn.types.length; k++) {
-      calls.push(`    const a${k}: ${s.fn.types[k]} = ${s.args[k]}`)
+      calls.push(`    const a${k}: ${proveWritten(s.fn.types[k])} = ${s.args[k]}`)
       names.push(`a${k}`)
     }
+    for (const type of s.fn.types) {
+      proveUseEnum(program, dir, type, enums, imports)
+    }
+    const shown = proveUseEnum(program, dir, s.fn.returns, enums, imports)
     const answer = `run${at}(${names.join(", ")})`
     const bytes = proveIsBytes(s.fn.returns)
-    calls.push(`    console.log(\`\${${bytes ? `showBytes(${answer})` : answer}}\`)`)
+    const show = bytes ? "showBytes" : shown !== null ? `show${shown.name}` : ""
+    if (s.fn.returns === "void") {
+      calls.push(`    ${answer}\n    console.log("${PROVE_RETURNED}")`)
+    } else {
+      calls.push(`    console.log(\`\${${show}(${answer})}\`)`)
+    }
     shows = bytes ? PROVE_SHOW_BYTES : shows
     calls.push("  }")
+  }
+  for (const name of enums) {
+    const e = program.enumOf(`${PROVE_ENUM}${name}`)
+    shows = e === null ? shows : `${shows}${proveShowerText(e)}\n`
   }
   return Ok(
     `${imports.join("\n")}\n\n${shows}export const main = (): i32 => {\n  const which = process.argv.length > 1 ? process.argv[1] : ""\n${calls.join("\n")}\n  return 0\n}\n`,

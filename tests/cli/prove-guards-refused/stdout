@@ -1,0 +1,39 @@
+UNSUPPORTED  claimBuilt
+  tests/fixtures/prove/guards-refused.ts:20:11: builtMessage uses a string that is not a literal or a parameter, which vector cannot model yet
+UNSUPPORTED  claimHeld
+  tests/fixtures/prove/guards-refused.ts:25:9: heldMessage uses a local of type string, which vector cannot model yet
+UNSUPPORTED  claimRead
+  at least these 2:
+    tests/fixtures/prove/guards-refused.ts:35:10: messageIsRead uses a string, which vector cannot model yet
+    tests/fixtures/prove/guards-refused.ts:35:19: messageIsRead uses a string, which vector cannot model yet
+UNSUPPORTED  claimOwnPanic
+  at least these 2:
+    tests/fixtures/prove/guards-refused.ts:39:9: ownPanic uses a local of type (string) => void, which vector cannot model yet
+    tests/fixtures/prove/guards-refused.ts:40:3: ownPanic uses a call of something other than a named function, which vector cannot model yet
+UNSUPPORTED  claimHidden
+  at least these 2:
+    tests/fixtures/prove/guards-refused-claims.ts:33:60: claimHidden uses `hidden`, whose enum is not exported, which vector cannot model yet
+    tests/fixtures/prove/guards-refused-claims.ts:33:49: claimHidden uses `hiddenKind`, whose enum is not exported, which vector cannot model yet
+UNSUPPORTED  claimWord
+  at least these 4:
+    tests/fixtures/prove/guards-refused.ts:48:9: word uses a local of type Word, which vector cannot model yet
+    tests/fixtures/prove/guards-refused.ts:48:21: word uses the property `Yes`, which vector cannot model yet
+    tests/fixtures/prove/guards-refused.ts:48:32: word uses the property `No`, which vector cannot model yet
+    tests/fixtures/prove/guards-refused.ts:49:16: word uses the property `Yes`, which vector cannot model yet
+UNSUPPORTED  claimShared
+  tests/fixtures/prove/guards-refused.ts:52:39: shared uses the exported array `SHARED`, which vector cannot model yet
+UNSUPPORTED  claimWide
+  tests/fixtures/prove/guards-refused.ts:54:38: wide uses an array or string access, which vector cannot model yet
+UNSUPPORTED  claimMultiplied
+  tests/fixtures/prove/guards-refused.ts:56:44: multiplied uses `Math.imul`, which vector cannot model yet
+UNSUPPORTED  claimInARefusal
+  at least these 2:
+    tests/fixtures/prove/guards-refused-claims.ts:43:54: claimInARefusal uses `inARefusal`, which returns f64, which vector cannot model yet
+    tests/fixtures/prove/guards-refused.ts:59:45: inARefusal uses a call of `toF64`, which vector cannot model yet
+UNSUPPORTED  claimMessage
+  at least these 3:
+    claimMessage takes string, which vector cannot model yet
+    tests/fixtures/prove/guards-refused.ts:35:10: messageIsRead uses a string, which vector cannot model yet
+    tests/fixtures/prove/guards-refused.ts:35:19: messageIsRead uses a string, which vector cannot model yet
+
+0 of 11 claims proven for every input
