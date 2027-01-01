@@ -21,7 +21,7 @@ UNSUPPORTED  claimWord
     tests/fixtures/prove/guards-refused.ts:48:32: word uses the property `No`, which vector cannot model yet
     tests/fixtures/prove/guards-refused.ts:49:16: word uses the property `Yes`, which vector cannot model yet
 UNSUPPORTED  claimShared
-  tests/fixtures/prove/guards-refused.ts:52:39: shared uses the exported array `SHARED`, which vector cannot model yet
+  tests/fixtures/prove/guards-refused.ts:52:39: shared uses the array `SHARED` of a module, which vector cannot model yet
 UNSUPPORTED  claimWide
   tests/fixtures/prove/guards-refused.ts:54:38: wide uses an array or string access, which vector cannot model yet
 UNSUPPORTED  claimMultiplied

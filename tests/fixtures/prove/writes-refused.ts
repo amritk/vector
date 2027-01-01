@@ -25,11 +25,32 @@ export const oneMade = (xs: u8[], own: boolean): boolean => {
   return b === xs
 }
 
+/** The same the other way round. */
+export const madeSecond = (xs: u8[], own: boolean): boolean => {
+  const a: u8[] = [1]
+  const b = own ? a : xs
+  return xs === b
+}
+
 /** An array made to be filled in. */
 export const filled = (v: u8): u8 => {
   const xs = new Array<u8>(4)
   xs[2] = v
   return xs[2]
+}
+
+const STORE: u8[] = new Array<u8>(4)
+const WORDS: i32[] = new Array<i32>(4)
+
+/** What a module keeps between calls. */
+export const stored = (v: u8): u8 => {
+  STORE[0] = v
+  return STORE[0]
+}
+
+export const storedWord = (v: i32): i32 => {
+  WORDS[0] = v
+  return v
 }
 
 class Box {

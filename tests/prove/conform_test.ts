@@ -172,6 +172,19 @@ export const main = (): i32 => {
     "reverseInto(dst = [1, 2], src = dst) is returned with dst = [2, 1] in vector's model and returned with dst = [2, 2] in the compiled program",
   )
 
+  // Of three arrays, all three are one, and then the first and each other.
+  const putLast = writes.bySymbol("putLast")
+  const three: ProveSample[] = []
+  t.ok("putLast is sampled", putLast !== null && proveSamples(writes, putLast, three).isOk())
+  const lent: string[] = []
+  for (const s of three) {
+    lent.push(s.args.join(" "))
+  }
+  const corners: string[] = ["[1, 2] a a", "[255, 255] a [128]", "[0, 0] [] a"]
+  for (const corner of corners) {
+    t.ok(`a sample of three arrays: ${corner}`, lent.indexOf(corner) >= 0)
+  }
+
   const ran = proveEvaluate(writes, put, false, false).expect("put")
   const told: ProveTold = proveTell(ran, put)
   const asked = proveAsk(
@@ -185,6 +198,14 @@ export const main = (): i32 => {
   const unread = new ProveTold(put)
   unread.args.push(["absent"])
   t.ok("a model that leaves out a value is not told", proveToldSample(writes, unread, asked, "") === null)
+  const astray = new ProveTold(put)
+  astray.args.push(told.args[0])
+  astray.refs.push("absent")
+  astray.owns.push("0")
+  astray.left.push(told.left[0])
+  t.ok("nor one that leaves out which array it is", proveToldSample(writes, astray, asked, "returned") === null)
+  astray.refs[0] = ""
+  t.ok("which is its own without a question", proveToldSample(writes, astray, asked, "returned") !== null)
 
   const byteAt = bytes.bySymbol("byteAt")
   const writeU16 = bytes.bySymbol("writeU16")

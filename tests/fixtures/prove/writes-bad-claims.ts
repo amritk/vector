@@ -70,6 +70,14 @@ export const saysNothing = (dst: u8[], src: readonly u8[]): boolean => {
   return n >= 0 && dst[0] === 3
 }
 
+/** True whatever `readU32` answers: its array is `readonly`, so it cannot write to it. */
+export const readersDoNotWrite = (xs: u8[]): boolean => {
+  if (xs.length < 4) return true
+  const was = xs[0]
+  const _got = readU32(xs, 0)
+  return xs[0] === was
+}
+
 /** Right up to the bound, and a longer array breaks it. */
 export const shortOnly = (xs: u8[]): boolean => {
   if (xs.length === 0) return true

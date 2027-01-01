@@ -16,9 +16,11 @@ REFUTED  picksTheFirst
   picksTheFirst(a = [0, 0], b = [0], first = false): it is false
 TRIVIAL  saysNothing
   it is true whatever the functions it calls answer for arrays of length 0..16, so it says nothing about them
+TRIVIAL  readersDoNotWrite
+  it is true whatever the functions it calls answer for arrays of length 0..16, so it says nothing about them
 BOUNDED  shortOnly
   proven only for arrays of length 0..16; a longer one may still break it
 
-0 of 10 claims proven for every input
+0 of 11 claims proven for every input
 1 more proven only for arrays of length 0..16, which does not pass
 the compiled program answered as vector's model did on 45 inputs (put)

@@ -10,9 +10,11 @@ PROVEN  sameOrNot
 PROVEN  pickWritesOne
 PROVEN  eachWayLeavesItsOwn
 PROVEN  startsAgain
+PROVEN  eitherLength
 PROVEN  readsAsItGoes
 PROVEN  threeNames
+PROVEN  swapLeavesTheRest
 PROVEN  swapTwice
 
-15 of 15 claims proven for every input
-the compiled program answered as vector's model did on 856 inputs (put, putU32, readU32, mixInto, addSwapped, onlyIf, copyBytes, reverseInto, areOne, pick, byStep, freshEach, clearAhead, putLast, swapIn)
+17 of 17 claims proven for every input
+the compiled program answered as vector's model did on 925 inputs (put, putU32, readU32, mixInto, addSwapped, onlyIf, copyBytes, reverseInto, areOne, pick, byStep, freshEach, clearOne, clearAhead, putLast, swapIn)

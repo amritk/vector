@@ -1503,7 +1503,7 @@ const proveExprOf = (
     const con = proveFindConst(c, f.module, node.text)
     if (con !== null && proveIsBytes(con.type)) {
       const table = proveTable(c, f, con)
-      return table !== null ? Ok(table) : Err(proveRefuse(c, f, node, `the exported array \`${node.text}\``))
+      return table !== null ? Ok(table) : Err(proveRefuse(c, f, node, `the array \`${node.text}\` of a module`))
     }
     const v: ProveVal | null = con === null ? null : proveConstVal(con)
     return v !== null ? Ok(v) : Err(proveNoName(c, f, node))

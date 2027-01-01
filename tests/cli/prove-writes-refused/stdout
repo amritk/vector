@@ -6,11 +6,19 @@ UNSUPPORTED  claimTwoMade
   tests/fixtures/prove/writes-refused.ts:18:10: twoMade uses `===` on u8[] and u8[], which vector cannot model yet
 UNSUPPORTED  claimOneMade
   tests/fixtures/prove/writes-refused.ts:25:10: oneMade uses `===` on u8[] and u8[], which vector cannot model yet
+UNSUPPORTED  claimMadeSecond
+  tests/fixtures/prove/writes-refused.ts:32:10: madeSecond uses `===` on u8[] and u8[], which vector cannot model yet
 UNSUPPORTED  claimFilled
-  tests/fixtures/prove/writes-refused.ts:30:14: filled uses an object or an array, which vector cannot model yet
+  tests/fixtures/prove/writes-refused.ts:37:14: filled uses an object or an array, which vector cannot model yet
+UNSUPPORTED  claimStored
+  at least these 2:
+    tests/fixtures/prove/writes-refused.ts:47:3: stored uses the array `STORE` of a module, which vector cannot model yet
+    tests/fixtures/prove/writes-refused.ts:48:10: stored uses the array `STORE` of a module, which vector cannot model yet
+UNSUPPORTED  claimStoredWord
+  tests/fixtures/prove/writes-refused.ts:52:3: storedWord uses a write to an array of something other than u8, which vector cannot model yet
 UNSUPPORTED  claimBoxed
   at least these 2:
-    tests/fixtures/prove/writes-refused.ts:44:9: boxed uses a local of type Box, which vector cannot model yet
-    tests/fixtures/prove/writes-refused.ts:45:3: boxed uses the property `bytes`, which vector cannot model yet
+    tests/fixtures/prove/writes-refused.ts:65:9: boxed uses a local of type Box, which vector cannot model yet
+    tests/fixtures/prove/writes-refused.ts:66:3: boxed uses the property `bytes`, which vector cannot model yet
 
-0 of 6 claims proven for every input
+0 of 9 claims proven for every input

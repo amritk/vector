@@ -3,6 +3,7 @@ import {
   areOne,
   byStep,
   clearAhead,
+  clearOne,
   copyBytes,
   freshEach,
   mixInto,
@@ -100,6 +101,8 @@ export const eachWayLeavesItsOwn = (xs: u8[], step: u8): boolean => {
 
 export const startsAgain = (n: u8): boolean => freshEach(n) === n
 
+export const eitherLength = (first: boolean): boolean => clearOne(first) === (first ? 204 : 420)
+
 export const readsAsItGoes = (xs: u8[]): boolean => {
   if (xs.length === 0 || xs.length > 4) return true
   const was = toI32(xs[0])
@@ -111,6 +114,14 @@ export const threeNames = (a: u8[], b: u8[], c: u8[]): boolean => {
   const was = toI32(a[0]) + toI32(b[0])
   const sum = putLast(a, b, c)
   return sum === was || (areOne(a, c) && sum >= 200) || (areOne(b, c) && sum >= 200)
+}
+
+/** It says something of `swapIn` though it asks nothing of its answer: what it leaves alone. */
+export const swapLeavesTheRest = (xs: u8[], i: i32, v: u8, k: i32): boolean => {
+  if (!has(xs, i) || !has(xs, k) || i === k) return true
+  const was = xs[k]
+  const _old = swapIn(xs, i, v)
+  return xs[k] === was
 }
 
 /** The write of a claim itself is one too. */
