@@ -19,6 +19,7 @@ Generated from [src/prove/conform.ts](https://github.com/amritk/vector/blob/main
 - [`proveReads`](#provereads)
 - [`proveShowRead`](#proveshowread)
 - [`proveCallText`](#provecalltext)
+- [`proveUncallable`](#proveuncallable)
 - [`proveSamples`](#provesamples)
 - [`proveConform`](#proveconform)
 
@@ -111,7 +112,8 @@ the literal, or "" when the value is not one of the type
 ### proveReads
 
 What to read from a model to show a value: the value, or the length and each
-byte of a `u8[]`.
+byte of a `u8[]`; nothing for a string, which has one value, or for what a
+void function gives.
 
 ```ts
 function proveReads(c: ProveCtx, v: ProveVal): string[]
@@ -190,6 +192,33 @@ its arguments, as Nish literals
 <scalar-field name="returns" type="string">
 
 the call
+
+</scalar-field>
+
+### proveUncallable
+
+What keeps the program that runs the samples from calling a function: an
+enum in its signature that the claims' file does not name either.
+
+```ts
+function proveUncallable(program: ProveProgram, fn: ProveFn): string
+```
+
+<scalar-field name="program" type="ProveProgram" required>
+
+the program
+
+</scalar-field>
+
+<scalar-field name="fn" type="ProveFn" required>
+
+the function
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the reason, or "" when it can be called
 
 </scalar-field>
 

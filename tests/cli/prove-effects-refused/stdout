@@ -1,0 +1,59 @@
+UNSUPPORTED  twoOfOneName
+  at least these 3:
+    tests/fixtures/prove/effects-refused-claims.ts:30:50: twoOfOneName uses `isLight`, which takes Shade, which vector cannot model yet
+    tests/fixtures/prove/effects-refused-claims.ts:30:58: twoOfOneName uses the property `Light`, which vector cannot model yet
+    tests/fixtures/prove/effects-refused.ts:33:61: isLight uses the property `Light`, which vector cannot model yet
+UNSUPPORTED  theOther
+  at least these 3:
+    tests/fixtures/prove/named-twice.ts:9:40: bothDark uses `isDark`, which takes Shade, which vector cannot model yet
+    tests/fixtures/prove/named-twice.ts:9:47: bothDark uses the property `Dark`, which vector cannot model yet
+    tests/fixtures/prove/named-twice.ts:7:60: isDark uses the property `Dark`, which vector cannot model yet
+UNSUPPORTED  strings
+  at least these 3:
+    strings takes Role, which vector cannot model yet
+    tests/fixtures/prove/effects-refused-claims.ts:34:49: strings uses `isAdmin`, which takes Role, which vector cannot model yet
+    tests/fixtures/prove/effects-refused.ts:35:58: isAdmin uses the property `Admin`, which vector cannot model yet
+UNSUPPORTED  hex
+  at least these 3:
+    hex takes Flag, which vector cannot model yet
+    tests/fixtures/prove/effects-refused-claims.ts:36:45: hex uses `isHigh`, which takes Flag, which vector cannot model yet
+    tests/fixtures/prove/effects-refused.ts:37:57: isHigh uses the property `High`, which vector cannot model yet
+UNSUPPORTED  memberType
+  tests/fixtures/prove/effects-refused-claims.ts:38:48: memberType uses `isLeft`, which takes Turn.Left, which vector cannot model yet
+UNKNOWN  notNamed
+  hidden has the enum Hidden in its signature, which the claims' file must import or export for vector to run it
+UNSUPPORTED  ownEnum
+  at least these 2:
+    ownEnum has the enum Own in its signature, which the claims' file must import or export for vector to run it
+    tests/fixtures/prove/effects-refused.ts:79:42: trailing uses `Math.ctz32`, which vector cannot model yet
+UNSUPPORTED  ownAndMore
+  at least these 2:
+    ownAndMore has the enum Own in its signature, which the claims' file must import or export for vector to run it
+    tests/fixtures/prove/effects-refused.ts:64:48: measures uses the property `length`, which vector cannot model yet
+UNSUPPORTED  namedMessage
+  tests/fixtures/prove/effects-refused.ts:54:51: namesIt uses a string that is not written out, which vector cannot model yet
+UNSUPPORTED  spelledMessage
+  tests/fixtures/prove/effects-refused.ts:58:11: spellsIt uses a string that is not written out, which vector cannot model yet
+UNSUPPORTED  pickedMessage
+  at least these 3:
+    tests/fixtures/prove/effects-refused.ts:62:51: picksIt uses a string that is not written out, which vector cannot model yet
+    tests/fixtures/prove/effects-refused.ts:62:60: picksIt uses a string, which vector cannot model yet
+    tests/fixtures/prove/effects-refused.ts:62:68: picksIt uses a string, which vector cannot model yet
+UNSUPPORTED  length
+  tests/fixtures/prove/effects-refused.ts:64:48: measures uses the property `length`, which vector cannot model yet
+UNSUPPORTED  equality
+  tests/fixtures/prove/effects-refused.ts:66:61: compares uses a string, which vector cannot model yet
+UNSUPPORTED  local
+  at least these 2:
+    tests/fixtures/prove/effects-refused.ts:69:9: keeps uses a local of type string, which vector cannot model yet
+    tests/fixtures/prove/effects-refused.ts:70:9: keeps uses a string that is not written out, which vector cannot model yet
+UNSUPPORTED  misusing
+  tests/fixtures/prove/effects-refused.ts:75:5: misuses uses a call of `misuse`, which vector cannot model yet
+UNSUPPORTED  printing
+  at least these 2:
+    tests/fixtures/prove/effects-refused.ts:83:9: shadowed uses a local of type (string) => void, which vector cannot model yet
+    tests/fixtures/prove/effects-refused.ts:85:3: shadowed uses a call of something other than a named function, which vector cannot model yet
+UNSUPPORTED  trailingZeros
+  tests/fixtures/prove/effects-refused.ts:79:42: trailing uses `Math.ctz32`, which vector cannot model yet
+
+0 of 17 claims proven for every input

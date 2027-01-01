@@ -1,7 +1,7 @@
 import { Suite } from "nish/testing"
 import { runProcess } from "../../src/core/process"
 import { ProveProgram, proveReadProgram, proveReadTrees } from "../../src/prove/program"
-import { ProveCtx, proveApply } from "../../src/prove/smt"
+import { ProveCtx, proveApply, proveInputs } from "../../src/prove/smt"
 import { runNishDumpArgv } from "../../src/spec/run/run"
 
 const TREE: string = "SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 1 2 f\n    LIST 3 4\nSOURCE_FILE b.ts\n"
@@ -108,6 +108,109 @@ export const main = (): i32 => {
   t.ok("a constant one module declares is read", programCall(alone) === "")
   const beside = proveReadProgram(`${reads}SOURCE_FILE b.ts\n${declares}SOURCE_FILE c.ts\n${declares}`, listed)
   t.contains("one an unlisted module declares too is not", programCall(beside.expect("two K")), "uses `K`")
+
+  // An enum is known by its name alone, so only one declaration may have it.
+  const member = (name: string, init: string): string =>
+    `      ENUM_MEMBER 0 9\n        IDENT 0 1 ${name}\n${init === "" ? "        EMPTY 0 0\n" : init}`
+  const enumOf = (name: string, members: string): string =>
+    `  ENUM+export 0 9\n    IDENT 0 1 ${name}\n    LIST 0 9\n${members}`
+  const literal = (text: string): string => `        NUMBER 5 6 ${text}\n`
+  const minus = (text: string): string => `        UNARY+prefix 5 6 -\n          NUMBER 5 6 ${text}\n`
+  const enums: string[] = [
+    member("A", "") + member("B", literal("7")) + member("C", ""),
+    member("A", minus("3")) + member("B", ""),
+    member("A", literal("2147483647")),
+    member("A", minus("2147483648")),
+    member("A", literal("2147483648")),
+    member("A", literal("2147483647")) + member("B", ""),
+    member("A", minus("2147483649")),
+    member("A", literal("0x10")),
+    member("A", literal("1_0")),
+    member("A", literal("1.0")),
+    member("A", literal("18446744073709551617")),
+    member("A", "        STRING 5 8 #1\n"),
+    member("A", "        IDENT 5 6 K\n"),
+    member("A", "        UNARY+prefix 5 6 ~\n          NUMBER 5 6 1\n"),
+    "",
+  ]
+  const enumTypes: string[] = [
+    "enum E{A=0,B=7,C=8}",
+    "enum E{A=-3,B=-2}",
+    "enum E{A=2147483647}",
+    "enum E{A=-2147483648}",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+  ]
+  const entry =
+    "SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 1 2 f\n    LIST 3 4\n    TYPE_REF 5 6 E\n    IDENT 7 8 e\n    LIST 0 0\n"
+  const checkedEnum = "module a.ts (entry)\nfunction f(e: E): E -> @f [exported]\n  local e: E\n"
+  for (let i = 0; i < enums.length && i < enumTypes.length; i++) {
+    const one = proveReadProgram(entry + enumOf("E", enums[i]), checkedEnum).expect("an enum")
+    t.eqStr(`the enum ${i}`, one.enumType("E"), enumTypes[i])
+    const fn = one.modules[0].fns[0]
+    const named = enumTypes[i] === "" ? "E" : enumTypes[i]
+    t.eqStr(`its parameter, its result and its local ${i}`, `${fn.types[0]} ${fn.returns}`, `${named} ${named}`)
+  }
+  const e0 = enumOf("E", enums[0])
+  const unlistedToo = proveReadProgram(`${entry}${e0}SOURCE_FILE b.ts\n${e0}`, checkedEnum).expect("two enums")
+  t.eqStr("an enum an unlisted module declares too", unlistedToo.enumType("E"), "")
+  const classToo = `${entry}${e0}SOURCE_FILE b.ts\n  CLASS 0 9\n    IDENT 0 1 E\n`
+  t.eqStr("a name a class has too", proveReadProgram(classToo, checkedEnum).expect("a class").enumType("E"), "")
+  const unlistedOnly = `${entry}SOURCE_FILE b.ts\n${e0}`
+  t.eqStr(
+    "an enum only an unlisted module declares",
+    proveReadProgram(unlistedOnly, checkedEnum).expect("one enum").enumType("E"),
+    enumTypes[0],
+  )
+  t.eqStr("no enum of the name", unlistedToo.enumType("F"), "")
+
+  // What nish refuses itself, so that no source reaches the rule: each is
+  // refused here too, and not modelled as something near it.
+  const ident = (name: string): string => `      IDENT 0 1 ${name}\n`
+  const bodies: string[] = [
+    `    BINARY 0 9 <\n${ident("e")}${ident("e")}`,
+    `    BINARY 0 9 +\n${ident("e")}${ident("e")}`,
+    `    CONDITIONAL 0 9\n${ident("b")}${ident("s")}${ident("s")}`,
+    `    CALL 0 9\n      MEMBER 0 9 clz32\n        IDENT 0 4 Math\n      LIST 5 6\n        IDENT 5 6 w\n`,
+    `    CALL 0 9\n      MEMBER 0 9 clz32\n        IDENT 0 4 Math\n      LIST 5 6\n        IDENT 5 6 n\n        IDENT 5 6 n\n`,
+    `    BLOCK 0 9\n      SWITCH 0 9\n        IDENT 0 1 b\n        LIST 0 9\n          CASE 0 9\n            TRUE 0 1\n            LIST 0 9\n`,
+    `    BLOCK 0 9\n      SWITCH 0 9\n        IDENT 0 1 n\n        LIST 0 9\n          DEFAULT 0 9\n            LIST 0 9\n              VAR+const 0 9\n`,
+    `    BLOCK 0 9\n      EXPR_STMT 0 9\n        CALL 0 9\n          IDENT 0 1 panic\n          LIST 0 0\n`,
+    `    CALL 0 9\n      IDENT 0 1 panic\n      LIST 0 9\n        STRING 0 1 #1\n`,
+  ]
+  const refusals: string[] = [
+    "`<` on an enum",
+    "on enum E",
+    "a choice between two of type string",
+    "`Math.clz32` of u64",
+    "`Math.clz32` of i32",
+    "a switch on boolean",
+    "a local declared directly in a clause",
+    "a call of `panic`",
+    "a call of `panic`",
+  ]
+  const signature = "function f(e: E, b: boolean, s: string, w: u64, n: i32): i32 -> @f [exported]\n"
+  let params = ""
+  for (const name of ["e", "b", "s", "w", "n"]) {
+    params = `${params}      PARAM 0 1\n        IDENT 0 1 ${name}\n        TYPE_REF 0 1 T\n`
+  }
+  for (let i = 0; i < bodies.length && i < refusals.length; i++) {
+    const tree = `SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 0 1 f\n    LIST 0 9\n${params}    TYPE_REF 0 1 i32\n${bodies[i]}    LIST 0 0\n${e0}`
+    const read = proveReadProgram(tree, `module a.ts (entry)\n${signature}`).expect(refusals[i])
+    const fn = read.modules[0].fns[0]
+    const ctx = new ProveCtx(read, false)
+    const done = proveApply(ctx, fn, proveInputs(ctx, fn).expect("the inputs"), "true")
+    t.contains(`${refusals[i]} is refused`, done.isErr() ? done.error : "", refusals[i])
+  }
 
   // A function of a module the checker lists nothing for has no body to read.
   const calls =

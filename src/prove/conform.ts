@@ -23,8 +23,12 @@ import {
   proveApply,
   proveBase,
   proveDef,
+  proveEnumMembers,
+  proveEnumName,
+  proveEnumValues,
   proveInputs,
   proveIsBytes,
+  proveIsEnum,
   proveRange,
   proveSort,
   proveWidth,
@@ -40,6 +44,10 @@ const PROVE_BUILD_MS: i32 = 120000
 const PROVE_RUN_MS: i32 = 10000
 /** What a sample expects when the model panics. */
 const PROVE_PANICS: string = "a panic"
+/** What a sample of a void function expects when the model does not panic, and prints once it returned. */
+const PROVE_RETURNS: string = "a return"
+/** The text every string parameter is given, as Nish writes it: the model does not look at one. */
+const PROVE_TEXT: string = '"text"'
 
 /** One input to run, and what the model answers for it. */
 export class ProveSample {
@@ -64,6 +72,30 @@ export class ProveSample {
   }
 }
 
+/** The 0 of an enum with no member at 0, as Nish writes it. */
+const proveEnumZero = (type: string): string => `new Array<${proveEnumName(type)}>(1)[0]`
+
+/** An enum's value as Nish writes it: the first member that has it. */
+const proveShowEnum = (type: string, atom: string): string => {
+  const value = proveShow("i32", atom)
+  for (const member of proveEnumMembers(type)) {
+    if (member.value === value) {
+      return `${proveEnumName(type)}.${member.name}`
+    }
+  }
+  return value === "0" ? proveEnumZero(type) : ""
+}
+
+/** A Nish function that writes an enum's value as `proveShowEnum` does: nish has no text for one. */
+const proveShowEnumText = (type: string, name: string): string => {
+  const of = proveEnumName(type)
+  const tests: string[] = []
+  for (const member of proveEnumMembers(type)) {
+    tests.push(`  if (x === ${of}.${member.name}) return ${emitQuote(`${of}.${member.name}`)}\n`)
+  }
+  return `const ${name} = (x: ${of}): string => {\n${tests.join("")}  return ${emitQuote(proveEnumZero(type))}\n}\n\n`
+}
+
 /**
  * A z3 value as Nish writes it: `#xff` as a `u8` is `255`.
  *
@@ -74,6 +106,9 @@ export class ProveSample {
 export const proveShow = (type: string, atom: string): string => {
   if (type === "boolean") {
     return atom === "true" || atom === "false" ? atom : ""
+  }
+  if (proveIsEnum(type)) {
+    return proveShowEnum(type, atom)
   }
   if (!atom.startsWith("#x") || toI32(atom.length) !== 2 + proveWidth(type) / 4) {
     return ""
@@ -93,13 +128,17 @@ export const proveShow = (type: string, atom: string): string => {
 
 /**
  * What to read from a model to show a value: the value, or the length and each
- * byte of a `u8[]`.
+ * byte of a `u8[]`; nothing for a string, which has one value, or for what a
+ * void function gives.
  *
  * @param c the context, which an array's parts are defined in
  * @param v the value
  * @returns the names to pass to `get-value`, and then to `proveShowRead`
  */
 export const proveReads = (c: ProveCtx, v: ProveVal): string[] => {
+  if (proveSort(v.type) === "") {
+    return []
+  }
   if (!proveIsBytes(v.type)) {
     return [v.term]
   }
@@ -119,6 +158,12 @@ export const proveReads = (c: ProveCtx, v: ProveVal): string[] => {
  * @returns the literal, or "" when the model leaves out part of it
  */
 export const proveShowRead = (type: string, names: string[], a: QueryAnswer): string => {
+  if (type === "string") {
+    return PROVE_TEXT
+  }
+  if (type === "void") {
+    return PROVE_RETURNS
+  }
   if (names.length === 0) {
     return ""
   }
@@ -163,6 +208,12 @@ const proveCorner = (type: string, j: u32): string => {
   if (type === "boolean") {
     return j % 2 === 0 ? "false" : "true"
   }
+  if (proveIsEnum(type)) {
+    const values = proveEnumValues(type)
+    const size = values.length
+    const at = size > 0 ? toI32(j % 65536) % size : 0
+    return at >= 0 && at < values.length ? values[at] : "(_ bv0 32)"
+  }
   const w = proveWidth(type)
   const top = `(bvshl (_ bv1 ${w}) (_ bv${toU32(w) - 1} ${w}))`
   const half = `(bvshl (_ bv1 ${w}) (_ bv${w / 2} ${w}))`
@@ -183,6 +234,9 @@ const proveCorner = (type: string, j: u32): string => {
 
 /** That `v` is the `j`th corner of its type. For a `u8[]`: full, empty, or one off either, of rising or extreme bytes. */
 const provePin = (c: ProveCtx, type: string, v: string, j: u32): string => {
+  if (proveSort(type) === "") {
+    return "true"
+  }
   if (!proveIsBytes(type)) {
     return `(= ${v} ${proveCorner(type, j)})`
   }
@@ -245,6 +299,56 @@ const provePanicSites = (panics: ProvePanic[]): string[] => {
   return asks
 }
 
+/** Where the claims' file has the enum `name` from, as an import; "" when it neither imports nor exports it. */
+const proveEnumFrom = (program: ProveProgram, name: string): string => {
+  if (program.modules.length === 0) {
+    return ""
+  }
+  const entry = program.modules[0]
+  for (const node of entry.tree.children) {
+    if (node.kind === "ENUM+export" && node.child(0).text === name) {
+      return `./${basename(entry.path).substring(0, basename(entry.path).indexOf(".ts"))}`
+    }
+    for (const spec of node.child(0).children) {
+      if (node.kind.startsWith("IMPORT") && spec.kind === "IMPORT_SPEC" && spec.child(0).text === name) {
+        return node.text
+      }
+    }
+  }
+  return ""
+}
+
+/** The enums in a function's signature. */
+const proveEnumsOf = (fn: ProveFn): string[] => {
+  const enums: string[] = []
+  for (const type of fn.types) {
+    if (proveIsEnum(type)) {
+      enums.push(type)
+    }
+  }
+  if (proveIsEnum(fn.returns)) {
+    enums.push(fn.returns)
+  }
+  return enums
+}
+
+/**
+ * What keeps the program that runs the samples from calling a function: an
+ * enum in its signature that the claims' file does not name either.
+ *
+ * @param program the program
+ * @param fn the function
+ * @returns the reason, or "" when it can be called
+ */
+export const proveUncallable = (program: ProveProgram, fn: ProveFn): string => {
+  for (const type of proveEnumsOf(fn)) {
+    if (proveEnumFrom(program, proveEnumName(type)) === "") {
+      return `${fn.name} has the enum ${proveEnumName(type)} in its signature, which the claims' file must import or export for vector to run it`
+    }
+  }
+  return ""
+}
+
 /**
  * Picks the inputs a function is run on: one per branch and per panic that
  * can be reached, and the corners of its parameters' ranges.
@@ -256,6 +360,10 @@ const provePanicSites = (panics: ProvePanic[]): string[] => {
  *   branches, or z3 cannot say whether a branch is reachable
  */
 export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSample[]): Result<boolean, string> => {
+  const uncallable = proveUncallable(program, fn)
+  if (uncallable !== "") {
+    return Err(uncallable)
+  }
   const c = new ProveCtx(program, false)
   const args = proveInputs(c, fn).orReturn()
   const ret = proveApply(c, fn, args, "true").orReturn()
@@ -265,7 +373,8 @@ export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSampl
   const lines = c.lines
   lines.push(`(define-fun panics () Bool ${proveAnyOf(c.panics)})`)
   // Read by name: the answer itself may be a literal, which a model has no value for.
-  const answer = proveReads(c, new ProveVal(ret.type, proveDef(c, proveSort(ret.type), ret.term)))
+  const sort = proveSort(ret.type)
+  const answer = proveReads(c, sort === "" ? ret : new ProveVal(ret.type, proveDef(c, sort, ret.term)))
   for (const arm of c.arms) {
     asks.push(`(and ${arm} (not panics))`)
   }
@@ -332,40 +441,64 @@ const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSampl
   const symbols: string[] = []
   const imports: string[] = []
   const calls: string[] = []
+  const enums: string[] = []
   let shows = ""
+  let showsBytes = false
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i]
     let at = toI32(symbols.indexOf(s.fn.symbol))
     if (at < 0) {
       at = toI32(symbols.length)
       symbols.push(s.fn.symbol)
-      let from = joinPath(dirname(real), basename(real).substring(0, basename(real).indexOf(".ts")))
+      let from = `./${basename(real).substring(0, basename(real).indexOf(".ts"))}`
       if (s.fn.module !== 0) {
         for (const m of entry.imports) {
           if (m.target === `function @${s.fn.symbol}`) {
-            from = m.from.startsWith(".") ? joinPath(dirname(real), m.from) : m.from
+            from = m.from
           }
         }
       }
-      const spec = from.startsWith("/") ? relativePath(dir, proveNormalize(from)) : from
-      imports.push(`import { ${s.fn.name} as run${at} } from ${emitQuote(spec)}`)
+      imports.push(`import { ${s.fn.name} as run${at} } from ${emitQuote(proveSpecifier(dir, real, from))}`)
+    }
+    for (const type of proveEnumsOf(s.fn)) {
+      if (enums.indexOf(type) < 0) {
+        const from = proveSpecifier(dir, real, proveEnumFrom(program, proveEnumName(type)))
+        imports.push(`import { ${proveEnumName(type)} } from ${emitQuote(from)}`)
+        shows = `${shows}${proveShowEnumText(type, `show${enums.length}`)}`
+        enums.push(type)
+      }
     }
     const names: string[] = []
     calls.push(`  if (which === "${i}") {`)
     for (let k = 0; k < s.args.length && k < s.fn.types.length; k++) {
-      calls.push(`    const a${k}: ${s.fn.types[k]} = ${s.args[k]}`)
+      const type = s.fn.types[k]
+      calls.push(`    const a${k}: ${proveIsEnum(type) ? proveEnumName(type) : type} = ${s.args[k]}`)
       names.push(`a${k}`)
     }
     const answer = `run${at}(${names.join(", ")})`
     const bytes = proveIsBytes(s.fn.returns)
-    calls.push(`    console.log(\`\${${bytes ? `showBytes(${answer})` : answer}}\`)`)
-    shows = bytes ? PROVE_SHOW_BYTES : shows
+    const shown = bytes
+      ? `showBytes(${answer})`
+      : proveIsEnum(s.fn.returns)
+        ? `show${enums.indexOf(s.fn.returns)}(${answer})`
+        : answer
+    if (s.fn.returns === "void") {
+      calls.push(`    ${answer}`)
+      calls.push(`    console.log(${emitQuote(PROVE_RETURNS)})`)
+    } else {
+      calls.push(`    console.log(\`\${${shown}}\`)`)
+    }
+    showsBytes = showsBytes || bytes
     calls.push("  }")
   }
   return Ok(
-    `${imports.join("\n")}\n\n${shows}export const main = (): i32 => {\n  const which = process.argv.length > 1 ? process.argv[1] : ""\n${calls.join("\n")}\n  return 0\n}\n`,
+    `${imports.join("\n")}\n\n${showsBytes ? PROVE_SHOW_BYTES : ""}${shows}export const main = (): i32 => {\n  const which = process.argv.length > 1 ? process.argv[1] : ""\n${calls.join("\n")}\n  return 0\n}\n`,
   )
 }
+
+/** What a file in `dir` imports to reach what the file `real` imports as `from`. */
+const proveSpecifier = (dir: string, real: string, from: string): string =>
+  from.startsWith(".") ? relativePath(dir, proveNormalize(joinPath(dirname(real), from))) : from
 
 /** An absolute path with its `.` and `..` parts resolved, as `relativePath` needs it. */
 const proveNormalize = (path: string): string => {

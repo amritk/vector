@@ -6,6 +6,7 @@
  * of its own; every type here is the compiler's.
  */
 
+import { wrappingAdd, wrappingMul, wrappingSub } from "nish:unsafe"
 import { split, trim } from "nish/text"
 import { joinPath, readTextOrNull } from "../core/fs"
 
@@ -218,6 +219,10 @@ export class ProveProgram {
   modules: ProveModule[]
   /** The trees of the modules the checker lists nothing for: nothing in one may be answered for. */
   unlisted: ProveNode[]
+  /** The names of the enums vector models. */
+  enumNames: string[]
+  /** The type text of each of `enumNames`. */
+  enumTypes: string[]
   /** How many listings of blockers have been made, which tells their marks on the nodes apart. */
   listings: u32 = 0
   /** The nish install whose `std/` the program's `std/` paths are in; "" when unknown. */
@@ -229,6 +234,8 @@ export class ProveProgram {
   constructor() {
     this.modules = []
     this.unlisted = []
+    this.enumNames = []
+    this.enumTypes = []
     this.maxLength = PROVE_MAX_LENGTH
   }
 
@@ -270,6 +277,34 @@ export class ProveProgram {
   }
 
   /**
+   * The enum declared under a name, as one type text that holds its members:
+   * `enum Kind{If=1,While=2}`.
+   *
+   * @param name the name it is declared under
+   * @returns the type, or "" when `name` is not one enum whose members vector reads as integers
+   */
+  enumType(name: string): string {
+    const at = toI32(this.enumNames.indexOf(name))
+    return at >= 0 && at < this.enumTypes.length ? this.enumTypes[at] : ""
+  }
+
+  /**
+   * Every module's tree, the unlisted ones too.
+   *
+   * @returns the trees, the listed modules' first
+   */
+  trees(): ProveNode[] {
+    const all: ProveNode[] = []
+    for (const module of this.modules) {
+      all.push(module.tree)
+    }
+    for (const tree of this.unlisted) {
+      all.push(tree)
+    }
+    return all
+  }
+
+  /**
    * Where a byte offset is, for a message.
    *
    * @param module the module's index
@@ -287,6 +322,106 @@ export class ProveProgram {
     }
     return `${path}:${proveLineCol(text, at)}`
   }
+}
+
+/** Whether a module's statement declares `name`, as whatever it is. */
+const proveDeclares = (node: ProveNode, name: string): boolean => {
+  if (node.kind.startsWith("IMPORT")) {
+    return false
+  }
+  if (node.child(0).kind === "IDENT" && node.child(0).text === name) {
+    return true
+  }
+  for (const decl of node.child(0).children) {
+    if (decl.kind === "VAR_DECL" && decl.child(0).text === name) {
+      return true
+    }
+  }
+  return false
+}
+
+/** A member's value as nish folds it: the integer written, or `next`, the one before plus one. */
+const proveMemberValue = (init: ProveNode, next: i64): Result<i64, string> => {
+  if (init.kind === "EMPTY") {
+    return Ok(next)
+  }
+  const negative = init.kind === "UNARY+prefix" && init.text === "-"
+  const digits = negative ? init.child(0) : init
+  if (digits.kind !== "NUMBER" || digits.text.length === 0) {
+    return Err("not an integer vector reads")
+  }
+  // Not by `parseInt`, which answers the nearest i32 for what is past one.
+  let value: i64 = 0
+  for (let i = 0; i < digits.text.length; i++) {
+    const ch = digits.text.charCodeAt(i)
+    if (ch < 48 || ch > 57 || value > 2147483648) {
+      return Err("not an integer vector reads")
+    }
+    // Ten times at most 2^31, and a digit: far from the end of an i64.
+    value = wrappingAdd(wrappingMul(value, 10), toI64(ch - 48))
+  }
+  return Ok(negative ? wrappingSub(0, value) : value)
+}
+
+/** `enum Kind{If=1,While=2}` for the enum `node` declares; "" when it is none, or has a member with no integer written. */
+const proveEnumText = (node: ProveNode, name: string): string => {
+  if (node.kind !== "ENUM" && node.kind !== "ENUM+export") {
+    return ""
+  }
+  const members: string[] = []
+  let next: i64 = 0
+  for (const member of node.child(1).children) {
+    const read = proveMemberValue(member.child(1), next)
+    if (read.isErr()) {
+      return ""
+    }
+    const value = read.value
+    if (value > 2147483647 || value < -2147483648) {
+      return ""
+    }
+    members.push(`${member.child(0).text}=${value}`)
+    // Within an i32, so far from the end of an i64.
+    next = wrappingAdd(value, 1)
+  }
+  return members.length > 0 ? `enum ${name}{${members.join(",")}}` : ""
+}
+
+/**
+ * Finds the enums of a program. The dumps give a type's name and not its
+ * module, so a name that anything else declares too, an enum or not, is left
+ * out.
+ */
+const proveFindEnums = (program: ProveProgram): void => {
+  const trees = program.trees()
+  for (const tree of trees) {
+    for (const node of tree.children) {
+      const name = node.child(0).text
+      const text = proveEnumText(node, name)
+      if (text === "") {
+        continue
+      }
+      let count = 0
+      for (const other of trees) {
+        for (const decl of other.children) {
+          count = proveDeclares(decl, name) ? (count > 0 ? 2 : 1) : count
+        }
+      }
+      if (count === 1) {
+        program.enumNames.push(name)
+        program.enumTypes.push(text)
+      }
+    }
+  }
+}
+
+/** `types`, each that names an enum replaced by the text that holds its members. */
+const proveNameEnums = (program: ProveProgram, types: string[]): string[] => {
+  const named: string[] = []
+  for (const type of types) {
+    const text = program.enumType(type)
+    named.push(text === "" ? type : text)
+  }
+  return named
 }
 
 /** `text` up to the first `mark`, or all of it when there is none. */
@@ -495,8 +630,15 @@ export const proveReadProgram = (ast: string, checked: string): Result<ProveProg
       program.unlisted.push(tree)
     }
   }
+  proveFindEnums(program)
   for (const module of program.modules) {
     proveAttach(module)
+    for (const f of module.fns) {
+      f.types = proveNameEnums(program, f.types)
+      f.localTypes = proveNameEnums(program, f.localTypes)
+      const returns = program.enumType(f.returns)
+      f.returns = returns === "" ? f.returns : returns
+    }
   }
   return Ok(program)
 }

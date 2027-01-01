@@ -31,6 +31,9 @@ export const halfIsSmaller = (a: i32): boolean => a < 0 || half(a) <= a
   obvious way and compare.
 - **A ranged parameter needs no guard.** An input of type `integer<0, 9>` is
   0 to 9.
+- **A call alone claims that it does not panic.** A guard that answers nothing
+  is called as a statement, and the claim ends in `return true`. See
+  [Guards](#guards).
 - **A helper is not exported.** An exported function that does not return
   `boolean` is `UNSUPPORTED`.
 
@@ -111,7 +114,7 @@ included.
 
 vector reads the program from the compiler's own dumps of it, and models each
 operator as nish defines it: signed overflow, division by zero, `MIN / -1` and
-a value outside the `integer<Lo, Hi>` it enters panic, unsigned arithmetic wraps, a shift count is masked to the width. A
+a value outside the `integer<Lo, Hi>` it enters panic, as does a call of `panic`, unsigned arithmetic wraps, a shift count is masked to the width. A
 mistake in that model would prove the wrong thing. So vector also compiles
 each function and claim and runs it on an input for each branch, an input for
 each panic, and the corners of its parameters' ranges. An answer that differs
@@ -124,13 +127,14 @@ the claims are proved of the source nish read.
 ## What it can read
 
 The integer types `i32`, `i64`, `u8`, `u16`, `u32` and `u64`, ranged integers
-(`integer<Lo, Hi>`), `boolean`, and [`u8[]`](#byte-arrays), to read; `const` and `let`, assignment, `if`,
-`return`, `?:`, `&&` and `||`; `for`, `for…of`, `while` and `do` loops, `break` and
-`continue`; every integer operator; the `toI32` family; `Math.min` and `Math.max`; the
-`wrapping` functions of `nish:unsafe`; and calls of functions made of the
-same.
+(`integer<Lo, Hi>`), `boolean`, [enums](#enums), and [`u8[]`](#byte-arrays), to read; `const` and `let`, assignment, `if`,
+`switch`, `return`, `?:`, `&&` and `||`; `for`, `for…of`, `while` and `do` loops, `break` and
+`continue`; every integer operator; the `toI32` family; `Math.min`, `Math.max` and
+`Math.clz32`; the `wrapping` functions of `nish:unsafe`; [`panic`](#guards); and calls of
+functions made of the same, those that return `void` included.
 
-A write to an array, an array of anything but `u8`, strings, objects, floats and recursion are
+A write to an array, an array of anything but `u8`, a string used for more than
+[a message](#guards), objects, floats and recursion are
 refused by name, never approximated:
 
 ```text
@@ -144,8 +148,8 @@ calls, each is listed:
 ```text
 UNSUPPORTED  claimInside
   at least these 2:
-    tests/fixtures/prove/blockers.ts:63:9: inside uses a local of type Box, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:63:28: inside uses `Math.clz32`, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:82:9: inside uses a local of type Box, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:82:28: inside uses `Math.ctz32`, which vector cannot model yet
 ```
 
 The first is where the proof stopped. The rest come from reading on past it,
@@ -156,6 +160,50 @@ lower bound: removing everything on it may still leave the claim
 [`scripts/prove-census.txt`](https://github.com/amritk/vector/blob/main/scripts/prove-census.txt)
 counts how many functions of nish's own `std/` vector can read, and what stands
 in the way of the others.
+
+### Guards
+
+A guard is a function that calls `panic` on bad input and otherwise returns
+nothing. A claim that calls one is `PROVEN` when no input it lets through makes
+it panic, and `REFUTED` with the input when one does:
+
+```ts
+export const quietAbove = (n: i32): boolean => {
+  if (n >= 4) {
+    atLeast(n, 4, "n")
+  }
+  return true
+}
+```
+
+```text
+REFUTED  quietAlways
+  quietAlways(n = 0): `panic` is called at tests/fixtures/prove/effects.ts:19:5, which panics
+```
+
+The message is not modelled, so a claim can say nothing about it. It may be a
+string literal, or a `string` parameter that passes one on. A message that is
+built, such as `` `not ${n}` ``, is `UNSUPPORTED`, and so is any other use of a
+string.
+
+### Enums
+
+An enum whose members are integers is modelled as nish compiles it. A parameter
+of one is any of its members, and also 0 when no member is: a zero-filled array
+of the enum holds that 0. A counterexample writes it as the program that makes
+it:
+
+```text
+REFUTED  sizeIsPositive
+  sizeIsPositive(step = new Array<Step>(1)[0]): it is false
+```
+
+- **The claims' file names the enum.** It imports or exports each enum that a
+  parameter or a result has, so that vector can run the compiled function.
+- **No two declarations share the enum's name.** The compiler's dumps do not
+  tell them apart, so vector models neither.
+- **Members are plain decimal integers, or left out.** An enum of strings, or
+  one with a member such as `0x10`, is `UNSUPPORTED`.
 
 ### Byte arrays
 

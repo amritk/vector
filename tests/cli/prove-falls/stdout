@@ -1,0 +1,6 @@
+PROVEN  fallsAre
+REFUTED  fallsStops
+  fallsStops(n = 2): it is false
+
+1 of 2 claims proven for every input
+the compiled program answered as vector's model did on 54 inputs (falls)

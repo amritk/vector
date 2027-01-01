@@ -22,6 +22,13 @@ A `u8[]` is a value: its length and its bytes. That is exact because every
 write to an array is refused, so which names share one cannot be observed.
 A read outside it panics, whatever the type of the index.
 
+A call of `panic` ends the path it is on. Its message is never looked at, so
+a string has one meaningless value here, and every way to look at one is
+refused.
+
+An enum is the i32 nish makes of it. A parameter of one is any member, or 0
+when no member is: `new Array<Kind>(1)[0]` is that 0.
+
 An evaluation ends at the first form it refuses. `proveBlockers` then makes
 another that lists the rest: it notes each refusal, puts a value of no
 meaning in the place of what was refused, and goes on. It answers with
@@ -38,6 +45,11 @@ Generated from [src/prove/smt.ts](https://github.com/amritk/vector/blob/main/src
 - [`proveRange`](#proverange)
 - [`proveBase`](#provebase)
 - [`proveIsBytes`](#proveisbytes)
+- [`proveIsEnum`](#proveisenum)
+- [`proveEnumName`](#proveenumname)
+- [`ProveMember`](#provemember)
+- [`proveEnumMembers`](#proveenummembers)
+- [`proveEnumValues`](#proveenumvalues)
 - [`proveInRange`](#proveinrange)
 - [`proveAnyOf`](#proveanyof)
 - [`proveWidth`](#provewidth)
@@ -278,6 +290,14 @@ The most bytes an array of this evaluation has, unless it is `long`.
 longest: i32
 ```
 
+#### ProveCtx.mayPanic
+
+When `havoc` is set, a Bool for each call made as a statement: that it is reached and panics.
+
+```ts
+mayPanic: string[]
+```
+
 #### ProveCtx.overruns
 
 What ends an unrolled loop too early: the inputs that need another turn, and the loop's place.
@@ -396,6 +416,131 @@ the Nish type
 <scalar-field name="returns" type="boolean">
 
 true for `u8[]` and `readonly u8[]`
+
+</scalar-field>
+
+### proveIsEnum
+
+Whether a type is an enum, as `ProveProgram.enumType` writes one.
+
+```ts
+function proveIsEnum(type: string): boolean
+```
+
+<scalar-field name="type" type="string" required>
+
+the type text
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+whether it is
+
+</scalar-field>
+
+### proveEnumName
+
+The name an enum is declared under.
+
+```ts
+function proveEnumName(type: string): string
+```
+
+<scalar-field name="type" type="string" required>
+
+the enum's type text
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+its name
+
+</scalar-field>
+
+### ProveMember
+
+One member of an enum.
+
+```ts
+class ProveMember
+```
+
+#### new ProveMember
+
+Makes a member.
+
+```ts
+new ProveMember(name: string, value: string): ProveMember
+```
+
+<scalar-field name="name" type="string" required>
+
+its name
+
+</scalar-field>
+
+<scalar-field name="value" type="string" required>
+
+the integer it is, in decimal
+
+</scalar-field>
+
+#### ProveMember.name
+
+Its name.
+
+```ts
+name: string
+```
+
+#### ProveMember.value
+
+The integer it is, in decimal.
+
+```ts
+value: string
+```
+
+### proveEnumMembers
+
+An enum's members.
+
+```ts
+function proveEnumMembers(type: string): ProveMember[]
+```
+
+<scalar-field name="type" type="string" required>
+
+the enum's type text
+
+</scalar-field>
+
+<scalar-field name="returns" type="ProveMember[]">
+
+the members, in the order they are declared
+
+</scalar-field>
+
+### proveEnumValues
+
+The terms an enum's value may be: each member's integer, and 0, which a
+zero-filled array of the enum holds whether or not a member has it.
+
+```ts
+function proveEnumValues(type: string): string[]
+```
+
+<scalar-field name="type" type="string" required>
+
+the enum's type text
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+the terms, 0 first
 
 </scalar-field>
 
@@ -520,7 +665,8 @@ the name
 ### proveDeclare
 
 Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range,
-and a `u8[]` has any length nish can count, which is an i32.
+an enum is a value one can have, and a `u8[]` has any length nish can count,
+which is an i32.
 
 ```ts
 function proveDeclare(c: ProveCtx, type: string): string

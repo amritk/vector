@@ -1,0 +1,31 @@
+REFUTED  quietAlways
+  quietAlways(n = 0): `panic` is called at tests/fixtures/prove/effects.ts:19:5, which panics
+REFUTED  insideAtTheEnd
+  insideAtTheEnd(n = 5): `panic` is called at tests/fixtures/prove/effects.ts:19:5, which panics
+REFUTED  quarterAlways
+  quarterAlways(n = 0): `panic` is called at tests/fixtures/prove/effects.ts:19:5, which panics
+REFUTED  turnsAlways
+  turnsAlways(n = -2147483644): `panic` is called at tests/fixtures/prove/effects.ts:52:5, which panics
+REFUTED  digitAlways
+  digitAlways(n = 650518497): `panic` is called at tests/fixtures/prove/effects.ts:43:3, which panics
+REFUTED  neverAnswers
+  neverAnswers(n = 0): `panic` is called at tests/fixtures/prove/effects.ts:59:3, which panics
+REFUTED  sizesIsPositive
+  sizesIsPositive(n = -3): it is false
+REFUTED  bumpIsAnEnd
+  bumpIsAnEnd(n = 128): it is false
+REFUTED  loopsAlways
+  loopsAlways(n = 6): it is false
+REFUTED  sizeIsPositive
+  sizeIsPositive(step = new Array<Step>(1)[0]): it is false
+REFUTED  everyStepIsPositive
+  everyStepIsPositive(step = new Array<Step>(1)[0]): it is false
+REFUTED  afterIsSecond
+  afterIsSecond(step = new Array<Step>(1)[0]): it is false
+REFUTED  bitsAreFew
+  bitsAreFew(n = 2684354559): it is false
+TRIVIAL  callsNothing
+  it is true whatever the functions it calls answer, so it says nothing about them
+
+0 of 14 claims proven for every input
+the compiled program answered as vector's model did on 13 inputs

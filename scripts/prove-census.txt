@@ -4,149 +4,187 @@ Written by scripts/prove-census.mjs; do not edit.
 nish 0.78.0, vector 0.9.0
 
   1414  functions exported as a const
-    97  accepted: prove can read the function and all it calls
-   274  refused: a type or form in its code has no model
-   940  not asked: a type in its signature has no model
+   120  accepted: prove can read the function and all it calls
+   370  refused: a type or form in its code has no model
+   821  not asked: a type in its signature has no model
    103  not measured
 
 In each table, `only` counts the functions where that reason is the only
 one found, `first` those where prove meets it first, and `any` all where it
 was found. prove lists at least the blockers there are, not always all, so
 `only` is the most that removing one reason could open. One statement can
-give several: a call used for what it does is also a write to something
-other than a local. The sets below count those together.
+give several. The sets below count those together.
 
 ## Refused
 
     only   first     any  reason
-      25      57     147  a write to an array
-      20      38      68  an array or string access
-       8       8      13  a switch
+      66      94     210  a write to an array
+      21      51      84  an array or string access
+       6      10      10  a call of `unused`
+       5      17      38  a call of the method `push`
+       3       4      33  a string
+       2       4       4  a call of `socketUnused`
        2       2       4  a call of `uncheckedGet`
-       1       1      10  a string
+       1      53     117  the property `length`
+       1      10      41  an object or an array
+       1       4       8  code written outside nish
+       1       1       9  a call of `wipe`
+       1       1       7  a call of the method `indexOf`
        1       1       5  a call of `ctEq`
-       0      60     150  a write to something other than a local
-       0      23      52  a call that takes an array of something other than u8
-       0      20      36  a local that is a class, enum or other named type
-       0      11      36  a call that takes a string
-       0      10      37  an object or an array
-       0       9      28  a call of `toF64`
-       0       9      15  a local that is another `T | null`
-       0       5      17  a local that is a float
-       0       4      27  the property `length`
-       0       2      42  a constant or function used as a value
-       0       2       4  a local that is a string
-       0       2       3  a call of the method `decompress`
-       0       2       2  `Math.clz32`
+       0      39      73  a call that takes an array of something other than u8
+       0      23      50  a local that is a class, enum or other named type
+       0      11      44  a call of `toF64`
+       0      11      19  a local that is another `T | null`
+       0       7      28  a local that is a float
+       0       5      29  a string that is not written out
+       0       4      15  a local that is a string
+       0       3       3  a call of the method `decompress`
+       0       2      58  a constant or function used as a value
+       0       2      16  a call that returns another `T | null`
+       0       2       7  a call of the method `startsWith`
        0       2       2  a call of the method `compress`
-       0       1      24  a call that takes a class, enum or other named type
-       0       1      13  a call that returns another `T | null`
-       0       1       5  code written outside nish
+       0       1      26  a call that takes a class, enum or other named type
+       0       1       8  a call of the method `isOk`
+       0       1       3  a call of the method `endsWith`
+       0       1       3  a local that is `u8[] | null`
        0       1       2  a call of `bitmask`
-       0       1       2  a local that is `u8[] | null`
+       0       1       2  a call of the method `unwrapOr`
        0       1       1  a call of the method `ofRange`
-       0       0     100  a call used for what it does, not its value
-       0       0      27  a call of the method `push`
-       0       0      25  a call of `panic`
-       0       0      23  a call of the method `charCodeAt`
-       0       0      22  a local that is an array of something other than u8
-       0       0      19  a property of an object
-       0       0      16  null
+       0       0      86  a call of the method `charCodeAt`
+       0       0      31  a local that is an array of something other than u8
+       0       0      28  a property of an object
+       0       0      21  a write to something other than a local
+       0       0      21  null
        0       0      15  a call of the method `absorbWhole`
-       0       0       9  a call of `wipe`
+       0       0      12  a call that returns an array of something other than u8
+       0       0      11  a call that returns a class, enum or other named type
+       0       0      10  a call that takes a float
+       0       0      10  a call that takes another `T | null`
        0       0       9  a call of the method `digest`
-       0       0       9  a call that takes a float
-       0       0       8  a call that takes another `T | null`
-       0       0       7  a call that returns an array of something other than u8
-       0       0       6  `Math.ceil`
-       0       0       6  a call that returns a class, enum or other named type
-       0       0       5  a call of `unused`
+       0       0       7  `Math.ceil`
+       0       0       6  a call of the method `substring`
+       0       0       5  a call of `Err`
+       0       0       5  a call of `Ok`
        0       0       5  a call of the method `fill`
+       0       0       5  a call of the method `isErr`
+       0       0       5  a call of the method `join`
+       0       0       5  a call of the method `slice`
        0       0       5  a call of the method `tag`
+       0       0       5  a call that returns a string
        0       0       4  a call of `ctSelect`
        0       0       4  a call of the method `tagInto`
+       0       0       3  a call of `getenv`
        0       0       3  a call of `loadU8x16`
+       0       0       3  a call of the method `build`
+       0       0       3  a call of the method `fail`
+       0       0       3  a call of the method `fromCharCode`
+       0       0       3  a call of the method `parseAlt`
+       0       0       2  `===` on string and string
        0       0       2  `Math.floor`
+       0       0       2  a call of `createFileSync`
        0       0       2  a call of `eq`
+       0       0       2  a call of `mkdirSyncMode`
        0       0       2  a call of `mulHigh`
-       0       0       2  a call of `socketUnused`
+       0       0       2  a call of `renameSync`
        0       0       2  a call of `splatU8x16`
+       0       0       2  a call of `unlinkSync`
        0       0       2  a call of the method `candidates`
        0       0       2  a call of the method `reset`
        0       0       2  a call that returns `u8[] | null`
        0       0       2  a call that returns a float
+       0       0       2  a choice between two of type string[]
        0       0       1  `Math.ctz32`
-       0       0       1  a call of `Err`
-       0       0       1  a call of `Ok`
        0       0       1  a call of `any`
        0       0       1  a call of `exposeWith`
+       0       0       1  a call of `fileClose`
+       0       0       1  a call of `fileOpen`
+       0       0       1  a call of `fileReadAt`
        0       0       1  a call of `ge`
-       0       0       1  a call of `getenv`
+       0       0       1  a call of `geteuid`
+       0       0       1  a call of `jsonNumberDivide`
+       0       0       1  a call of `lstatOwnerModeSync`
        0       0       1  a call of `monotonicNanos`
        0       0       1  a call of `or`
+       0       0       1  a call of `readBytesSync`
        0       0       1  a call of `secret`
        0       0       1  a call of `secureZero`
        0       0       1  a call of `uncheckedSet`
+       0       0       1  a call of `wallClockNanos`
+       0       0       1  a call of `writeFileSync`
        0       0       1  a call of the method `absorb`
        0       0       1  a call of the method `begin`
+       0       0       1  a call of the method `close`
        0       0       1  a call of the method `compressRange`
+       0       0       1  a call of the method `decode`
+       0       0       1  a call of the method `digit`
+       0       0       1  a call of the method `fetch`
        0       0       1  a call of the method `filter`
        0       0       1  a call of the method `finish`
        0       0       1  a call of the method `flushBits`
-       0       0       1  a call of the method `fromCharCode`
-       0       0       1  a call of the method `isErr`
-       0       0       1  a call of the method `isOk`
-       0       0       1  a call of the method `join`
+       0       0       1  a call of the method `fromBytes`
+       0       0       1  a call of the method `getRandomValues`
        0       0       1  a call of the method `nextTransition`
+       0       0       1  a call of the method `next`
        0       0       1  a call of the method `offsetAt`
        0       0       1  a call of the method `previousTransition`
+       0       0       1  a call of the method `readAll`
+       0       0       1  a call of the method `readChunks`
+       0       0       1  a call of the method `readHeader`
+       0       0       1  a call of the method `sort`
        0       0       1  a call of the method `squeezeInto`
        0       0       1  a call that returns a Secret
-       0       0       1  a call that returns a string
        0       0       1  a call that takes a Secret
+       0       0       1  a choice between two of type Secret<u8[]>
        0       0       1  a local that is a Secret
 
 The sets of reasons that three functions or more share: a feature opens a
 function when it removes its whole set.
 
-      25  a write to an array
+      66  a write to an array
+      25  a call of the method `charCodeAt` + the property `length`
+      21  an array or string access
       20  a call that takes an array of something other than u8 + a constant or function used as a value
-      20  an array or string access
-      14  a call used for what it does, not its value + a write to an array + a write to something other than a local
-      12  a call of the method `push` + a call used for what it does, not its value + a write to an array + a write to something other than a local
-      10  a call of `panic` + a call that takes a string + a call used for what it does, not its value + a write to something other than a local
-       8  a switch
+      12  a call of the method `push` + a write to an array
+       9  a call that takes an array of something other than u8 + a constant or function used as a value + a write to an array
+       8  a write to an array + an array or string access
+       6  `Math.ceil` + a call of `toF64` + a local that is a float + a write to an array + an array or string access + the property `length`
        6  a call of `toF64` + a write to an array + an array or string access + the property `length`
-       6  a write to an array + a write to something other than a local
-       5  a call of `toF64` + a call that takes a float + a call used for what it does, not its value + a local that is a float + a write to an array + a write to something other than a local + an array or string access + the property `length`
-       4  `Math.ceil` + a call of `toF64` + a call used for what it does, not its value + a local that is a float + a write to an array + a write to something other than a local + an array or string access + the property `length`
-       4  a call of `unused` + a write to something other than a local
-       4  a call of `wipe` + a call that takes a class, enum or other named type + a call that takes an array of something other than u8 + a call used for what it does, not its value + a local that is a class, enum or other named type + a local that is an array of something other than u8 + a property of an object + a switch + a write to an array + a write to something other than a local + an object or an array
-       4  a call of the method `absorbWhole` + a call of the method `tag` + a call used for what it does, not its value + a local that is a class, enum or other named type + a write to something other than a local
-       4  a call of the method `charCodeAt` + a call that takes a string
-       4  a call of the method `fill` + a call used for what it does, not its value + a write to an array + a write to something other than a local
-       4  a call that takes an array of something other than u8 + a call used for what it does, not its value + a constant or function used as a value + a write to an array + a write to something other than a local
-       3  a call of `panic` + a call of the method `charCodeAt` + a call that takes a string + a write to something other than a local
-       3  a call of `panic` + a call that takes a string + a string + a write to an array + a write to something other than a local + an array or string access
+       6  a call of `unused`
+       6  a call of the method `charCodeAt` + a call that takes an array of something other than u8 + a constant or function used as a value + a write to an array + the property `length`
+       6  a call of the method `charCodeAt` + a string + the property `length`
+       6  a call of the method `charCodeAt` + a write to an array + the property `length`
+       5  a call of `toF64` + a call of the method `charCodeAt` + a local that is a float + a write to an array + an array or string access + the property `length`
+       5  a call of `toF64` + a call that takes a float + a local that is a float + a write to an array + an array or string access + the property `length`
+       5  a call of the method `charCodeAt` + a string that is not written out + a write to an array + the property `length`
+       5  a call of the method `push`
+       4  a call of `unused` + a call that takes an array of something other than u8 + a constant or function used as a value + a write to an array
+       4  a call of `wipe` + a call that takes a class, enum or other named type + a call that takes an array of something other than u8 + a local that is a class, enum or other named type + a local that is an array of something other than u8 + a property of an object + a write to an array + a write to something other than a local + an object or an array
+       4  a call of the method `absorbWhole` + a call of the method `tag` + a local that is a class, enum or other named type
+       4  a call of the method `fill` + a write to an array
+       4  a write to an array + an object or an array
+       3  a call of `toF64` + a write to an array
        3  a call of `toF64` + an array or string access + the property `length`
-       3  a call of the method `absorbWhole` + a call of the method `tagInto` + a call used for what it does, not its value + a local that is a class, enum or other named type + a write to something other than a local + an object or an array
-       3  a call of the method `charCodeAt` + a call that takes a string + a constant or function used as a value + a write to an array + a write to something other than a local
-       3  a call of the method `charCodeAt` + a call that takes a string + a constant or function used as a value + a write to an array + a write to something other than a local + an object or an array
-       3  a write to an array + a write to something other than a local + an object or an array
-       3  a write to an array + an array or string access
+       3  a call of the method `absorbWhole` + a call of the method `tagInto` + a local that is a class, enum or other named type + an object or an array
+       3  a call of the method `charCodeAt` + a constant or function used as a value + a local that is a string + a write to an array
+       3  a call of the method `charCodeAt` + a string that is not written out + a write to an array + an object or an array + the property `length`
+       3  a call of the method `charCodeAt` + a write to an array + an object or an array + the property `length`
+       3  a call of the method `decompress` + an object or an array
+       3  a call that takes an array of something other than u8 + a constant or function used as a value + a write to an array + an array or string access
+       3  a string
+       3  a string + a string that is not written out + a write to an array + an array or string access
+       3  a write to an array + an array or string access + the property `length`
        3  an array or string access + the property `length`
 
 ## Not asked, by the types in the signature
 
     only   first     any  reason
-     186     346     415  a class, enum or other named type
-     137     232     296  a string
-      55      69     124  a float
-      53     124     177  an array of something other than u8
-      43      43     163  a void result
-      22      26     126  another `T | null`
-      21      80      89  a Secret
-      20      20      57  `u8[] | null`
+     275     379     415  a class, enum or other named type
+      90     139     177  an array of something other than u8
+      63      72     124  a float
+      61      61      73  a string
+      54      61     126  another `T | null`
+      29      29      57  `u8[] | null`
+      26      80      89  a Secret
        0       0       2  a function
        0       0       1  another union
 
@@ -183,6 +221,16 @@ function when it removes its whole set.
 ## Accepted
 
   base64: base64EncodedLength
+  bytes: getI32BE
+  bytes: getI32LE
+  bytes: getI64BE
+  bytes: getI64LE
+  bytes: getU16BE
+  bytes: getU16LE
+  bytes: getU32BE
+  bytes: getU32LE
+  bytes: getU64BE
+  bytes: getU64LE
   bytes: skipBlank
   bytes: skipDigits
   bytes: skipJsonPlain
@@ -194,6 +242,9 @@ function when it removes its whole set.
   compress/zlib: zlibCheckHeader
   crypto/base64url: base64StdPadDecodedLength
   crypto/ct: ditEnter
+  crypto/ct: ditLeave
+  crypto/ct: timingSafeEqual
+  crypto/ct: timingSafeEqualAt
   crypto/pki-roots-host.darwin: pkiRootsHostListSeparator
   crypto/pki-roots-host.darwin: pkiRootsHostReadsFiles
   crypto/pki-roots-host.windows: pkiRootsHostListSeparator
@@ -209,6 +260,7 @@ function when it removes its whole set.
   fsm: fsmTraceTo
   gfx.wasm32: adapterName
   gfx.wasm32: framePresentMode
+  gfx.wasm32: stopApp
   gfx/clock: gfxWindowKnown
   gfx/pass: gfxPassCompareKnown
   gfx/pass: gfxPassSamplesKnown
@@ -226,6 +278,8 @@ function when it removes its whole set.
   host/socket: socketBufferedAmount
   host/socket: socketCloseCode
   host/socket: socketState
+  net/http-compress: httpSegments
+  net/http-fields: httpFieldNameValid
   net/http-fields: httpFieldValueValid
   net/http1-codec: http1ChunkExtValid
   net/http1-codec: http1IsOws
@@ -233,6 +287,7 @@ function when it removes its whole set.
   net/http1-codec: http1IsValueByte
   net/http1-codec: http1LastChunk
   net/http2-frame: http2FrameHolds
+  net/http2-frame: http2SettingError
   net/http3-frame: h3Count
   net/http3-frame: h3FrameHeaderSize
   net/http3-frame: h3Greased
@@ -257,8 +312,13 @@ function when it removes its whole set.
   net/quic-stream: quicStreamIsUni
   net/tls/codec: tlsClientOffersScheme
   net/tls/codec: tlsWindowHasU16
+  net/tls/prf12: tls12SuiteHashLength
+  net/tls/prf12: tls12SuiteIvLength
+  net/tls/prf12: tls12SuiteKeyLength
   net/tls/record: tlsRecordLength
   net/tls/record: tlsRecordWindowFits
+  net/tls/schedule: tlsSuiteHashLength
+  net/tls/schedule: tlsSuiteKeyLength
   net/url: percentEncodedLength
   net/websocket: websocketFrameSize
   raster: rasterAdd
@@ -272,6 +332,7 @@ function when it removes its whole set.
   ui/editor/buffer: bufferMinus
   ui/editor/buffer: bufferPlus
   ui/editor/moves: isWordByte
+  ui/editor/tokens: bracketFamily
   ui/editor/tokens: isBlank
   ui/editor/tokens: isCapital
   ui/editor/tokens: isCloser

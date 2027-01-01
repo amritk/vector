@@ -16,7 +16,15 @@ import { runProcess } from "../core/process"
 import { QueryAnswer } from "../core/smt"
 import { runNishDumpArgv } from "../spec/run/run"
 import { proveAsk } from "./ask"
-import { ProveSample, proveCallText, proveConform, proveReads, proveSamples, proveShowRead } from "./conform"
+import {
+  ProveSample,
+  proveCallText,
+  proveConform,
+  proveReads,
+  proveSamples,
+  proveShowRead,
+  proveUncallable,
+} from "./conform"
 import { ProveFn, ProveProgram, proveReadProgram } from "./program"
 import { PROVE_MAX_TURNS, ProveCtx, proveAnyOf, proveApply, proveBlockers, proveInputs, proveIsBytes } from "./smt"
 
@@ -145,14 +153,20 @@ const proveOverran = (c: ProveCtx, fn: ProveFn, answer: QueryAnswer): ClaimResul
   return r
 }
 
-/** Whether the claim still holds when the functions it calls may answer anything. */
+/**
+ * Whether the claim still holds when the functions it calls may answer
+ * anything. A call made as a statement answers nothing the claim could be
+ * false by, so what it may do there is panic: a claim that reaches one says
+ * that it does not.
+ */
 const proveIsTrivial = (program: ProveProgram, fn: ProveFn): Result<string, string> => {
   const c = new ProveCtx(program, true)
   const args = proveInputs(c, fn).orReturn()
   const ret = proveApply(c, fn, args, "true").orReturn()
   const over = proveAnyOf(c.overruns)
+  const fails = `(or false ${c.mayPanic.join(" ")})`
   const run = proveAsk(
-    `(set-option :timeout 25000)\n${c.lines.join("\n")}\n(push 1)\n(assert (and (not ${over}) (not ${ret.term})))\n(echo "@@Q0")\n(check-sat)\n(pop 1)\n(assert ${over})\n(echo "@@Q1")\n(check-sat)\n`,
+    `(set-option :timeout 25000)\n${c.lines.join("\n")}\n(push 1)\n(assert (and (not ${over}) (or (not ${ret.term}) ${fails})))\n(echo "@@Q0")\n(check-sat)\n(pop 1)\n(assert ${over})\n(echo "@@Q1")\n(check-sat)\n`,
     2,
   ).orReturn()
   if (run.answers.length !== 2) {
@@ -203,6 +217,10 @@ export const proveClaim = (
   units: ProveFn[],
   samples: ProveSample[],
 ): Result<ClaimResult, string> => {
+  const uncallable = proveUncallable(program, fn)
+  if (uncallable !== "") {
+    return Ok(proveUnsupported(fn, proveTellBlockers(proveBlockers(program, fn, uncallable))))
+  }
   const c = new ProveCtx(program, false)
   const inputs = proveInputs(c, fn)
   if (inputs.isErr()) {

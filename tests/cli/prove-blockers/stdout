@@ -1,47 +1,48 @@
 UNSUPPORTED  claimEverywhere
-  at least these 13:
-    tests/fixtures/prove/blockers.ts:21:3: everywhere uses a write to something other than a local, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:21:3: everywhere uses `atLeast`, which takes string, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:21:3: everywhere uses `atLeast`, which returns void, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:15:5: atLeast uses a write to something other than a local, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:15:5: atLeast uses a call of `panic`, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:22:3: everywhere uses a write to something other than a local, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:22:3: everywhere uses `atLeast`, which takes string, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:22:3: everywhere uses `atLeast`, which returns void, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:27:3: everywhere uses a switch, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:29:7: everywhere uses a write to an array, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:29:20: everywhere uses `Math.clz32`, which vector cannot model yet
+  at least these 14:
+    tests/fixtures/prove/blockers.ts:35:11: everywhere uses a string that is not written out, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:35:11: everywhere uses `named`, which returns string, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:31:35: named uses a string, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:18:11: atLeast uses a string that is not written out, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:18:14: atLeast uses `Math.ctz32`, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:36:19: everywhere uses `Math.ctz32`, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:43:7: everywhere uses a write to an array, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:43:20: everywhere uses `Math.ctz32`, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:27:9: never uses a string that is not written out, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:27:9: never uses `Math.ctz32`, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:27:29: never uses a string, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:27:37: never uses a string, which vector cannot model yet
     tests/fixtures/prove/blockers.ts:11:1: outside uses code written outside nish, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:38:5: everywhere uses a write to an array, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:57:5: everywhere uses a write to an array, which vector cannot model yet
 UNSUPPORTED  claimOnce
-  tests/fixtures/prove/blockers.ts:45:9: once uses a local of type i32[], which vector cannot model yet
+  tests/fixtures/prove/blockers.ts:64:9: once uses a local of type i32[], which vector cannot model yet
 UNSUPPORTED  claimInside
   at least these 2:
-    tests/fixtures/prove/blockers.ts:63:9: inside uses a local of type Box, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:63:28: inside uses `Math.clz32`, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:82:9: inside uses a local of type Box, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:82:28: inside uses `Math.ctz32`, which vector cannot model yet
 UNSUPPORTED  claimPassed
   at least these 4:
-    tests/fixtures/prove/blockers.ts:68:40: passed uses `scale`, which takes f64, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:68:46: passed uses a call of `toF64`, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:68:40: passed uses `scale`, which takes string, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:70:73: scale uses `Math.clz32`, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:87:40: passed uses `scale`, which takes f64, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:87:46: passed uses a call of `toF64`, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:89:59: scale uses the property `length`, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:89:73: scale uses `Math.ctz32`, which vector cannot model yet
 UNSUPPORTED  claimAgain
   at least these 2:
-    tests/fixtures/prove/blockers.ts:74:3: again uses a write to an array, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:73:1: again uses recursion, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:93:3: again uses a write to an array, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:92:1: again uses recursion, which vector cannot model yet
 UNSUPPORTED  claimWritten
   at least these 4:
-    tests/fixtures/prove/blockers.ts:80:3: written uses a write to something other than a local, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:80:3: written uses `made`, which returns Box, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:81:3: written uses a write to an array, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:81:6: written uses `Math.clz32`, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:99:3: written uses a write to something other than a local, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:99:3: written uses `made`, which returns Box, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:100:3: written uses a write to an array, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:100:6: written uses `Math.ctz32`, which vector cannot model yet
 UNSUPPORTED  claimSkipped
   at least these 4:
-    tests/fixtures/prove/blockers.ts:89:9: skipped uses a local of type (i32) => i32, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:90:13: skipped uses a call of something other than a named function, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:91:17: skipped uses an object or an array, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:96:31: skipped uses `Math.clz32`, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:108:9: skipped uses a local of type (i32) => i32, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:109:13: skipped uses a call of something other than a named function, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:110:17: skipped uses an object or an array, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:115:31: skipped uses `Math.ctz32`, which vector cannot model yet
 UNSUPPORTED  claimDeep
-  tests/fixtures/prove/blockers.ts:105:32: deep0 uses `Math.clz32`, which vector cannot model yet
+  tests/fixtures/prove/blockers.ts:124:32: deep0 uses `Math.ctz32`, which vector cannot model yet
 
 0 of 8 claims proven for every input

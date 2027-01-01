@@ -488,6 +488,22 @@ Makes a program with no modules.
 new ProveProgram(): ProveProgram
 ```
 
+#### ProveProgram.enumNames
+
+The names of the enums vector models.
+
+```ts
+enumNames: string[]
+```
+
+#### ProveProgram.enumTypes
+
+The type text of each of `enumNames`.
+
+```ts
+enumTypes: string[]
+```
+
 #### ProveProgram.install
 
 The nish install whose `std/` the program's `std/` paths are in; "" when unknown.
@@ -548,6 +564,27 @@ the function, or null when the program has none
 
 </scalar-field>
 
+#### ProveProgram.enumType
+
+The enum declared under a name, as one type text that holds its members:
+`enum Kind{If=1,While=2}`.
+
+```ts
+enumType(name: string): string
+```
+
+<scalar-field name="name" type="string" required>
+
+the name it is declared under
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the type, or "" when `name` is not one enum whose members vector reads as integers
+
+</scalar-field>
+
 #### ProveProgram.hides
 
 Whether a module the checker lists nothing for declares a constant, so
@@ -592,6 +629,20 @@ the byte offset
 <scalar-field name="returns" type="string">
 
 `path:line:col`, or `path (byte N)` when the source cannot be read
+
+</scalar-field>
+
+#### ProveProgram.trees
+
+Every module's tree, the unlisted ones too.
+
+```ts
+trees(): ProveNode[]
+```
+
+<scalar-field name="returns" type="ProveNode[]">
+
+the trees, the listed modules' first
 
 </scalar-field>
 

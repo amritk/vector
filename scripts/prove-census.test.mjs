@@ -22,6 +22,7 @@ import {
   main,
   readVerdict,
   sets,
+  signatureReasons,
   splitTop,
   tally,
   typeReason,
@@ -170,11 +171,24 @@ test("groups a type, and passes each one prove models", () => {
     assert.equal(typeReason(type), reason, type);
 });
 
+test("asks of a void function and of a string passed in, not of one given back", () => {
+  for (const [params, returns, why] of [
+    [["string", "i32"], "void", []],
+    [["string"], "string", ["a string"]],
+    [["void"], "i32", ["a void result"]],
+    [
+      ["string[]", "f64"],
+      "f64",
+      ["an array of something other than u8", "a float"],
+    ],
+  ])
+    assert.deepEqual(signatureReasons(params, returns), why, returns);
+});
+
 test("groups a blocker by its form, not by its place or name", () => {
   for (const [what, reason] of [
-    ["a switch", "a switch"],
-    ["`Math.clz32`", "`Math.clz32`"],
-    ["`g`, which returns void", "a call used for what it does, not its value"],
+    ["recursion", "recursion"],
+    ["`Math.ctz32`", "`Math.ctz32`"],
     ["`g`, which takes string", "a call that takes a string"],
     [
       "`g`, which returns Point",
@@ -200,15 +214,15 @@ test("reads a verdict", () => {
       readVerdict(`${verdict}  claim\n`, "", verdict === "PROVEN" ? 0 : 1),
       { is: "accepted" },
     );
-  assert.deepEqual(refused(`  ${uses("a switch")}`), {
+  assert.deepEqual(refused(`  ${uses("a closure")}`), {
     is: "refused",
-    why: ["a switch"],
+    why: ["a closure"],
   });
   assert.deepEqual(
     refused(
-      `  at least these 3:\n    ${uses("a switch")}\n    ${uses("recursion")}\n    ${uses("a switch")}`,
+      `  at least these 3:\n    ${uses("a closure")}\n    ${uses("recursion")}\n    ${uses("a closure")}`,
     ),
-    { is: "refused", why: ["a switch", "recursion"] },
+    { is: "refused", why: ["a closure", "recursion"] },
   );
   // Neither a tool failure nor silence is an answer about the function.
   assert.deepEqual(readVerdict("", "error: no z3\nmore\n", 2), {
@@ -221,10 +235,12 @@ test("reads a verdict", () => {
 });
 
 test("the claim passes its own parameters on", () => {
-  const text = claimFor("a/b", "f", ["i32", "readonly u8[]"]);
+  const text = claimFor("a/b", "f", ["i32", "readonly u8[]"], "u8");
   assert.match(text, /^import \{ f \} from "nish\/a\/b"$/m);
   assert.match(text, /claim = \(p0: i32, p1: readonly u8\[\]\): boolean/);
   assert.match(text, / = f\(p0, p1\)$/m);
+  // A void call has no value to keep.
+  assert.match(claimFor("a", "f", ["string"], "void"), /^ {2}f\(p0\)$/m);
 });
 
 test("counts a reason as the only one, the first, and at all", () => {
@@ -243,7 +259,7 @@ const MODULES = {
   "a.ts": {
     source: `export const reads = (xs: readonly u8[], i: i32): u8 => xs[i]
 export const writes = (xs: u8[]): i32 => 1
-export const says = (s: string): void => {}
+export const says = (s: string): string => s
 export const any = <T>(a: T): T => a
 export const gone = (): i32 => 1
 export const breaks = (): i32 => 1
@@ -252,7 +268,7 @@ export const breaks = (): i32 => 1
 module std/a.ts [package nish]
 function reads(xs: readonly u8[], i: i32): u8 -> @reads [exported]
 function writes(xs: u8[]): i32 -> @writes [exported]
-function says(s: string): void -> @says [exported]
+function says(s: string): string -> @says [exported]
 function breaks(): i32 -> @breaks [exported]
 `,
   },
@@ -276,8 +292,7 @@ test("writes every function's count, the unmeasured ones included", async () => 
   assert.match(r.file, /^nish 9\.8\.7, vector 1\.2\.3$/m);
   assert.match(r.file, /^ {5}7 {2}functions exported as a const$/m);
   assert.match(r.file, /^ {7}1 {7}1 {7}1 {2}a write to an array$/m);
-  assert.match(r.file, /^ {7}0 {7}1 {7}1 {2}a string$/m);
-  assert.match(r.file, /^ {7}0 {7}0 {7}1 {2}a void result$/m);
+  assert.match(r.file, /^ {7}1 {7}1 {7}1 {2}a string$/m);
   assert.match(r.file, /^ {5}1 {2}error: z3 failed$/m);
   assert.match(
     r.file,

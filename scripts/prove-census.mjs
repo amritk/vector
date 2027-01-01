@@ -102,7 +102,7 @@ export const checkedFunctions = (dump, file) => {
 const MODELLED =
   /^(i32|i64|u8|u16|u32|u64|boolean|(readonly )?u8\[\]|integer<-?\d+, -?\d+>)$/;
 
-/** What a signature's type is counted as; null when prove models it. */
+/** What a type is counted as; null when prove models a value of it. */
 export const typeReason = (type) => {
   if (MODELLED.test(type)) return null;
   const bare = type.replace(/^readonly /, "");
@@ -121,6 +121,17 @@ export const typeReason = (type) => {
 };
 
 /**
+ * What each type in a signature prove has no model of is counted as. It takes
+ * a string, which it never looks at, and has no model of one a function gives;
+ * a void function gives nothing to model.
+ */
+export const signatureReasons = (params, returns) => {
+  const types = params.filter((t) => t !== "string").map(typeReason);
+  if (returns !== "void") types.push(typeReason(returns));
+  return [...new Set(types.filter((t) => t !== null))];
+};
+
+/**
  * What a blocker prove printed is counted as: its form, without the place it
  * is at, the function it is in, or the name of what is called.
  */
@@ -129,9 +140,7 @@ export const blockerReason = (line) => {
   if (uses === null) return line.replace(/^\s*(\S+:\d+:\d+: )?/, "");
   const called = /^`[^`]+`, which (takes|returns) (.*)$/.exec(uses[1]);
   if (called !== null)
-    return called[2] === "void"
-      ? "a call used for what it does, not its value"
-      : `a call that ${called[1]} ${typeReason(called[2]) ?? called[2]}`;
+    return `a call that ${called[1]} ${typeReason(called[2]) ?? called[2]}`;
   const local = /^a local of type (.*)$/.exec(uses[1]);
   if (local !== null)
     return `a local that is ${typeReason(local[1]) ?? local[1]}`;
@@ -164,12 +173,13 @@ export const readVerdict = (stdout, stderr, code) => {
 };
 
 /** The claim that calls a function with the claim's own parameters. */
-export const claimFor = (module, name, params) => {
+export const claimFor = (module, name, params, returns) => {
   const names = params.map((_, i) => `p${i}`);
+  const call = `${name}(${names.join(", ")})`;
   return `import { ${name} } from "nish/${module}"
 
 export const claim = (${params.map((t, i) => `p${i}: ${t}`).join(", ")}): boolean => {
-  const _r = ${name}(${names.join(", ")})
+  ${returns === "void" ? call : `const _r = ${call}`}
   return true
 }
 `;
@@ -251,8 +261,7 @@ export const report = (nishVersion, vectorVersion, fns) => {
     "one found, `first` those where prove meets it first, and `any` all where it",
     "was found. prove lists at least the blockers there are, not always all, so",
     "`only` is the most that removing one reason could open. One statement can",
-    "give several: a call used for what it does is also a write to something",
-    "other than a local. The sets below count those together.",
+    "give several. The sets below count those together.",
     "",
     "## Refused",
     "",
@@ -365,11 +374,16 @@ export const census = async (checkout, root, scratch) => {
                 : "nish lists no function of that name",
             ],
           };
-        const types = [...fn.params, fn.returns].map(typeReason);
-        const why = [...new Set(types.filter((t) => t !== null))];
+        const why = signatureReasons(fn.params, fn.returns);
         return why.length > 0
           ? { module, name, is: "signature", why }
-          : { module, name, is: "asked", params: fn.params };
+          : {
+              module,
+              name,
+              is: "asked",
+              params: fn.params,
+              returns: fn.returns,
+            };
       }),
     );
   });
@@ -379,7 +393,7 @@ export const census = async (checkout, root, scratch) => {
     fns.filter((f) => f.is === "asked"),
     async (fn, i) => {
       const claim = join(scratch, `claim${i}.ts`);
-      writeFileSync(claim, claimFor(fn.module, fn.name, fn.params));
+      writeFileSync(claim, claimFor(fn.module, fn.name, fn.params, fn.returns));
       const said = await run(vector, ["prove", claim, "--nish", nish], {
         VECTOR_Z3: z3,
       });

@@ -12,15 +12,22 @@ import {
   proveBlockers,
   proveDeclare,
   proveDef,
+  proveEnumMembers,
+  proveEnumName,
+  proveEnumValues,
   proveInputs,
   proveInRange,
   proveIsBytes,
+  proveIsEnum,
   proveRange,
   proveSort,
   proveWidth,
 } from "../../src/prove/smt"
 
 const NISH: string = ".nish/bin/nish"
+
+/** 0, 1, 2 and -4. */
+const ENUM_VALUES: string = "(_ bv0 32) (_ bv1 32) (_ bv2 32) (bvneg (_ bv4 32))"
 
 /** What z3 says of an input to `fn` of `size` bytes, in an evaluation that is or is not `long`. */
 const smtSized = (program: ProveProgram, fn: ProveFn, long: boolean, size: i32): string => {
@@ -61,6 +68,18 @@ export const main = (): i32 => {
   }
   t.eqStr("a readonly array is read as an array", proveBase("readonly u8[]"), "u8[]")
 
+  const step = "enum Step{First=1,Second=2,Last=-4}"
+  t.eqStr("an enum's sort", proveSort(step), "(_ BitVec 32)")
+  t.eqI32("it is no integer to compute with", proveWidth(step), 0)
+  t.ok("is an enum", proveIsEnum(step) && !proveIsEnum("i32") && !proveIsEnum("Step"))
+  t.eqStr("its name", proveEnumName(step), "Step")
+  let members = ""
+  for (const member of proveEnumMembers(step)) {
+    members = `${members}${member.name} is ${member.value};`
+  }
+  t.eqStr("its members", members, "First is 1;Second is 2;Last is -4;")
+  t.eqStr("its values, and the 0 that is none", proveEnumValues(step).join(" "), ENUM_VALUES)
+
   const program = proveLoad(NISH, "tests/fixtures/prove/bad-claims.ts").expect("the program")
   const c = new ProveCtx(program, false)
   const a = proveDeclare(c, "i32")
@@ -100,6 +119,13 @@ export const main = (): i32 => {
   r2.arm("a", "r")
   t.eqStr("a branch met twice is one branch", `${r2.armKeys.join(" ")} ${toI32(r2.arms.length)}`, "a b 2")
 
+  const r3 = new ProveCtx(program, false)
+  const held = proveDeclare(r3, step)
+  const four = `${r3.lines.join("\n")}\n(push 1)\n(assert (= ${held} (_ bv0 32)))\n(echo "@@Q0")\n(check-sat)\n(pop 1)\n(assert (not (or (= ${held} (_ bv0 32)) (= ${held} (_ bv1 32)) (= ${held} (_ bv2 32)) (= ${held} (bvneg (_ bv4 32))))))\n(echo "@@Q1")\n(check-sat)\n`
+  const asked = runZ3(four, 2).expect("z3").answers
+  t.eqStr("an enum may be the 0 of a zero-filled array", asked[0].result, "sat")
+  t.eqStr("and nothing else that is not a member", asked[1].result, "unsat")
+
   // Up to the bound without `long`, past it with: no length is in both or in neither.
   const bytes = proveLoad(NISH, "tests/fixtures/prove/bytes-bad-claims.ts").expect("the bytes")
   const isLong = bytes.bySymbol("isLong")
@@ -125,6 +151,8 @@ export const main = (): i32 => {
     "bytes-claims.ts",
     "packet-number.ts",
     "ranges-claims.ts",
+    "effects-claims.ts",
+    "falls-claims.ts",
   ]
   for (const file of readable) {
     const read = proveLoad(NISH, `tests/fixtures/prove/${file}`).expect(file)
