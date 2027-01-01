@@ -21,11 +21,12 @@ export const u32IsTwoHalves = (b: u8[], off: i32): boolean =>
 export const u32BigIsTwoHalves = (b: u8[], off: i32): boolean =>
   !has(b, off, 4) || getU32BE(b, off) === ((toU32(getU16BE(b, off)) << 16) | toU32(getU16BE(b, off + 2)))
 
+// The high half is moved by multiplying: CodeQL reads a u64 `<< 32` as a 32-bit shift.
 export const u64IsTwoHalves = (b: u8[], off: i32): boolean =>
-  !has(b, off, 8) || getU64LE(b, off) === (toU64(getU32LE(b, off)) | (toU64(getU32LE(b, off + 4)) << 32))
+  !has(b, off, 8) || getU64LE(b, off) === (toU64(getU32LE(b, off)) | (toU64(getU32LE(b, off + 4)) * 0x1_0000_0000))
 
 export const u64BigIsTwoHalves = (b: u8[], off: i32): boolean =>
-  !has(b, off, 8) || getU64BE(b, off) === ((toU64(getU32BE(b, off)) << 32) | toU64(getU32BE(b, off + 4)))
+  !has(b, off, 8) || getU64BE(b, off) === ((toU64(getU32BE(b, off)) * 0x1_0000_0000) | toU64(getU32BE(b, off + 4)))
 
 export const i32IsTheU32 = (b: u8[], off: i32): boolean =>
   !has(b, off, 4) || getI32LE(b, off) === toI32(getU32LE(b, off))
