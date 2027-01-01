@@ -1,4 +1,6 @@
 import { Suite } from "nish/testing"
+import { realpathOrNull } from "../../src/core/fs"
+import { runProcess } from "../../src/core/process"
 import { proveAsk } from "../../src/prove/ask"
 import {
   ProveSample,
@@ -8,11 +10,148 @@ import {
   proveSamples,
   proveShow,
   proveShowRead,
+  proveSpent,
 } from "../../src/prove/conform"
 import { proveLoad } from "../../src/prove/prove"
 import { ProveCtx, ProveVal, proveDeclare } from "../../src/prove/smt"
 
 const NISH: string = ".nish/bin/nish"
+
+/** Proves half-claims.ts with a z3 that runs out of memory at the sampling steps `fail` names, and rejects a line at the step `reject`. */
+const failingRun = (fail: string, reject: string): string => {
+  const fromEnv = getenv("VECTOR_Z3")
+  const argv = [
+    "env",
+    `VECTOR_Z3=${realpathOrNull("tests/fixtures/sampling/failing-z3.sh") ?? ""}`,
+    `VECTOR_REAL_Z3=${realpathOrNull(fromEnv !== null && fromEnv !== "" ? fromEnv : ".z3/z3") ?? ""}`,
+    `VECTOR_FAIL=${fail}`,
+    `VECTOR_REJECT=${reject}`,
+    "dist/vector",
+    "prove",
+    "tests/fixtures/prove/half-claims.ts",
+    "--nish",
+    NISH,
+  ]
+  const run = runProcess(argv, "", 120000)
+  if (run.isErr()) return `spawn failed: ${run.error}`
+  return `exit ${run.value.status}\n${run.value.stdout}${run.value.stderr}`
+}
+
+/** What z3 fails with, each way it can, and what sampling does at each step that fails so. */
+const failures = (t: Suite): void => {
+  const errors: string[] = [
+    'z3 (z3) exited 101 before query 3: (error "out of memory")',
+    "z3 (z3) exited 137 before query 3",
+    "z3 (z3) did not finish 3 queries within 9000 ms",
+    "z3 rejected vector's script, a bug in vector: out of memory",
+    "z3 rejected vector's script, a bug in vector: line 3 column 7: unknown constant x",
+    "VECTOR_Z3 is /nowhere, which is not a file",
+  ]
+  const spent: boolean[] = [true, true, true, true, false, false]
+  for (let i = 0; i < errors.length && i < spent.length; i++) {
+    t.ok(`${errors[i]}: ${spent[i] ? "too much for z3" : "a failure"}`, proveSpent(errors[i]) === spent[i])
+  }
+
+  const undecided = "  z3 cannot say whether a branch of half is reached, so it was not run there\n"
+  const proven = "exit 0\nPROVEN  halfIsSmaller\n"
+  const atOnce = failingRun("", "")
+  t.ok("one script samples half", atOnce.startsWith(proven))
+  const literal = failingRun("once", "")
+  t.ok("and literal inputs do when it runs out of memory", literal.startsWith(proven))
+  t.ok("which are others", literal !== atOnce)
+  const alone = failingRun("once literals", "")
+  t.ok("and each branch alone when they do too", alone.startsWith(proven))
+  t.ok("with an input for each", alone !== literal && alone.indexOf(" on 0 inputs") < 0)
+  const open = failingRun("once alone", "")
+  t.ok("a branch no step settles is never skipped", open.startsWith(`exit 1\nUNKNOWN  halfIsSmaller\n${undecided}`))
+  const before: string[] = ["", "once", "once"]
+  const steps: string[] = ["once", "literals", "alone"]
+  for (let i = 0; i < before.length && i < steps.length; i++) {
+    const rejected = failingRun(before[i], steps[i])
+    t.ok(
+      `a script z3 rejects is passed up (${steps[i]})`,
+      rejected.startsWith("exit 1\nUNKNOWN  halfIsSmaller\n  z3 rejected vector's script"),
+    )
+  }
+}
+
+/** How many elements an array literal such as `[1, 2]` has. */
+const arraySize = (text: string): string => {
+  let size = text === "[]" ? 0 : 1
+  for (let i = 0; i < text.length; i++) {
+    size += text.slice(i, i + 1) === "," ? 1 : 0
+  }
+  return `${size}`
+}
+
+/** Functions z3 cannot unroll or decide, sampled for real. */
+const beyondZ3 = (t: Suite): void => {
+  const primes = proveLoad(NISH, "tests/fixtures/sampling/factors-claims.ts").expect("the factors")
+  primes.maxLength = 4
+  const factors = primes.bySymbol("factors")
+  const spins = primes.bySymbol("spins")
+  const cubes = proveLoad(NISH, "tests/fixtures/sampling/cubes-claims.ts").expect("the cubes")
+  const rootBut = cubes.bySymbol("rootBut")
+  if (factors === null || spins === null || rootBut === null) {
+    t.fail("factors, spins and rootBut", "not found")
+    return
+  }
+
+  const tried: ProveSample[] = []
+  const refused = proveSamples(primes, factors, tried)
+  t.eqStr(
+    "a branch z3 leaves undecided is refused",
+    refused.isErr() ? refused.error : "sampled",
+    "z3 cannot say whether a branch of factors is reached, so it was not run there",
+  )
+  // The corners are in both scripts; the 50 inputs after them are the spread.
+  t.ok("after all 66 literal inputs", tried.length >= 66)
+  const seen: string[][] = [[], [], [], [], [], []]
+  for (let k = toI32(tried.length) - 50; k < tried.length; k++) {
+    if (k < 0) {
+      continue
+    }
+    const args = tried[k].args
+    for (let i = 0; i < seen.length && i < args.length; i++) {
+      const arg = i === 5 ? arraySize(args[i]) : args[i]
+      if (seen[i].indexOf(arg) < 0) {
+        seen[i].push(arg)
+      }
+    }
+  }
+  t.ok("integers of all sizes", seen[0].length > 40 && seen[1].length > 40)
+  const wholes: string[][] = [
+    ["3", "4", "5", "6", "7", "8", "9"],
+    ["Use.Flip", "Use.Keep", "new Array<Use>(1)[0]"],
+    ["false", "true"],
+    ["0", "1", "2", "3", "4"],
+  ]
+  const names: string[] = ["a range", "an enum and 0", "the booleans", "the lengths of an array"]
+  for (let i = 0; i < wholes.length && i < names.length && i + 2 < seen.length; i++) {
+    const got = seen[i + 2]
+    t.eqI32(`no more than ${names[i]}`, toI32(got.length), toI32(wholes[i].length))
+    for (const value of wholes[i]) {
+      t.ok(`${value} of ${names[i]}`, got.indexOf(value) >= 0)
+    }
+  }
+  t.eqStr("the compiled factors agrees", proveConform(primes, NISH, tried).expect("run"), "")
+
+  const spun: ProveSample[] = []
+  t.ok("so is one after a loop", proveSamples(primes, spins, spun).isErr())
+  let overrun = false
+  for (const s of spun) {
+    overrun = overrun || s.args[0].length > 3 || s.args[0] !== s.expected
+  }
+  t.ok("an input that overruns the loop is dropped", spun.length > 30 && !overrun)
+
+  const found: ProveSample[] = []
+  t.ok("a cube root is sampled", proveSamples(cubes, rootBut, found).isOk())
+  t.ok("on the literal inputs", found.length > 66)
+  t.ok(
+    "and on the one input of a branch none of them reaches",
+    found.length > 0 && found[found.length - 1].args[0] === "31415926535" && found[found.length - 1].expected === "-1",
+  )
+}
 
 export const main = (): i32 => {
   const t = new Suite("prove/conform")
@@ -254,6 +393,8 @@ export const main = (): i32 => {
   for (const kind of ["Kind.Low", "Kind.Mid", "Kind.High", "Kind.Top", "new Array<Kind>(1)[0]"]) {
     t.ok(`with ${kind}`, kinds.indexOf(kind) >= 0)
   }
+  failures(t)
+  beyondZ3(t)
   t.ok("a compiler that cannot run", proveConform(program, "tests/absent", samples).isErr())
   return t.done()
 }
