@@ -3,9 +3,7 @@
 `vector prove` proves claims about functions that are already written in
 [Nish](https://github.com/amritk/nish), for every input, from their source. It
 is for the small integer and byte functions where one wrong corner is a bug: a decoder
-of a truncated counter, a size bound, a length check. [`vector
-verify`](proving.md) is the other way round: it proves a program written for
-vector, then emits the code.
+of a truncated counter, a size bound, a length check.
 
 ## Write the claims
 

@@ -2,9 +2,7 @@ import { Suite } from "nish/testing"
 import { splitLines, trim, trimEnd } from "nish/text"
 import { joinPath, makeTempDir, mkdirAll, readTextOrNull, realpathOrNull } from "../../src/core/fs"
 import { runProcess } from "../../src/core/process"
-import { VECTOR_VERSION, vectorAgentsDoc, vectorDiffJson, vectorRun, vectorVerifyJson } from "../../src/index"
-
-const indexRead = (path: string): string => readTextOrNull(path) ?? ""
+import { VECTOR_VERSION, vectorAgentsDoc, vectorRun } from "../../src/index"
 
 /** Where docs/AI.md is named when a checkout does not hold it. */
 const INDEX_AI_DOC_URL: string = "https://github.com/amritk/vector/blob/main/docs/AI.md"
@@ -98,43 +96,56 @@ const indexAgentsDocBinary = (t: Suite): void => {
   t.ok("agents doc: binary: clean up", removed.isOk() && removed.value.status === 0)
 }
 
+/**
+ * Checks that `verify` and `diff` are answered by name whatever follows them,
+ * and that `verifi`, one letter away, is still an unknown command.
+ */
+const indexRemoved = (t: Suite): void => {
+  const cases: string[][] = [
+    ["verify"],
+    ["verify", "spec.json", "program.json"],
+    ["verify", "--help"],
+    ["diff"],
+    ["diff", "--json", "old.json", "new.json"],
+    ["diff", "--help"],
+  ]
+  for (const args of cases) {
+    const line = args.join(" ")
+    // Parsed, `--help` would end this process with 0: the refusal comes first.
+    t.eqI32(`removed: ${line} is exit 2`, vectorRun(args), 2)
+    const argv: string[] = ["dist/vector"]
+    for (const arg of args) {
+      argv.push(arg)
+    }
+    const r = runProcess(argv, "", 10000)
+    if (r.isErr()) {
+      t.fail(`removed: ${line}`, r.error)
+      continue
+    }
+    t.eqI32(`removed: the binary's ${line} is exit 2`, r.value.status, 2)
+    t.eqStr(`removed: ${line} prints nothing on stdout`, r.value.stdout, "")
+    t.eqStr(
+      `removed: ${line} names what to use`,
+      r.value.stderr,
+      `vector ${args[0]} was removed; to prove nish code, use 'vector prove'\n`,
+    )
+  }
+  const unknown = runProcess(["dist/vector", "verifi"], "", 10000)
+  if (unknown.isErr()) {
+    t.fail("removed: verifi", unknown.error)
+    return
+  }
+  t.eqI32("removed: verifi is exit 2", unknown.value.status, 2)
+  t.contains("removed: verifi is an unknown command", unknown.value.stderr, "unknown command 'verifi'")
+}
+
 export const main = (): i32 => {
   const t = new Suite("package/index")
   t.eqStr("version", VECTOR_VERSION, "0.9.0") // x-release-please-version
 
-  const spec = indexRead("tests/fixtures/currency-spec.json")
-  const program = indexRead("tests/fixtures/currency.json")
-  const proven = vectorVerifyJson(spec, program)
-  t.ok("verify parses", proven.isOk())
-  if (proven.isOk()) {
-    t.contains("verify proves", proven.value, `"status": "PROVEN"`)
-  }
-  const refuted = vectorVerifyJson(indexRead("tests/fixtures/unsat-spec.json"), indexRead("tests/fixtures/unsat.json"))
-  if (refuted.isOk()) {
-    t.contains("verify refutes", refuted.value, `"status": "REFUTED"`)
-  } else {
-    t.fail("verify refutes", refuted.error)
-  }
-  t.ok("verify refuses text that is not JSON", vectorVerifyJson("{", program).isErr())
-
-  const same = vectorDiffJson(program, program)
-  if (same.isOk()) {
-    t.contains("diff of a program with itself", same.value, `"status": "EQUIVALENT"`)
-  } else {
-    t.fail("diff of a program with itself", same.error)
-  }
-  t.ok("diff refuses text that is not JSON", vectorDiffJson(program, "not json").isErr())
-
-  t.eqI32(
-    "run: an unreadable file is exit 2",
-    vectorRun(["diff", "tests/fixtures/missing-a.json", "tests/fixtures/missing-b.json"]),
-    2,
-  )
-  t.eqI32(
-    "run: a proof is exit 0",
-    vectorRun(["diff", "tests/fixtures/currency.json", "tests/fixtures/currency.json"]),
-    0,
-  )
+  t.eqI32("run: an unreadable file is exit 2", vectorRun(["spec", "check", "tests/fixtures/missing.json"]), 2)
+  t.eqI32("run: a check that passes is exit 0", vectorRun(["spec", "check", "contracts/example-hex.json"]), 0)
+  indexRemoved(t)
   indexAgentsDocCases(t)
   indexAgentsDocBinary(t)
   return t.done()

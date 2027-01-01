@@ -3,11 +3,8 @@
 Read this before you run vector. The [guide](guide/index.md)
 and the [command-line reference](reference/command-line.md) win over it.
 
-vector does three things, none with a model:
+vector does two things, neither with a model:
 
-- **`verify` and `diff`** prove a small numeric program (a spec plan plus a
-  program, both JSON) with z3, then emit it as TypeScript. The loop is in the
-  [`vector` skill](../.claude/skills/vector/SKILL.md).
 - **`prove`** proves a file's exported boolean Nish functions; a `panic` they
   reach refutes. All but `PROVEN` exit 1: `BOUNDED` holds only to
   `--max-length`, `UNSUPPORTED` can miss blockers. [Guide](guide/guides/proving-nish.md).
@@ -19,64 +16,43 @@ vector does three things, none with a model:
 
 1. **Read the exit status, never a piped tail.** `vector … | tail` exits
    with `tail`'s status, 0. Run it bare or check `$?`/`PIPESTATUS`.
-2. **Only `PROVEN` passes `verify`.** `REFUTED`, `UNKNOWN`, `INVALID` and
-   `ERROR` all exit 1. Exit 2 is bad usage, a file error, or `MISMATCH`: a
-   vector bug, not a refusal. Never present code a run did not prove. See
-   [Proving a function](guide/guides/proving.md#the-verdicts).
-3. **`diff` exits 2 for `INVALID`, `ERROR` and `MISMATCH`**, not 1.
-   `DIFFERENT` and `UNDECIDED` (not equivalent) exit 1. See
-   [Exit codes](guide/guides/exit-codes.md#by-command).
-4. **The proof is over exact rationals, and an `Int` is unbounded there.**
-   The emitted code runs in float64. A float64 gate samples inputs, each
-   side of a branch too; a find makes it `REFUTED`. A pass proves nothing:
-   prefer inequalities to `==` on `Real`.
-5. **An `Int` `+`, `-` or `*` that may leave ±(2^53−1) is an `Int overflow`,
-   and the run is `REFUTED`**, even when every postcondition holds over the
-   integers. Write `low + (high - low)`, or bound them by `requires`. See
-   [Int arithmetic runs in float64](guide/guides/proving.md#int-arithmetic-runs-in-float64).
-6. **`UNKNOWN` usually means the arithmetic is non-linear.** Multiply
-   variables only by literals.
-7. **A trivial `ensures`, one that holds whatever the body does, fails.** So
-   do contradictory `requires`: remove them, add none. Restate the
-   clause as a real constraint on `result`.
-8. **A hazard is checked on the path the emitted code takes.** An `ite`
-   branch, the right side of a short-circuit `and`, `or` or `implies`, and
-   each `requires` after the first lean only on the checks before them.
-   So `x != 0 and 1 / x > 0` is safe, not `1 / x > 0 and x != 0`.
-9. **`--emit` writes only on `PROVEN`**, else leaves it alone.
-10. **`spec run` `SATISFIED` is evidence, not proof.** The code returned
+2. **Only `PROVEN` passes `prove`.** Every other verdict exits 1. Exit 2 is
+   bad usage, a file nish refuses, a z3 failure, or `MISMATCH`: a vector bug,
+   not a refusal. Never present code a run did not prove. See
+   [The verdicts](guide/guides/proving-nish.md#the-verdicts).
+3. **`UNKNOWN` from `prove` often means the arithmetic is non-linear.**
+   Multiply variables only by literals. A loop vector cannot unroll is
+   `UNKNOWN` too, and named.
+4. **A `TRIVIAL` claim says nothing about the code.** Its precondition lets
+   no input through, or it holds whatever the functions answer. Restate it as
+   a real constraint on the result.
+5. **`spec run` `SATISFIED` is evidence, not proof.** The code returned
    the printed vectors and held each property at its samples. A failure is
    `shrunk`. `spec mutate` (own modules: `--package <name>=<dir>`;
    `--lang <id>`, as for `spec exports`) finds bugs it misses; exits 1 when no
    changed line, or some deciding one, has a mutant. See [What a pass means](guide/guides/testing.md#what-a-pass-means).
-11. **Never hand-edit a generated file.** `spec extract` writes
+6. **Never hand-edit a generated file.** `spec extract` writes
    `contracts/*.json`, `scripts/build-spec.sh` builds `specs/*.xml` from
    `specs/*.md`, and `spec emit` writes the test. Change the source, rerun
    the generator.
-12. **`spec frozen` refuses a change that touches both sides**, unless it only
+7. **`spec frozen` refuses a change that touches both sides**, unless it only
    renames a contracted export. The spec side is `specs/`, `contracts/`,
    `rfcs/`, `.refcache/` and generated tests. Land the spec first, then the code. See
    [frozen](guide/guides/pr-gates.md#frozen).
-13. **The test builds with panics relaxed.** A panic in the module stops
+8. **The test builds with panics relaxed.** A panic in the module stops
    the test: `spec run` is `ERROR`, exit 1. Fix the module. See [Run it](guide/guides/testing.md#run-it).
 
 ## Rules
 
-- **Exit codes.** 0 passed, 1 refused the input, 2 could not run, a
-  `MISMATCH`, or `diff`'s `INVALID` or `ERROR`. See
+- **Exit codes.** 0 passed, 1 refused the input, 2 could not run or a
+  `MISMATCH`. See
   [Exit codes](guide/guides/exit-codes.md#by-command).
 - **z3.** `$VECTOR_Z3`, else `.z3/z3` in the checkout that built the
   binary, else on `PATH`: [Finding z3](guide/guides/exit-codes.md#finding-z3).
-- **The files.** A spec plan holds the axioms and the units, and a program
-  holds one expression per unit, with `requires` and `ensures` clauses. Each
-  clause names the axiom it enforces; every axiom needs one. Shapes: [File formats](guide/guides/file-formats.md),
-  [spec plan](reference/formats/spec-plan.md) and
-  [program](reference/formats/program.md).
-- **The repair loop.** Read `feedback` and `items[]`; change only what
-  was refuted. Keep every clause that proved. Fix the program, not the spec,
-  unless the spec misread the request. After about 4 tries, stop and
-  report the last feedback. Never edit vector to make a proof pass. A
-  `MISMATCH` is a vector bug: report it, change nothing.
+- **The repair loop.** When `prove` refutes a claim, fix the function, not the
+  claim, unless the claim misread the request. Keep every claim that proved.
+  After about 4 tries, stop and report the last output. Never edit vector to
+  make a proof pass. A `MISMATCH` is a vector bug: report it, change nothing.
 - **A contract's gates.** `spec check` wants quotes in their section,
   MUST and SHALL tested or excluded (SHOULD warns; `--snapshot <file>`
   pins coverage; `--update` writes it), values whole and named (or a
@@ -94,11 +70,9 @@ vector does three things, none with a model:
 
 ## Known limits
 
-- `verify`: 1 to 4 layered functions over `Real`, `Int` and `Bool`.
-  Expressions: numbers, booleans, variables, operators, `ite`, calls.
-- No recursion: a function calls only those below it.
-- No strings, arrays, IO, loops, state or data structures: verify the
-  numeric core.
+- `prove` reads integers, `boolean`, enums and `u8[]`. Floats, recursion,
+  objects and array writes are `UNSUPPORTED`: [what it can
+  read](guide/guides/proving-nish.md#what-it-can-read).
 - `u8[] /* window */` is `(buf, off, len)`; a view but in Nish, Java.
   `u8[] /* out CAP */` is `(out, at) -> end`.
   Vectors only: class `C /* make f(a: T) */` in, `/* project .m(): R */` out.
