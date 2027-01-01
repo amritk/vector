@@ -129,7 +129,7 @@ The way that works, tried on X25519: `--package nish=…` is refused, so copy th
 
 ## Remove vector verify and vector diff
 
-**Owns:** `src/index.ts`, `src/verify/**`, `src/cli/verify.ts`, `src/cli/diff.ts`, `src/core/outjson.ts`, `src/spec/pr/report.ts`, `src/spec/pr/mutaterun.ts`, `src/spec/sample/property.ts`, `src/spec/sample/smt.ts`, `tests/verify/**`, `tests/core/outjson_test.ts`, `tests/cli/register_test.ts`, `tests/cli/verify-*/**`, `tests/cli/diff-*/**`, `tests/cli/removed-*/**`, `tests/cli/help*/**`, `tests/package/index_test.ts`, `tests/fixtures/*.json`, `tests/fixtures/mismatch-z3/**`, `schemas/program.json`, `schemas/spec-plan.json`, `README.md`, `docs/AI.md`, `docs/guide/**`, `docs/reference/**`, `scalar.config.json`, `scripts/gen-reference.mjs`, `scripts/undocumented.txt`
+**Owns:** `src/index.ts`, `src/verify/**`, `src/cli/verify.ts`, `src/cli/diff.ts`, `src/core/outjson.ts`, `src/spec/pr/report.ts`, `src/spec/pr/mutaterun.ts`, `src/spec/sample/property.ts`, `src/spec/sample/smt.ts`, `tests/verify/**`, `tests/core/outjson_test.ts`, `tests/cli/register_test.ts`, `tests/cli/verify-*/**`, `tests/cli/diff-*/**`, `tests/cli/removed-*/**`, `tests/cli/help*/**`, `tests/cli/no-command/**`, `tests/package/index_test.ts`, `tests/fixtures/*.json`, `tests/fixtures/replay-div/**`, `tests/fixtures/mismatch-z3/**`, `schemas/program.json`, `schemas/spec-plan.json`, `README.md`, `docs/AI.md`, `docs/guide/**`, `docs/reference/**`, `scalar.config.json`, `scripts/gen-reference.mjs`, `scripts/undocumented.txt`
 
 Commit `feat!`, with a `BREAKING CHANGE:` footer that lists the two commands and the two functions. Runs beside the first stage.
 
@@ -141,6 +141,8 @@ Commit `feat!`, with a `BREAKING CHANGE:` footer that lists the two commands and
 - Delete [proving.md](docs/guide/guides/proving.md), its route, and every link to it. Update the other guide pages that show either command: `index.md`, `installation.md`, `file-formats.md`, `exit-codes.md` (its z3-failure example moves to `prove`) and `proving-nish.md`.
 - [docs/AI.md](docs/AI.md) loses what is only about the two commands, and its link to the `vector` skill. What also holds for `prove` is kept and says so.
 - Comments in `src/spec/` that point at `verify` code are reworded.
+
+Also update `tests/cli/no-command/stderr`, which lists the commands, and delete `tests/fixtures/replay-div/`, which only two deleted goldens read.
 
 ## Remove the four targets from emit, run, exports and mutate
 
@@ -193,6 +195,8 @@ Depends on the targets stage. Runs beside the names stage. Commit type `build`.
 
 This pull request waits for the owner's yes: it changes `CLAUDE.md`, two skills and a session hook. Nothing else waits on it.
 
+In `installation.md`, the paragraph on what `npm test` needs drops `python3`, `go`, the JDK and JUnit, and keeps `rustc`.
+
 ## Decisions
 
 **Approved:** by the owner in this session, 2027-01-01 ("Approved"), sent before the revised plan was shown to them. It covers the removal. No merge of a sensitive path is approved in advance.
@@ -237,7 +241,7 @@ Criteria 8, 9 and 10 are complete only once the last pull request has the owner'
 
 ## Tests
 
-Each refusal is tested through `vectorRun` or the binary, with its neighbours, and fails without the change. Shared rules tested only through a dropped language move to Rust or nish. Existing nish, Rust and `prove` goldens do not change, except the help, the two language-list messages and `emit-harness-bad`.
+Each refusal is tested through `vectorRun` or the binary, with its neighbours, and fails without the change. Shared rules tested only through a dropped language move to Rust or nish. Existing nish, Rust and `prove` goldens do not change, except the help, the missing-command message (`no-command`), the two language-list messages and `emit-harness-bad`.
 
 ## Verification
 
