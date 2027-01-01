@@ -1,13 +1,13 @@
 What `vector prove` can read of nish's std/.
 Written by scripts/prove-census.mjs; do not edit.
 
-nish 0.77.0, vector 0.9.0
+nish 0.78.0, vector 0.9.0
 
-  1317  functions exported as a const
-    85  accepted: prove can read the function and all it calls
-   271  refused: a type or form in its code has no model
-   861  not asked: a type in its signature has no model
-   100  not measured
+  1414  functions exported as a const
+    97  accepted: prove can read the function and all it calls
+   274  refused: a type or form in its code has no model
+   940  not asked: a type in its signature has no model
+   103  not measured
 
 In each table, `only` counts the functions where that reason is the only
 one found, `first` those where prove meets it first, and `any` all where it
@@ -19,22 +19,22 @@ other than a local. The sets below count those together.
 ## Refused
 
     only   first     any  reason
-      21      46     147  a write to an array
+      25      57     147  a write to an array
       20      38      68  an array or string access
-       7       7      12  a switch
+       8       8      13  a switch
        2       2       4  a call of `uncheckedGet`
-       1       1      21  a string
+       1       1      10  a string
        1       1       5  a call of `ctEq`
-       0      71     154  a write to something other than a local
-       0      21      50  a call that takes an array of something other than u8
+       0      60     150  a write to something other than a local
+       0      23      52  a call that takes an array of something other than u8
        0      20      36  a local that is a class, enum or other named type
-       0      11      47  a call that takes a string
+       0      11      36  a call that takes a string
        0      10      37  an object or an array
        0       9      28  a call of `toF64`
        0       9      15  a local that is another `T | null`
        0       5      17  a local that is a float
        0       4      27  the property `length`
-       0       2      40  a constant or function used as a value
+       0       2      42  a constant or function used as a value
        0       2       4  a local that is a string
        0       2       3  a call of the method `decompress`
        0       2       2  `Math.clz32`
@@ -45,9 +45,9 @@ other than a local. The sets below count those together.
        0       1       2  a call of `bitmask`
        0       1       2  a local that is `u8[] | null`
        0       1       1  a call of the method `ofRange`
-       0       0     104  a call used for what it does, not its value
-       0       0      37  a call of `panic`
-       0       0      26  a call of the method `push`
+       0       0     100  a call used for what it does, not its value
+       0       0      27  a call of the method `push`
+       0       0      25  a call of `panic`
        0       0      23  a call of the method `charCodeAt`
        0       0      22  a local that is an array of something other than u8
        0       0      19  a property of an object
@@ -109,23 +109,22 @@ other than a local. The sets below count those together.
 The sets of reasons that three functions or more share: a feature opens a
 function when it removes its whole set.
 
-      21  a write to an array
+      25  a write to an array
+      20  a call that takes an array of something other than u8 + a constant or function used as a value
       20  an array or string access
-      18  a call that takes an array of something other than u8 + a constant or function used as a value
+      14  a call used for what it does, not its value + a write to an array + a write to something other than a local
       12  a call of the method `push` + a call used for what it does, not its value + a write to an array + a write to something other than a local
-      12  a call used for what it does, not its value + a write to an array + a write to something other than a local
       10  a call of `panic` + a call that takes a string + a call used for what it does, not its value + a write to something other than a local
-       7  a call of `panic` + a call that takes a string + a call used for what it does, not its value + a string + a write to an array + a write to something other than a local
-       7  a switch
+       8  a switch
        6  a call of `toF64` + a write to an array + an array or string access + the property `length`
+       6  a write to an array + a write to something other than a local
        5  a call of `toF64` + a call that takes a float + a call used for what it does, not its value + a local that is a float + a write to an array + a write to something other than a local + an array or string access + the property `length`
-       5  a write to an array + a write to something other than a local
        4  `Math.ceil` + a call of `toF64` + a call used for what it does, not its value + a local that is a float + a write to an array + a write to something other than a local + an array or string access + the property `length`
-       4  a call of `panic` + a call of the method `fill` + a call that takes a string + a call used for what it does, not its value + a string + a write to an array + a write to something other than a local
        4  a call of `unused` + a write to something other than a local
        4  a call of `wipe` + a call that takes a class, enum or other named type + a call that takes an array of something other than u8 + a call used for what it does, not its value + a local that is a class, enum or other named type + a local that is an array of something other than u8 + a property of an object + a switch + a write to an array + a write to something other than a local + an object or an array
        4  a call of the method `absorbWhole` + a call of the method `tag` + a call used for what it does, not its value + a local that is a class, enum or other named type + a write to something other than a local
        4  a call of the method `charCodeAt` + a call that takes a string
+       4  a call of the method `fill` + a call used for what it does, not its value + a write to an array + a write to something other than a local
        4  a call that takes an array of something other than u8 + a call used for what it does, not its value + a constant or function used as a value + a write to an array + a write to something other than a local
        3  a call of `panic` + a call of the method `charCodeAt` + a call that takes a string + a write to something other than a local
        3  a call of `panic` + a call that takes a string + a string + a write to an array + a write to something other than a local + an array or string access
@@ -140,19 +139,20 @@ function when it removes its whole set.
 ## Not asked, by the types in the signature
 
     only   first     any  reason
-     168     303     363  a class, enum or other named type
-     124     210     267  a string
-      48     118     161  an array of something other than u8
-      48      62     106  a float
-      44      44     162  a void result
+     186     346     415  a class, enum or other named type
+     137     232     296  a string
+      55      69     124  a float
+      53     124     177  an array of something other than u8
+      43      43     163  a void result
+      22      26     126  another `T | null`
       21      80      89  a Secret
-      20      24     120  another `T | null`
       20      20      57  `u8[] | null`
+       0       0       2  a function
        0       0       1  another union
 
 ## Not measured
 
-    70  it has type parameters, so nish has no code for it until a call gives them
+    71  it has type parameters, so nish has no code for it until a call gives them
           array
           collections
           failure
@@ -163,9 +163,10 @@ function when it removes its whole set.
           net/prefork
           signals
           sort
+          sound/ambience
           term-io
           threads
-    27  nish does not compile a program that imports the module
+    28  nish does not compile a program that imports the module
           gpu/buffer.wasm32
           gpu/context.wasm32
           gpu/frame.wasm32
@@ -173,8 +174,10 @@ function when it removes its whole set.
           gpu/texture.wasm32
           region
           secret
-     3  nish lists no function of that name
+          ui/import-tokens
+     4  nish lists no function of that name
           net/serve
+          property
           sqlite
 
 ## Accepted
@@ -189,6 +192,7 @@ function when it removes its whole set.
   compress/deflate: fixedDeflateBound
   compress/gzip: gzipFixedBound
   compress/zlib: zlibCheckHeader
+  crypto/base64url: base64StdPadDecodedLength
   crypto/ct: ditEnter
   crypto/pki-roots-host.darwin: pkiRootsHostListSeparator
   crypto/pki-roots-host.darwin: pkiRootsHostReadsFiles
@@ -228,6 +232,7 @@ function when it removes its whole set.
   net/http1-codec: http1IsTokenByte
   net/http1-codec: http1IsValueByte
   net/http1-codec: http1LastChunk
+  net/http2-frame: http2FrameHolds
   net/http3-frame: h3Count
   net/http3-frame: h3FrameHeaderSize
   net/http3-frame: h3Greased
@@ -263,4 +268,14 @@ function when it removes its whole set.
   sync/ring: spscRingBytes
   term: rgb
   ui/display-list: opaque
+  ui/editor/buffer: bufferClamp
+  ui/editor/buffer: bufferMinus
+  ui/editor/buffer: bufferPlus
+  ui/editor/moves: isWordByte
+  ui/editor/tokens: isBlank
+  ui/editor/tokens: isCapital
+  ui/editor/tokens: isCloser
+  ui/editor/tokens: isNameByte
+  ui/editor/tokens: isSmall
+  ui/events: isChord
   ui/layout: slot
