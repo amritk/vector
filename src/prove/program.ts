@@ -19,6 +19,8 @@ export class ProveNode {
   text: string
   /** The node's children, in source order. */
   children: ProveNode[]
+  /** The last listing of blockers that met this node, or walked this function; 0 for none. */
+  listing: u32 = 0
 
   /**
    * Makes a node with no children yet.
@@ -214,6 +216,10 @@ export const PROVE_MAX_LENGTH: i32 = 16
 export class ProveProgram {
   /** Every module, in the compiler's order. */
   modules: ProveModule[]
+  /** The trees of the modules the checker lists nothing for: nothing in one may be answered for. */
+  unlisted: ProveNode[]
+  /** How many listings of blockers have been made, which tells their marks on the nodes apart. */
+  listings: u32 = 0
   /** The nish install whose `std/` the program's `std/` paths are in; "" when unknown. */
   install: string = ""
   /** The most bytes a `u8[]` parameter is given: a proof covers the lengths up to it. */
@@ -222,6 +228,7 @@ export class ProveProgram {
   /** Makes a program with no modules. */
   constructor() {
     this.modules = []
+    this.unlisted = []
     this.maxLength = PROVE_MAX_LENGTH
   }
 
@@ -240,6 +247,26 @@ export class ProveProgram {
       }
     }
     return null
+  }
+
+  /**
+   * Whether a module the checker lists nothing for declares a constant, so
+   * that an import of one of that name may mean it.
+   *
+   * @param name the constant's name
+   * @returns true when one does
+   */
+  hides(name: string): boolean {
+    for (const tree of this.unlisted) {
+      for (const node of tree.children) {
+        for (const decl of node.child(0).children) {
+          if (decl.kind === "VAR_DECL" && decl.child(0).text === name) {
+            return true
+          }
+        }
+      }
+    }
+    return false
   }
 
   /**
@@ -382,8 +409,26 @@ const proveAttach = (m: ProveModule): void => {
   }
 }
 
+/** The one tree of the module at `path`; null when there is none, or more than one. */
+const proveTreeAt = (trees: ProveNode[], path: string): ProveNode | null => {
+  let found: ProveNode | null = null
+  let count = 0
+  for (const tree of trees) {
+    if (tree.text === path) {
+      found = tree
+      count = count > 0 ? 2 : 1
+    }
+  }
+  return count === 1 ? found : null
+}
+
 /**
- * Joins the two dumps of one program.
+ * Joins the two dumps of one program, module by module, by path.
+ *
+ * The checker lists no module it needed nothing of: the compiler loads
+ * `std/array.ts` for a method such as `slice`, and drops it when the array
+ * has that method built in. Such a tree is kept in `unlisted`, where nothing
+ * is modelled. A listed module must have exactly one tree.
  *
  * @param ast what `nish --emit-ast` printed
  * @param checked what `nish --emit-checked` printed for the same program
@@ -394,20 +439,23 @@ export const proveReadProgram = (ast: string, checked: string): Result<ProveProg
   const program = new ProveProgram()
   let m: ProveModule | null = null
   let fn: ProveFn | null = null
-  let count = 0
   let current = 0
   for (const line of split(checked, "\n")) {
     if (line.startsWith("module ")) {
       const path = proveBefore(proveBefore(line.substring(7), " (entry)"), " [package ")
-      const at = count
-      if (at < 0 || at >= trees.length || trees[at].text !== path) {
+      const tree = proveTreeAt(trees, path)
+      for (const open of program.modules) {
+        if (open.path === path) {
+          return Err(`nish --emit-checked lists module ${path} twice`)
+        }
+      }
+      if (tree === null) {
         return Err(`nish --emit-ast and --emit-checked disagree about module ${path}`)
       }
-      const opened = new ProveModule(path, trees[at])
+      current = toI32(program.modules.length)
+      const opened = new ProveModule(path, tree)
       program.modules.push(opened)
       m = opened
-      current = at
-      count = at + 1
       fn = null
     } else if (m !== null && line.startsWith("const ")) {
       const rest = proveBefore(line.substring(6), " [exported]")
@@ -431,11 +479,21 @@ export const proveReadProgram = (ast: string, checked: string): Result<ProveProg
       fn.localTypes.push(proveBefore(proveAfter(rest, ": "), " ("))
     }
   }
-  if (program.modules.length === 0 || program.modules.length !== trees.length) {
-    return Err("nish --emit-ast and --emit-checked disagree about the program's modules")
+  if (program.modules.length === 0 || trees.length === 0) {
+    return Err("nish --emit-checked lists no module")
   }
-  if (!checked.startsWith(`module ${program.modules[0].path} (entry)`)) {
-    return Err("nish --emit-checked does not list the entry module first")
+  const entry = program.modules[0].path
+  if (!checked.startsWith(`module ${entry} (entry)`) || trees[0].text !== entry) {
+    return Err("nish --emit-ast and --emit-checked do not both list the entry module first")
+  }
+  for (const tree of trees) {
+    let listed = false
+    for (const module of program.modules) {
+      listed = listed || module.path === tree.text
+    }
+    if (!listed) {
+      program.unlisted.push(tree)
+    }
   }
   for (const module of program.modules) {
     proveAttach(module)

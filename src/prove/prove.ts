@@ -18,7 +18,7 @@ import { runNishDumpArgv } from "../spec/run/run"
 import { proveAsk } from "./ask"
 import { ProveSample, proveCallText, proveConform, proveReads, proveSamples, proveShowRead } from "./conform"
 import { ProveFn, ProveProgram, proveReadProgram } from "./program"
-import { PROVE_MAX_TURNS, ProveCtx, proveAnyOf, proveApply, proveInputs, proveIsBytes } from "./smt"
+import { PROVE_MAX_TURNS, ProveCtx, proveAnyOf, proveApply, proveBlockers, proveInputs, proveIsBytes } from "./smt"
 
 const PROVE_DUMP_MS: i32 = 120000
 
@@ -184,6 +184,10 @@ const proveIsWhole = (program: ProveProgram, fn: ProveFn): Result<boolean, strin
   return Ok(run.answers.length === 1 && run.answers[0].result === "unsat")
 }
 
+/** A claim's detail: its one blocker, or a list of them that says it may not be all. */
+const proveTellBlockers = (blockers: string[]): string =>
+  blockers.length === 1 ? blockers[0] : `at least these ${blockers.length}:\n    ${blockers.join("\n    ")}`
+
 /**
  * Proves one claim.
  *
@@ -202,12 +206,12 @@ export const proveClaim = (
   const c = new ProveCtx(program, false)
   const inputs = proveInputs(c, fn)
   if (inputs.isErr()) {
-    return Ok(proveUnsupported(fn, inputs.error))
+    return Ok(proveUnsupported(fn, proveTellBlockers(proveBlockers(program, fn, inputs.error))))
   }
   const args = inputs.value
   const applied = proveApply(c, fn, args, "true")
   if (applied.isErr()) {
-    return Ok(proveUnsupported(fn, applied.error))
+    return Ok(proveUnsupported(fn, proveTellBlockers(proveBlockers(program, fn, applied.error))))
   }
   if (c.units.length === 0) {
     const r = new ClaimResult(fn, CLAIM_TRIVIAL)

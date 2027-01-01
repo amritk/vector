@@ -31,6 +31,7 @@
     "tested-exports": "node scripts/tested-exports.mjs",
     "dogfood": "node scripts/dogfood.mjs",
     "mutate-self": "node scripts/mutate-self.mjs",
+    "prove-census": "node scripts/prove-census.mjs",
     "doc-caps": "node scripts/doc-caps.mjs",
     "no-panic": "node scripts/no-panic.mjs",
     "allow-panics": "node scripts/allow-panics.mjs"

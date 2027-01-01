@@ -70,6 +70,10 @@ jobs:
       - name: The mutate-self check tests itself
         run: node --test scripts/mutate-self.test.mjs
 
+      # The census itself is run by hand, against a nish checkout.
+      - name: The prove census tests itself
+        run: node --test scripts/prove-census.test.mjs
+
       # A pull request is also checked against its base, and a push to main
       # against the commit main was at before it: a cap may be lowered or added,
       # never raised or dropped. A push that creates the branch has no before.

@@ -9,7 +9,8 @@ vector does three things, none with a model:
   program, both JSON) with z3, then emit it as TypeScript. The loop is in the
   [`vector` skill](../.claude/skills/vector/SKILL.md).
 - **`prove`** proves a file's exported boolean Nish functions. All but `PROVEN`
-  exit 1: `BOUNDED` is proven only for a `u8[]` to `--max-length`. See [Proving Nish functions](guide/guides/proving-nish.md).
+  exit 1: `BOUNDED` holds only to `--max-length`, `UNSUPPORTED` can miss a
+  blocker. See [the guide](guide/guides/proving-nish.md).
 - **`spec …`** turns a spec or an RFC into a contract, emits a test from the
   contract, runs it, and gates a spec-first PR. The loop is in the
   [`vector-spec` skill](../.claude/skills/vector-spec/SKILL.md).

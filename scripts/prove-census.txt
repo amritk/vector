@@ -1,0 +1,266 @@
+What `vector prove` can read of nish's std/.
+Written by scripts/prove-census.mjs; do not edit.
+
+nish 0.77.0, vector 0.9.0
+
+  1317  functions exported as a const
+    85  accepted: prove can read the function and all it calls
+   271  refused: a type or form in its code has no model
+   861  not asked: a type in its signature has no model
+   100  not measured
+
+In each table, `only` counts the functions where that reason is the only
+one found, `first` those where prove meets it first, and `any` all where it
+was found. prove lists at least the blockers there are, not always all, so
+`only` is the most that removing one reason could open. One statement can
+give several: a call used for what it does is also a write to something
+other than a local. The sets below count those together.
+
+## Refused
+
+    only   first     any  reason
+      21      46     147  a write to an array
+      20      38      68  an array or string access
+       7       7      12  a switch
+       2       2       4  a call of `uncheckedGet`
+       1       1      21  a string
+       1       1       5  a call of `ctEq`
+       0      71     154  a write to something other than a local
+       0      21      50  a call that takes an array of something other than u8
+       0      20      36  a local that is a class, enum or other named type
+       0      11      47  a call that takes a string
+       0      10      37  an object or an array
+       0       9      28  a call of `toF64`
+       0       9      15  a local that is another `T | null`
+       0       5      17  a local that is a float
+       0       4      27  the property `length`
+       0       2      40  a constant or function used as a value
+       0       2       4  a local that is a string
+       0       2       3  a call of the method `decompress`
+       0       2       2  `Math.clz32`
+       0       2       2  a call of the method `compress`
+       0       1      24  a call that takes a class, enum or other named type
+       0       1      13  a call that returns another `T | null`
+       0       1       5  code written outside nish
+       0       1       2  a call of `bitmask`
+       0       1       2  a local that is `u8[] | null`
+       0       1       1  a call of the method `ofRange`
+       0       0     104  a call used for what it does, not its value
+       0       0      37  a call of `panic`
+       0       0      26  a call of the method `push`
+       0       0      23  a call of the method `charCodeAt`
+       0       0      22  a local that is an array of something other than u8
+       0       0      19  a property of an object
+       0       0      16  null
+       0       0      15  a call of the method `absorbWhole`
+       0       0       9  a call of `wipe`
+       0       0       9  a call of the method `digest`
+       0       0       9  a call that takes a float
+       0       0       8  a call that takes another `T | null`
+       0       0       7  a call that returns an array of something other than u8
+       0       0       6  `Math.ceil`
+       0       0       6  a call that returns a class, enum or other named type
+       0       0       5  a call of `unused`
+       0       0       5  a call of the method `fill`
+       0       0       5  a call of the method `tag`
+       0       0       4  a call of `ctSelect`
+       0       0       4  a call of the method `tagInto`
+       0       0       3  a call of `loadU8x16`
+       0       0       2  `Math.floor`
+       0       0       2  a call of `eq`
+       0       0       2  a call of `mulHigh`
+       0       0       2  a call of `socketUnused`
+       0       0       2  a call of `splatU8x16`
+       0       0       2  a call of the method `candidates`
+       0       0       2  a call of the method `reset`
+       0       0       2  a call that returns `u8[] | null`
+       0       0       2  a call that returns a float
+       0       0       1  `Math.ctz32`
+       0       0       1  a call of `Err`
+       0       0       1  a call of `Ok`
+       0       0       1  a call of `any`
+       0       0       1  a call of `exposeWith`
+       0       0       1  a call of `ge`
+       0       0       1  a call of `getenv`
+       0       0       1  a call of `monotonicNanos`
+       0       0       1  a call of `or`
+       0       0       1  a call of `secret`
+       0       0       1  a call of `secureZero`
+       0       0       1  a call of `uncheckedSet`
+       0       0       1  a call of the method `absorb`
+       0       0       1  a call of the method `begin`
+       0       0       1  a call of the method `compressRange`
+       0       0       1  a call of the method `filter`
+       0       0       1  a call of the method `finish`
+       0       0       1  a call of the method `flushBits`
+       0       0       1  a call of the method `fromCharCode`
+       0       0       1  a call of the method `isErr`
+       0       0       1  a call of the method `isOk`
+       0       0       1  a call of the method `join`
+       0       0       1  a call of the method `nextTransition`
+       0       0       1  a call of the method `offsetAt`
+       0       0       1  a call of the method `previousTransition`
+       0       0       1  a call of the method `squeezeInto`
+       0       0       1  a call that returns a Secret
+       0       0       1  a call that returns a string
+       0       0       1  a call that takes a Secret
+       0       0       1  a local that is a Secret
+
+The sets of reasons that three functions or more share: a feature opens a
+function when it removes its whole set.
+
+      21  a write to an array
+      20  an array or string access
+      18  a call that takes an array of something other than u8 + a constant or function used as a value
+      12  a call of the method `push` + a call used for what it does, not its value + a write to an array + a write to something other than a local
+      12  a call used for what it does, not its value + a write to an array + a write to something other than a local
+      10  a call of `panic` + a call that takes a string + a call used for what it does, not its value + a write to something other than a local
+       7  a call of `panic` + a call that takes a string + a call used for what it does, not its value + a string + a write to an array + a write to something other than a local
+       7  a switch
+       6  a call of `toF64` + a write to an array + an array or string access + the property `length`
+       5  a call of `toF64` + a call that takes a float + a call used for what it does, not its value + a local that is a float + a write to an array + a write to something other than a local + an array or string access + the property `length`
+       5  a write to an array + a write to something other than a local
+       4  `Math.ceil` + a call of `toF64` + a call used for what it does, not its value + a local that is a float + a write to an array + a write to something other than a local + an array or string access + the property `length`
+       4  a call of `panic` + a call of the method `fill` + a call that takes a string + a call used for what it does, not its value + a string + a write to an array + a write to something other than a local
+       4  a call of `unused` + a write to something other than a local
+       4  a call of `wipe` + a call that takes a class, enum or other named type + a call that takes an array of something other than u8 + a call used for what it does, not its value + a local that is a class, enum or other named type + a local that is an array of something other than u8 + a property of an object + a switch + a write to an array + a write to something other than a local + an object or an array
+       4  a call of the method `absorbWhole` + a call of the method `tag` + a call used for what it does, not its value + a local that is a class, enum or other named type + a write to something other than a local
+       4  a call of the method `charCodeAt` + a call that takes a string
+       4  a call that takes an array of something other than u8 + a call used for what it does, not its value + a constant or function used as a value + a write to an array + a write to something other than a local
+       3  a call of `panic` + a call of the method `charCodeAt` + a call that takes a string + a write to something other than a local
+       3  a call of `panic` + a call that takes a string + a string + a write to an array + a write to something other than a local + an array or string access
+       3  a call of `toF64` + an array or string access + the property `length`
+       3  a call of the method `absorbWhole` + a call of the method `tagInto` + a call used for what it does, not its value + a local that is a class, enum or other named type + a write to something other than a local + an object or an array
+       3  a call of the method `charCodeAt` + a call that takes a string + a constant or function used as a value + a write to an array + a write to something other than a local
+       3  a call of the method `charCodeAt` + a call that takes a string + a constant or function used as a value + a write to an array + a write to something other than a local + an object or an array
+       3  a write to an array + a write to something other than a local + an object or an array
+       3  a write to an array + an array or string access
+       3  an array or string access + the property `length`
+
+## Not asked, by the types in the signature
+
+    only   first     any  reason
+     168     303     363  a class, enum or other named type
+     124     210     267  a string
+      48     118     161  an array of something other than u8
+      48      62     106  a float
+      44      44     162  a void result
+      21      80      89  a Secret
+      20      24     120  another `T | null`
+      20      20      57  `u8[] | null`
+       0       0       1  another union
+
+## Not measured
+
+    70  it has type parameters, so nish has no code for it until a call gives them
+          array
+          collections
+          failure
+          fsm
+          json-number
+          json-typed
+          map
+          net/prefork
+          signals
+          sort
+          term-io
+          threads
+    27  nish does not compile a program that imports the module
+          gpu/buffer.wasm32
+          gpu/context.wasm32
+          gpu/frame.wasm32
+          gpu/pipeline.wasm32
+          gpu/texture.wasm32
+          region
+          secret
+     3  nish lists no function of that name
+          net/serve
+          sqlite
+
+## Accepted
+
+  base64: base64EncodedLength
+  bytes: skipBlank
+  bytes: skipDigits
+  bytes: skipJsonPlain
+  bytes: skipJsonText
+  compress/deflate: compressBound
+  compress/deflate: deflateBound
+  compress/deflate: fixedDeflateBound
+  compress/gzip: gzipFixedBound
+  compress/zlib: zlibCheckHeader
+  crypto/ct: ditEnter
+  crypto/pki-roots-host.darwin: pkiRootsHostListSeparator
+  crypto/pki-roots-host.darwin: pkiRootsHostReadsFiles
+  crypto/pki-roots-host.windows: pkiRootsHostListSeparator
+  crypto/pki-roots-host.windows: pkiRootsHostReadsFiles
+  crypto/pki-roots-host: pkiRootsHostListSeparator
+  crypto/pki-roots-host: pkiRootsHostReadsFiles
+  crypto/x25519: f25519Add64
+  crypto/x25519: f25519Mul64
+  crypto/x25519: f25519Sub64
+  crypto/x509: x509NameEqual
+  fsm: fsmTraceEvent
+  fsm: fsmTraceFrom
+  fsm: fsmTraceTo
+  gfx.wasm32: adapterName
+  gfx.wasm32: framePresentMode
+  gfx/clock: gfxWindowKnown
+  gfx/pass: gfxPassCompareKnown
+  gfx/pass: gfxPassSamplesKnown
+  host/datagram: datagramCloseCode
+  host/datagram: datagramCloseReason
+  host/datagram: datagramMaxSize
+  host/datagram: datagramState
+  host/device: deviceShareState
+  host/fetch: fetchFailure
+  host/fetch: fetchRedirected
+  host/fetch: fetchState
+  host/fetch: fetchStatus
+  host/ring: byteRingFree
+  host/ring: byteRingPeekLength
+  host/socket: socketBufferedAmount
+  host/socket: socketCloseCode
+  host/socket: socketState
+  net/http-fields: httpFieldValueValid
+  net/http1-codec: http1ChunkExtValid
+  net/http1-codec: http1IsOws
+  net/http1-codec: http1IsTokenByte
+  net/http1-codec: http1IsValueByte
+  net/http1-codec: http1LastChunk
+  net/http3-frame: h3Count
+  net/http3-frame: h3FrameHeaderSize
+  net/http3-frame: h3Greased
+  net/http3-frame: h3ReadIdPayload
+  net/http3-frame: h3ReadVarint
+  net/http3-frame: h3ReservedHttp2Frame
+  net/http3-frame: h3VarintLength
+  net/quic-frame: quicCryptoOverhead
+  net/quic-frame: quicDatagramSize
+  net/quic-frame: quicFrameAckEliciting
+  net/quic-frame: quicFrameAllowed
+  net/quic-frame: quicStreamOverhead
+  net/quic-packet: quicLongHeaderSize
+  net/quic-packet: quicPacketNumberDecode
+  net/quic-packet: quicPacketNumberLength
+  net/quic-packet: quicVarintLength
+  net/quic-packet: quicVarintRead
+  net/quic-packet: quicVarintSize
+  net/quic-recovery: quicRecoveryCbrt
+  net/quic-stream: quicStreamBit
+  net/quic-stream: quicStreamIsLocal
+  net/quic-stream: quicStreamIsUni
+  net/tls/codec: tlsClientOffersScheme
+  net/tls/codec: tlsWindowHasU16
+  net/tls/record: tlsRecordLength
+  net/tls/record: tlsRecordWindowFits
+  net/url: percentEncodedLength
+  net/websocket: websocketFrameSize
+  raster: rasterAdd
+  raster: rasterMixWeight
+  raster: rasterRgb
+  sync/ring: mpscRingBytes
+  sync/ring: spscRingBytes
+  term: rgb
+  ui/display-list: opaque
+  ui/layout: slot
