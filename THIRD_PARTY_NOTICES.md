@@ -269,8 +269,8 @@ so, under nish's MIT license (the text is in the section above).
 `hkdf.ts`, `x25519.ts`, `ed25519.ts` and `chacha20poly1305.ts` in
 `tests/fixtures/rfc-broken/broken/crypto/`, and `chacha20poly1305.ts` in
 `tests/fixtures/rfc-broken/carry/crypto/`, are copies of the files of those
-names in nish v0.72.0's `std/crypto/`, changed by the bugs that each one's
-opening comment lists, under nish's MIT license (the text is in the mutate
+names in nish v0.72.0's `std/crypto/`, changed only as each one's
+opening comment says, under nish's MIT license (the text is in the mutate
 section above). The contracts beside them are copies of those in `contracts/`,
 with the module renamed, and `specs/rfc8439-chacha20-poly1305.xml` is an
 unchanged copy of the one in `specs/`: both quote the RFCs as the originals

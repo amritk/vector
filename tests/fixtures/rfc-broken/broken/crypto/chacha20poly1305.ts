@@ -5,6 +5,9 @@
 // - The AEAD writes each length as 16 bits.
 // - The AEAD pads an eight-byte nonce with zeros.
 // - `chacha20Poly1305Open` ignores bit 60 of the tag.
+// One difference is not a bug: a shift by a constant 32 or more is written as a
+// multiplication or division by the power of two, the same `u64`, because CodeQL
+// reads it as JavaScript's 32-bit shift.
 
 /**
  * `nish/crypto/chacha20poly1305` — the ChaCha20 stream cipher, the Poly1305
@@ -437,10 +440,10 @@ const poly1305Le64 = (buf: u8[], at: i32): u64 => {
     (toU64(buf[at + 1]) << 8) |
     (toU64(buf[at + 2]) << 16) |
     (toU64(buf[at + 3]) << 24) |
-    (toU64(buf[at + 4]) << 32) |
-    (toU64(buf[at + 5]) << 40) |
-    (toU64(buf[at + 6]) << 48) |
-    (b7 << 56)
+    (toU64(buf[at + 4]) * 0x1_0000_0000) |
+    (toU64(buf[at + 5]) * 0x100_0000_0000) |
+    (toU64(buf[at + 6]) * 0x1_0000_0000_0000) |
+    (b7 * 0x100_0000_0000_0000)
   )
 }
 
@@ -454,13 +457,13 @@ const poly1305Le64 = (buf: u8[], at: i32): u64 => {
  * disassembly check; every caller passes a 32-byte key and a 5-limb `r`.
  */
 const poly1305Clamp = (key: u8[], r: u64[]): void => {
-  const lo: u64 = poly1305Le64(key, 0) & ((toU64(0x0ffffffc) << 32) | 0x0fffffff)
-  const hi: u64 = poly1305Le64(key, 8) & ((toU64(0x0ffffffc) << 32) | 0x0ffffffc)
+  const lo: u64 = poly1305Le64(key, 0) & ((toU64(0x0ffffffc) * 0x1_0000_0000) | 0x0fffffff)
+  const hi: u64 = poly1305Le64(key, 8) & ((toU64(0x0ffffffc) * 0x1_0000_0000) | 0x0ffffffc)
   r[0] = lo & 0x3ffffff
   r[1] = (lo >>> 26) & 0x3ffffff
-  r[2] = ((lo >>> 52) | (hi << 12)) & 0x3ffffff
+  r[2] = ((lo / 0x10_0000_0000_0000) | (hi << 12)) & 0x3ffffff
   r[3] = (hi >>> 14) & 0x3ffffff
-  r[4] = hi >>> 40
+  r[4] = hi / 0x100_0000_0000
 }
 
 /**
@@ -488,9 +491,9 @@ const poly1305Block = (h: u64[], r: u64[], m: u8[], at: i32, high: u64): void =>
   const hi: u64 = poly1305Le64(m, at + 8)
   const h0: u64 = h[0] + (lo & 0x3ffffff)
   const h1: u64 = h[1] + ((lo >>> 26) & 0x3ffffff)
-  const h2: u64 = h[2] + (((lo >>> 52) | (hi << 12)) & 0x3ffffff)
+  const h2: u64 = h[2] + (((lo / 0x10_0000_0000_0000) | (hi << 12)) & 0x3ffffff)
   const h3: u64 = h[3] + ((hi >>> 14) & 0x3ffffff)
-  const h4: u64 = h[4] + ((hi >>> 40) | high)
+  const h4: u64 = h[4] + ((hi / 0x100_0000_0000) | high)
 
   const r0: u64 = r[0]
   const r1: u64 = r[1]
@@ -567,9 +570,9 @@ const poly1305Finish = (h: u64[], key: u8[], tag: u8[]): void => {
   // Every word is summed before the first store, and the last byte is stored
   // first, so that its bounds check covers the other fifteen.
   const f0: u64 = ((h0 | (h1 << 26)) & word) + toU64(chacha20Word(key, 16))
-  const f1: u64 = (((h1 >>> 6) | (h2 << 20)) & word) + toU64(chacha20Word(key, 20)) + (f0 >>> 32)
-  const f2: u64 = (((h2 >>> 12) | (h3 << 14)) & word) + toU64(chacha20Word(key, 24)) + (f1 >>> 32)
-  const f3: u64 = (((h3 >>> 18) | (h4 << 8)) & word) + toU64(chacha20Word(key, 28)) + (f2 >>> 32)
+  const f1: u64 = (((h1 >>> 6) | (h2 << 20)) & word) + toU64(chacha20Word(key, 20)) + (f0 / 0x1_0000_0000)
+  const f2: u64 = (((h2 >>> 12) | (h3 << 14)) & word) + toU64(chacha20Word(key, 24)) + (f1 / 0x1_0000_0000)
+  const f3: u64 = (((h3 >>> 18) | (h4 << 8)) & word) + toU64(chacha20Word(key, 28)) + (f2 / 0x1_0000_0000)
   tag[15] = toU8(f3 >>> 24)
   tag[0] = toU8(f0)
   tag[1] = toU8(f0 >>> 8)

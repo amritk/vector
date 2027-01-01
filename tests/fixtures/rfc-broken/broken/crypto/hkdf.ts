@@ -195,7 +195,6 @@ export const hkdfExpandSha256 = (prk: u8[], info: u8[], length: i32): u8[] | nul
     return none
   }
   if (
-    length < 0 ||
     length > HKDF_MAX_BLOCKS * SHA256_SIZE ||
     info.length > 2147483647 ||
     toI32(prk.length) < SHA256_SIZE
