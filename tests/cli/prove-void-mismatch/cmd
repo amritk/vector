@@ -1,1 +1,0 @@
-vector prove tests/fixtures/prove/quiet-claims.ts --nish tests/fixtures/prove/lying-nish.sh

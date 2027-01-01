@@ -14,6 +14,8 @@ Generated from [src/prove/program.ts](https://github.com/amritk/vector/blob/main
 
 - [`ProveNode`](#provenode)
 - [`ProveConst`](#proveconst)
+- [`ProveEnum`](#proveenum)
+- [`PROVE_ENUM`](#prove_enum)
 - [`ProveFn`](#provefn)
 - [`ProveImport`](#proveimport)
 - [`ProveModule`](#provemodule)
@@ -152,6 +154,14 @@ its folded value
 
 </scalar-field>
 
+#### ProveConst.exported
+
+Whether its module exports it.
+
+```ts
+exported: boolean
+```
+
 #### ProveConst.name
 
 The constant's name.
@@ -174,6 +184,90 @@ Its value, as the compiler prints it.
 
 ```ts
 value: string
+```
+
+### ProveEnum
+
+An enum whose every member is an integer: what a value of it may be.
+
+```ts
+class ProveEnum
+```
+
+#### new ProveEnum
+
+Makes an enum with no members yet.
+
+```ts
+new ProveEnum(name: string, module: i32, exported: boolean): ProveEnum
+```
+
+<scalar-field name="name" type="string" required>
+
+its name
+
+</scalar-field>
+
+<scalar-field name="module" type="i32" required>
+
+the index of its module
+
+</scalar-field>
+
+<scalar-field name="exported" type="boolean" required>
+
+whether its module exports it
+
+</scalar-field>
+
+#### ProveEnum.exported
+
+Whether its module exports it.
+
+```ts
+exported: boolean
+```
+
+#### ProveEnum.members
+
+Its members' names, in source order.
+
+```ts
+members: string[]
+```
+
+#### ProveEnum.module
+
+The index of its module in the program.
+
+```ts
+module: i32
+```
+
+#### ProveEnum.name
+
+Its name, which nothing else at the top of a module of the program has.
+
+```ts
+name: string
+```
+
+#### ProveEnum.values
+
+Its members' values, at the same index; two may be the same.
+
+```ts
+values: i32[]
+```
+
+<a id="prove_enum"></a>
+
+### PROVE_ENUM
+
+What the type of a modelled enum starts with here; no type the compiler prints does.
+
+```ts
+const PROVE_ENUM: string = "enum "
 ```
 
 ### ProveFn
@@ -422,6 +516,27 @@ Its tree.
 tree: ProveNode
 ```
 
+#### ProveModule.binds
+
+Whether a name means something of this module's own, declared or
+imported, where it would otherwise be a global such as `panic`.
+
+```ts
+binds(name: string): boolean
+```
+
+<scalar-field name="name" type="string" required>
+
+the name
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+true when it does
+
+</scalar-field>
+
 #### ProveModule.fn
 
 The function a module declares under a name.
@@ -488,20 +603,12 @@ Makes a program with no modules.
 new ProveProgram(): ProveProgram
 ```
 
-#### ProveProgram.enumNames
+#### ProveProgram.enums
 
-The names of the enums vector models.
-
-```ts
-enumNames: string[]
-```
-
-#### ProveProgram.enumTypes
-
-The type text of each of `enumNames`.
+The enums that are modelled: a value of one has the type `enum <name>`.
 
 ```ts
-enumTypes: string[]
+enums: ProveEnum[]
 ```
 
 #### ProveProgram.install
@@ -564,24 +671,50 @@ the function, or null when the program has none
 
 </scalar-field>
 
-#### ProveProgram.enumType
+#### ProveProgram.enumNamed
 
-The enum declared under a name, as one type text that holds its members:
-`enum Kind{If=1,While=2}`.
+The modelled enum a name means at the top of a module, which declares it
+or imports it, under another name perhaps.
 
 ```ts
-enumType(name: string): string
+enumNamed(module: i32, local: string): ProveEnum | null
 ```
 
-<scalar-field name="name" type="string" required>
+<scalar-field name="module" type="i32" required>
 
-the name it is declared under
+the module's index
 
 </scalar-field>
 
-<scalar-field name="returns" type="string">
+<scalar-field name="local" type="string" required>
 
-the type, or "" when `name` is not one enum whose members vector reads as integers
+the name there
+
+</scalar-field>
+
+<scalar-field name="returns" type="ProveEnum | null">
+
+the enum, or null when the name means none
+
+</scalar-field>
+
+#### ProveProgram.enumOf
+
+The modelled enum a type is.
+
+```ts
+enumOf(type: string): ProveEnum | null
+```
+
+<scalar-field name="type" type="string" required>
+
+the type, such as `enum Kind`
+
+</scalar-field>
+
+<scalar-field name="returns" type="ProveEnum | null">
+
+the enum, or null when the type is none
 
 </scalar-field>
 
@@ -629,20 +762,6 @@ the byte offset
 <scalar-field name="returns" type="string">
 
 `path:line:col`, or `path (byte N)` when the source cannot be read
-
-</scalar-field>
-
-#### ProveProgram.trees
-
-Every module's tree, the unlisted ones too.
-
-```ts
-trees(): ProveNode[]
-```
-
-<scalar-field name="returns" type="ProveNode[]">
-
-the trees, the listed modules' first
 
 </scalar-field>
 

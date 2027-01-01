@@ -8,7 +8,6 @@ import {
   proveSamples,
   proveShow,
   proveShowRead,
-  proveUncallable,
 } from "../../src/prove/conform"
 import { proveLoad } from "../../src/prove/prove"
 import { ProveCtx, ProveVal, proveDeclare } from "../../src/prove/smt"
@@ -139,7 +138,7 @@ export const main = (): i32 => {
       `${c.lines.join("\n")}\n(assert (and (= (bytesLen ${xs}) (_ bv${sizes[i]} 32)) (= (select (bytesAt ${xs}) (_ bv0 32)) #x07) (= (select (bytesAt ${xs}) (_ bv1 32)) #xff) (= (select (bytesAt ${xs}) (_ bv2 32)) #x00)))\n(echo "@@Q0")\n(check-sat)\n(get-value (${reads.join(" ")}))\n`,
       1,
     ).expect("z3")
-    t.eqStr(`an array of ${sizes[i]}`, proveShowRead("u8[]", reads, asked.answers[0]), arrays[i])
+    t.eqStr(`an array of ${sizes[i]}`, proveShowRead(program, "u8[]", reads, asked.answers[0]), arrays[i])
   }
 
   const byteAt = bytes.bySymbol("byteAt")
@@ -179,68 +178,82 @@ export const main = (): i32 => {
     ]).expect("run"),
     "writeU16(v = 258) is [2, 1] in vector's model and [1, 2] in the compiled program",
   )
-  // A void function prints that it returned, and an enum's value its member.
-  const effects = proveLoad(NISH, "tests/fixtures/prove/effects-claims.ts").expect("the effects")
-  const atLeast = effects.bySymbol("atLeast")
-  const after = effects.bySymbol("after")
-  const stepSize = effects.bySymbol("stepSize")
-  if (atLeast === null || after === null || stepSize === null) {
-    t.fail("effects.ts has atLeast, after and stepSize", "not found")
-    return t.done()
-  }
-  const guarded: ProveSample[] = []
-  t.ok("atLeast is sampled", proveSamples(effects, atLeast, guarded).isOk())
-  let returned = false
-  let died = false
-  for (const s of guarded) {
-    returned = returned || (s.expected === "a return" && s.args[2] === '"text"')
-    died = died || s.expected === "a panic"
-  }
-  t.ok("a sample returns", returned)
-  t.ok("a sample panics", died)
-  t.eqStr("the compiled atLeast agrees", proveConform(effects, NISH, guarded).expect("run"), "")
-  t.eqStr(
-    "a void function that returns where the model panics",
-    proveConform(effects, NISH, [new ProveSample(atLeast, ["3", "3", '"text"'], "a panic")]).expect("run"),
-    'atLeast(n = 3, least = 3, what = "text") is a panic in vector\'s model and a return in the compiled program',
-  )
-  t.eqStr(
-    "one that panics where the model returns",
-    proveConform(effects, NISH, [new ProveSample(atLeast, ["2", "3", '"text"'], "a return")]).expect("run"),
-    'atLeast(n = 2, least = 3, what = "text") is a return in vector\'s model and a panic in the compiled program',
-  )
-  const steps: ProveSample[] = []
-  t.ok("stepSize is sampled", proveSamples(effects, stepSize, steps).isOk())
-  const met: string[] = []
-  for (const s of steps) {
-    met.push(s.args[0])
-  }
-  for (const value of ["Step.First", "Step.Second", "Step.Last", "new Array<Step>(1)[0]"]) {
-    t.ok(`a sample is ${value}`, met.indexOf(value) >= 0)
-  }
-  t.eqStr("the compiled stepSize agrees", proveConform(effects, NISH, steps).expect("run"), "")
-  t.eqStr(
-    "a wrong member",
-    proveConform(effects, NISH, [
-      new ProveSample(after, ["Step.First"], "Step.Second"),
-      new ProveSample(after, ["Step.Last"], "Step.First"),
-    ]).expect("run"),
-    "after(step = Step.Last) is Step.First in vector's model and Step.Last in the compiled program",
-  )
-  const step = "enum Step{First=1,Second=2,Last=-4}"
-  t.eqStr("a member", proveShow(step, "#xfffffffc"), "Step.Last")
-  t.eqStr("the 0 that is none", proveShow(step, "#x00000000"), "new Array<Step>(1)[0]")
-  t.eqStr("a value an enum cannot have", proveShow(step, "#x00000003"), "")
-  t.eqStr("the first of two names", proveShow("enum Mode{Off=0,On=1,Enabled=1}", "#x00000001"), "Mode.On")
-  t.eqStr("a 0 that is a member", proveShow("enum Mode{Off=0,On=1,Enabled=1}", "#x00000000"), "Mode.Off")
-  t.eqStr("nothing is uncallable here", proveUncallable(effects, after), "")
-  const refused = proveLoad(NISH, "tests/fixtures/prove/effects-refused-claims.ts").expect("the refused")
-  const hidden = refused.bySymbol("hidden")
-  const seen = refused.bySymbol("seen")
-  t.contains("a result of an enum not named", hidden === null ? "" : proveUncallable(refused, hidden), "enum Hidden")
-  t.contains("a parameter of one", seen === null ? "" : proveUncallable(refused, seen), "enum Hidden")
-  t.ok("is not sampled", hidden !== null && proveSamples(refused, hidden, []).isErr())
 
+  // One wrong answer for each form of guards.ts: what the program did is read, whatever the model said.
+  const guards = proveLoad(NISH, "tests/fixtures/prove/guards-claims.ts").expect("the guards")
+  const names: string[] = [
+    "atLeast",
+    "atLeast",
+    "notInFour",
+    "falls",
+    "falls",
+    "weight",
+    "weight",
+    "kindOf",
+    "kindOf",
+    "isOn",
+    "digit",
+    "digit",
+    "leadingZeros",
+    "steps",
+  ]
+  const given: string[][] = [
+    ['"a message"', "1", "2"],
+    ['"a message"', "2", "2"],
+    ["3"],
+    ["1"],
+    ["4"],
+    ["Kind.Top"],
+    ["new Array<Kind>(1)[0]"],
+    ["-5"],
+    ["5"],
+    ["Level.On"],
+    ["4"],
+    ["5"],
+    ["0"],
+    ["7"],
+  ]
+  const right: string[] = [
+    "a panic",
+    "returned",
+    "a panic",
+    "3",
+    "5",
+    "3",
+    "7",
+    "Kind.Low",
+    "Kind.Top",
+    "true",
+    "255",
+    "a panic",
+    "32",
+    "35",
+  ]
+  for (let i = 0; i < names.length && i < given.length && i < right.length; i++) {
+    const fn = guards.bySymbol(names[i])
+    if (fn === null) {
+      t.fail(names[i], "not found")
+      continue
+    }
+    const call = proveCallText(fn, given[i])
+    t.eqStr(`${call} agrees`, proveConform(guards, NISH, [new ProveSample(fn, given[i], right[i])]).expect("run"), "")
+    const wrong = right[i] === "a panic" ? "returned" : "a panic"
+    t.eqStr(
+      `${call} does not`,
+      proveConform(guards, NISH, [new ProveSample(fn, given[i], wrong)]).expect("run"),
+      `${call} is ${wrong} in vector's model and ${right[i]} in the compiled program`,
+    )
+  }
+  const weight = guards.bySymbol("weight")
+  const weighed: ProveSample[] = []
+  t.ok("an enum is sampled", weight !== null && proveSamples(guards, weight, weighed).isOk())
+  const kinds: string[] = []
+  for (const s of weighed) {
+    kinds.push(s.args[0])
+  }
+  for (const kind of ["Kind.Low", "Kind.Mid", "Kind.High", "Kind.Top", "new Array<Kind>(1)[0]"]) {
+    t.ok(`with ${kind}`, kinds.indexOf(kind) >= 0)
+  }
   t.ok("a compiler that cannot run", proveConform(program, "tests/absent", samples).isErr())
   return t.done()
 }

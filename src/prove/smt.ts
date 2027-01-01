@@ -19,12 +19,9 @@
  * write to an array is refused, so which names share one cannot be observed.
  * A read outside it panics, whatever the type of the index.
  *
- * A call of `panic` ends the path it is on. Its message is never looked at, so
- * a string has one meaningless value here, and every way to look at one is
- * refused.
- *
- * An enum is the i32 nish makes of it. A parameter of one is any member, or 0
- * when no member is: `new Array<Kind>(1)[0]` is that 0.
+ * An enum is the i32 it is at run time: one of its members, or the 0 nish
+ * fills an array of them with. A string has no term: it may be handed to
+ * `panic`, through parameters perhaps, and any other use is refused.
  *
  * An evaluation ends at the first form it refuses. `proveBlockers` then makes
  * another that lists the rest: it notes each refusal, puts a value of no
@@ -34,7 +31,7 @@
 
 import { split } from "nish/text"
 import { proveAsk } from "./ask"
-import { ProveConst, ProveFn, ProveModule, ProveNode, ProveProgram } from "./program"
+import { PROVE_ENUM, ProveConst, ProveFn, ProveModule, ProveNode, ProveProgram } from "./program"
 
 /** The most definitions one evaluation may make before it is refused. */
 const PROVE_MAX_DEFS: i32 = 50000
@@ -51,8 +48,8 @@ const PROVE_UNKNOWN: string = "<unknown>"
 const PROVE_BYTES: string =
   "(declare-datatypes ((Bytes 0)) (((bytes (bytesLen (_ BitVec 32)) (bytesAt (Array (_ BitVec 32) (_ BitVec 8)))))))"
 
-/** The type text of an enum starts with this; `ProveProgram.enumType` makes it. */
-const PROVE_ENUM: string = "enum "
+/** The bytes of an array with none. */
+const PROVE_NO_BYTES: string = "((as const (Array (_ BitVec 32) (_ BitVec 8))) #x00)"
 
 /** A value: its Nish type and the SMT term for it. */
 export class ProveVal {
@@ -118,8 +115,14 @@ export class ProveCtx {
   arms: string[]
   /** The functions of other modules the entry module calls. */
   units: ProveFn[]
-  /** When `havoc` is set, a Bool for each call made as a statement: that it is reached and panics. */
+  /** How many calls of `panic` were met: each ends its path, as a `return` does. */
+  ends: u32 = 0
+  /** When `havoc`, the Bool each call of a unit for no value is reached by: it may panic there. */
   mayPanic: string[]
+  /** The module constants that are arrays, as `<module>:<name>`, once they are defined. */
+  tableKeys: string[]
+  /** For each of `tableKeys`, the array. */
+  tables: ProveVal[]
   /** The symbols of the functions being evaluated, outermost first. */
   stack: string[]
   /** Whether arrays have any length, so that a loop over one is given up on early rather than unrolled in full. */
@@ -150,6 +153,8 @@ export class ProveCtx {
     this.arms = []
     this.units = []
     this.mayPanic = []
+    this.tableKeys = []
+    this.tables = []
     this.stack = []
     this.blockers = []
   }
@@ -210,8 +215,9 @@ class ProveScope {
   }
 }
 
-/** The loop being unrolled, or the `switch` a `break` leaves: where `break` and `continue` left it from. */
+/** The loop being unrolled, or the switch: where `break` and `continue` left it from. */
 class ProveLoop {
+  /** Whether it is a switch, which a `continue` is not about. */
   isSwitch: boolean
   breaks: ProveScope[]
   continues: ProveScope[]
@@ -241,8 +247,13 @@ class ProveFrame {
 
 const proveSigned = (type: string): boolean => type === "i32" || type === "i64"
 
-/** A decimal i32, a sign allowed, as a term. */
-const proveSignedLiteral = (text: string): string =>
+/**
+ * A decimal i32 as a term.
+ *
+ * @param text the digits, after a `-` perhaps
+ * @returns the term, 32 bits wide
+ */
+export const proveSignedLiteral = (text: string): string =>
   text.startsWith("-") ? `(bvneg (_ bv${text.substring(1)} 32))` : `(_ bv${text} 32)`
 
 /**
@@ -276,91 +287,6 @@ export const proveBase = (type: string): string =>
  * @returns true for `u8[]` and `readonly u8[]`
  */
 export const proveIsBytes = (type: string): boolean => proveBase(type) === "u8[]"
-
-/**
- * Whether a type is an enum, as `ProveProgram.enumType` writes one.
- *
- * @param type the type text
- * @returns whether it is
- */
-export const proveIsEnum = (type: string): boolean => type.startsWith(PROVE_ENUM)
-
-/**
- * The name an enum is declared under.
- *
- * @param type the enum's type text
- * @returns its name
- */
-export const proveEnumName = (type: string): string =>
-  type.substring(PROVE_ENUM.length, Math.max(toI32(type.indexOf("{")), 0))
-
-/** One member of an enum. */
-export class ProveMember {
-  /** Its name. */
-  name: string
-  /** The integer it is, in decimal. */
-  value: string
-
-  /**
-   * Makes a member.
-   *
-   * @param name its name
-   * @param value the integer it is, in decimal
-   */
-  constructor(name: string, value: string) {
-    this.name = name
-    this.value = value
-  }
-}
-
-/**
- * An enum's members.
- *
- * @param type the enum's type text
- * @returns the members, in the order they are declared
- */
-export const proveEnumMembers = (type: string): ProveMember[] => {
-  const members: ProveMember[] = []
-  for (const part of split(type, "{")) {
-    for (const text of split(part, "}")) {
-      for (const member of split(text, ",")) {
-        const sides = split(member, "=")
-        if (sides.length === 2) {
-          members.push(new ProveMember(sides[0], sides[1]))
-        }
-      }
-    }
-  }
-  return members
-}
-
-/**
- * The terms an enum's value may be: each member's integer, and 0, which a
- * zero-filled array of the enum holds whether or not a member has it.
- *
- * @param type the enum's type text
- * @returns the terms, 0 first
- */
-export const proveEnumValues = (type: string): string[] => {
-  const terms: string[] = ["(_ bv0 32)"]
-  for (const member of proveEnumMembers(type)) {
-    terms.push(proveSignedLiteral(member.value))
-  }
-  return terms
-}
-
-/** The member `name` of an enum, as a value; null when it has none. */
-const proveEnumMember = (type: string, name: string): ProveVal | null => {
-  for (const member of proveEnumMembers(type)) {
-    if (member.name === name) {
-      return new ProveVal(type, proveSignedLiteral(member.value))
-    }
-  }
-  return null
-}
-
-/** The value every string has here. */
-const proveTextVal = (): ProveVal => new ProveVal("string", "text")
 
 /**
  * The condition that a term is in a type's range.
@@ -414,7 +340,7 @@ export const proveSort = (type: string): string => {
   if (proveIsBytes(type)) {
     return "Bytes"
   }
-  const w = proveIsEnum(type) ? 32 : proveWidth(type)
+  const w = type.startsWith(PROVE_ENUM) ? 32 : proveWidth(type)
   return w === 0 ? "" : `(_ BitVec ${w})`
 }
 
@@ -443,8 +369,8 @@ export const proveDef = (c: ProveCtx, sort: string, term: string): string => {
 
 /**
  * Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range,
- * an enum is a value one can have, and a `u8[]` has any length nish can count,
- * which is an i32.
+ * a `u8[]` has any length nish can count, which is an i32, and one of an enum
+ * is a member or 0, which `new Array<Kind>(1)` holds whatever the members are.
  *
  * @param c the evaluation
  * @param type the Nish type, which must have a sort
@@ -459,11 +385,16 @@ export const proveDeclare = (c: ProveCtx, type: string): string => {
   if (inRange.length > 0) {
     c.lines.push(`(assert ${inRange})`)
   }
-  if (proveIsEnum(type)) {
-    c.lines.push(`(assert (or (= ${name} ${proveEnumValues(type).join(`) (= ${name} `)})))`)
-  }
   if (proveIsBytes(type)) {
     c.lines.push(`(assert (bvsge (bytesLen ${name}) (_ bv0 32)))`)
+  }
+  const e = c.program.enumOf(type)
+  if (e !== null) {
+    const any: string[] = [`(= ${name} (_ bv0 32))`]
+    for (const value of e.values) {
+      any.push(`(= ${name} ${proveSignedLiteral(`${value}`)})`)
+    }
+    c.lines.push(`(assert (or ${any.join(" ")}))`)
   }
   return name
 }
@@ -562,6 +493,7 @@ const proveForm = (node: ProveNode): string => {
   if (k.startsWith("MEMBER")) return `the property \`${node.text}\``
   if (k === "STRING" || k === "TEMPLATE") return "a string"
   if (k === "NEW" || k === "ARRAY" || k === "OBJECT") return "an object or an array"
+  if (k === "SWITCH") return "a switch"
   if (k === "BINARY") return `the operator \`${node.text}\``
   if (k.startsWith("UNARY")) return `\`${node.text}\` inside an expression`
   if (k === "NULL") return "null"
@@ -653,6 +585,64 @@ const proveFindConst = (c: ProveCtx, m: ProveModule, name: string): ProveConst |
   return count === 1 ? found : null
 }
 
+/**
+ * The array a module constant is, defined once; null when its elements are not
+ * all written out. Only one its own module alone can name is read.
+ */
+const proveTable = (c: ProveCtx, f: ProveFrame, k: ProveConst): ProveVal | null => {
+  if (!proveIsBytes(k.type) || k.exported || !k.value.startsWith("[") || !k.value.endsWith("]")) {
+    return null
+  }
+  const key = `${f.fn.module}:${k.name}`
+  for (let i = 0; i < c.tableKeys.length && i < c.tables.length; i++) {
+    if (c.tableKeys[i] === key) {
+      return c.tables[i]
+    }
+  }
+  const inner = k.value.substring(1, k.value.length - 1)
+  const none: string[] = []
+  const items = inner.length === 0 ? none : split(inner, ", ")
+  let at = PROVE_NO_BYTES
+  for (let i = 0; i < items.length; i++) {
+    if (!proveIsDigits(items[i]) || items[i].length > 3 || parseInt(items[i]) > 255) {
+      return null
+    }
+    at = `(store ${at} (_ bv${i} 32) (_ bv${items[i]} 8))`
+  }
+  const size = toI32(items.length)
+  const v = proveKnow(proveVal(c, "u8[]", `(bytes (_ bv${size} 32) ${at})`), toI64(size))
+  c.longest = Math.max(c.longest, size)
+  c.tableKeys.push(key)
+  c.tables.push(v)
+  return v
+}
+
+/** The enum member `node` is, such as `Kind.Mid`; null when it is something else. */
+const proveMember = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): ProveVal | null => {
+  const of = node.child(0)
+  if (node.kind !== "MEMBER" || of.kind !== "IDENT" || s.find(of.text) >= 0) {
+    return null
+  }
+  const e = c.program.enumNamed(f.fn.module, of.text)
+  if (e === null) {
+    return null
+  }
+  const members = e.members
+  const values = e.values
+  for (let i = 0; i < members.length && i < values.length; i++) {
+    if (members[i] === node.text) {
+      const v = new ProveVal(`${PROVE_ENUM}${e.name}`, proveSignedLiteral(`${values[i]}`))
+      v.known = true
+      v.value = values[i]
+      return v
+    }
+  }
+  return null
+}
+
+/** Whether `name` is nish's own global in this scope, and nothing the module or the function calls so. */
+const proveIsGlobal = (f: ProveFrame, s: ProveScope, name: string): boolean => s.find(name) < 0 && !f.module.binds(name)
+
 /** What a call's callee is: a function of the program, or a builtin's name. */
 class ProveCallee {
   fn: ProveFn | null = null
@@ -666,7 +656,8 @@ const proveCallee = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
   const callee = node.child(0)
   const out = new ProveCallee()
   if (callee.kind === "MEMBER" && callee.child(0).kind === "IDENT" && callee.child(0).text === "Math") {
-    if ((callee.text === "min" || callee.text === "max" || callee.text === "clz32") && s.find("Math") < 0) {
+    const known = callee.text === "min" || callee.text === "max" || callee.text === "clz32"
+    if (known && proveIsGlobal(f, s, "Math")) {
       out.builtin = callee.text
       return Ok(out)
     }
@@ -703,64 +694,6 @@ const proveCallee = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
   return Err(proveRefuse(c, f, node, `a call of \`${name}\``))
 }
 
-/** Whether a call is nish's own `panic`. */
-const proveIsPanic = (f: ProveFrame, s: ProveScope, node: ProveNode): boolean => {
-  const callee = node.child(0)
-  return (
-    callee.kind === "IDENT" &&
-    callee.text === "panic" &&
-    s.find("panic") < 0 &&
-    f.module.fn("panic") === null &&
-    f.module.imported("panic") === null &&
-    node.children.length === 2 &&
-    node.child(1).children.length === 1
-  )
-}
-
-/** The name a module gives to what it imports as `local`, in the module that declares it; `local` when it imports none. */
-const proveImportedAs = (m: ProveModule, local: string): string => {
-  for (const node of m.tree.children) {
-    if (!node.kind.startsWith("IMPORT")) {
-      continue
-    }
-    for (const spec of node.child(0).children) {
-      if (spec.kind === "IMPORT_SPEC" && spec.text === local) {
-        return spec.child(0).text
-      }
-    }
-  }
-  return local
-}
-
-/** The value of `Kind.If`; null when `node` is not a member of an enum vector models. */
-const proveMemberOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): ProveVal | null => {
-  const of = node.child(0)
-  if (node.kind !== "MEMBER" || of.kind !== "IDENT" || s.find(of.text) >= 0) {
-    return null
-  }
-  const type = c.program.enumType(proveImportedAs(f.module, of.text))
-  return type === "" ? null : proveEnumMember(type, node.text)
-}
-
-/** A string passed on: a literal, or a parameter that holds one. Nothing else of a string has a model. */
-const proveText = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<ProveVal, string> => {
-  if (node.kind === "STRING") {
-    return Ok(proveTextVal())
-  }
-  const at = node.kind === "IDENT" ? s.find(node.text) : -1
-  if (at >= 0 && at < s.vals.length && s.vals[at].type === "string") {
-    return Ok(proveTextVal())
-  }
-  proveHalt(c, proveRefuse(c, f, node, "a string that is not written out")).orReturn()
-  // A function that makes the string is looked through; of any other, only what is inside it is.
-  if (node.kind === "CALL") {
-    proveVisitValue(c, f, s, node)
-  } else {
-    proveVisit(c, f, s, node)
-  }
-  return Ok(proveTextVal())
-}
-
 const proveIsCompare = (op: string): boolean =>
   op === "===" || op === "!==" || op === "<" || op === "<=" || op === ">" || op === ">="
 
@@ -795,7 +728,7 @@ const proveTypeOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
       return type === PROVE_UNKNOWN ? Err(PROVE_UNKNOWN) : Ok(type)
     }
     const con = proveFindConst(c, f.module, node.text)
-    return con !== null ? Ok(con.type) : Err(proveNoName(c, f, node))
+    return con !== null ? Ok(proveBase(con.type)) : Err(proveNoName(c, f, node))
   }
   if (k === "UNARY+prefix") {
     return node.text === "!" ? Ok("boolean") : proveTypeOf(c, f, s, node.child(0))
@@ -809,10 +742,6 @@ const proveTypeOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
   if (k === "CONDITIONAL") {
     return proveJoinTypes(c, f, s, node.child(1), node.child(2))
   }
-  const member = proveMemberOf(c, f, s, node)
-  if (member !== null) {
-    return Ok(member.type)
-  }
   // An element and a length have one type each, whatever the array is made of; so an array literal has none of its own.
   if (k === "ARRAY") {
     return Ok("")
@@ -820,6 +749,10 @@ const proveTypeOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
   if (k === "INDEX") {
     proveArrayType(c, f, s, node, node.child(0)).orReturn()
     return Ok("u8")
+  }
+  const member = proveMember(c, f, s, node)
+  if (member !== null) {
+    return Ok(member.type)
   }
   if (k === "MEMBER" && node.text === "length") {
     proveArrayType(c, f, s, node, node.child(0)).orReturn()
@@ -831,13 +764,13 @@ const proveTypeOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
     if (fn !== null) {
       return Ok(proveBase(fn.returns))
     }
-    if (callee.builtin === "clz32") {
-      return Ok("i32")
-    }
     if (callee.builtin.startsWith("to")) {
       return Ok(
         callee.builtin === "toI32" ? "i32" : callee.builtin === "toI64" ? "i64" : `u${callee.builtin.substring(3)}`,
       )
+    }
+    if (callee.builtin === "clz32") {
+      return Ok("i32")
     }
     return proveJoinTypes(c, f, s, node.child(1).child(0), node.child(1).child(1))
   }
@@ -943,8 +876,9 @@ const proveCompare = (
   if (op === "!==") {
     return Ok(proveKnowCompare(proveVal(c, "boolean", `(not (= ${pair}))`), op, a, b))
   }
-  if (a.type === "boolean" || proveIsEnum(a.type)) {
-    return Err(proveRefuse(c, f, node, `\`${op}\` on ${a.type === "boolean" ? "booleans" : "an enum"}`))
+  // nish refuses an order on these. Should a later one allow it, it has no model here.
+  if (proveWidth(a.type) === 0) {
+    return Err(proveRefuse(c, f, node, `\`${op}\` on ${a.type === "boolean" ? "booleans" : a.type}`))
   }
   const sign = proveSigned(a.type) ? "s" : "u"
   const rel = op === "<" ? "lt" : op === "<=" ? "le" : op === ">" ? "gt" : "ge"
@@ -1058,9 +992,6 @@ const proveConditional = (
   const cond = proveExprAs(c, f, s, node.child(0), "boolean").orReturn()
   const joined = proveJoinTypes(c, f, s, node.child(1), node.child(2)).orReturn()
   const type = joined.length > 0 ? joined : want.length > 0 ? proveBase(want) : "i32"
-  if (proveSort(type) === "") {
-    return Err(proveRefuse(c, f, node, `a choice between two of type ${type}`))
-  }
   const before = s.live
   s.live = proveDef(c, "Bool", `(and ${before} ${cond.term})`)
   c.arm(proveArmKey(f, node, "yes"), s.live)
@@ -1087,18 +1018,14 @@ const proveConvert = (c: ProveCtx, v: ProveVal, to: string): ProveVal => {
   return proveVal(c, to, `((_ ${proveSigned(v.type) ? "sign" : "zero"}_extend ${toU32(w) - toU32(from)}) ${v.term})`)
 }
 
-/** `Math.clz32(x)`: how many bits are above the highest one set, 32 for none. */
-const proveClz = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<ProveVal, string> => {
-  const args = node.child(1)
-  const v = proveExpr(c, f, s, args.child(0), "i32").orReturn()
-  if (args.children.length !== 1 || (v.type !== "i32" && v.type !== "u32")) {
-    return Err(proveRefuse(c, f, node, `\`Math.clz32\` of ${v.type}`))
+/** How many zero bits come before the highest 1 of a 32-bit `term`; 32 for 0. */
+const proveLeadingZeros = (c: ProveCtx, term: string): ProveVal => {
+  const x = proveDef(c, "(_ BitVec 32)", term)
+  let out = "(_ bv32 32)"
+  for (let bit = 0; bit < 32; bit++) {
+    out = `(ite (= ((_ extract ${bit} ${bit}) ${x}) #b1) (_ bv${31 - bit} 32) ${out})`
   }
-  let term = "(_ bv32 32)"
-  for (let bit: u32 = 0; bit < 32; bit++) {
-    term = `(ite (= ((_ extract ${bit} ${bit}) ${v.term}) #b1) (_ bv${31 - bit} 32) ${term})`
-  }
-  return Ok(proveVal(c, "i32", term))
+  return proveVal(c, "i32", out)
 }
 
 const proveBuiltin = (
@@ -1110,15 +1037,19 @@ const proveBuiltin = (
   want: string,
 ): Result<ProveVal, string> => {
   const args = node.child(1)
-  if (name === "clz32") {
-    return proveClz(c, f, s, node)
-  }
   if (name.startsWith("to")) {
     const v = proveExpr(c, f, s, args.child(0), "").orReturn()
     if (args.children.length !== 1 || proveWidth(v.type) === 0) {
       return Err(proveRefuse(c, f, node, `\`${name}\` of ${v.type}`))
     }
     return Ok(proveConvert(c, v, proveTypeOf(c, f, s, node).orReturn()))
+  }
+  if (name === "clz32") {
+    const v = proveExpr(c, f, s, args.child(0), "").orReturn()
+    if (args.children.length !== 1 || (v.type !== "i32" && v.type !== "u32")) {
+      return Err(proveRefuse(c, f, node, `\`Math.clz32\` of ${v.type}`))
+    }
+    return Ok(proveLeadingZeros(c, v.term))
   }
   const joined = proveTypeOf(c, f, s, node).orReturn()
   const type = joined.length > 0 ? joined : proveWidth(want) > 0 ? want : "i32"
@@ -1165,7 +1096,7 @@ const proveIndex = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode):
 
 /** `[a, b]` where nish has a `u8[]`. */
 const proveArrayLiteral = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<ProveVal, string> => {
-  let at = "((as const (Array (_ BitVec 32) (_ BitVec 8))) #x00)"
+  let at = PROVE_NO_BYTES
   let size: i32 = 0
   for (const child of node.children) {
     const v = proveExprAs(c, f, s, child, "u8").orReturn()
@@ -1176,6 +1107,30 @@ const proveArrayLiteral = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: Prov
   return Ok(proveKnow(proveVal(c, "u8[]", `(bytes (_ bv${size} 32) ${at})`), toI64(size)))
 }
 
+/**
+ * A string on its way to a `panic`: a literal, or a parameter, which only
+ * another such string can have been given for.
+ */
+const proveString = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<ProveVal, string> => {
+  const at = node.kind === "IDENT" ? s.find(node.text) : -1
+  const held = at >= 0 && at < s.vals.length ? s.vals[at].type : ""
+  if (node.kind === "STRING" || held === "string") {
+    return Ok(new ProveVal("string", ""))
+  }
+  const why = proveRefuse(c, f, node, "a string that is not a literal or a parameter")
+  proveHalt(c, held === PROVE_UNKNOWN ? PROVE_UNKNOWN : why).orReturn()
+  node.listing = c.listing
+  proveVisit(c, f, s, node)
+  return Ok(new ProveVal("string", ""))
+}
+
+/** Whether `type` is an enum its module keeps to itself: a program that runs a sample cannot write a value of it. */
+const proveIsKept = (c: ProveCtx, type: string): boolean => {
+  const e = c.program.enumOf(type)
+  return e !== null && !e.exported
+}
+
+/** The value of a call; `want` is `void` for one that is a statement, whose value is dropped. */
 const proveCall = (
   c: ProveCtx,
   f: ProveFrame,
@@ -1200,7 +1155,7 @@ const proveCall = (
   for (let i = 0; i < given.length && i < types.length; i++) {
     const type = types[i]
     if (type === "string") {
-      args.push(proveText(c, f, s, node.child(1).child(i)).orReturn())
+      args.push(proveString(c, f, s, given[i]).orReturn())
       continue
     }
     if (proveSort(type) === "") {
@@ -1211,7 +1166,7 @@ const proveCall = (
     }
     args.push(proveExprAs(c, f, s, given[i], type).orReturn())
   }
-  if (proveSort(fn.returns) === "" && fn.returns !== "void") {
+  if (fn.returns !== "void" && proveSort(fn.returns) === "") {
     proveHalt(c, proveRefuse(c, f, node, `\`${fn.name}\`, which returns ${fn.returns}`)).orReturn()
   }
   if (f.fn.module === 0 && fn.module !== 0) {
@@ -1222,7 +1177,15 @@ const proveCall = (
     if (!known) {
       c.units.push(fn)
     }
-    if (c.havoc && fn.returns === "void") {
+    let kept = proveIsKept(c, fn.returns)
+    for (const type of fn.types) {
+      kept = kept || proveIsKept(c, type)
+    }
+    if (kept) {
+      proveHalt(c, proveRefuse(c, f, node, `\`${fn.name}\`, whose enum is not exported`)).orReturn()
+    }
+    if (c.havoc && want === "void") {
+      c.mayPanic.push(s.live)
       return Ok(new ProveVal("void", ""))
     }
     if (c.havoc) {
@@ -1293,12 +1256,19 @@ const proveExprOf = (
     const at = s.find(node.text)
     if (at >= 0 && at < s.vals.length) {
       const held = s.vals[at]
+      if (held.type === "string") {
+        return Err(proveRefuse(c, f, node, "a string"))
+      }
       const read = new ProveVal(proveBase(held.type), held.term)
       read.known = held.known
       read.value = held.value
       return Ok(read)
     }
     const con = proveFindConst(c, f.module, node.text)
+    if (con !== null && proveIsBytes(con.type)) {
+      const table = proveTable(c, f, con)
+      return table !== null ? Ok(table) : Err(proveRefuse(c, f, node, `the exported array \`${node.text}\``))
+    }
     const v: ProveVal | null = con === null ? null : proveConstVal(con)
     return v !== null ? Ok(v) : Err(proveNoName(c, f, node))
   }
@@ -1307,7 +1277,7 @@ const proveExprOf = (
   if (k === "CONDITIONAL") return proveConditional(c, f, s, node, want)
   if (k === "CALL") return proveCall(c, f, s, node, want)
   if (k === "INDEX") return proveIndex(c, f, s, node)
-  const member = proveMemberOf(c, f, s, node)
+  const member = proveMember(c, f, s, node)
   if (member !== null) return Ok(member)
   if (k === "MEMBER" && node.text === "length") {
     return Ok(proveLength(c, proveArrayOf(c, f, s, node, node.child(0)).orReturn()))
@@ -1393,11 +1363,15 @@ const proveVisitChild = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveN
   }
 }
 
+/** Whether an expression is an assignment, `x++` or their kind. */
+const proveIsWrite = (node: ProveNode): boolean =>
+  node.kind.startsWith("UNARY")
+    ? node.text === "++" || node.text === "--"
+    : node.kind === "BINARY" && node.text.endsWith("=") && !proveIsCompare(node.text)
+
 /** Lists what is refused inside a statement that is one expression: an assignment's target is written, not read. */
 const proveVisitWrite = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): void => {
-  const steps = node.kind.startsWith("UNARY") && (node.text === "++" || node.text === "--")
-  const assigns = node.kind === "BINARY" && node.text.endsWith("=") && !proveIsCompare(node.text)
-  if (!steps && !assigns) {
+  if (!proveIsWrite(node)) {
     proveExpr(c, f, s, node, "").isErr()
     return
   }
@@ -1471,6 +1445,27 @@ const proveAssigned = (
   return Err(proveRefuse(c, f, node, proveForm(node)))
 }
 
+/** A statement that is one expression: a call, whose value is dropped, or an assignment. */
+const proveDo = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
+  const callee = node.child(0)
+  if (node.kind !== "CALL") {
+    return proveAssign(c, f, s, node)
+  }
+  if (callee.kind !== "IDENT" || callee.text !== "panic" || !proveIsGlobal(f, s, "panic")) {
+    proveExpr(c, f, s, node, "void").orReturn()
+    return Ok(true)
+  }
+  node.listing = c.listing
+  proveString(c, f, s, node.child(1).child(0)).orReturn()
+  provePanicWhen(c, f, s, node, "true", "a call of `panic`")
+  c.ends = c.ends + 1
+  // A listing goes on after it, as it does after a `return`.
+  if (c.listing === 0) {
+    s.live = "false"
+  }
+  return Ok(true)
+}
+
 /** An assignment, as a statement. */
 const proveAssign = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
   const done = proveAssignOf(c, f, s, node)
@@ -1483,6 +1478,9 @@ const proveAssign = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
 }
 
 const proveAssignOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
+  if (!proveIsWrite(node)) {
+    return Err(proveRefuse(c, f, node, proveForm(node)))
+  }
   const target = node.child(0)
   const at = target.kind === "IDENT" ? s.find(target.text) : -1
   if (at < 0 || at >= s.vals.length) {
@@ -1497,78 +1495,6 @@ const proveAssignOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNod
   if (at < s.vals.length) {
     s.vals[at] = v
   }
-  return Ok(true)
-}
-
-/** A call made for what it does: of `panic`, which ends this path, or of a function whose answer is dropped. */
-const proveDo = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
-  if (proveIsPanic(f, s, node)) {
-    proveText(c, f, s, node.child(1).child(0)).orReturn()
-    provePanicWhen(c, f, s, node, "true", "`panic` is called")
-    // A listing goes on past it, as it does past a return.
-    s.live = c.listing === 0 ? "false" : s.live
-    return Ok(true)
-  }
-  proveExpr(c, f, s, node, "").orReturn()
-  const fn = proveCallee(c, f, s, node).unwrapOr(new ProveCallee()).fn
-  if (c.havoc && fn !== null && f.fn.module === 0 && fn.module !== 0) {
-    c.mayPanic.push(proveDef(c, "Bool", `(and ${s.live} ${proveDeclare(c, "boolean")})`))
-  }
-  return Ok(true)
-}
-
-/** A `switch`: the clause whose label the value is, or `default`, and the ones it runs into. */
-const proveSwitch = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
-  const joined = proveTypeOf(c, f, s, node.child(0)).orReturn()
-  const type = joined === "" ? "i32" : joined
-  if (proveWidth(type) === 0 && !proveIsEnum(type)) {
-    return Err(proveRefuse(c, f, node, `a switch on ${type}`))
-  }
-  const value = proveExprAs(c, f, s, node.child(0), type).orReturn()
-  const clauses = node.child(1).children
-  // What no label has taken yet, and for each clause the inputs whose label it is.
-  let rest = s.live
-  const enters: string[] = []
-  let hasDefault = false
-  for (const clause of clauses) {
-    if (clause.kind !== "CASE") {
-      hasDefault = true
-      enters.push("")
-      continue
-    }
-    const label = proveExprAs(c, f, s, clause.child(0), type).orReturn()
-    enters.push(proveDef(c, "Bool", `(and ${rest} (= ${value.term} ${label.term}))`))
-    rest = proveDef(c, "Bool", `(and ${rest} (not (= ${value.term} ${label.term})))`)
-  }
-  const jumps = new ProveLoop(true)
-  f.loops.push(jumps)
-  let fell = s.fork("false")
-  for (let i = 0; i < clauses.length && i < enters.length; i++) {
-    const clause = clauses[i]
-    const enter = enters[i] === "" ? rest : enters[i]
-    c.arm(proveArmKey(f, clause, "case"), enter)
-    const at = s.fork(enter)
-    proveMerge(c, at, fell)
-    for (const child of clause.child(clause.kind === "CASE" ? 1 : 0).children) {
-      if (child.kind.startsWith("VAR")) {
-        return Err(proveRefuse(c, f, child, "a local declared directly in a clause"))
-      }
-      proveStmt(c, f, at, child).orReturn()
-    }
-    fell = at
-  }
-  if (!hasDefault) {
-    c.arm(proveArmKey(f, node, "no case"), rest)
-    jumps.breaks.push(s.fork(rest))
-  }
-  for (const from of jumps.breaks) {
-    proveMerge(c, fell, from)
-  }
-  if (f.loops.length > 0) {
-    f.loops.pop()
-  }
-  s.live = fell.live
-  s.vals = fell.vals
   return Ok(true)
 }
 
@@ -1591,18 +1517,16 @@ const proveIf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Re
   return Ok(true)
 }
 
-/** `return;`, which only a void function has. */
-const proveReturnNothing = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
-  if (c.listing === 0) {
-    c.arm(proveArmKey(f, node, "return"), s.live)
-    s.live = "false"
-  }
-  return Ok(true)
-}
-
 const proveReturn = (c: ProveCtx, f: ProveFrame, s: ProveScope, value: ProveNode): Result<boolean, string> => {
   if (f.fn.returns === "void") {
-    return Err(proveRefuse(c, f, value, "a value returned by a function of type void"))
+    // `return` alone, or `return g(x)` of a `g` that returns nothing either.
+    if (value.kind !== "EMPTY" && value.kind !== "ABSENT") {
+      proveDo(c, f, s, value).orReturn()
+    }
+    if (c.listing === 0) {
+      s.live = "false"
+    }
+    return Ok(true)
   }
   if (c.listing !== 0) {
     // What follows is listed too, so the path goes on.
@@ -1617,6 +1541,72 @@ const proveReturn = (c: ProveCtx, f: ProveFrame, s: ProveScope, value: ProveNode
   c.arm(proveArmKey(f, value, "return"), s.live)
   f.ret = f.ret === "" ? v.term : proveDef(c, proveSort(v.type), `(ite ${s.live} ${v.term} ${f.ret})`)
   s.live = "false"
+  return Ok(true)
+}
+
+/**
+ * A `switch`: the first `case` equal to the value, or `default` wherever it
+ * stands, is where its clauses are entered, and each falls into the next.
+ */
+const proveSwitch = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
+  const typed = proveTypeOf(c, f, s, node.child(0)).orReturn()
+  const type = typed.length > 0 ? typed : "i32"
+  const over = proveExprAs(c, f, s, node.child(0), type).orReturn()
+  // nish refuses a switch on anything else. Should a later one allow it, it has no model here.
+  if (proveWidth(type) === 0 && !type.startsWith(PROVE_ENUM)) {
+    return Err(proveRefuse(c, f, node, `a switch on ${type}`))
+  }
+  const clauses = node.child(1).children
+  const enters: string[] = []
+  let none = s.live
+  let hasDefault = false
+  for (const clause of clauses) {
+    if (clause.kind === "DEFAULT") {
+      hasDefault = true
+      enters.push("")
+      continue
+    }
+    if (clause.kind !== "CASE") {
+      return Err(proveRefuse(c, f, clause, proveForm(clause)))
+    }
+    const label = proveExprAs(c, f, s, clause.child(0), type).orReturn()
+    const same = proveDef(c, "Bool", `(= ${over.term} ${label.term})`)
+    enters.push(proveDef(c, "Bool", `(and ${none} ${same})`))
+    none = proveDef(c, "Bool", `(and ${none} (not ${same}))`)
+  }
+  const left = new ProveLoop(true)
+  f.loops.push(left)
+  const outer = s.names.length
+  const entry = s.fork(none)
+  if (c.listing === 0) {
+    s.live = "false"
+  }
+  for (let i = 0; i < clauses.length && i < enters.length; i++) {
+    const clause = clauses[i]
+    if (c.listing === 0) {
+      const from = entry.fork(clause.kind === "DEFAULT" ? none : enters[i])
+      c.arm(proveArmKey(f, clause, "case"), from.live)
+      proveMerge(c, s, from)
+    }
+    for (const child of clause.child(clause.kind === "DEFAULT" ? 0 : 1).children) {
+      proveStmt(c, f, s, child).orReturn()
+    }
+    // nish refuses a declaration outside a block here. Should a later one allow it, it ends here.
+    proveClose(s, outer)
+  }
+  if (f.loops.length > 0) {
+    f.loops.pop()
+  }
+  if (c.listing !== 0) {
+    return Ok(true)
+  }
+  if (!hasDefault) {
+    c.arm(proveArmKey(f, node, "no case"), none)
+    proveMerge(c, s, entry)
+  }
+  for (const from of left.breaks) {
+    proveMerge(c, s, from)
+  }
   return Ok(true)
 }
 
@@ -1652,14 +1642,10 @@ const proveStmtOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
     }
     return Ok(true)
   }
-  if (k === "EXPR_STMT") {
-    return node.child(0).kind === "CALL" ? proveDo(c, f, s, node.child(0)) : proveAssign(c, f, s, node.child(0))
-  }
+  if (k === "EXPR_STMT") return proveDo(c, f, s, node.child(0))
   if (k === "SWITCH") return proveSwitch(c, f, s, node)
   if (k === "IF") return proveIf(c, f, s, node)
-  if (k === "RETURN") {
-    return node.child(0).kind === "EMPTY" ? proveReturnNothing(c, f, s, node) : proveReturn(c, f, s, node.child(0))
-  }
+  if (k === "RETURN") return proveReturn(c, f, s, node.child(0))
   if (proveIsLoop(node)) return proveLoop(c, f, s, node)
   if (k === "BREAK" || k === "CONTINUE") return proveJump(c, f, s, node)
   return Err(proveRefuse(c, f, node, proveForm(node)))
@@ -1700,9 +1686,9 @@ const proveMayHold = (c: ProveCtx, term: string): boolean => {
   return answers.length === 0 || answers[0].result !== "unsat"
 }
 
-/** The first or last clause of a `for`: nothing, a declaration, or an assignment. */
+/** The first or last clause of a `for`: nothing, a declaration, or one expression. */
 const proveClause = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> =>
-  node.kind === "EMPTY" || node.kind.startsWith("VAR") ? proveStmt(c, f, s, node) : proveAssign(c, f, s, node)
+  node.kind === "EMPTY" || node.kind.startsWith("VAR") ? proveStmt(c, f, s, node) : proveDo(c, f, s, node)
 
 /** What a `for (const x of xs)` goes over: `xs`, evaluated once, and the name each byte gets. */
 class ProveEach {
@@ -1813,8 +1799,9 @@ const proveLoop = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
     }
     const returned = f.ret
     const jumps = loop.breaks.length
+    const ends = c.ends
     proveStmt(c, f, s, body).orReturn()
-    strays = strays || f.ret !== returned || loop.breaks.length !== jumps
+    strays = strays || f.ret !== returned || loop.breaks.length !== jumps || c.ends !== ends
     for (const from of loop.continues) {
       proveMerge(c, s, from)
     }
@@ -1843,9 +1830,8 @@ const proveOverrun = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode
   s.live = "false"
 }
 
-/** `break` and `continue`: this path goes on where the loop says. */
+/** `break` and `continue`: this path goes on where the loop, or the switch, says. */
 const proveJump = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
-  // A `continue` looks past a `switch` to the loop around it.
   const loops: ProveLoop[] = []
   for (const open of f.loops) {
     if (node.kind === "BREAK" || !open.isSwitch) {
@@ -1886,7 +1872,7 @@ const proveClose = (s: ProveScope, outer: i32): void => {
  * @param fn the function called
  * @param args its arguments, one per parameter and of its type
  * @param live the Bool that holds when the call is reached
- * @returns what it returns, or `Err` naming the first form vector cannot model
+ * @returns what it returns, of type `void` when that is nothing, or `Err` naming the first form vector cannot model
  */
 export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: string): Result<ProveVal, string> => {
   const at = fn.module
@@ -1910,8 +1896,7 @@ export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: str
     return Err(proveRefuse(c, f, node, "code written outside nish"))
   }
   // A listing has noted the return type where the call is.
-  const isVoid = fn.returns === "void"
-  const returns = c.listing !== 0 || isVoid || proveSort(fn.returns) !== ""
+  const returns = c.listing !== 0 || fn.returns === "void" || proveSort(fn.returns) !== ""
   if (node.child(4).children.length > 0 || params.length !== args.length || !returns) {
     return Err(proveRefuse(c, f, node, `a signature of type parameters, defaults or ${fn.returns}`))
   }
@@ -1936,12 +1921,8 @@ export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: str
     return Err(proveRefuse(c, f, node, "locals nish lists in another order than its tree"))
   }
   c.stack.push(fn.symbol)
-  const done =
-    body.kind === "BLOCK"
-      ? proveStmt(c, f, s, body)
-      : isVoid && body.kind === "CALL"
-        ? proveDo(c, f, s, body)
-        : proveReturn(c, f, s, body)
+  const ends = c.ends
+  const done = body.kind === "BLOCK" ? proveStmt(c, f, s, body) : proveReturn(c, f, s, body)
   if (c.stack.length > 0) {
     c.stack.pop()
   }
@@ -1949,12 +1930,15 @@ export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: str
   if (c.listing !== 0) {
     return Ok(proveStandIn(c, fn.returns))
   }
-  if (isVoid) {
+  if (fn.returns === "void") {
     return Ok(new ProveVal("void", ""))
   }
-  if (f.ret === "") {
-    // nish has every path return, so each of this one's ends in a panic, and what it would answer is never read.
+  if (f.ret === "" && c.ends !== ends) {
+    // Nothing is returned on any path, and some panic: no input gets to read this.
     return Ok(new ProveVal(proveBase(fn.returns), proveDeclare(c, fn.returns)))
+  }
+  if (f.ret === "") {
+    return Err(proveRefuse(c, f, node, "no return value"))
   }
   return Ok(new ProveVal(proveBase(fn.returns), f.ret))
 }
@@ -1962,7 +1946,8 @@ export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: str
 /**
  * An arbitrary value for each parameter of `fn`. An array has at most
  * `program.maxLength` bytes, or, in a `long` evaluation, any number of them
- * with one array longer than that: the inputs the first kind leaves out.
+ * with one array longer than that: the inputs the first kind leaves out. A
+ * string is one only for a function of another module, which samples run.
  *
  * @param c the context to declare them in
  * @param fn the function
@@ -1972,9 +1957,12 @@ export const proveInputs = (c: ProveCtx, fn: ProveFn): Result<ProveVal[], string
   const args: ProveVal[] = []
   const longer: string[] = []
   for (const type of fn.types) {
-    if (type === "string") {
-      args.push(proveTextVal())
+    if (type === "string" && fn.module !== 0) {
+      args.push(new ProveVal(type, ""))
       continue
+    }
+    if (proveIsKept(c, type)) {
+      proveHalt(c, `${fn.name} takes ${type}, which its module does not export`).orReturn()
     }
     if (proveSort(type) === "") {
       proveHalt(c, `${fn.name} takes ${type}, which vector cannot model yet`).orReturn()

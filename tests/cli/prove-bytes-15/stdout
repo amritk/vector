@@ -21,7 +21,7 @@ UNSUPPORTED  pushes
 UNSUPPORTED  isItself
   tests/fixtures/prove/bytes.ts:105:75: sameArray uses `===` on u8[] and u8[], which vector cannot model yet
 UNSUPPORTED  readsTable
-  tests/fixtures/prove/bytes.ts:109:61: fromTable uses an array or string access, which vector cannot model yet
+  tests/fixtures/prove/bytes.ts:109:62: fromTable uses an array or string access, which vector cannot model yet
 UNSUPPORTED  words
   at least these 2:
     words takes readonly u32[], which vector cannot model yet

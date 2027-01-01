@@ -1,1 +1,0 @@
-vector prove tests/fixtures/prove/falls-claims.ts --nish .nish/bin/nish

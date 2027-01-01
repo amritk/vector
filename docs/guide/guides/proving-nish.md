@@ -31,9 +31,6 @@ export const halfIsSmaller = (a: i32): boolean => a < 0 || half(a) <= a
   obvious way and compare.
 - **A ranged parameter needs no guard.** An input of type `integer<0, 9>` is
   0 to 9.
-- **A call alone claims that it does not panic.** A guard that answers nothing
-  is called as a statement, and the claim ends in `return true`. See
-  [Guards](#guards).
 - **A helper is not exported.** An exported function that does not return
   `boolean` is `UNSUPPORTED`.
 
@@ -103,7 +100,7 @@ the compiled program answered as vector's model did on 93 inputs (quicPacketNumb
 | `PROVEN` | the claim holds for every input |
 | `BOUNDED` | it holds for every `u8[]` up to the [length shown](#byte-arrays), and nothing is known of longer ones: not a proof of the claim |
 | `REFUTED` | it is false or panics on the input shown, which the compiled program confirmed |
-| `TRIVIAL` | it holds whatever the functions it calls answer, so it says nothing about them: its precondition lets no input through, the types alone make it true, or it is true by itself |
+| `TRIVIAL` | it holds whatever the functions it calls answer, and whether or not those that return nothing panic, so it says nothing about them: its precondition lets no input through, the types alone make it true, or it is true by itself |
 | `UNSUPPORTED` | the claim or a function it calls uses a form vector has no model of, [named with its place](#what-it-can-read) |
 | `UNKNOWN` | z3 did not decide it in time, or a [loop](#loops) can take more turns than vector unrolls |
 
@@ -114,7 +111,7 @@ included.
 
 vector reads the program from the compiler's own dumps of it, and models each
 operator as nish defines it: signed overflow, division by zero, `MIN / -1` and
-a value outside the `integer<Lo, Hi>` it enters panic, as does a call of `panic`, unsigned arithmetic wraps, a shift count is masked to the width. A
+a value outside the `integer<Lo, Hi>` it enters panic, unsigned arithmetic wraps, a shift count is masked to the width. A
 mistake in that model would prove the wrong thing. So vector also compiles
 each function and claim and runs it on an input for each branch, an input for
 each panic, and the corners of its parameters' ranges. An answer that differs
@@ -127,15 +124,14 @@ the claims are proved of the source nish read.
 ## What it can read
 
 The integer types `i32`, `i64`, `u8`, `u16`, `u32` and `u64`, ranged integers
-(`integer<Lo, Hi>`), `boolean`, [enums](#enums), and [`u8[]`](#byte-arrays), to read; `const` and `let`, assignment, `if`,
-`switch`, `return`, `?:`, `&&` and `||`; `for`, `for…of`, `while` and `do` loops, `break` and
-`continue`; every integer operator; the `toI32` family; `Math.min`, `Math.max` and
-`Math.clz32`; the `wrapping` functions of `nish:unsafe`; [`panic`](#guards); and calls of
-functions made of the same, those that return `void` included.
+(`integer<Lo, Hi>`), `boolean`, [enums](#enums) and [`u8[]`](#byte-arrays), to read; `const` and `let`, assignment, `if`,
+`return`, `?:`, `&&` and `||`; [`switch`](#switch); `for`, `for…of`, `while` and `do` loops, `break` and
+`continue`; every integer operator; the `toI32` family; `Math.min`, `Math.max` and `Math.clz32`; the
+`wrapping` functions of `nish:unsafe`; [guards](#guards) that `panic`; and calls of functions made of the
+same.
 
-A write to an array, an array of anything but `u8`, a string used for more than
-[a message](#guards), objects, floats and recursion are
-refused by name, never approximated:
+A write to an array, an array of anything but `u8`, a string that goes anywhere but to `panic`,
+objects, floats and recursion are refused by name, never approximated:
 
 ```text
 UNSUPPORTED  arrays
@@ -148,8 +144,8 @@ calls, each is listed:
 ```text
 UNSUPPORTED  claimInside
   at least these 2:
-    tests/fixtures/prove/blockers.ts:82:9: inside uses a local of type Box, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:82:28: inside uses `Math.ctz32`, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:63:9: inside uses a local of type Box, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:63:28: inside uses `Math.imul`, which vector cannot model yet
 ```
 
 The first is where the proof stopped. The rest come from reading on past it,
@@ -163,52 +159,47 @@ in the way of the others.
 
 ### Guards
 
-A guard is a function that calls `panic` on bad input and otherwise returns
-nothing. A claim that calls one is `PROVEN` when no input it lets through makes
-it panic, and `REFUTED` with the input when one does:
-
-```ts
-export const quietAbove = (n: i32): boolean => {
-  if (n >= 4) {
-    atLeast(n, 4, "n")
-  }
-  return true
-}
-```
+`panic(message)` is a panic at that place, and a function that returns nothing
+may be called for it. So a claim is `REFUTED` by an input a guard stops, and
+one that is `PROVEN` says the guard lets every input of the claim through:
 
 ```text
-REFUTED  quietAlways
-  quietAlways(n = 0): `panic` is called at tests/fixtures/prove/effects.ts:19:5, which panics
+REFUTED  halfOfAny
+  halfOfAny(n = -2): a call of `panic` at tests/fixtures/prove/guards.ts:18:5, which panics
 ```
 
-The message is not modelled, so a claim can say nothing about it. It may be a
-string literal, or a `string` parameter that passes one on. A message that is
-built, such as `` `not ${n}` ``, is `UNSUPPORTED`, and so is any other use of a
-string.
+The message is a literal, or a parameter that was given one. vector follows it
+no further than to `panic` and never reads what it says. A message that is
+built, held in a local, compared or measured is `UNSUPPORTED`.
+
+### Switch
+
+A `switch` on an integer or an enum is entered at the first `case` that is
+equal, or at `default` wherever it stands, and each clause falls into the next
+until a `break`.
 
 ### Enums
 
-An enum whose members are integers is modelled as nish compiles it. A parameter
-of one is any of its members, and also 0 when no member is: a zero-filled array
-of the enum holds that 0. A counterexample writes it as the program that makes
-it:
+An enum whose members are all integers has the values of its members, and 0:
+`new Array<Kind>(1)` holds a 0 even when no member is 0, so a claim about every
+`Kind` has to hold for that one too. An input that is no member is shown as it
+is made:
 
 ```text
-REFUTED  sizeIsPositive
-  sizeIsPositive(step = new Array<Step>(1)[0]): it is false
+REFUTED  everyKindIsAMember
+  everyKindIsAMember(k = new Array<Kind>(1)[0]): it is false
 ```
 
-- **The claims' file names the enum.** It imports or exports each enum that a
-  parameter or a result has, so that vector can run the compiled function.
-- **No two declarations share the enum's name.** The compiler's dumps do not
-  tell them apart, so vector models neither.
-- **Members are plain decimal integers, or left out.** An enum of strings, or
-  one with a member such as `0x10`, is `UNSUPPORTED`.
+An enum of strings, one whose name another module of the program also
+declares, and a call that takes or returns an enum its module does not export
+are `UNSUPPORTED`.
 
 ### Byte arrays
 
 A `u8[]` can be a parameter, a local or a return value. vector models
 `xs.length`, `xs[i]`, `for…of`, and a literal such as `[toU8(v >> 8), toU8(v)]`.
+A table at the top of a module, such as `const HEX: readonly u8[] = [48, 49]`,
+is read too, unless it is exported.
 A read outside the array panics, as it does in nish, so a claim that lets one
 through is `REFUTED`:
 

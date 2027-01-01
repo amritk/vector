@@ -19,7 +19,6 @@ Generated from [src/prove/conform.ts](https://github.com/amritk/vector/blob/main
 - [`proveReads`](#provereads)
 - [`proveShowRead`](#proveshowread)
 - [`proveCallText`](#provecalltext)
-- [`proveUncallable`](#proveuncallable)
 - [`proveSamples`](#provesamples)
 - [`proveConform`](#proveconform)
 
@@ -69,7 +68,7 @@ args: string[]
 
 #### ProveSample.expected
 
-What the model answers: the printed value, or `a panic`.
+What the model answers: the printed value, `returned` for none, or `a panic`.
 
 ```ts
 expected: string
@@ -112,8 +111,7 @@ the literal, or "" when the value is not one of the type
 ### proveReads
 
 What to read from a model to show a value: the value, or the length and each
-byte of a `u8[]`; nothing for a string, which has one value, or for what a
-void function gives.
+byte of a `u8[]`; nothing for a string or for no value.
 
 ```ts
 function proveReads(c: ProveCtx, v: ProveVal): string[]
@@ -142,8 +140,19 @@ the names to pass to `get-value`, and then to `proveShowRead`
 The value a model gives, as Nish writes it: `[1, 255]` for a `u8[]`.
 
 ```ts
-function proveShowRead(type: string, names: string[], a: QueryAnswer): string
+function proveShowRead(
+  program: ProveProgram,
+  type: string,
+  names: string[],
+  a: QueryAnswer,
+): string
 ```
+
+<scalar-field name="program" type="ProveProgram" required>
+
+the program, which declares the enums
+
+</scalar-field>
 
 <scalar-field name="type" type="string" required>
 
@@ -192,33 +201,6 @@ its arguments, as Nish literals
 <scalar-field name="returns" type="string">
 
 the call
-
-</scalar-field>
-
-### proveUncallable
-
-What keeps the program that runs the samples from calling a function: an
-enum in its signature that the claims' file does not name either.
-
-```ts
-function proveUncallable(program: ProveProgram, fn: ProveFn): string
-```
-
-<scalar-field name="program" type="ProveProgram" required>
-
-the program
-
-</scalar-field>
-
-<scalar-field name="fn" type="ProveFn" required>
-
-the function
-
-</scalar-field>
-
-<scalar-field name="returns" type="string">
-
-the reason, or "" when it can be called
 
 </scalar-field>
 

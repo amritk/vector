@@ -22,12 +22,9 @@ A `u8[]` is a value: its length and its bytes. That is exact because every
 write to an array is refused, so which names share one cannot be observed.
 A read outside it panics, whatever the type of the index.
 
-A call of `panic` ends the path it is on. Its message is never looked at, so
-a string has one meaningless value here, and every way to look at one is
-refused.
-
-An enum is the i32 nish makes of it. A parameter of one is any member, or 0
-when no member is: `new Array<Kind>(1)[0]` is that 0.
+An enum is the i32 it is at run time: one of its members, or the 0 nish
+fills an array of them with. A string has no term: it may be handed to
+`panic`, through parameters perhaps, and any other use is refused.
 
 An evaluation ends at the first form it refuses. `proveBlockers` then makes
 another that lists the rest: it notes each refusal, puts a value of no
@@ -42,14 +39,10 @@ Generated from [src/prove/smt.ts](https://github.com/amritk/vector/blob/main/src
 - [`ProveVal`](#proveval)
 - [`ProvePanic`](#provepanic)
 - [`ProveCtx`](#provectx)
+- [`proveSignedLiteral`](#provesignedliteral)
 - [`proveRange`](#proverange)
 - [`proveBase`](#provebase)
 - [`proveIsBytes`](#proveisbytes)
-- [`proveIsEnum`](#proveisenum)
-- [`proveEnumName`](#proveenumname)
-- [`ProveMember`](#provemember)
-- [`proveEnumMembers`](#proveenummembers)
-- [`proveEnumValues`](#proveenumvalues)
 - [`proveInRange`](#proveinrange)
 - [`proveAnyOf`](#proveanyof)
 - [`proveWidth`](#provewidth)
@@ -242,6 +235,14 @@ The refusals a listing has met, each once.
 blockers: string[]
 ```
 
+#### ProveCtx.ends
+
+How many calls of `panic` were met: each ends its path, as a `return` does.
+
+```ts
+ends: u32
+```
+
 #### ProveCtx.hasBytes
 
 Whether `lines` declares the sort of a `u8[]`: only a script with an array in it does, as z3 decides others faster without.
@@ -292,7 +293,7 @@ longest: i32
 
 #### ProveCtx.mayPanic
 
-When `havoc` is set, a Bool for each call made as a statement: that it is reached and panics.
+When `havoc`, the Bool each call of a unit for no value is reached by: it may panic there.
 
 ```ts
 mayPanic: string[]
@@ -330,6 +331,22 @@ The symbols of the functions being evaluated, outermost first.
 stack: string[]
 ```
 
+#### ProveCtx.tableKeys
+
+The module constants that are arrays, as `<module>:<name>`, once they are defined.
+
+```ts
+tableKeys: string[]
+```
+
+#### ProveCtx.tables
+
+For each of `tableKeys`, the array.
+
+```ts
+tables: ProveVal[]
+```
+
 #### ProveCtx.units
 
 The functions of other modules the entry module calls.
@@ -356,6 +373,26 @@ the branch's place in the source
 <scalar-field name="live" type="string" required>
 
 the Bool that holds when it is reached this time
+
+</scalar-field>
+
+### proveSignedLiteral
+
+A decimal i32 as a term.
+
+```ts
+function proveSignedLiteral(text: string): string
+```
+
+<scalar-field name="text" type="string" required>
+
+the digits, after a `-` perhaps
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the term, 32 bits wide
 
 </scalar-field>
 
@@ -416,131 +453,6 @@ the Nish type
 <scalar-field name="returns" type="boolean">
 
 true for `u8[]` and `readonly u8[]`
-
-</scalar-field>
-
-### proveIsEnum
-
-Whether a type is an enum, as `ProveProgram.enumType` writes one.
-
-```ts
-function proveIsEnum(type: string): boolean
-```
-
-<scalar-field name="type" type="string" required>
-
-the type text
-
-</scalar-field>
-
-<scalar-field name="returns" type="boolean">
-
-whether it is
-
-</scalar-field>
-
-### proveEnumName
-
-The name an enum is declared under.
-
-```ts
-function proveEnumName(type: string): string
-```
-
-<scalar-field name="type" type="string" required>
-
-the enum's type text
-
-</scalar-field>
-
-<scalar-field name="returns" type="string">
-
-its name
-
-</scalar-field>
-
-### ProveMember
-
-One member of an enum.
-
-```ts
-class ProveMember
-```
-
-#### new ProveMember
-
-Makes a member.
-
-```ts
-new ProveMember(name: string, value: string): ProveMember
-```
-
-<scalar-field name="name" type="string" required>
-
-its name
-
-</scalar-field>
-
-<scalar-field name="value" type="string" required>
-
-the integer it is, in decimal
-
-</scalar-field>
-
-#### ProveMember.name
-
-Its name.
-
-```ts
-name: string
-```
-
-#### ProveMember.value
-
-The integer it is, in decimal.
-
-```ts
-value: string
-```
-
-### proveEnumMembers
-
-An enum's members.
-
-```ts
-function proveEnumMembers(type: string): ProveMember[]
-```
-
-<scalar-field name="type" type="string" required>
-
-the enum's type text
-
-</scalar-field>
-
-<scalar-field name="returns" type="ProveMember[]">
-
-the members, in the order they are declared
-
-</scalar-field>
-
-### proveEnumValues
-
-The terms an enum's value may be: each member's integer, and 0, which a
-zero-filled array of the enum holds whether or not a member has it.
-
-```ts
-function proveEnumValues(type: string): string[]
-```
-
-<scalar-field name="type" type="string" required>
-
-the enum's type text
-
-</scalar-field>
-
-<scalar-field name="returns" type="string[]">
-
-the terms, 0 first
 
 </scalar-field>
 
@@ -665,8 +577,8 @@ the name
 ### proveDeclare
 
 Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range,
-an enum is a value one can have, and a `u8[]` has any length nish can count,
-which is an i32.
+a `u8[]` has any length nish can count, which is an i32, and one of an enum
+is a member or 0, which `new Array<Kind>(1)` holds whatever the members are.
 
 ```ts
 function proveDeclare(c: ProveCtx, type: string): string
@@ -729,7 +641,7 @@ the Bool that holds when the call is reached
 
 <scalar-field name="returns" type="Result&lt;ProveVal, string&gt;">
 
-what it returns, or `Err` naming the first form vector cannot model
+what it returns, of type `void` when that is nothing, or `Err` naming the first form vector cannot model
 
 </scalar-field>
 
@@ -737,7 +649,8 @@ what it returns, or `Err` naming the first form vector cannot model
 
 An arbitrary value for each parameter of `fn`. An array has at most
 `program.maxLength` bytes, or, in a `long` evaluation, any number of them
-with one array longer than that: the inputs the first kind leaves out.
+with one array longer than that: the inputs the first kind leaves out. A
+string is one only for a function of another module, which samples run.
 
 ```ts
 function proveInputs(c: ProveCtx, fn: ProveFn): Result<ProveVal[], string>

@@ -1,0 +1,16 @@
+PROVEN  guardLetsThrough
+PROVEN  arrowGuardLetsThrough
+PROVEN  loopGuardLetsThrough
+PROVEN  halfIsNoMore
+PROVEN  fallsInto
+PROVEN  weightOfEach
+PROVEN  peakIsTop
+PROVEN  kindIsNeverHigh
+PROVEN  onIsOn
+PROVEN  digitsStartAt48
+PROVEN  highestBitIsThere
+PROVEN  atMostThirtyFive
+PROVEN  ownPanicGoesOn
+
+13 of 13 claims proven for every input
+the compiled program answered as vector's model did on 531 inputs (atLeast, atLeastThree, notInFour, half, falls, weight, kindOf, isOn, digit, leadingZeros, steps, notesOnly)

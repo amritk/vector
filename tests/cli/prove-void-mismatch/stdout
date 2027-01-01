@@ -1,1 +1,0 @@
-MISMATCH  atLeast(n = -1, least = -1, what = "text") is a return in vector's model and a panic in the compiled program: this is a bug in vector, not in your program — please report it

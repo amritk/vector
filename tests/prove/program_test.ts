@@ -1,7 +1,7 @@
 import { Suite } from "nish/testing"
 import { runProcess } from "../../src/core/process"
-import { ProveProgram, proveReadProgram, proveReadTrees } from "../../src/prove/program"
-import { ProveCtx, proveApply, proveInputs } from "../../src/prove/smt"
+import { PROVE_ENUM, ProveEnum, ProveProgram, proveReadProgram, proveReadTrees } from "../../src/prove/program"
+import { ProveCtx, proveApply } from "../../src/prove/smt"
 import { runNishDumpArgv } from "../../src/spec/run/run"
 
 const TREE: string = "SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 1 2 f\n    LIST 3 4\nSOURCE_FILE b.ts\n"
@@ -22,6 +22,33 @@ const programCall = (program: ProveProgram): string => {
   }
   const r = proveApply(new ProveCtx(program, false), fns[0], [], "true")
   return r.isErr() ? r.error : ""
+}
+
+/** A tree of module `path` that declares enum `name`, each of `inits` what one member is set to. */
+const programEnumTree = (path: string, name: string, inits: string[]): string => {
+  let out = `SOURCE_FILE ${path}\n  ENUM+export 0 9\n    IDENT 1 2 ${name}\n    LIST 3 9\n`
+  for (let i = 0; i < inits.length; i++) {
+    out = `${out}      ENUM_MEMBER 4 5\n        IDENT 4 5 M${i}\n        ${inits[i]}\n`
+  }
+  return out
+}
+
+const programNumber = (text: string): string => `NUMBER 4 5 ${text}`
+
+const programMinus = (text: string): string => `UNARY+prefix 4 5 -\n          NUMBER 4 5 ${text}`
+
+/** The values of the members of an enum set to `inits`; "none" when it is not modelled. */
+const programValues = (inits: string[]): string => {
+  const p = proveReadProgram(programEnumTree("a.ts", "Kind", inits), "module a.ts (entry)\n").expect("the enum")
+  const e = p.enumOf(`${PROVE_ENUM}Kind`)
+  if (e === null) {
+    return "none"
+  }
+  const out: string[] = []
+  for (const value of e.values) {
+    out.push(`${value}`)
+  }
+  return out.join(" ")
 }
 
 export const main = (): i32 => {
@@ -109,115 +136,6 @@ export const main = (): i32 => {
   const beside = proveReadProgram(`${reads}SOURCE_FILE b.ts\n${declares}SOURCE_FILE c.ts\n${declares}`, listed)
   t.contains("one an unlisted module declares too is not", programCall(beside.expect("two K")), "uses `K`")
 
-  // An enum is known by its name alone, so only one declaration may have it.
-  const member = (name: string, init: string): string =>
-    `      ENUM_MEMBER 0 9\n        IDENT 0 1 ${name}\n${init === "" ? "        EMPTY 0 0\n" : init}`
-  const enumOf = (name: string, members: string): string =>
-    `  ENUM+export 0 9\n    IDENT 0 1 ${name}\n    LIST 0 9\n${members}`
-  const literal = (text: string): string => `        NUMBER 5 6 ${text}\n`
-  const minus = (text: string): string => `        UNARY+prefix 5 6 -\n          NUMBER 5 6 ${text}\n`
-  const enums: string[] = [
-    member("A", "") + member("B", literal("7")) + member("C", ""),
-    member("A", minus("3")) + member("B", ""),
-    member("A", literal("2147483647")),
-    member("A", minus("2147483648")),
-    member("A", literal("2147483648")),
-    member("A", literal("2147483647")) + member("B", ""),
-    member("A", minus("2147483649")),
-    member("A", literal("0x10")),
-    member("A", literal("1_0")),
-    member("A", literal("1.0")),
-    member("A", literal("18446744073709551617")),
-    member("A", "        STRING 5 8 #1\n"),
-    member("A", "        IDENT 5 6 K\n"),
-    member("A", "        UNARY+prefix 5 6 ~\n          NUMBER 5 6 1\n"),
-    "",
-  ]
-  const enumTypes: string[] = [
-    "enum E{A=0,B=7,C=8}",
-    "enum E{A=-3,B=-2}",
-    "enum E{A=2147483647}",
-    "enum E{A=-2147483648}",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-  ]
-  const entry =
-    "SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 1 2 f\n    LIST 3 4\n    TYPE_REF 5 6 E\n    IDENT 7 8 e\n    LIST 0 0\n"
-  const checkedEnum = "module a.ts (entry)\nfunction f(e: E): E -> @f [exported]\n  local e: E\n"
-  for (let i = 0; i < enums.length && i < enumTypes.length; i++) {
-    const one = proveReadProgram(entry + enumOf("E", enums[i]), checkedEnum).expect("an enum")
-    t.eqStr(`the enum ${i}`, one.enumType("E"), enumTypes[i])
-    const fn = one.modules[0].fns[0]
-    const named = enumTypes[i] === "" ? "E" : enumTypes[i]
-    t.eqStr(`its parameter, its result and its local ${i}`, `${fn.types[0]} ${fn.returns}`, `${named} ${named}`)
-  }
-  const e0 = enumOf("E", enums[0])
-  const unlistedToo = proveReadProgram(`${entry}${e0}SOURCE_FILE b.ts\n${e0}`, checkedEnum).expect("two enums")
-  t.eqStr("an enum an unlisted module declares too", unlistedToo.enumType("E"), "")
-  const classToo = `${entry}${e0}SOURCE_FILE b.ts\n  CLASS 0 9\n    IDENT 0 1 E\n`
-  t.eqStr("a name a class has too", proveReadProgram(classToo, checkedEnum).expect("a class").enumType("E"), "")
-  const unlistedOnly = `${entry}SOURCE_FILE b.ts\n${e0}`
-  t.eqStr(
-    "an enum only an unlisted module declares",
-    proveReadProgram(unlistedOnly, checkedEnum).expect("one enum").enumType("E"),
-    enumTypes[0],
-  )
-  t.eqStr("no enum of the name", unlistedToo.enumType("F"), "")
-
-  // What nish refuses itself, so that no source reaches the rule: each is
-  // refused here too, and not modelled as something near it.
-  const ident = (name: string): string => `      IDENT 0 1 ${name}\n`
-  const bodies: string[] = [
-    `    BINARY 0 9 <\n${ident("e")}${ident("e")}`,
-    `    BINARY 0 9 +\n${ident("e")}${ident("e")}`,
-    `    CONDITIONAL 0 9\n${ident("b")}${ident("s")}${ident("s")}`,
-    `    CALL 0 9\n      MEMBER 0 9 clz32\n        IDENT 0 4 Math\n      LIST 5 6\n        IDENT 5 6 w\n`,
-    `    CALL 0 9\n      MEMBER 0 9 clz32\n        IDENT 0 4 Math\n      LIST 5 6\n        IDENT 5 6 n\n        IDENT 5 6 n\n`,
-    `    BLOCK 0 9\n      SWITCH 0 9\n        IDENT 0 1 b\n        LIST 0 9\n          CASE 0 9\n            TRUE 0 1\n            LIST 0 9\n`,
-    `    BLOCK 0 9\n      SWITCH 0 9\n        IDENT 0 1 n\n        LIST 0 9\n          DEFAULT 0 9\n            LIST 0 9\n              VAR+const 0 9\n`,
-    `    BLOCK 0 9\n      EXPR_STMT 0 9\n        CALL 0 9\n          IDENT 0 1 panic\n          LIST 0 0\n`,
-    `    CALL 0 9\n      IDENT 0 1 panic\n      LIST 0 9\n        STRING 0 1 #1\n`,
-  ]
-  const refusals: string[] = [
-    "`<` on an enum",
-    "on enum E",
-    "a choice between two of type string",
-    "`Math.clz32` of u64",
-    "`Math.clz32` of i32",
-    "a switch on boolean",
-    "a local declared directly in a clause",
-    "a call of `panic`",
-    "a call of `panic`",
-  ]
-  const signature = "function f(e: E, b: boolean, s: string, w: u64, n: i32): i32 -> @f [exported]\n"
-  let params = ""
-  for (const name of ["e", "b", "s", "w", "n"]) {
-    params = `${params}      PARAM 0 1\n        IDENT 0 1 ${name}\n        TYPE_REF 0 1 T\n`
-  }
-  for (let i = 0; i < bodies.length && i < refusals.length; i++) {
-    const tree = `SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 0 1 f\n    LIST 0 9\n${params}    TYPE_REF 0 1 i32\n${bodies[i]}    LIST 0 0\n${e0}`
-    const read = proveReadProgram(tree, `module a.ts (entry)\n${signature}`).expect(refusals[i])
-    const fn = read.modules[0].fns[0]
-    const ctx = new ProveCtx(read, false)
-    const done = proveApply(ctx, fn, proveInputs(ctx, fn).expect("the inputs"), "true")
-    t.contains(`${refusals[i]} is refused`, done.isErr() ? done.error : "", refusals[i])
-  }
-
-  const gives = proveReadProgram(
-    "SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 0 1 f\n    LIST 0 9\n    TYPE_REF 0 1 void\n    BLOCK 0 9\n      RETURN 0 9\n        NUMBER 0 1 1\n    LIST 0 0\n",
-    "module a.ts (entry)\nfunction f(): void -> @f [exported]\n",
-  ).expect("a void function")
-  t.contains("a value a void function returns is refused", programCall(gives), "a value returned by a function of type")
-
   // A function of a module the checker lists nothing for has no body to read.
   const calls =
     "SOURCE_FILE a.ts\n  FUNCTION+export 0 9\n    IDENT 1 2 f\n    LIST 3 4\n    TYPE_REF 5 6 u8\n    CALL 7 8\n      IDENT 7 8 g\n      LIST 0 0\n    LIST 0 0\nSOURCE_FILE b.ts\n"
@@ -232,6 +150,76 @@ export const main = (): i32 => {
     programRefusal(TREE, "module a.ts (entry)\nfunction f(a: i32)\nmodule b.ts\n").indexOf("cannot read this line") >=
       0,
   )
+
+  const next = "EMPTY 0 0"
+  const inits: string[][] = [
+    [next, next, next],
+    [programNumber("5"), next, programNumber("5"), next],
+    [programMinus("2"), next, next],
+    [programNumber("0x1F"), programNumber("0b11"), programNumber("0xfF")],
+    [programNumber("2147483647")],
+    [programMinus("2147483648"), next],
+    [programNumber("0")],
+    // Each from here on has a neighbour above that is read.
+    [programNumber("2147483648")],
+    [programMinus("2147483649")],
+    [programNumber("2147483647"), next],
+    [programNumber("0x100000000")],
+    [programNumber("0x10000000000000001")],
+    [programNumber("0b100000000000000000000000000000001")],
+    [programNumber("010")],
+    [programNumber("1_0")],
+    [programNumber("1.0")],
+    [programNumber("1e1")],
+    [programNumber("0x")],
+    [programNumber("0b2")],
+    ["STRING 4 5 a"],
+    [programNumber("1"), "STRING 4 5 a"],
+    ["UNARY+prefix 4 5 ~\n          NUMBER 4 5 1"],
+    ["IDENT 4 5 OTHER"],
+    [],
+  ]
+  const values: string[] = ["0 1 2", "5 6 5 6", "-2 -1 0", "31 3 255", "2147483647", "-2147483648 -2147483647", "0"]
+  for (let i = 0; i < inits.length; i++) {
+    t.eqStr(`enum ${i}`, programValues(inits[i]), i < values.length ? values[i] : "none")
+  }
+
+  // The dumps print an enum's name and not its module, so the name has to be the only one.
+  const kind = programEnumTree("a.ts", "Kind", [next])
+  const takes = "module a.ts (entry)\nfunction f(a: Kind, b: i32): Kind -> @f [exported]\n  local 1:2 x: Kind (const)\n"
+  const body =
+    "  FUNCTION+export 0 9\n    IDENT 1 2 f\n    LIST 3 4\n    TYPE_REF 5 6 Kind\n    NUMBER 7 8 1\n    LIST 0 0\n"
+  const typed = proveReadProgram(`${kind}${body}`, takes).expect("one Kind")
+  const typedFn = typed.modules[0].fns[0]
+  t.eqStr("a parameter's type", typedFn.types.join("|"), "enum Kind|i32")
+  t.eqStr("a result's", typedFn.returns, "enum Kind")
+  t.eqStr("a local's", typedFn.localTypes.join("|"), "enum Kind")
+  const clashes: string[] = [
+    programEnumTree("b.ts", "Kind", [programNumber("1")]),
+    "SOURCE_FILE b.ts\n  CLASS 0 9\n    IDENT 1 2 Kind\n",
+    "SOURCE_FILE b.ts\n  TYPE_ALIAS 0 9\n    IDENT 1 2 Kind\n",
+  ]
+  for (const clash of clashes) {
+    for (const checked of [`${takes}module b.ts\n`, takes]) {
+      const two = proveReadProgram(`${kind}${body}${clash}`, checked).expect("two Kinds")
+      t.ok("a name two modules declare is no enum", two.enumOf(`${PROVE_ENUM}Kind`) === null)
+      t.eqStr("and its type stays as printed", two.modules[0].fns[0].types.join("|"), "Kind|i32")
+    }
+  }
+
+  const imports =
+    "SOURCE_FILE b.ts\n  IMPORT 0 9\n    LIST 1 8\n      IMPORT_SPEC 1 2 Sort\n        IDENT 3 4 Kind\n      IMPORT_SPEC 5 6 Other\n        IDENT 5 6 Other\n"
+  const away = proveReadProgram(`${kind}${imports}`, "module a.ts (entry)\nmodule b.ts\n").expect("an import")
+  const modules: i32[] = [0, 1, 1, 1, 0, -1, 2]
+  const locals: string[] = ["Kind", "Sort", "Kind", "Other", "Sort", "Kind", "Kind"]
+  for (let i = 0; i < modules.length && i < locals.length; i++) {
+    const e: ProveEnum | null = away.enumNamed(modules[i], locals[i])
+    t.eqStr(`${locals[i]} in module ${modules[i]}`, e === null ? "none" : e.name, i < 2 ? "Kind" : "none")
+  }
+  t.ok("a declared name is the module's own", away.modules[0].binds("Kind"))
+  t.ok("so is an imported one", away.modules[1].binds("Sort"))
+  t.ok("but not what it was called where it is from", !away.modules[1].binds("Kind"))
+  t.ok("a name of neither is a global", !away.modules[1].binds("panic"))
 
   const argv = runNishDumpArgv(".nish/bin/nish", "tests/fixtures/prove/bad.ts", "--emit-ast")
   const ran = runProcess(argv, "", 60000).expect("run nish")
