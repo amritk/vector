@@ -18,9 +18,11 @@ one more turn are recorded as an overrun, and nothing is proven until z3
 shows there are none. So what decides when to stop (a counter whose value
 is known, or a question to z3) can only cost an answer, never make one wrong.
 
-A `u8[]` is a value: its length and its bytes. That is exact because every
-write to an array is refused, so which names share one cannot be observed.
-A read outside it panics, whatever the type of the index.
+A `u8[]` is a reference, and a heap says what each array holds: its length
+and its bytes. So a write through one name is read through every other name
+of the same array, and two parameters may be one array (`proveEvaluate`). A
+read or write outside an array panics, whatever the type of the index. What
+changes a length, such as `push`, is refused.
 
 An enum is the i32 it is at run time: one of its members, or the 0 nish
 fills an array of them with. A string has no term: it may be handed to
@@ -36,6 +38,7 @@ Generated from [src/prove/smt.ts](https://github.com/amritk/vector/blob/main/src
 ## Exports
 
 - [`PROVE_MAX_TURNS`](#prove_max_turns)
+- [`ProveBytes`](#provebytes)
 - [`ProveVal`](#proveval)
 - [`ProvePanic`](#provepanic)
 - [`ProveCtx`](#provectx)
@@ -49,7 +52,11 @@ Generated from [src/prove/smt.ts](https://github.com/amritk/vector/blob/main/src
 - [`proveSort`](#provesort)
 - [`proveDef`](#provedef)
 - [`proveDeclare`](#provedeclare)
+- [`proveAnyBytes`](#proveanybytes)
+- [`proveBytesOf`](#provebytesof)
 - [`proveApply`](#proveapply)
+- [`ProveRun`](#proverun)
+- [`proveEvaluate`](#proveevaluate)
 - [`proveInputs`](#proveinputs)
 - [`proveBlockers`](#proveblockers)
 
@@ -63,6 +70,67 @@ The most turns of a loop that are unrolled.
 
 ```ts
 const PROVE_MAX_TURNS: i32 = 256
+```
+
+### ProveBytes
+
+What an array holds at one point of an evaluation: its length and its bytes.
+They are two terms: z3 is far slower on one value that holds both.
+
+```ts
+class ProveBytes
+```
+
+#### new ProveBytes
+
+Makes the contents of an array.
+
+```ts
+new ProveBytes(length: string, at: string): ProveBytes
+```
+
+<scalar-field name="length" type="string" required>
+
+the term for its length
+
+</scalar-field>
+
+<scalar-field name="at" type="string" required>
+
+the term for its bytes
+
+</scalar-field>
+
+#### ProveBytes.at
+
+The term for its bytes, an SMT array of them.
+
+```ts
+at: string
+```
+
+#### ProveBytes.known
+
+Whether `size` is the length it always has; as `ProveVal.known`, no proof rests on it.
+
+```ts
+known: boolean
+```
+
+#### ProveBytes.length
+
+The term for its length, 32 bits wide.
+
+```ts
+length: string
+```
+
+#### ProveBytes.size
+
+Its length when known.
+
+```ts
+size: i32
 ```
 
 ### ProveVal
@@ -101,9 +169,17 @@ Whether `value` is what it always is. Only the unrolling of loops asks, and no p
 known: boolean
 ```
 
+#### ProveVal.targets
+
+Of a `u8[]`, the number of every array it may refer to, one of them its `term`; none for another type.
+
+```ts
+targets: i32[]
+```
+
 #### ProveVal.term
 
-The SMT term.
+The SMT term; of a `u8[]`, the number of the array it refers to.
 
 ```ts
 term: string
@@ -119,11 +195,31 @@ type: string
 
 #### ProveVal.value
 
-Its value when known; 1 and 0 for true and false, and the length of a `u8[]`.
+Its value when known; 1 and 0 for true and false.
 
 ```ts
 value: i32
 ```
+
+#### ProveVal.as
+
+The same value read as another type of its sort.
+
+```ts
+as(type: string): ProveVal
+```
+
+<scalar-field name="type" type="string" required>
+
+the Nish type
+
+</scalar-field>
+
+<scalar-field name="returns" type="ProveVal">
+
+the value
+
+</scalar-field>
 
 ### ProvePanic
 
@@ -243,20 +339,20 @@ How many calls of `panic` were met: each ends its path, as a `return` does.
 ends: u32
 ```
 
-#### ProveCtx.hasBytes
-
-Whether `lines` declares the sort of a `u8[]`: only a script with an array in it does, as z3 decides others faster without.
-
-```ts
-hasBytes: boolean
-```
-
 #### ProveCtx.havoc
 
 Whether a call into another module answers an arbitrary value instead of its body's.
 
 ```ts
 havoc: boolean
+```
+
+#### ProveCtx.left
+
+What each of `objects` holds when the evaluation ends; one that is missing was never written to.
+
+```ts
+left: ProveBytes[]
 ```
 
 #### ProveCtx.lines
@@ -299,6 +395,14 @@ When `havoc`, the Bool each call of a unit for no value is reached by: it may pa
 mayPanic: string[]
 ```
 
+#### ProveCtx.objects
+
+Every array met, by number: what it held when it was made. The parameters' come first.
+
+```ts
+objects: ProveBytes[]
+```
+
 #### ProveCtx.overruns
 
 What ends an unrolled loop too early: the inputs that need another turn, and the loop's place.
@@ -315,12 +419,36 @@ Every panic met.
 panics: ProvePanic[]
 ```
 
+#### ProveCtx.params
+
+How many of `objects` are the parameters'.
+
+```ts
+params: i32
+```
+
 #### ProveCtx.program
 
 The program evaluated.
 
 ```ts
 program: ProveProgram
+```
+
+#### ProveCtx.shared
+
+Whether parameters may be one array; `proveEvaluate` decides.
+
+```ts
+shared: boolean
+```
+
+#### ProveCtx.shares
+
+Whether it was met that parameters being one array can matter: one is written to, or two are compared.
+
+```ts
+shares: boolean
 ```
 
 #### ProveCtx.stack
@@ -538,7 +666,7 @@ the Nish type
 
 <scalar-field name="returns" type="string">
 
-the sort, or "" when vector has no model of the type
+the sort, that of a reference for a `u8[]`, or "" when vector has no model of the type
 
 </scalar-field>
 
@@ -577,8 +705,7 @@ the name
 ### proveDeclare
 
 Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range,
-a `u8[]` has any length nish can count, which is an i32, and one of an enum
-is a member or 0, which `new Array<Kind>(1)` holds whatever the members are.
+and one of an enum is a member or 0, which `new Array<Kind>(1)` holds whatever the members are.
 
 ```ts
 function proveDeclare(c: ProveCtx, type: string): string
@@ -592,7 +719,7 @@ the evaluation
 
 <scalar-field name="type" type="string" required>
 
-the Nish type, which must have a sort
+the Nish type, which must have a sort and not be an array
 
 </scalar-field>
 
@@ -602,9 +729,66 @@ the name of the constant
 
 </scalar-field>
 
+### proveAnyBytes
+
+Declares what an array may hold: anything, of any length nish can count, which is an i32.
+
+```ts
+function proveAnyBytes(c: ProveCtx): ProveBytes
+```
+
+<scalar-field name="c" type="ProveCtx" required>
+
+the evaluation
+
+</scalar-field>
+
+<scalar-field name="returns" type="ProveBytes">
+
+its length and bytes
+
+</scalar-field>
+
+### proveBytesOf
+
+What the array a `u8[]` refers to holds.
+
+```ts
+function proveBytesOf(
+  c: ProveCtx,
+  heap: ProveBytes[],
+  array: ProveVal,
+): ProveBytes
+```
+
+<scalar-field name="c" type="ProveCtx" required>
+
+the evaluation
+
+</scalar-field>
+
+<scalar-field name="heap" type="ProveBytes[]" required>
+
+what each array holds
+
+</scalar-field>
+
+<scalar-field name="array" type="ProveVal" required>
+
+the `u8[]`
+
+</scalar-field>
+
+<scalar-field name="returns" type="ProveBytes">
+
+its length and bytes
+
+</scalar-field>
+
 ### proveApply
 
-Evaluates a call.
+Evaluates a call from outside any function. What it leaves in each array is
+in `c.left`.
 
 ```ts
 function proveApply(
@@ -645,11 +829,116 @@ what it returns, of type `void` when that is nothing, or `Err` naming the first 
 
 </scalar-field>
 
+### ProveRun
+
+A function evaluated on arbitrary parameters.
+
+```ts
+class ProveRun
+```
+
+#### new ProveRun
+
+Makes a run.
+
+```ts
+new ProveRun(c: ProveCtx, args: ProveVal[], ret: ProveVal): ProveRun
+```
+
+<scalar-field name="c" type="ProveCtx" required>
+
+the evaluation
+
+</scalar-field>
+
+<scalar-field name="args" type="ProveVal[]" required>
+
+the parameters
+
+</scalar-field>
+
+<scalar-field name="ret" type="ProveVal" required>
+
+what it returns
+
+</scalar-field>
+
+#### ProveRun.args
+
+The parameters.
+
+```ts
+args: ProveVal[]
+```
+
+#### ProveRun.c
+
+The evaluation.
+
+```ts
+c: ProveCtx
+```
+
+#### ProveRun.ret
+
+What it returns.
+
+```ts
+ret: ProveVal
+```
+
+### proveEvaluate
+
+Evaluates a function on every input. Two of its arrays may be one array, as
+nish lets a caller do. Where no parameter is written to and none are
+compared, that answers what two arrays that hold the same do, so it is left
+out; z3 decides sooner without.
+
+```ts
+function proveEvaluate(
+  program: ProveProgram,
+  fn: ProveFn,
+  havoc: boolean,
+  long: boolean,
+): Result<ProveRun, string>
+```
+
+<scalar-field name="program" type="ProveProgram" required>
+
+the program
+
+</scalar-field>
+
+<scalar-field name="fn" type="ProveFn" required>
+
+the function
+
+</scalar-field>
+
+<scalar-field name="havoc" type="boolean" required>
+
+whether a call into another module answers, and writes, anything
+
+</scalar-field>
+
+<scalar-field name="long" type="boolean" required>
+
+whether to take the inputs with an array over `program.maxLength`, and not those without
+
+</scalar-field>
+
+<scalar-field name="returns" type="Result&lt;ProveRun, string&gt;">
+
+the evaluation, or `Err` naming the first form vector cannot model
+
+</scalar-field>
+
 ### proveInputs
 
 An arbitrary value for each parameter of `fn`. An array has at most
 `program.maxLength` bytes, or, in a `long` evaluation, any number of them
-with one array longer than that: the inputs the first kind leaves out. A
+with one array longer than that: the inputs the first kind leaves out. In a
+`shared` one, an array may be any of those before it instead of its own. A
 string is one only for a function of another module, which samples run.
 
 ```ts

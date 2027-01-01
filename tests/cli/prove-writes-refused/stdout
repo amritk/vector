@@ -1,0 +1,16 @@
+UNSUPPORTED  claimGrows
+  tests/fixtures/prove/writes-refused.ts:3:3: grows uses a call of the method `push`, which vector cannot model yet
+UNSUPPORTED  claimWord
+  tests/fixtures/prove/writes-refused.ts:9:9: putWord uses a local of type i32[], which vector cannot model yet
+UNSUPPORTED  claimTwoMade
+  tests/fixtures/prove/writes-refused.ts:18:10: twoMade uses `===` on u8[] and u8[], which vector cannot model yet
+UNSUPPORTED  claimOneMade
+  tests/fixtures/prove/writes-refused.ts:25:10: oneMade uses `===` on u8[] and u8[], which vector cannot model yet
+UNSUPPORTED  claimFilled
+  tests/fixtures/prove/writes-refused.ts:30:14: filled uses an object or an array, which vector cannot model yet
+UNSUPPORTED  claimBoxed
+  at least these 2:
+    tests/fixtures/prove/writes-refused.ts:44:9: boxed uses a local of type Box, which vector cannot model yet
+    tests/fixtures/prove/writes-refused.ts:45:3: boxed uses the property `bytes`, which vector cannot model yet
+
+0 of 6 claims proven for every input

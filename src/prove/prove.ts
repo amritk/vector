@@ -16,9 +16,18 @@ import { runProcess } from "../core/process"
 import { QueryAnswer } from "../core/smt"
 import { runNishDumpArgv } from "../spec/run/run"
 import { proveAsk } from "./ask"
-import { ProveSample, proveCallText, proveConform, proveReads, proveSamples, proveShowRead } from "./conform"
+import {
+  PROVE_PANICS,
+  ProveSample,
+  ProveTold,
+  proveCallText,
+  proveConform,
+  proveSamples,
+  proveTell,
+  proveToldSample,
+} from "./conform"
 import { ProveFn, ProveProgram, proveReadProgram } from "./program"
-import { PROVE_MAX_TURNS, ProveCtx, proveAnyOf, proveApply, proveBlockers, proveInputs, proveIsBytes } from "./smt"
+import { PROVE_MAX_TURNS, ProveCtx, proveAnyOf, proveBlockers, proveEvaluate, proveIsBytes } from "./smt"
 
 const PROVE_DUMP_MS: i32 = 120000
 
@@ -105,26 +114,26 @@ const proveDump = (nish: string, file: string, flag: string): Result<string, str
 const proveRefuted = (
   c: ProveCtx,
   fn: ProveFn,
-  reads: string[][],
+  told: ProveTold,
   answer: QueryAnswer,
   samples: ProveSample[],
-): ClaimResult => {
-  const shown: string[] = []
-  for (let i = 0; i < reads.length && i < fn.types.length; i++) {
-    shown.push(proveShowRead(c.program, fn.types[i], reads[i], answer))
-  }
+): Result<ClaimResult, string> => {
   let why = "it is false"
   let expected = "false"
   for (const p of c.panics) {
     if (expected === "false" && (answer.value(p.term) ?? "") === "true") {
       why = `${p.what} at ${p.place}, which panics`
-      expected = "a panic"
+      expected = PROVE_PANICS
     }
   }
+  const sample = proveToldSample(c.program, told, answer, expected)
+  if (sample === null) {
+    return Err(`z3 gave an input for ${fn.name} that vector cannot read, a bug in vector`)
+  }
   const r = new ClaimResult(fn, CLAIM_REFUTED)
-  r.detail = `${proveCallText(fn, shown)}: ${why}`
-  samples.push(new ProveSample(fn, shown, expected))
-  return r
+  r.detail = `${proveCallText(fn, sample.args)}: ${why}`
+  samples.push(sample)
+  return Ok(r)
 }
 
 /** The command that reads `terms` from a model; "" for none. */
@@ -147,9 +156,9 @@ const proveOverran = (c: ProveCtx, fn: ProveFn, answer: QueryAnswer): ClaimResul
 
 /** Whether the claim still holds when the functions it calls may answer anything, or panic when they answer nothing. */
 const proveIsTrivial = (program: ProveProgram, fn: ProveFn): Result<string, string> => {
-  const c = new ProveCtx(program, true)
-  const args = proveInputs(c, fn).orReturn()
-  const ret = proveApply(c, fn, args, "true").orReturn()
+  const whole = proveEvaluate(program, fn, true, false).orReturn()
+  const c = whole.c
+  const ret = whole.ret
   const over = proveAnyOf(c.overruns)
   const fails = `(or (not ${ret.term}) ${c.mayPanic.join(" ")})`
   const run = proveAsk(
@@ -170,14 +179,12 @@ const proveIsTrivial = (program: ProveProgram, fn: ProveFn): Result<string, stri
  * be evaluated for any length, or no answer, is a no.
  */
 const proveIsWhole = (program: ProveProgram, fn: ProveFn): Result<boolean, string> => {
-  const c = new ProveCtx(program, false)
-  c.long = true
-  const args = proveInputs(c, fn).orReturn()
-  const applied = proveApply(c, fn, args, "true")
-  if (applied.isErr()) {
+  const long = proveEvaluate(program, fn, false, true)
+  if (long.isErr()) {
     return Ok(false)
   }
-  const fails = `(or (not ${applied.value.term}) ${proveAnyOf(c.panics)} ${proveAnyOf(c.overruns)})`
+  const c = long.value.c
+  const fails = `(or (not ${long.value.ret.term}) ${proveAnyOf(c.panics)} ${proveAnyOf(c.overruns)})`
   const run = proveAsk(
     `(set-option :timeout 10000)\n${c.lines.join("\n")}\n(assert ${fails})\n(echo "@@Q0")\n(check-sat)\n`,
     1,
@@ -204,31 +211,19 @@ export const proveClaim = (
   units: ProveFn[],
   samples: ProveSample[],
 ): Result<ClaimResult, string> => {
-  const c = new ProveCtx(program, false)
-  const inputs = proveInputs(c, fn)
-  if (inputs.isErr()) {
-    return Ok(proveUnsupported(fn, proveTellBlockers(proveBlockers(program, fn, inputs.error))))
+  const every = proveEvaluate(program, fn, false, false)
+  if (every.isErr()) {
+    return Ok(proveUnsupported(fn, proveTellBlockers(proveBlockers(program, fn, every.error))))
   }
-  const args = inputs.value
-  const applied = proveApply(c, fn, args, "true")
-  if (applied.isErr()) {
-    return Ok(proveUnsupported(fn, proveTellBlockers(proveBlockers(program, fn, applied.error))))
-  }
+  const c = every.value.c
   if (c.units.length === 0) {
     const r = new ClaimResult(fn, CLAIM_TRIVIAL)
     r.detail = "it calls no imported function, so there is nothing it is about"
     return Ok(r)
   }
-  const fails: string[] = [`(not ${applied.value.term})`]
-  const values: string[] = []
-  const reads: string[][] = []
-  for (const a of args) {
-    const names = proveReads(c, a)
-    reads.push(names)
-    for (const name of names) {
-      values.push(name)
-    }
-  }
+  const fails: string[] = [`(not ${every.value.ret.term})`]
+  const told = proveTell(every.value, fn)
+  const values = told.names()
   for (const p of c.panics) {
     fails.push(p.term)
     values.push(p.term)
@@ -248,7 +243,7 @@ export const proveClaim = (
   }
   const answer = run.answers[0]
   if (answer.result === "sat") {
-    return Ok(proveRefuted(c, fn, reads, answer, samples))
+    return proveRefuted(c, fn, told, answer, samples)
   }
   if (answer.result !== "unsat") {
     const r = new ClaimResult(fn, CLAIM_UNKNOWN)

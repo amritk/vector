@@ -6,13 +6,14 @@ and the [command-line reference](reference/command-line.md) win over it.
 vector does three things, none with a model:
 
 - **`verify` and `diff`** prove a small numeric program (a spec plan plus a
-  program, both JSON) with z3, then emit it as TypeScript. The loop is in the
+  program, both JSON) with z3, then emit TypeScript. See the
   [`vector` skill](../.claude/skills/vector/SKILL.md).
-- **`prove`** proves a file's exported boolean Nish functions; a `panic` they
-  reach refutes. All but `PROVEN` exit 1: `BOUNDED` holds only to
-  `--max-length`, `UNSUPPORTED` can miss blockers. [Guide](guide/guides/proving-nish.md).
+- **`prove`** proves a file's exported boolean Nish functions; a `panic`
+  refutes, and two arrays a claim takes may be one. All but `PROVEN` exit 1:
+  `BOUNDED` holds to `--max-length`, `UNSUPPORTED` can miss blockers.
+  [Guide](guide/guides/proving-nish.md).
 - **`spec …`** turns a spec or an RFC into a contract and a test,
-  runs it, and gates a spec-first PR. The loop is in the
+  runs it, and gates a spec-first PR. See the
   [`vector-spec` skill](../.claude/skills/vector-spec/SKILL.md).
 
 ## Traps

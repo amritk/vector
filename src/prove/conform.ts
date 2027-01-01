@@ -16,14 +16,16 @@ import { runNishLinkArgv, runRemove } from "../spec/run/run"
 import { proveAsk } from "./ask"
 import { PROVE_ENUM, ProveEnum, ProveFn, ProveProgram } from "./program"
 import {
+  ProveBytes,
   ProveCtx,
   ProvePanic,
+  ProveRun,
   ProveVal,
   proveAnyOf,
-  proveApply,
   proveBase,
+  proveBytesOf,
   proveDef,
-  proveInputs,
+  proveEvaluate,
   proveIsBytes,
   proveRange,
   proveSignedLiteral,
@@ -40,7 +42,7 @@ const PROVE_BUILD_MS: i32 = 120000
 /** The most milliseconds one sample may run. */
 const PROVE_RUN_MS: i32 = 10000
 /** What a sample expects when the model panics. */
-const PROVE_PANICS: string = "a panic"
+export const PROVE_PANICS: string = "a panic"
 /** What a sample of a function that returns nothing expects when the model does not panic. */
 const PROVE_RETURNED: string = "returned"
 /** The argument a sample gives for a string, whose text nothing modelled can depend on. */
@@ -50,17 +52,21 @@ const PROVE_MESSAGE: string = '"a message"'
 export class ProveSample {
   /** The function run. */
   fn: ProveFn
-  /** Its arguments, as Nish literals. */
+  /** Its arguments, as Nish literals; an array that is an earlier parameter's is that parameter's name. */
   args: string[]
-  /** What the model answers: the printed value, `returned` for none, or `a panic`. */
+  /**
+   * What the model answers: the printed value, `returned` for none, or `a
+   * panic`. What it leaves in each array it could write to follows, as in
+   * `3 with xs = [1, 2]`.
+   */
   expected: string
 
   /**
    * Makes a sample.
    *
    * @param fn the function run
-   * @param args its arguments, as Nish literals
-   * @param expected what the model answers
+   * @param args its arguments, as Nish literals, or an earlier parameter's name for the same array
+   * @param expected what the model answers, and leaves in its arrays
    */
   constructor(fn: ProveFn, args: string[], expected: string) {
     this.fn = fn
@@ -115,25 +121,162 @@ const proveShowEnum = (e: ProveEnum, value: string): string => {
 }
 
 /**
- * What to read from a model to show a value: the value, or the length and each
- * byte of a `u8[]`; nothing for a string or for no value.
+ * What to read from a model to show what an array holds: its length and each byte.
  *
- * @param c the context, which an array's parts are defined in
- * @param v the value
+ * @param c the context, which the parts are defined in
+ * @param bytes what the array holds
  * @returns the names to pass to `get-value`, and then to `proveShowRead`
  */
-export const proveReads = (c: ProveCtx, v: ProveVal): string[] => {
-  if (v.term.length === 0) {
-    return []
-  }
-  if (!proveIsBytes(v.type)) {
-    return [v.term]
-  }
-  const names: string[] = [proveDef(c, "(_ BitVec 32)", `(bytesLen ${v.term})`)]
+export const proveReads = (c: ProveCtx, bytes: ProveBytes): string[] => {
+  const names: string[] = [proveDef(c, "(_ BitVec 32)", bytes.length)]
   for (let k = 0; k < c.longest; k++) {
-    names.push(proveDef(c, "(_ BitVec 8)", `(select (bytesAt ${v.term}) (_ bv${k} 32))`))
+    names.push(proveDef(c, "(_ BitVec 8)", `(select ${bytes.at} (_ bv${k} 32))`))
   }
   return names
+}
+
+/** What to read from a model to tell one run of a function: what it is given, answers and leaves in its arrays. */
+export class ProveTold {
+  /** The function. */
+  fn: ProveFn
+  /** For each parameter, its value, or what its own array held; none for a string. */
+  args: string[][]
+  /** For each parameter that may be an earlier one's array, which array it is; "" for others. */
+  refs: string[]
+  /** For each parameter that is an array, the number of its own; "" for others. */
+  owns: string[]
+  /** What it returns; none for no value. */
+  ret: string[]
+  /** For each parameter the function may write to, what it holds afterwards; none for others. */
+  left: string[][]
+
+  /**
+   * Makes a telling with nothing to read yet.
+   *
+   * @param fn the function
+   */
+  constructor(fn: ProveFn) {
+    this.fn = fn
+    this.args = []
+    this.refs = []
+    this.owns = []
+    this.ret = []
+    this.left = []
+  }
+
+  /**
+   * Every name to read.
+   *
+   * @returns the names to pass to `get-value`
+   */
+  names(): string[] {
+    const all: string[] = []
+    for (const name of this.ret) {
+      all.push(name)
+    }
+    for (const ref of this.refs) {
+      if (ref.length > 0) {
+        all.push(ref)
+      }
+    }
+    for (const arg of this.args) {
+      for (const name of arg) {
+        all.push(name)
+      }
+    }
+    for (const after of this.left) {
+      for (const name of after) {
+        all.push(name)
+      }
+    }
+    return all
+  }
+}
+
+/**
+ * Defines what to read from a model to tell a run.
+ *
+ * @param run the run, whose context the names are defined in
+ * @param fn the function it is of
+ * @returns what to read
+ */
+export const proveTell = (run: ProveRun, fn: ProveFn): ProveTold => {
+  const c = run.c
+  const told = new ProveTold(fn)
+  for (let i = 0; i < run.args.length && i < fn.types.length; i++) {
+    const v = run.args[i]
+    const type = fn.types[i]
+    const none: string[] = []
+    const last = v.targets.length - 1
+    const own = last >= 0 && last < v.targets.length ? v.targets[last] : -1
+    told.refs.push(last > 0 ? v.term : "")
+    told.owns.push(own >= 0 ? `${own}` : "")
+    if (own >= 0 && own < c.objects.length) {
+      told.args.push(proveReads(c, c.objects[own]))
+    } else {
+      told.args.push(v.term.length > 0 ? [v.term] : none)
+    }
+    // Nothing is written through a `readonly u8[]`; an array it shares with another is shown there.
+    told.left.push(type === "u8[]" ? proveReads(c, proveBytesOf(c, c.left, v)) : none)
+  }
+  if (proveIsBytes(run.ret.type)) {
+    told.ret = proveReads(c, proveBytesOf(c, c.left, run.ret))
+  } else if (run.ret.term.length > 0) {
+    // Read by name: the answer itself may be a literal, which a model has no value for.
+    told.ret = [proveDef(c, proveSort(run.ret.type), run.ret.term)]
+  }
+  return told
+}
+
+/**
+ * A model as the run it is of.
+ *
+ * @param program the program, which declares the enums
+ * @param told what was read
+ * @param a the answer that holds the model
+ * @param ends what the function answers, or "" to read it from the model
+ * @returns the run, or null when the model leaves out part of it
+ */
+export const proveToldSample = (
+  program: ProveProgram,
+  told: ProveTold,
+  a: QueryAnswer,
+  ends: string,
+): ProveSample | null => {
+  const fn = told.fn
+  const args: string[] = []
+  const arrays: string[] = []
+  const left: string[] = []
+  for (let i = 0; i < told.args.length && i < fn.types.length && i < fn.params.length; i++) {
+    const type = fn.types[i]
+    const param = fn.params[i]
+    const reads = told.args[i]
+    const ref = i < told.refs.length ? told.refs[i] : ""
+    const own = i < told.owns.length ? told.owns[i] : ""
+    const is = ref.length > 0 ? proveShow("u32", a.value(ref) ?? "") : own
+    const at = is.length > 0 ? toI32(arrays.indexOf(is)) : -1
+    arrays.push(own.length > 0 ? is : "")
+    if (ref.length > 0 && is.length === 0) {
+      return null
+    }
+    const shown = at >= 0 && at < fn.params.length ? fn.params[at] : proveShowRead(program, type, reads, a)
+    if (shown.length === 0) {
+      return null
+    }
+    args.push(shown)
+    if (type === "u8[]" && i < told.left.length) {
+      const after = proveShowRead(program, "u8[]", told.left[i], a)
+      if (after.length === 0) {
+        return null
+      }
+      left.push(`${param} = ${after}`)
+    }
+  }
+  const ret = ends.length > 0 ? ends : proveShowRead(program, fn.returns, told.ret, a)
+  if (ret.length === 0) {
+    return null
+  }
+  return new ProveSample(fn, args, ret === PROVE_PANICS || left.length === 0 ? ret : `${ret} with ${left.join(", ")}`)
 }
 
 /**
@@ -215,7 +358,7 @@ const proveCorner = (type: string, j: u32): string => {
           : `(bvnot ${half})`
 }
 
-/** That `v` is the `j`th corner of its type: of an enum, a member or 0. For a `u8[]`: full, empty, or one off either, of rising or extreme bytes. */
+/** That `v` is the `j`th corner of its type: of an enum, a member or 0. */
 const provePin = (c: ProveCtx, type: string, v: string, j: u32): string => {
   if (type === "string") {
     return "true"
@@ -227,17 +370,49 @@ const provePin = (c: ProveCtx, type: string, v: string, j: u32): string => {
     const at = turns !== 0 ? toI32(j % turns) : 0
     return `(= ${v} ${proveSignedLiteral(`${at >= 0 && at < values.length ? values[at] : 0}`)})`
   }
-  if (!proveIsBytes(type)) {
-    return `(= ${v} ${proveCorner(type, j)})`
-  }
+  return `(= ${v} ${proveCorner(type, j)})`
+}
+
+/** That an array is the `j`th corner: full, empty, or one off either, of rising or extreme bytes. */
+const provePinBytes = (c: ProveCtx, held: ProveBytes, j: u32): string => {
   const most = c.program.maxLength
   const by = j % 4
   const size = by === 0 ? most : by === 1 ? 0 : by === 2 ? Math.min(1, most) : most > 0 ? most - 1 : 0
   const fill = (j / 4) % 4
-  const pins: string[] = [`(= (bytesLen ${v}) (_ bv${size} 32))`]
+  const pins: string[] = [`(= ${held.length} (_ bv${size} 32))`]
   for (let k: i32 = 0; k < size; k++) {
     const byte = fill === 0 ? (k + 1) % 256 : fill === 1 ? 255 : fill === 2 ? 0 : k % 2 === 0 ? 128 : 127
-    pins.push(`(= (select (bytesAt ${v}) (_ bv${k} 32)) (_ bv${byte} 8))`)
+    pins.push(`(= (select ${held.at} (_ bv${k} 32)) (_ bv${byte} 8))`)
+  }
+  return `(and ${pins.join(" ")})`
+}
+
+/**
+ * That every parameter is at a corner picked by `j`. Where arrays may be one,
+ * they are all apart when `share` is negative; otherwise `share` picks which of
+ * them are the first one: all, or one of the others.
+ */
+const provePins = (c: ProveCtx, fn: ProveFn, args: ProveVal[], j: u32, share: i32): string => {
+  const pins: string[] = ["true"]
+  const arrays = c.params
+  const one = arrays > 0 && share >= 0 ? share % arrays : 0
+  let step: u32 = 1
+  for (let i = 0; i < args.length && i < fn.types.length; i++) {
+    const v = args[i]
+    const type = fn.types[i]
+    const turn = j * step + toU32(i)
+    const last = v.targets.length - 1
+    if (last >= 0 && last < v.targets.length) {
+      const own = v.targets[last]
+      const isFirst = share >= 0 && own > 0 && (one === 0 || one === own)
+      pins.push(`(= ${v.term} (_ bv${isFirst ? 0 : own} 32))`)
+      if (!isFirst && own >= 0 && own < c.objects.length) {
+        pins.push(provePinBytes(c, c.objects[own], turn))
+      }
+    } else {
+      pins.push(provePin(c, type, v.term, turn))
+    }
+    step = step * 2 + 1
   }
   return `(and ${pins.join(" ")})`
 }
@@ -245,29 +420,6 @@ const provePin = (c: ProveCtx, type: string, v: string, j: u32): string => {
 /** One query of a script: `assertion`, and the values to read when it is sat. */
 const proveQuery = (id: i32, assertion: string, values: string[]): string =>
   `(push 1)\n(assert ${assertion})\n(echo "@@Q${id}")\n(check-sat)\n(get-value (${values.join(" ")}))\n(pop 1)`
-
-/** The sample an answer describes; null when z3 left out a value. */
-const proveSampleOf = (
-  program: ProveProgram,
-  fn: ProveFn,
-  a: QueryAnswer,
-  vars: string[][],
-  ret: string[],
-  panic: string,
-): ProveSample | null => {
-  const args: string[] = []
-  for (let i = 0; i < vars.length && i < fn.types.length; i++) {
-    args.push(proveShowRead(program, fn.types[i], vars[i], a))
-  }
-  const panics = a.value(panic) ?? ""
-  const expected = panics === "true" ? PROVE_PANICS : proveShowRead(program, fn.returns, ret, a)
-  for (const arg of args) {
-    if (arg.length === 0) {
-      return null
-    }
-  }
-  return expected.length === 0 || panics.length === 0 ? null : new ProveSample(fn, args, expected)
-}
 
 /** One condition per place that panics and way it does, however often a loop or a call visits it. */
 const provePanicSites = (panics: ProvePanic[]): string[] => {
@@ -301,17 +453,15 @@ const provePanicSites = (panics: ProvePanic[]): string[] => {
  *   branches, or z3 cannot say whether a branch is reachable
  */
 export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSample[]): Result<boolean, string> => {
-  const c = new ProveCtx(program, false)
-  const args = proveInputs(c, fn).orReturn()
-  const ret = proveApply(c, fn, args, "true").orReturn()
+  const run = proveEvaluate(program, fn, false, false).orReturn()
+  const c = run.c
+  const args = run.args
   // Past the last turn of a loop that was unrolled, the model has no answer to compare.
   c.lines.push(`(assert (not ${proveAnyOf(c.overruns)}))`)
   const asks = provePanicSites(c.panics)
   const lines = c.lines
   lines.push(`(define-fun panics () Bool ${proveAnyOf(c.panics)})`)
-  // Read by name: the answer itself may be a literal, which a model has no value for.
-  const held = ret.type === "void" ? ret : new ProveVal(ret.type, proveDef(c, proveSort(ret.type), ret.term))
-  const answer = proveReads(c, held)
+  const told = proveTell(run, fn)
   for (const arm of c.arms) {
     asks.push(`(and ${arm} (not panics))`)
   }
@@ -320,37 +470,24 @@ export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSampl
   }
   const branches = asks.length
   for (let j = 0; j < PROVE_CORNERS; j++) {
-    const pins: string[] = ["true"]
-    let step: u32 = 1
-    for (let i = 0; i < args.length && i < fn.types.length; i++) {
-      pins.push(provePin(c, fn.types[i], args[i].term, toU32(j) * step + toU32(i)))
-      step = step * 2 + 1
-    }
-    asks.push(`(and ${pins.join(" ")})`)
+    asks.push(provePins(c, fn, args, toU32(j), -1))
   }
-  const values: string[] = []
-  const vars: string[][] = []
-  for (const v of args) {
-    const names = proveReads(c, v)
-    vars.push(names)
-    for (const name of names) {
-      values.push(name)
-    }
+  for (let j = 0; c.shared && j < PROVE_CORNERS; j++) {
+    asks.push(provePins(c, fn, args, toU32(j), j))
   }
-  for (const name of answer) {
-    values.push(name)
-  }
+  const values = told.names()
   values.push("panics")
   for (let i = 0; i < asks.length; i++) {
     lines.push(proveQuery(i, asks[i], values))
   }
   const before = out.length
-  const run = proveAsk(`(set-option :timeout 2500)\n${lines.join("\n")}\n`, toI32(asks.length)).orReturn()
-  for (let i = 0; i < run.answers.length; i++) {
-    const a = run.answers[i]
+  const ran = proveAsk(`(set-option :timeout 2500)\n${lines.join("\n")}\n`, toI32(asks.length)).orReturn()
+  for (let i = 0; i < ran.answers.length; i++) {
+    const a = ran.answers[i]
     if (a.result === "sat") {
-      const sample = proveSampleOf(program, fn, a, vars, answer, "panics")
-      if (sample === null) {
+      const panics = a.value("panics") ?? ""
+      const sample = proveToldSample(program, told, a, panics === "true" ? PROVE_PANICS : "")
+      if (sample === null || panics.length === 0) {
         return Err(`z3 gave an input for ${fn.name} that vector cannot read, a bug in vector`)
       }
       out.push(sample)
@@ -438,10 +575,20 @@ const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSampl
       imports.push(`import { ${s.fn.name} as run${at} } from ${emitQuote(spec)}`)
     }
     const names: string[] = []
+    const left: string[] = []
     calls.push(`  if (which === "${i}") {`)
     for (let k = 0; k < s.args.length && k < s.fn.types.length; k++) {
-      calls.push(`    const a${k}: ${proveWritten(s.fn.types[k])} = ${s.args[k]}`)
+      const given = s.args[k]
+      const takes = s.fn.types[k]
+      const isArray = proveIsBytes(takes)
+      // A parameter's name is that parameter's array: no literal is a name.
+      const same = isArray ? toI32(s.fn.params.indexOf(given)) : -1
+      const type = isArray ? "u8[]" : proveWritten(takes)
+      calls.push(`    const a${k}: ${type} = ${same >= 0 ? `a${same}` : given}`)
       names.push(`a${k}`)
+      if (takes === "u8[]" && k < s.fn.params.length) {
+        left.push(`${s.fn.params[k]} = \${showBytes(a${k})}`)
+      }
     }
     for (const type of s.fn.types) {
       proveUseEnum(program, dir, type, enums, imports)
@@ -450,12 +597,13 @@ const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSampl
     const answer = `run${at}(${names.join(", ")})`
     const bytes = proveIsBytes(s.fn.returns)
     const show = bytes ? "showBytes" : shown !== null ? `show${shown.name}` : ""
+    const after = left.length > 0 ? ` with ${left.join(", ")}` : ""
     if (s.fn.returns === "void") {
-      calls.push(`    ${answer}\n    console.log("${PROVE_RETURNED}")`)
+      calls.push(`    ${answer}\n    console.log(\`${PROVE_RETURNED}${after}\`)`)
     } else {
-      calls.push(`    console.log(\`\${${show}(${answer})}\`)`)
+      calls.push(`    const ret = ${answer}\n    console.log(\`\${${show}(ret)}${after}\`)`)
     }
-    shows = bytes ? PROVE_SHOW_BYTES : shows
+    shows = bytes || left.length > 0 ? PROVE_SHOW_BYTES : shows
     calls.push("  }")
   }
   for (const name of enums) {

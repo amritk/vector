@@ -15,9 +15,11 @@
  * shows there are none. So what decides when to stop (a counter whose value
  * is known, or a question to z3) can only cost an answer, never make one wrong.
  *
- * A `u8[]` is a value: its length and its bytes. That is exact because every
- * write to an array is refused, so which names share one cannot be observed.
- * A read outside it panics, whatever the type of the index.
+ * A `u8[]` is a reference, and a heap says what each array holds: its length
+ * and its bytes. So a write through one name is read through every other name
+ * of the same array, and two parameters may be one array (`proveEvaluate`). A
+ * read or write outside an array panics, whatever the type of the index. What
+ * changes a length, such as `push`, is refused.
  *
  * An enum is the i32 it is at run time: one of its members, or the 0 nish
  * fills an array of them with. A string has no term: it may be handed to
@@ -44,22 +46,49 @@ const PROVE_LONG_TURNS: u32 = 32
 /** The type of a value that stands for one vector could not model; no Nish type is spelled so. */
 const PROVE_UNKNOWN: string = "<unknown>"
 
-/** The sort of a `u8[]`: its length, and a byte at every index, of which those below the length mean something. */
-const PROVE_BYTES: string =
-  "(declare-datatypes ((Bytes 0)) (((bytes (bytesLen (_ BitVec 32)) (bytesAt (Array (_ BitVec 32) (_ BitVec 8)))))))"
+/** The sort of an array's bytes: one at every index, of which those below its length mean something. */
+const PROVE_BYTES: string = "(Array (_ BitVec 32) (_ BitVec 8))"
 
 /** The bytes of an array with none. */
 const PROVE_NO_BYTES: string = "((as const (Array (_ BitVec 32) (_ BitVec 8))) #x00)"
+
+/**
+ * What an array holds at one point of an evaluation: its length and its bytes.
+ * They are two terms: z3 is far slower on one value that holds both.
+ */
+export class ProveBytes {
+  /** The term for its length, 32 bits wide. */
+  length: string
+  /** The term for its bytes, an SMT array of them. */
+  at: string
+  /** Whether `size` is the length it always has; as `ProveVal.known`, no proof rests on it. */
+  known: boolean = false
+  /** Its length when known. */
+  size: i32 = 0
+
+  /**
+   * Makes the contents of an array.
+   *
+   * @param length the term for its length
+   * @param at the term for its bytes
+   */
+  constructor(length: string, at: string) {
+    this.length = length
+    this.at = at
+  }
+}
 
 /** A value: its Nish type and the SMT term for it. */
 export class ProveVal {
   /** The Nish type, such as `u64` or `boolean`. */
   type: string
-  /** The SMT term. */
+  /** The SMT term; of a `u8[]`, the number of the array it refers to. */
   term: string
+  /** Of a `u8[]`, the number of every array it may refer to, one of them its `term`; none for another type. */
+  targets: i32[]
   /** Whether `value` is what it always is. Only the unrolling of loops asks, and no proof rests on it. */
   known: boolean = false
-  /** Its value when known; 1 and 0 for true and false, and the length of a `u8[]`. */
+  /** Its value when known; 1 and 0 for true and false. */
   value: i32 = 0
 
   /**
@@ -71,6 +100,23 @@ export class ProveVal {
   constructor(type: string, term: string) {
     this.type = type
     this.term = term
+    this.targets = []
+  }
+
+  /**
+   * The same value read as another type of its sort.
+   *
+   * @param type the Nish type
+   * @returns the value
+   */
+  as(type: string): ProveVal {
+    const v = new ProveVal(type, this.term)
+    v.known = this.known
+    v.value = this.value
+    for (const t of this.targets) {
+      v.targets.push(t)
+    }
+    return v
   }
 }
 
@@ -123,12 +169,20 @@ export class ProveCtx {
   tableKeys: string[]
   /** For each of `tableKeys`, the array. */
   tables: ProveVal[]
+  /** Every array met, by number: what it held when it was made. The parameters' come first. */
+  objects: ProveBytes[]
+  /** How many of `objects` are the parameters'. */
+  params: i32 = 0
+  /** Whether parameters may be one array; `proveEvaluate` decides. */
+  shared: boolean = false
+  /** Whether it was met that parameters being one array can matter: one is written to, or two are compared. */
+  shares: boolean = false
+  /** What each of `objects` holds when the evaluation ends; one that is missing was never written to. */
+  left: ProveBytes[]
   /** The symbols of the functions being evaluated, outermost first. */
   stack: string[]
   /** Whether arrays have any length, so that a loop over one is given up on early rather than unrolled in full. */
   long: boolean = false
-  /** Whether `lines` declares the sort of a `u8[]`: only a script with an array in it does, as z3 decides others faster without. */
-  hasBytes: boolean = false
   /** The most bytes an array of this evaluation has, unless it is `long`. */
   longest: i32
   /** This listing's mark on the nodes it has met when the evaluation lists blockers; 0 when it is a proof's. */
@@ -155,6 +209,8 @@ export class ProveCtx {
     this.mayPanic = []
     this.tableKeys = []
     this.tables = []
+    this.objects = []
+    this.left = []
     this.stack = []
     this.blockers = []
   }
@@ -181,16 +237,19 @@ export class ProveCtx {
   }
 }
 
-/** The locals in scope, and when this point is reached. */
+/** The locals in scope, what each array holds, and when this point is reached. */
 class ProveScope {
   live: string
   names: string[]
   vals: ProveVal[]
+  /** What each array of `ProveCtx.objects` holds here; one past the end has not been written to. */
+  heap: ProveBytes[]
 
   constructor(live: string) {
     this.live = live
     this.names = []
     this.vals = []
+    this.heap = []
   }
 
   find(name: string): i32 {
@@ -211,8 +270,17 @@ class ProveScope {
     for (const v of this.vals) {
       s.vals.push(v)
     }
+    s.heap = proveCopyHeap(this.heap)
     return s
   }
+}
+
+const proveCopyHeap = (heap: ProveBytes[]): ProveBytes[] => {
+  const out: ProveBytes[] = []
+  for (const b of heap) {
+    out.push(b)
+  }
+  return out
 }
 
 /** The loop being unrolled, or the switch: where `break` and `continue` left it from. */
@@ -235,13 +303,19 @@ class ProveFrame {
   module: ProveModule
   decls: ProveNode[]
   loops: ProveLoop[]
-  ret: string = ""
+  /** What it has returned so far, when that is a value. */
+  ret: ProveVal | null = null
+  /** How many times it was left by a `return`. */
+  returns: u32 = 0
+  /** What each array holds where it was left. */
+  heap: ProveBytes[]
 
   constructor(fn: ProveFn, module: ProveModule) {
     this.fn = fn
     this.module = module
     this.decls = []
     this.loops = []
+    this.heap = []
   }
 }
 
@@ -331,25 +405,14 @@ export const proveWidth = (type: string): i32 => {
  * The SMT sort of a type.
  *
  * @param type the Nish type
- * @returns the sort, or "" when vector has no model of the type
+ * @returns the sort, that of a reference for a `u8[]`, or "" when vector has no model of the type
  */
 export const proveSort = (type: string): string => {
   if (type === "boolean") {
     return "Bool"
   }
-  if (proveIsBytes(type)) {
-    return "Bytes"
-  }
-  const w = type.startsWith(PROVE_ENUM) ? 32 : proveWidth(type)
+  const w = type.startsWith(PROVE_ENUM) || proveIsBytes(type) ? 32 : proveWidth(type)
   return w === 0 ? "" : `(_ BitVec ${w})`
-}
-
-/** Declares a sort that z3 does not have, before its first use. */
-const proveNeed = (c: ProveCtx, sort: string): void => {
-  if (sort === "Bytes" && !c.hasBytes) {
-    c.hasBytes = true
-    c.lines.push(PROVE_BYTES)
-  }
 }
 
 /**
@@ -361,7 +424,6 @@ const proveNeed = (c: ProveCtx, sort: string): void => {
  * @returns the name
  */
 export const proveDef = (c: ProveCtx, sort: string, term: string): string => {
-  proveNeed(c, sort)
   const name = `t${c.lines.length}`
   c.lines.push(`(define-fun ${name} () ${sort} ${term})`)
   return name
@@ -369,24 +431,19 @@ export const proveDef = (c: ProveCtx, sort: string, term: string): string => {
 
 /**
  * Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range,
- * a `u8[]` has any length nish can count, which is an i32, and one of an enum
- * is a member or 0, which `new Array<Kind>(1)` holds whatever the members are.
+ * and one of an enum is a member or 0, which `new Array<Kind>(1)` holds whatever the members are.
  *
  * @param c the evaluation
- * @param type the Nish type, which must have a sort
+ * @param type the Nish type, which must have a sort and not be an array
  * @returns the name of the constant
  */
 export const proveDeclare = (c: ProveCtx, type: string): string => {
   const sort = proveSort(type)
-  proveNeed(c, sort)
   const name = `v${c.lines.length}`
   c.lines.push(`(declare-const ${name} ${sort})`)
   const inRange = proveInRange(type, name)
   if (inRange.length > 0) {
     c.lines.push(`(assert ${inRange})`)
-  }
-  if (proveIsBytes(type)) {
-    c.lines.push(`(assert (bvsge (bytesLen ${name}) (_ bv0 32)))`)
   }
   const e = c.program.enumOf(type)
   if (e !== null) {
@@ -401,6 +458,134 @@ export const proveDeclare = (c: ProveCtx, type: string): string => {
 
 const proveVal = (c: ProveCtx, type: string, term: string): ProveVal =>
   new ProveVal(type, proveDef(c, proveSort(type), term))
+
+/** Adds an array that holds `bytes`, and refers to it. */
+const proveNewArray = (c: ProveCtx, bytes: ProveBytes): ProveVal => {
+  const id = toI32(c.objects.length)
+  c.objects.push(bytes)
+  const v = new ProveVal("u8[]", `(_ bv${id} 32)`)
+  v.targets.push(id)
+  return v
+}
+
+/**
+ * Declares what an array may hold: anything, of any length nish can count, which is an i32.
+ *
+ * @param c the evaluation
+ * @returns its length and bytes
+ */
+export const proveAnyBytes = (c: ProveCtx): ProveBytes => {
+  const length = proveDeclare(c, "i32")
+  c.lines.push(`(assert (bvsge ${length} (_ bv0 32)))`)
+  const at = `v${c.lines.length}`
+  c.lines.push(`(declare-const ${at} ${PROVE_BYTES})`)
+  return new ProveBytes(length, at)
+}
+
+/** An arbitrary value of a type with a sort; a `u8[]` is a new array that holds anything. */
+const proveArbitrary = (c: ProveCtx, type: string): ProveVal =>
+  proveIsBytes(type) ? proveNewArray(c, proveAnyBytes(c)) : new ProveVal(proveBase(type), proveDeclare(c, type))
+
+/** An array of `size` bytes, all given by the term `at`. */
+const proveSized = (c: ProveCtx, size: i32, at: string): ProveVal => {
+  const bytes = new ProveBytes(`(_ bv${size} 32)`, proveDef(c, PROVE_BYTES, at))
+  bytes.known = true
+  bytes.size = size
+  c.longest = Math.max(c.longest, size)
+  return proveNewArray(c, bytes)
+}
+
+/** What array `id` holds in `heap`. */
+const proveHeld = (c: ProveCtx, heap: ProveBytes[], id: i32): ProveBytes =>
+  id >= 0 && id < heap.length
+    ? heap[id]
+    : id >= 0 && id < c.objects.length
+      ? c.objects[id]
+      : new ProveBytes(PROVE_UNKNOWN, PROVE_UNKNOWN)
+
+/** What an array holds when it is `a` if `cond` holds, and `b` if not. */
+const proveJoinBytes = (c: ProveCtx, cond: string, a: ProveBytes, b: ProveBytes): ProveBytes => {
+  if (a.length === b.length && a.at === b.at) {
+    return a
+  }
+  const out = new ProveBytes(
+    a.length === b.length ? a.length : proveDef(c, "(_ BitVec 32)", `(ite ${cond} ${a.length} ${b.length})`),
+    a.at === b.at ? a.at : proveDef(c, PROVE_BYTES, `(ite ${cond} ${a.at} ${b.at})`),
+  )
+  out.known = a.known && b.known && a.size === b.size
+  out.size = a.size
+  return out
+}
+
+/** The heap that is `a` if `cond` holds, and `b` if not. An array only one of them has met is unused by the other. */
+const proveJoinHeaps = (c: ProveCtx, cond: string, a: ProveBytes[], b: ProveBytes[]): ProveBytes[] => {
+  const out: ProveBytes[] = []
+  for (let id = 0; id < Math.max(a.length, b.length); id++) {
+    out.push(proveJoinBytes(c, cond, proveHeld(c, a, id), proveHeld(c, b, id)))
+  }
+  return out
+}
+
+/** The value that is `a` if `cond` holds, and `b` if not, both of one type. */
+const proveJoin = (c: ProveCtx, cond: string, a: ProveVal, b: ProveVal): ProveVal => {
+  if (a.term === b.term) {
+    return a
+  }
+  const v = proveVal(c, a.type, `(ite ${cond} ${a.term} ${b.term})`)
+  for (const t of a.targets) {
+    v.targets.push(t)
+  }
+  for (const t of b.targets) {
+    if (v.targets.indexOf(t) < 0) {
+      v.targets.push(t)
+    }
+  }
+  return v
+}
+
+/**
+ * What the array a `u8[]` refers to holds.
+ *
+ * @param c the evaluation
+ * @param heap what each array holds
+ * @param array the `u8[]`
+ * @returns its length and bytes
+ */
+export const proveBytesOf = (c: ProveCtx, heap: ProveBytes[], array: ProveVal): ProveBytes => {
+  let out: ProveBytes | null = null
+  for (const id of array.targets) {
+    const held = proveHeld(c, heap, id)
+    out = out === null ? held : proveJoinBytes(c, `(= ${array.term} (_ bv${id} 32))`, held, out)
+  }
+  return out ?? new ProveBytes(PROVE_UNKNOWN, PROVE_UNKNOWN)
+}
+
+/** Makes array `id` hold `bytes` from here on, if it is the one `array` refers to. */
+const proveHold = (c: ProveCtx, s: ProveScope, array: ProveVal, id: i32, bytes: ProveBytes): void => {
+  c.shares = c.shares || id < c.params
+  while (s.heap.length <= id && s.heap.length < c.objects.length) {
+    s.heap.push(proveHeld(c, s.heap, toI32(s.heap.length)))
+  }
+  if (id >= 0 && id < s.heap.length) {
+    const only = array.targets.length === 1
+    const now = only ? bytes : proveJoinBytes(c, `(= ${array.term} (_ bv${id} 32))`, bytes, s.heap[id])
+    if (id < s.heap.length) {
+      s.heap[id] = now
+    }
+  }
+}
+
+/** Whether `array` may be a module's own table, which nothing may write to. */
+const proveMayBeTable = (c: ProveCtx, array: ProveVal): boolean => {
+  for (const table of c.tables) {
+    for (const id of table.targets) {
+      if (array.targets.indexOf(id) >= 0) {
+        return true
+      }
+    }
+  }
+  return false
+}
 
 /** Notes the value `v` always has, when it fits its type and an i32. */
 const proveKnow = (v: ProveVal, value: i64): ProveVal => {
@@ -468,9 +653,7 @@ const proveHalt = (c: ProveCtx, why: string): Result<boolean, string> => {
 
 /** The value a listing goes on with where a proof would have ended. */
 const proveStandIn = (c: ProveCtx, type: string): ProveVal =>
-  proveSort(type) === ""
-    ? new ProveVal(PROVE_UNKNOWN, PROVE_UNKNOWN)
-    : new ProveVal(proveBase(type), proveDeclare(c, type))
+  proveSort(type) === "" ? new ProveVal(PROVE_UNKNOWN, PROVE_UNKNOWN) : proveArbitrary(c, type)
 
 /** The refusal of a name with no value here. A listing says nothing of a local: what declares it was refused. */
 const proveNoName = (c: ProveCtx, f: ProveFrame, node: ProveNode): string => {
@@ -609,9 +792,7 @@ const proveTable = (c: ProveCtx, f: ProveFrame, k: ProveConst): ProveVal | null 
     }
     at = `(store ${at} (_ bv${i} 32) (_ bv${items[i]} 8))`
   }
-  const size = toI32(items.length)
-  const v = proveKnow(proveVal(c, "u8[]", `(bytes (_ bv${size} 32) ${at})`), toI64(size))
-  c.longest = Math.max(c.longest, size)
+  const v = proveSized(c, toI32(items.length), at)
   c.tableKeys.push(key)
   c.tables.push(v)
   return v
@@ -857,6 +1038,20 @@ const proveArith = (
   return Err(proveRefuse(c, f, node, `the operator \`${op}\``))
 }
 
+/**
+ * Whether two arrays can only be parameters. Whether two others are one array
+ * is a question about where nish puts them, which vector has no model of.
+ */
+const proveAreParams = (c: ProveCtx, a: ProveVal, b: ProveVal): boolean => {
+  for (const id of a.targets) {
+    if (id >= c.params) return false
+  }
+  for (const id of b.targets) {
+    if (id >= c.params) return false
+  }
+  return true
+}
+
 const proveCompare = (
   c: ProveCtx,
   f: ProveFrame,
@@ -866,7 +1061,10 @@ const proveCompare = (
 ): Result<ProveVal, string> => {
   const op = node.text
   const pair = `${a.term} ${b.term}`
-  // `===` on arrays asks whether they are one array, which their values do not say.
+  if (proveIsBytes(a.type) && a.type === b.type && (op === "===" || op === "!==") && proveAreParams(c, a, b)) {
+    c.shares = true
+    return Ok(proveVal(c, "boolean", op === "===" ? `(= ${pair})` : `(not (= ${pair}))`))
+  }
   if (a.type !== b.type || proveSort(a.type) === "" || proveIsBytes(a.type)) {
     return Err(proveRefuse(c, f, node, `\`${op}\` on ${a.type} and ${b.type}`))
   }
@@ -899,10 +1097,7 @@ const proveEnter = (
     return v
   }
   provePanicWhen(c, f, s, node, `(not ${inRange})`, `a value outside ${type}`)
-  const entered = new ProveVal(type, v.term)
-  entered.known = v.known
-  entered.value = v.value
-  return entered
+  return v.as(type)
 }
 
 /** Evaluates `node` as a value of `type`, and refuses it when nish would give it another. */
@@ -933,9 +1128,12 @@ const proveBinary = (
   if (op === "&&" || op === "||") {
     const a = proveExprAs(c, f, s, node.child(0), "boolean").orReturn()
     const before = s.live
-    s.live = proveDef(c, "Bool", `(and ${before} ${op === "&&" ? a.term : `(not ${a.term})`})`)
+    const heap = proveCopyHeap(s.heap)
+    const asked = op === "&&" ? a.term : `(not ${a.term})`
+    s.live = proveDef(c, "Bool", `(and ${before} ${asked})`)
     const b = proveExprAs(c, f, s, node.child(1), "boolean")
     s.live = before
+    s.heap = proveJoinHeaps(c, asked, s.heap, heap)
     const right = b.orReturn()
     const v = proveVal(c, "boolean", `(${op === "&&" ? "and" : "or"} ${a.term} ${right.term})`)
     const decides = op === "&&" ? 0 : 1
@@ -993,16 +1191,18 @@ const proveConditional = (
   const joined = proveJoinTypes(c, f, s, node.child(1), node.child(2)).orReturn()
   const type = joined.length > 0 ? joined : want.length > 0 ? proveBase(want) : "i32"
   const before = s.live
+  const heap = proveCopyHeap(s.heap)
   s.live = proveDef(c, "Bool", `(and ${before} ${cond.term})`)
   c.arm(proveArmKey(f, node, "yes"), s.live)
   const a = proveExprAs(c, f, s, node.child(1), type)
+  const after = s.heap
+  s.heap = heap
   s.live = proveDef(c, "Bool", `(and ${before} (not ${cond.term}))`)
   c.arm(proveArmKey(f, node, "no"), s.live)
   const b = proveExprAs(c, f, s, node.child(2), type)
   s.live = before
-  const yes = a.orReturn()
-  const no = b.orReturn()
-  return Ok(proveVal(c, type, `(ite ${cond.term} ${yes.term} ${no.term})`))
+  s.heap = proveJoinHeaps(c, cond.term, after, s.heap)
+  return Ok(proveJoin(c, cond.term, a.orReturn(), b.orReturn()))
 }
 
 /** `toU64(x)` and its kind: a sign or zero extension by the source, or a truncation. */
@@ -1069,29 +1269,57 @@ const proveBuiltin = (
 }
 
 /** `xs.length`. */
-const proveLength = (c: ProveCtx, array: ProveVal): ProveVal => {
-  const v = proveVal(c, "i32", `(bytesLen ${array.term})`)
-  return array.known ? proveKnow(v, toI64(array.value)) : v
+const proveLength = (c: ProveCtx, s: ProveScope, array: ProveVal): ProveVal => {
+  const bytes = proveBytesOf(c, s.heap, array)
+  const v = new ProveVal("i32", bytes.length)
+  return bytes.known ? proveKnow(v, toI64(bytes.size)) : v
 }
 
-/** `xs[i]`, which panics unless `0 <= i < xs.length`. */
-const proveIndex = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<ProveVal, string> => {
-  const array = proveArrayOf(c, f, s, node, node.child(0)).orReturn()
-  const i = proveExpr(c, f, s, node.child(1), "i32").orReturn()
-  if (proveWidth(i.type) === 0) {
-    return Err(proveRefuse(c, f, node, `an array index of type ${i.type}`))
-  }
+/** Where the index `i` is in `array`, as a term 32 bits wide; `node` panics unless `0 <= i < array.length`. */
+const proveWithin = (
+  c: ProveCtx,
+  f: ProveFrame,
+  s: ProveScope,
+  node: ProveNode,
+  array: ProveVal,
+  i: ProveVal,
+): string => {
   // Compared at 64 bits, where a negative index is above every length and none is cut down into the array.
   const wide = proveConvert(c, i, "i64").term
-  provePanicWhen(
-    c,
-    f,
-    s,
-    node,
-    `(bvuge ${wide} ((_ zero_extend 32) (bytesLen ${array.term})))`,
-    "an index outside the array",
-  )
-  return Ok(proveVal(c, "u8", `(select (bytesAt ${array.term}) ((_ extract 31 0) ${wide}))`))
+  const length = `((_ zero_extend 32) ${proveBytesOf(c, s.heap, array).length})`
+  provePanicWhen(c, f, s, node, `(bvuge ${wide} ${length})`, "an index outside the array")
+  return `((_ extract 31 0) ${wide})`
+}
+
+/** An element written or read: the array, and the index. */
+class ProvePlace {
+  array: ProveVal
+  index: ProveVal
+
+  constructor(array: ProveVal, index: ProveVal) {
+    this.array = array
+    this.index = index
+  }
+}
+
+/** The element `xs[i]` names: `xs` and then `i`, evaluated. */
+const provePlaceOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<ProvePlace, string> => {
+  const array = proveArrayOf(c, f, s, node, node.child(0)).orReturn()
+  const i = proveExpr(c, f, s, node.child(1), "i32").orReturn()
+  return proveWidth(i.type) === 0
+    ? Err(proveRefuse(c, f, node, `an array index of type ${i.type}`))
+    : Ok(new ProvePlace(array, i))
+}
+
+/** What an element holds, which panics when it is outside its array. */
+const proveElement = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode, at: ProvePlace): ProveVal => {
+  const i = proveWithin(c, f, s, node, at.array, at.index)
+  return proveVal(c, "u8", `(select ${proveBytesOf(c, s.heap, at.array).at} ${i})`)
+}
+
+/** `xs[i]`. */
+const proveIndex = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<ProveVal, string> => {
+  return Ok(proveElement(c, f, s, node, provePlaceOf(c, f, s, node).orReturn()))
 }
 
 /** `[a, b]` where nish has a `u8[]`. */
@@ -1100,11 +1328,10 @@ const proveArrayLiteral = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: Prov
   let size: i32 = 0
   for (const child of node.children) {
     const v = proveExprAs(c, f, s, child, "u8").orReturn()
-    at = proveDef(c, "(Array (_ BitVec 32) (_ BitVec 8))", `(store ${at} (_ bv${size} 32) ${v.term})`)
+    at = proveDef(c, PROVE_BYTES, `(store ${at} (_ bv${size} 32) ${v.term})`)
     size = toI32(toU32(size) + 1)
   }
-  c.longest = Math.max(c.longest, size)
-  return Ok(proveKnow(proveVal(c, "u8[]", `(bytes (_ bv${size} 32) ${at})`), toI64(size)))
+  return Ok(proveSized(c, size, at))
 }
 
 /**
@@ -1184,15 +1411,27 @@ const proveCall = (
     if (kept) {
       proveHalt(c, proveRefuse(c, f, node, `\`${fn.name}\`, whose enum is not exported`)).orReturn()
     }
+    if (c.havoc) {
+      // It may also leave anything in an array it could write to.
+      for (let i = 0; i < args.length && i < types.length; i++) {
+        const array = args[i]
+        const written = types[i] === "u8[]"
+        for (const id of array.targets) {
+          if (written) {
+            proveHold(c, s, array, id, proveAnyBytes(c))
+          }
+        }
+      }
+    }
     if (c.havoc && want === "void") {
       c.mayPanic.push(s.live)
       return Ok(new ProveVal("void", ""))
     }
     if (c.havoc) {
-      return Ok(new ProveVal(proveBase(fn.returns), proveDeclare(c, fn.returns)))
+      return Ok(proveArbitrary(c, fn.returns))
     }
   }
-  return proveApply(c, fn, args, s.live)
+  return proveEnterCall(c, fn, args, s)
 }
 
 /** Whether a node reads a property of a local a listing has no value for: what declares it was refused. */
@@ -1259,10 +1498,7 @@ const proveExprOf = (
       if (held.type === "string") {
         return Err(proveRefuse(c, f, node, "a string"))
       }
-      const read = new ProveVal(proveBase(held.type), held.term)
-      read.known = held.known
-      read.value = held.value
-      return Ok(read)
+      return Ok(held.as(proveBase(held.type)))
     }
     const con = proveFindConst(c, f.module, node.text)
     if (con !== null && proveIsBytes(con.type)) {
@@ -1280,7 +1516,7 @@ const proveExprOf = (
   const member = proveMember(c, f, s, node)
   if (member !== null) return Ok(member)
   if (k === "MEMBER" && node.text === "length") {
-    return Ok(proveLength(c, proveArrayOf(c, f, s, node, node.child(0)).orReturn()))
+    return Ok(proveLength(c, s, proveArrayOf(c, f, s, node, node.child(0)).orReturn()))
   }
   if (k === "ARRAY" && proveIsBytes(want)) return proveArrayLiteral(c, f, s, node)
   return Err(proveRefuse(c, f, node, proveForm(node)))
@@ -1428,9 +1664,7 @@ const proveAssigned = (
   old: ProveVal,
 ): Result<ProveVal, string> => {
   const type = proveBase(old.type)
-  const was = new ProveVal(type, old.term)
-  was.known = old.known
-  was.value = old.value
+  const was = old.as(type)
   if (node.kind.startsWith("UNARY") && (node.text === "++" || node.text === "--")) {
     const one = proveKnow(new ProveVal(type, proveLiteral("1", proveWidth(type))), 1)
     return proveArith(c, f, s, node, node.text === "++" ? "+" : "-", was, one)
@@ -1477,18 +1711,52 @@ const proveAssign = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode)
   return Ok(true)
 }
 
+/**
+ * `xs[i] = e` or `xs[i] += e`. nish evaluates `xs`, `i` and then `e`; a
+ * compound one reads the element before `e`, and checks the index again after.
+ */
+const proveStore = (
+  c: ProveCtx,
+  f: ProveFrame,
+  s: ProveScope,
+  node: ProveNode,
+  target: ProveNode,
+): Result<boolean, string> => {
+  const type = proveTypeOf(c, f, s, target.child(0))
+  if (type.isOk() && type.value !== "u8[]") {
+    return Err(proveRefuse(c, f, node, "a write to an array of something other than u8"))
+  }
+  const at = provePlaceOf(c, f, s, target).orReturn()
+  const old = node.text === "=" ? new ProveVal("u8", "") : proveElement(c, f, s, target, at)
+  const v = proveAssigned(c, f, s, node, old).orReturn()
+  if (proveMayBeTable(c, at.array)) {
+    return Err(proveRefuse(c, f, node, "a write to a module's constant"))
+  }
+  const i = proveWithin(c, f, s, target, at.array, at.index)
+  for (const id of at.array.targets) {
+    const held = proveHeld(c, s.heap, id)
+    const now = new ProveBytes(held.length, proveDef(c, PROVE_BYTES, `(store ${held.at} ${i} ${v.term})`))
+    now.known = held.known
+    now.size = held.size
+    proveHold(c, s, at.array, id, now)
+  }
+  return Ok(true)
+}
+
 const proveAssignOf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
   if (!proveIsWrite(node)) {
     return Err(proveRefuse(c, f, node, proveForm(node)))
   }
   const target = node.child(0)
+  if (target.kind === "INDEX") {
+    return proveStore(c, f, s, node, target)
+  }
   const at = target.kind === "IDENT" ? s.find(target.text) : -1
   if (at < 0 || at >= s.vals.length) {
     if (target.kind === "IDENT" && proveNoName(c, f, target) === PROVE_UNKNOWN) {
       return Err(PROVE_UNKNOWN)
     }
-    const what = target.kind === "INDEX" ? "a write to an array" : "a write to something other than a local"
-    return Err(proveRefuse(c, f, node, what))
+    return Err(proveRefuse(c, f, node, "a write to something other than a local"))
   }
   const old = s.vals[at]
   const v = proveEnter(c, f, s, node, proveAssigned(c, f, s, node, old).orReturn(), old.type)
@@ -1509,12 +1777,18 @@ const proveIf = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Re
   s.live = proveDef(c, "Bool", `(or ${yes.live} ${no.live})`)
   const merged: ProveVal[] = []
   for (let i = 0; i < yes.vals.length && i < no.vals.length; i++) {
-    const a = yes.vals[i]
-    const b = no.vals[i]
-    merged.push(a.term === b.term ? a : proveVal(c, a.type, `(ite ${cond.term} ${a.term} ${b.term})`))
+    merged.push(proveJoin(c, cond.term, yes.vals[i], no.vals[i]))
   }
   s.vals = merged
+  s.heap = proveJoinHeaps(c, cond.term, yes.heap, no.heap)
   return Ok(true)
+}
+
+/** Leaves the function from here, with what its arrays hold. */
+const proveLeave = (c: ProveCtx, f: ProveFrame, s: ProveScope): void => {
+  f.heap = f.returns === 0 ? proveCopyHeap(s.heap) : proveJoinHeaps(c, s.live, s.heap, f.heap)
+  f.returns = f.returns + 1
+  s.live = "false"
 }
 
 const proveReturn = (c: ProveCtx, f: ProveFrame, s: ProveScope, value: ProveNode): Result<boolean, string> => {
@@ -1524,7 +1798,7 @@ const proveReturn = (c: ProveCtx, f: ProveFrame, s: ProveScope, value: ProveNode
       proveDo(c, f, s, value).orReturn()
     }
     if (c.listing === 0) {
-      s.live = "false"
+      proveLeave(c, f, s)
     }
     return Ok(true)
   }
@@ -1539,8 +1813,9 @@ const proveReturn = (c: ProveCtx, f: ProveFrame, s: ProveScope, value: ProveNode
   }
   const v = proveExprAs(c, f, s, value, f.fn.returns).orReturn()
   c.arm(proveArmKey(f, value, "return"), s.live)
-  f.ret = f.ret === "" ? v.term : proveDef(c, proveSort(v.type), `(ite ${s.live} ${v.term} ${f.ret})`)
-  s.live = "false"
+  const was = f.ret
+  f.ret = was === null ? v : proveJoin(c, s.live, v, was)
+  proveLeave(c, f, s)
   return Ok(true)
 }
 
@@ -1658,13 +1933,10 @@ const proveMerge = (c: ProveCtx, s: ProveScope, from: ProveScope): void => {
   }
   const merged: ProveVal[] = []
   for (let i = 0; i < s.vals.length && i < from.vals.length; i++) {
-    const a = from.vals[i]
-    const b = s.vals[i]
-    merged.push(
-      s.live === "false" || a.term === b.term ? a : proveVal(c, a.type, `(ite ${from.live} ${a.term} ${b.term})`),
-    )
+    merged.push(s.live === "false" ? from.vals[i] : proveJoin(c, from.live, from.vals[i], s.vals[i]))
   }
   s.vals = merged
+  s.heap = s.live === "false" ? proveCopyHeap(from.heap) : proveJoinHeaps(c, from.live, from.heap, s.heap)
   s.live = s.live === "false" ? from.live : proveDef(c, "Bool", `(or ${s.live} ${from.live})`)
 }
 
@@ -1729,8 +2001,9 @@ const proveGoesOn = (
   if (each === null) {
     return proveExprAs(c, f, s, cond, "boolean")
   }
-  const v = proveVal(c, "boolean", `(bvslt (_ bv${turn} 32) (bytesLen ${each.array.term}))`)
-  return Ok(each.array.known ? proveKnow(v, toI64(turn) < toI64(each.array.value) ? 1 : 0) : v)
+  const bytes = proveBytesOf(c, s.heap, each.array)
+  const v = proveVal(c, "boolean", `(bvslt (_ bv${turn} 32) ${bytes.length})`)
+  return Ok(bytes.known ? proveKnow(v, toI64(turn) < toI64(bytes.size) ? 1 : 0) : v)
 }
 
 /** A loop, one turn at a time, until no input is seen to need another or `PROVE_MAX_TURNS` is reached. */
@@ -1795,13 +2068,13 @@ const proveLoop = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
     c.arm(proveArmKey(f, node, turn === 0 ? "first turn" : "another turn"), s.live)
     if (each !== null) {
       s.names.push(each.name)
-      s.vals.push(proveVal(c, "u8", `(select (bytesAt ${each.array.term}) (_ bv${turn} 32))`))
+      s.vals.push(proveVal(c, "u8", `(select ${proveBytesOf(c, s.heap, each.array).at} (_ bv${turn} 32))`))
     }
-    const returned = f.ret
+    const returned = f.returns
     const jumps = loop.breaks.length
     const ends = c.ends
     proveStmt(c, f, s, body).orReturn()
-    strays = strays || f.ret !== returned || loop.breaks.length !== jumps || c.ends !== ends
+    strays = strays || f.returns !== returned || loop.breaks.length !== jumps || c.ends !== ends
     for (const from of loop.continues) {
       proveMerge(c, s, from)
     }
@@ -1866,7 +2139,8 @@ const proveClose = (s: ProveScope, outer: i32): void => {
 }
 
 /**
- * Evaluates a call.
+ * Evaluates a call from outside any function. What it leaves in each array is
+ * in `c.left`.
  *
  * @param c the evaluation
  * @param fn the function called
@@ -1875,6 +2149,14 @@ const proveClose = (s: ProveScope, outer: i32): void => {
  * @returns what it returns, of type `void` when that is nothing, or `Err` naming the first form vector cannot model
  */
 export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: string): Result<ProveVal, string> => {
+  const s = new ProveScope(live)
+  const ret = proveEnterCall(c, fn, args, s).orReturn()
+  c.left = s.heap
+  return Ok(ret)
+}
+
+/** Evaluates a call made from `from`, whose arrays it may write to. */
+const proveEnterCall = (c: ProveCtx, fn: ProveFn, args: ProveVal[], from: ProveScope): Result<ProveVal, string> => {
   const at = fn.module
   const node = fn.node
   if (at < 0 || at >= c.program.modules.length || node === null) {
@@ -1900,7 +2182,8 @@ export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: str
   if (node.child(4).children.length > 0 || params.length !== args.length || !returns) {
     return Err(proveRefuse(c, f, node, `a signature of type parameters, defaults or ${fn.returns}`))
   }
-  const s = new ProveScope(live)
+  const s = new ProveScope(from.live)
+  s.heap = proveCopyHeap(from.heap)
   for (let i = 0; i < params.length && i < args.length; i++) {
     const p = params[i]
     const arg = args[i]
@@ -1931,22 +2214,110 @@ export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: str
     return Ok(proveStandIn(c, fn.returns))
   }
   if (fn.returns === "void") {
+    // The end of the body is a way out too.
+    if (s.live !== "false") {
+      proveLeave(c, f, s)
+    }
+    from.heap = f.heap
     return Ok(new ProveVal("void", ""))
   }
-  if (f.ret === "" && c.ends !== ends) {
+  const ret = f.ret
+  if (ret === null && c.ends !== ends) {
     // Nothing is returned on any path, and some panic: no input gets to read this.
-    return Ok(new ProveVal(proveBase(fn.returns), proveDeclare(c, fn.returns)))
+    return Ok(proveArbitrary(c, fn.returns))
   }
-  if (f.ret === "") {
+  if (ret === null) {
     return Err(proveRefuse(c, f, node, "no return value"))
   }
-  return Ok(new ProveVal(proveBase(fn.returns), f.ret))
+  from.heap = f.heap
+  return Ok(ret.as(proveBase(fn.returns)))
+}
+
+/** The array `own`, or any of those in `before`: a parameter that may be given the same array as an earlier one. */
+const proveMayShare = (c: ProveCtx, own: ProveVal, before: ProveVal[]): ProveVal => {
+  const any: string[] = []
+  const v = new ProveVal("u8[]", proveDeclare(c, "u32"))
+  for (const b of before) {
+    if (proveIsBytes(b.type)) {
+      any.push(`(= ${v.term} ${b.term})`)
+      for (const id of b.targets) {
+        if (v.targets.indexOf(id) < 0) {
+          v.targets.push(id)
+        }
+      }
+    }
+  }
+  c.lines.push(`(assert (or (= ${v.term} ${own.term}) ${any.join(" ")}))`)
+  for (const id of own.targets) {
+    v.targets.push(id)
+  }
+  return v
+}
+
+/** A function evaluated on arbitrary parameters. */
+export class ProveRun {
+  /** The evaluation. */
+  c: ProveCtx
+  /** The parameters. */
+  args: ProveVal[]
+  /** What it returns. */
+  ret: ProveVal
+
+  /**
+   * Makes a run.
+   *
+   * @param c the evaluation
+   * @param args the parameters
+   * @param ret what it returns
+   */
+  constructor(c: ProveCtx, args: ProveVal[], ret: ProveVal) {
+    this.c = c
+    this.args = args
+    this.ret = ret
+  }
+}
+
+const proveEvaluateOnce = (
+  program: ProveProgram,
+  fn: ProveFn,
+  havoc: boolean,
+  long: boolean,
+  shared: boolean,
+): Result<ProveRun, string> => {
+  const c = new ProveCtx(program, havoc)
+  c.long = long
+  c.shared = shared
+  const args = proveInputs(c, fn).orReturn()
+  return Ok(new ProveRun(c, args, proveApply(c, fn, args, "true").orReturn()))
+}
+
+/**
+ * Evaluates a function on every input. Two of its arrays may be one array, as
+ * nish lets a caller do. Where no parameter is written to and none are
+ * compared, that answers what two arrays that hold the same do, so it is left
+ * out; z3 decides sooner without.
+ *
+ * @param program the program
+ * @param fn the function
+ * @param havoc whether a call into another module answers, and writes, anything
+ * @param long whether to take the inputs with an array over `program.maxLength`, and not those without
+ * @returns the evaluation, or `Err` naming the first form vector cannot model
+ */
+export const proveEvaluate = (
+  program: ProveProgram,
+  fn: ProveFn,
+  havoc: boolean,
+  long: boolean,
+): Result<ProveRun, string> => {
+  const apart = proveEvaluateOnce(program, fn, havoc, long, false).orReturn()
+  return apart.c.shares && apart.c.params > 1 ? proveEvaluateOnce(program, fn, havoc, long, true) : Ok(apart)
 }
 
 /**
  * An arbitrary value for each parameter of `fn`. An array has at most
  * `program.maxLength` bytes, or, in a `long` evaluation, any number of them
- * with one array longer than that: the inputs the first kind leaves out. A
+ * with one array longer than that: the inputs the first kind leaves out. In a
+ * `shared` one, an array may be any of those before it instead of its own. A
  * string is one only for a function of another module, which samples run.
  *
  * @param c the context to declare them in
@@ -1969,16 +2340,19 @@ export const proveInputs = (c: ProveCtx, fn: ProveFn): Result<ProveVal[], string
       args.push(proveStandIn(c, type))
       continue
     }
-    const v = new ProveVal(proveBase(type), proveDeclare(c, type))
-    if (proveIsBytes(type)) {
-      const over = `(bvsgt (bytesLen ${v.term}) (_ bv${c.program.maxLength} 32))`
-      longer.push(over)
-      if (!c.long) {
-        c.lines.push(`(assert (not ${over}))`)
-      }
+    const v = proveArbitrary(c, type)
+    if (!proveIsBytes(type)) {
+      args.push(v)
+      continue
     }
-    args.push(v)
+    const over = `(bvsgt ${proveBytesOf(c, [], v).length} (_ bv${c.program.maxLength} 32))`
+    longer.push(over)
+    if (!c.long) {
+      c.lines.push(`(assert (not ${over}))`)
+    }
+    args.push(c.shared ? proveMayShare(c, v, args) : v)
   }
+  c.params = toI32(c.objects.length)
   if (c.long) {
     c.lines.push(`(assert (or false ${longer.join(" ")}))`)
   }

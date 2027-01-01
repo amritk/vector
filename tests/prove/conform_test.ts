@@ -1,16 +1,20 @@
 import { Suite } from "nish/testing"
 import { proveAsk } from "../../src/prove/ask"
 import {
+  PROVE_PANICS,
   ProveSample,
+  ProveTold,
   proveCallText,
   proveConform,
   proveReads,
   proveSamples,
   proveShow,
   proveShowRead,
+  proveTell,
+  proveToldSample,
 } from "../../src/prove/conform"
 import { proveLoad } from "../../src/prove/prove"
-import { ProveCtx, ProveVal, proveDeclare } from "../../src/prove/smt"
+import { ProveCtx, proveAnyBytes, proveEvaluate } from "../../src/prove/smt"
 
 const NISH: string = ".nish/bin/nish"
 
@@ -127,19 +131,60 @@ export const main = (): i32 => {
   const bytes = proveLoad(NISH, "tests/fixtures/prove/bytes-bad-claims.ts").expect("the bytes")
   bytes.maxLength = 3
   const c = new ProveCtx(bytes, false)
-  const xs = proveDeclare(c, "u8[]")
-  const reads = proveReads(c, new ProveVal("u8[]", xs))
+  const xs = proveAnyBytes(c)
+  const reads = proveReads(c, xs)
   t.eqI32("a length and three bytes are read", toI32(reads.length), 4)
-  t.eqStr("a value is read as itself", proveReads(c, new ProveVal("i32", "x")).join(" "), "x")
   const sizes: string[] = ["0", "1", "2", "3", "4"]
   const arrays: string[] = ["[]", "[7]", "[7, 255]", "[7, 255, 0]", ""]
   for (let i = 0; i < sizes.length && i < arrays.length; i++) {
     const asked = proveAsk(
-      `${c.lines.join("\n")}\n(assert (and (= (bytesLen ${xs}) (_ bv${sizes[i]} 32)) (= (select (bytesAt ${xs}) (_ bv0 32)) #x07) (= (select (bytesAt ${xs}) (_ bv1 32)) #xff) (= (select (bytesAt ${xs}) (_ bv2 32)) #x00)))\n(echo "@@Q0")\n(check-sat)\n(get-value (${reads.join(" ")}))\n`,
+      `${c.lines.join("\n")}\n(assert (and (= ${xs.length} (_ bv${sizes[i]} 32)) (= (select ${xs.at} (_ bv0 32)) #x07) (= (select ${xs.at} (_ bv1 32)) #xff) (= (select ${xs.at} (_ bv2 32)) #x00)))\n(echo "@@Q0")\n(check-sat)\n(get-value (${reads.join(" ")}))\n`,
       1,
     ).expect("z3")
     t.eqStr(`an array of ${sizes[i]}`, proveShowRead(program, "u8[]", reads, asked.answers[0]), arrays[i])
   }
+
+  // `dst` and `src` as one array, and as two that hold the same.
+  const writes = proveLoad(NISH, "tests/fixtures/prove/writes-claims.ts").expect("the writes")
+  writes.maxLength = 2
+  const reverseInto = writes.bySymbol("reverseInto")
+  const put = writes.bySymbol("put")
+  if (reverseInto === null || put === null) {
+    t.fail("writes.ts has reverseInto and put", "not found")
+    return t.done()
+  }
+  const both: ProveSample[] = []
+  t.ok("reverseInto is sampled", proveSamples(writes, reverseInto, both).isOk())
+  let one = false
+  let two = false
+  for (const s of both) {
+    one = one || (s.args.join(" ") === "[1, 2] dst" && s.expected === "returned with dst = [2, 2]")
+    two = two || (s.args[0] !== "dst" && s.args[1] !== "dst" && s.args[1] !== "[]" && s.expected !== PROVE_PANICS)
+  }
+  t.ok("with one array for both", one)
+  t.ok("and with two", two)
+  t.eqStr("the compiled reverseInto agrees", proveConform(writes, NISH, both).expect("run"), "")
+  t.eqStr(
+    "one array given as two would differ",
+    proveConform(writes, NISH, [new ProveSample(reverseInto, ["[1, 2]", "dst"], "returned with dst = [2, 1]")]).expect(
+      "run",
+    ),
+    "reverseInto(dst = [1, 2], src = dst) is returned with dst = [2, 1] in vector's model and returned with dst = [2, 2] in the compiled program",
+  )
+
+  const ran = proveEvaluate(writes, put, false, false).expect("put")
+  const told: ProveTold = proveTell(ran, put)
+  const asked = proveAsk(
+    `${ran.c.lines.join("\n")}\n(assert (= ${ran.c.objects[0].length} (_ bv1 32)))\n(assert (= ${ran.args[1].term} (_ bv0 32)))\n(assert (= ${ran.args[2].term} #x07))\n(echo "@@Q0")\n(check-sat)\n(get-value (${told.names().join(" ")}))\n`,
+    1,
+  ).expect("z3").answers[0]
+  const read0 = proveToldSample(writes, told, asked, "")
+  t.ok("a model is told as a run", read0 !== null && read0.expected === "returned with xs = [7]")
+  const stopped = proveToldSample(writes, told, asked, PROVE_PANICS)
+  t.ok("one that panics leaves nothing to tell", stopped !== null && stopped.expected === PROVE_PANICS)
+  const unread = new ProveTold(put)
+  unread.args.push(["absent"])
+  t.ok("a model that leaves out a value is not told", proveToldSample(writes, unread, asked, "") === null)
 
   const byteAt = bytes.bySymbol("byteAt")
   const writeU16 = bytes.bySymbol("writeU16")
@@ -148,7 +193,21 @@ export const main = (): i32 => {
     t.fail("bytes.ts has byteAt, writeU16 and clears", "not found")
     return t.done()
   }
-  t.ok("a function that writes is not sampled", proveSamples(bytes, clears, []).isErr())
+  const grows = bytes.bySymbol("grows")
+  t.ok("a function that changes a length is not sampled", grows !== null && proveSamples(bytes, grows, []).isErr())
+  const cleared: ProveSample[] = []
+  t.ok("one that writes is", proveSamples(bytes, clears, cleared).isOk())
+  let leaves = false
+  for (const s of cleared) {
+    leaves = leaves || (s.args[0] === "[1, 2, 3]" && s.expected === "0 with xs = [0, 2, 3]")
+  }
+  t.ok("with what it leaves in the array", leaves)
+  t.eqStr("the compiled clears agrees", proveConform(bytes, NISH, cleared).expect("run"), "")
+  t.eqStr(
+    "a byte that was not left",
+    proveConform(bytes, NISH, [new ProveSample(clears, ["[1, 2]"], "0 with xs = [1, 2]")]).expect("run"),
+    "clears(xs = [1, 2]) is 0 with xs = [1, 2] in vector's model and 0 with xs = [0, 2] in the compiled program",
+  )
   const read: ProveSample[] = []
   t.ok("byteAt is sampled", proveSamples(bytes, byteAt, read).isOk())
   let full = false

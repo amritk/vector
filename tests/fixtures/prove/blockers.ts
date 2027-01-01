@@ -35,7 +35,7 @@ export const everywhere = (xs: u8[], n: i32): i32 => {
     if (i === 3) {
       continue
     }
-    xs[i] = 1
+    xs.push(1)
   }
   return sum
 }
@@ -71,7 +71,7 @@ const scale = (by: f64, what: string): i32 => (by > 1.0 ? what.length : Math.imu
 
 /** A function that calls itself is walked once. */
 export const again = (xs: u8[], n: i32): i32 => {
-  xs[0] = 1
+  xs.push(1)
   return n <= 0 ? 0 : again(xs, n - 1)
 }
 

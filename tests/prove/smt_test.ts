@@ -3,15 +3,19 @@ import { runZ3 } from "../../src/core/z3"
 import { ProveFn, ProveProgram } from "../../src/prove/program"
 import { proveLoad } from "../../src/prove/prove"
 import {
+  ProveBytes,
   ProveCtx,
   ProvePanic,
   ProveVal,
+  proveAnyBytes,
   proveAnyOf,
   proveApply,
   proveBase,
   proveBlockers,
+  proveBytesOf,
   proveDeclare,
   proveDef,
+  proveEvaluate,
   proveInputs,
   proveInRange,
   proveIsBytes,
@@ -29,7 +33,7 @@ const smtSized = (program: ProveProgram, fn: ProveFn, long: boolean, size: i32):
   c.long = long
   const args = proveInputs(c, fn).expect("the inputs")
   const n = size < 0 ? `(bvneg (_ bv${0 - size} 32))` : `(_ bv${size} 32)`
-  const script = `${c.lines.join("\n")}\n(assert (= (bytesLen ${args[0].term}) ${n}))\n(echo "@@Q0")\n(check-sat)\n`
+  const script = `${c.lines.join("\n")}\n(assert (= ${proveBytesOf(c, [], args[0]).length} ${n}))\n(echo "@@Q0")\n(check-sat)\n`
   return runZ3(script, 1).expect("z3").answers[0].result
 }
 
@@ -57,7 +61,7 @@ export const main = (): i32 => {
   t.eqStr("one of two", proveAnyOf([new ProvePanic("p", "", ""), new ProvePanic("q", "", "")]), "(or false p q)")
 
   const arrays: string[] = ["u8[]", "readonly u8[]", "u8", "i32[]", "u8[][]", "readonly u32[]", "string"]
-  const sorts: string[] = ["Bytes", "Bytes", "(_ BitVec 8)", "", "", "", ""]
+  const sorts: string[] = ["(_ BitVec 32)", "(_ BitVec 32)", "(_ BitVec 8)", "", "", "", ""]
   for (let i = 0; i < arrays.length && i < sorts.length; i++) {
     t.eqStr(`the sort of ${arrays[i]}`, proveSort(arrays[i]), sorts[i])
     t.ok(`whether ${arrays[i]} is bytes`, proveIsBytes(arrays[i]) === i < 2)
@@ -71,16 +75,34 @@ export const main = (): i32 => {
   const b = proveDef(c, "Bool", `(= ${a} ${a})`)
   t.eqStr("a definition", c.lines[1], `(define-fun ${b} () Bool (= ${a} ${a}))`)
 
+  // Two arrays, and a reference that is one of them: what it holds follows which it is.
   const b2 = new ProveCtx(program, false)
-  proveDeclare(b2, "u8")
-  proveDeclare(b2, "u8[]")
-  proveDeclare(b2, "u8[]")
-  let declared = 0
-  for (const line of b2.lines) {
-    declared = declared + (line.startsWith("(declare-datatypes ") ? 1 : 0)
+  const first = proveAnyBytes(b2)
+  const second = proveAnyBytes(b2)
+  b2.objects.push(first)
+  b2.objects.push(second)
+  const which = new ProveVal("readonly u8[]", proveDeclare(b2, "u32"))
+  which.targets.push(0)
+  which.targets.push(1)
+  const same = which.as("u8[]")
+  t.eqStr("the same value as another type", `${same.type} ${same.term}`, `u8[] ${which.term}`)
+  t.eqI32("may be the same arrays", toI32(same.targets.length), 2)
+  const held = proveBytesOf(b2, [], same)
+  const now = proveBytesOf(b2, [new ProveBytes("(_ bv9 32)", first.at)], same)
+  const asks: string[] = [
+    `(and (= ${which.term} (_ bv0 32)) (not (= ${held.length} ${first.length})))`,
+    `(and (= ${which.term} (_ bv1 32)) (not (= ${held.length} ${second.length})))`,
+    `(and (= ${which.term} (_ bv1 32)) (not (= (select ${held.at} (_ bv0 32)) (select ${second.at} (_ bv0 32)))))`,
+    `(not (= ${held.length} ${second.length}))`,
+    `(and (= ${which.term} (_ bv0 32)) (not (= ${now.length} (_ bv9 32))))`,
+    `(and (= ${which.term} (_ bv1 32)) (not (= ${now.length} ${second.length})))`,
+    `(bvslt ${first.length} (_ bv0 32))`,
+  ]
+  const says: string[] = ["unsat", "unsat", "unsat", "sat", "unsat", "unsat", "unsat"]
+  for (let i = 0; i < asks.length && i < says.length; i++) {
+    const asked = runZ3(`${b2.lines.join("\n")}\n(assert ${asks[i]})\n(echo "@@Q0")\n(check-sat)\n`, 1).expect("z3")
+    t.eqStr(`which array is read, ${i}`, asked.answers[0].result, says[i])
   }
-  t.ok("the sort of an array is declared with the first array", b2.lines[1].startsWith("(declare-datatypes "))
-  t.eqI32("and once", declared, 1)
 
   // half(-7) is -3, toward zero, by the terms alone.
   const half = program.bySymbol("half")
@@ -118,6 +140,24 @@ export const main = (): i32 => {
     t.eqStr(`${sizes[i]} bytes in the bound`, smtSized(bytes, isLong, false, sizes[i]), within[i])
     t.eqStr(`${sizes[i]} bytes past it`, smtSized(bytes, isLong, true, sizes[i]), past[i])
   }
+  // Two parameters may be one array where a write or a `===` could tell, and only there.
+  const writes = proveLoad(NISH, "tests/fixtures/prove/writes-claims.ts").expect("the writes")
+  const shares: string[] = ["copyBytes", "reverseInto", "pick", "areOne", "putLast", "put", "readU32", "freshEach"]
+  const shared: boolean[] = [true, true, true, true, true, false, false, false]
+  for (let i = 0; i < shares.length && i < shared.length; i++) {
+    const fn = writes.bySymbol(shares[i])
+    if (fn === null) {
+      t.fail("writes.ts has it", shares[i])
+      continue
+    }
+    const ran = proveEvaluate(writes, fn, false, false).expect(shares[i])
+    t.ok(`${shares[i]} is given one array twice: ${shared[i]}`, ran.c.shared === shared[i])
+  }
+  const apart = bytes.bySymbol("switches")
+  t.ok(
+    "two arrays that are only read are left apart",
+    apart !== null && !proveEvaluate(bytes, apart, false, false).expect("switches").c.shared,
+  )
   t.ok("an array of anything else has no input", proveInputs(new ProveCtx(bytes, false), words).isErr())
 
   // Every form a listing meets in functions vector can read is one it has a
@@ -128,6 +168,7 @@ export const main = (): i32 => {
     "bytes-claims.ts",
     "packet-number.ts",
     "ranges-claims.ts",
+    "writes-claims.ts",
   ]
   for (const file of readable) {
     const read = proveLoad(NISH, `tests/fixtures/prove/${file}`).expect(file)

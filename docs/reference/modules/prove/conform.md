@@ -14,15 +14,29 @@ Generated from [src/prove/conform.ts](https://github.com/amritk/vector/blob/main
 
 ## Exports
 
+- [`PROVE_PANICS`](#prove_panics)
 - [`ProveSample`](#provesample)
 - [`proveShow`](#proveshow)
 - [`proveReads`](#provereads)
+- [`ProveTold`](#provetold)
+- [`proveTell`](#provetell)
+- [`proveToldSample`](#provetoldsample)
 - [`proveShowRead`](#proveshowread)
 - [`proveCallText`](#provecalltext)
 - [`proveSamples`](#provesamples)
 - [`proveConform`](#proveconform)
 
 ## Declarations
+
+<a id="prove_panics"></a>
+
+### PROVE_PANICS
+
+What a sample expects when the model panics.
+
+```ts
+const PROVE_PANICS: string = "a panic"
+```
 
 ### ProveSample
 
@@ -48,19 +62,19 @@ the function run
 
 <scalar-field name="args" type="string[]" required>
 
-its arguments, as Nish literals
+its arguments, as Nish literals, or an earlier parameter's name for the same array
 
 </scalar-field>
 
 <scalar-field name="expected" type="string" required>
 
-what the model answers
+what the model answers, and leaves in its arrays
 
 </scalar-field>
 
 #### ProveSample.args
 
-Its arguments, as Nish literals.
+Its arguments, as Nish literals; an array that is an earlier parameter's is that parameter's name.
 
 ```ts
 args: string[]
@@ -68,7 +82,9 @@ args: string[]
 
 #### ProveSample.expected
 
-What the model answers: the printed value, `returned` for none, or `a panic`.
+What the model answers: the printed value, `returned` for none, or `a
+panic`. What it leaves in each array it could write to follows, as in
+`3 with xs = [1, 2]`.
 
 ```ts
 expected: string
@@ -110,28 +126,180 @@ the literal, or "" when the value is not one of the type
 
 ### proveReads
 
-What to read from a model to show a value: the value, or the length and each
-byte of a `u8[]`; nothing for a string or for no value.
+What to read from a model to show what an array holds: its length and each byte.
 
 ```ts
-function proveReads(c: ProveCtx, v: ProveVal): string[]
+function proveReads(c: ProveCtx, bytes: ProveBytes): string[]
 ```
 
 <scalar-field name="c" type="ProveCtx" required>
 
-the context, which an array's parts are defined in
+the context, which the parts are defined in
 
 </scalar-field>
 
-<scalar-field name="v" type="ProveVal" required>
+<scalar-field name="bytes" type="ProveBytes" required>
 
-the value
+what the array holds
 
 </scalar-field>
 
 <scalar-field name="returns" type="string[]">
 
 the names to pass to `get-value`, and then to `proveShowRead`
+
+</scalar-field>
+
+### ProveTold
+
+What to read from a model to tell one run of a function: what it is given, answers and leaves in its arrays.
+
+```ts
+class ProveTold
+```
+
+#### new ProveTold
+
+Makes a telling with nothing to read yet.
+
+```ts
+new ProveTold(fn: ProveFn): ProveTold
+```
+
+<scalar-field name="fn" type="ProveFn" required>
+
+the function
+
+</scalar-field>
+
+#### ProveTold.args
+
+For each parameter, its value, or what its own array held; none for a string.
+
+```ts
+args: string[][]
+```
+
+#### ProveTold.fn
+
+The function.
+
+```ts
+fn: ProveFn
+```
+
+#### ProveTold.left
+
+For each parameter the function may write to, what it holds afterwards; none for others.
+
+```ts
+left: string[][]
+```
+
+#### ProveTold.owns
+
+For each parameter that is an array, the number of its own; "" for others.
+
+```ts
+owns: string[]
+```
+
+#### ProveTold.refs
+
+For each parameter that may be an earlier one's array, which array it is; "" for others.
+
+```ts
+refs: string[]
+```
+
+#### ProveTold.ret
+
+What it returns; none for no value.
+
+```ts
+ret: string[]
+```
+
+#### ProveTold.names
+
+Every name to read.
+
+```ts
+names(): string[]
+```
+
+<scalar-field name="returns" type="string[]">
+
+the names to pass to `get-value`
+
+</scalar-field>
+
+### proveTell
+
+Defines what to read from a model to tell a run.
+
+```ts
+function proveTell(run: ProveRun, fn: ProveFn): ProveTold
+```
+
+<scalar-field name="run" type="ProveRun" required>
+
+the run, whose context the names are defined in
+
+</scalar-field>
+
+<scalar-field name="fn" type="ProveFn" required>
+
+the function it is of
+
+</scalar-field>
+
+<scalar-field name="returns" type="ProveTold">
+
+what to read
+
+</scalar-field>
+
+### proveToldSample
+
+A model as the run it is of.
+
+```ts
+function proveToldSample(
+  program: ProveProgram,
+  told: ProveTold,
+  a: QueryAnswer,
+  ends: string,
+): ProveSample | null
+```
+
+<scalar-field name="program" type="ProveProgram" required>
+
+the program, which declares the enums
+
+</scalar-field>
+
+<scalar-field name="told" type="ProveTold" required>
+
+what was read
+
+</scalar-field>
+
+<scalar-field name="a" type="QueryAnswer" required>
+
+the answer that holds the model
+
+</scalar-field>
+
+<scalar-field name="ends" type="string" required>
+
+what the function answers, or "" to read it from the model
+
+</scalar-field>
+
+<scalar-field name="returns" type="ProveSample | null">
+
+the run, or null when the model leaves out part of it
 
 </scalar-field>
 

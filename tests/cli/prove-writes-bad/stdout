@@ -1,0 +1,24 @@
+REFUTED  putAnywhere
+  putAnywhere(xs = [0], i = -2147483648, v = 0): an index outside the array at tests/fixtures/prove/writes.ts:3:3, which panics
+REFUTED  putChangesNothing
+  putChangesNothing(xs = [0], i = 0, v = 1): it is false
+REFUTED  u32TheOtherWay
+  u32TheOtherWay(xs = [0, 0, 0, 0], v = 268435456): it is false
+REFUTED  reverses
+  reverses(dst = [0, 1], src = dst): it is false
+REFUTED  otherIsKept
+  otherIsKept(a = [0, 144, 0, 0, 0], b = a): it is false
+REFUTED  lastTwoApart
+  lastTwoApart(a = [0], b = [0, 4], c = b): it is false
+REFUTED  alwaysWrites
+  alwaysWrites(xs = [0], go = false): it is false
+REFUTED  picksTheFirst
+  picksTheFirst(a = [0, 0], b = [0], first = false): it is false
+TRIVIAL  saysNothing
+  it is true whatever the functions it calls answer for arrays of length 0..16, so it says nothing about them
+BOUNDED  shortOnly
+  proven only for arrays of length 0..16; a longer one may still break it
+
+0 of 10 claims proven for every input
+1 more proven only for arrays of length 0..16, which does not pass
+the compiled program answered as vector's model did on 45 inputs (put)

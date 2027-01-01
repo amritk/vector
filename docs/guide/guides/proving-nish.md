@@ -114,8 +114,8 @@ operator as nish defines it: signed overflow, division by zero, `MIN / -1` and
 a value outside the `integer<Lo, Hi>` it enters panic, unsigned arithmetic wraps, a shift count is masked to the width. A
 mistake in that model would prove the wrong thing. So vector also compiles
 each function and claim and runs it on an input for each branch, an input for
-each panic, and the corners of its parameters' ranges. An answer that differs
-from the model's is a `MISMATCH`: a bug in vector, exit 2, and no verdict is
+each panic, and the corners of its parameters' ranges. An answer, or a byte
+left in an array, that differs from the model's is a `MISMATCH`: a bug in vector, exit 2, and no verdict is
 printed.
 
 That run is a check at those inputs, not a proof that the compiler is right:
@@ -124,13 +124,13 @@ the claims are proved of the source nish read.
 ## What it can read
 
 The integer types `i32`, `i64`, `u8`, `u16`, `u32` and `u64`, ranged integers
-(`integer<Lo, Hi>`), `boolean`, [enums](#enums) and [`u8[]`](#byte-arrays), to read; `const` and `let`, assignment, `if`,
+(`integer<Lo, Hi>`), `boolean`, [enums](#enums) and [`u8[]`](#byte-arrays), to read and to [write](#writes); `const` and `let`, assignment, `if`,
 `return`, `?:`, `&&` and `||`; [`switch`](#switch); `for`, `for…of`, `while` and `do` loops, `break` and
 `continue`; every integer operator; the `toI32` family; `Math.min`, `Math.max` and `Math.clz32`; the
 `wrapping` functions of `nish:unsafe`; [guards](#guards) that `panic`; and calls of functions made of the
 same.
 
-A write to an array, an array of anything but `u8`, a string that goes anywhere but to `panic`,
+A change to an array's length, an array of anything but `u8`, a string that goes anywhere but to `panic`,
 objects, floats and recursion are refused by name, never approximated:
 
 ```text
@@ -239,10 +239,41 @@ export const shortSumIsSmall = (xs: readonly u8[]): boolean => xs.length > 16 ||
 has to decide the rest by itself. A [loop](#loops) that can take more than 256
 turns within the length is `UNKNOWN`, not cut short.
 
-Every write to an array is `UNSUPPORTED`: `xs[i] = v`, `xs.push(v)`, and an
-array made to be filled in. So is `===` on two arrays, which asks whether they
-are the same one. Two parameters may be the same array, and nothing vector
-models can tell.
+### Writes
+
+`xs[i] = v`, and `xs[i] ^= v` and its kind, change the array for every name it
+has, in the function and in its callers. An index outside the array panics. A
+claim reads what it needs of the old array into a local before the call. With
+the index as a parameter, one claim speaks of every byte:
+
+```ts
+export const putLeavesTheRest = (xs: u8[], i: i32, v: u8, k: i32): boolean => {
+  if (!has(xs, i) || !has(xs, k) || i === k) return true
+  const was = xs[k]
+  put(xs, i, v)
+  return xs[k] === was
+}
+```
+
+Two parameters of a claim may be one array, because nish lets a caller pass the
+same one twice. So a claim has to hold for that too. An input that shares an
+array names the parameter it shares it with:
+
+```text
+REFUTED  reverses
+  reverses(dst = [0, 1], src = dst): it is false
+```
+
+If the function is not meant for that, say so in the claim with `===`, which
+asks whether two arrays are the same one:
+
+```ts
+  if (dst === src || src.length > 4 || dst.length < src.length || !has(src, k)) return true
+```
+
+`===` is read only on arrays that are parameters of the claim, under any name.
+What changes an array's length, such as `xs.push(v)`, and an array made with
+`new Array` are `UNSUPPORTED`.
 
 ### Loops
 

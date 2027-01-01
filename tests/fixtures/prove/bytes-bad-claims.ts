@@ -5,7 +5,6 @@ import {
   fromTable,
   grows,
   isLong,
-  sameArray,
   scansPast,
   sumBytes,
   sumWords,
@@ -32,8 +31,6 @@ export const neverSixteen = (xs: readonly u8[]): boolean => xs.length !== 16 || 
 export const writes = (xs: u8[]): boolean => clears(xs) === 0
 
 export const pushes = (xs: u8[]): boolean => grows(xs) > 0
-
-export const isItself = (xs: readonly u8[]): boolean => sameArray(xs, xs)
 
 export const readsTable = (i: i32): boolean => fromTable(i) < 4
 

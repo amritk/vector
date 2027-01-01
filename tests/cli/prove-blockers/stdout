@@ -1,12 +1,11 @@
 UNSUPPORTED  claimEverywhere
-  at least these 7:
+  at least these 6:
     tests/fixtures/prove/blockers.ts:21:3: everywhere uses `atLeast`, which takes f64, which vector cannot model yet
     tests/fixtures/prove/blockers.ts:15:5: atLeast uses a call of the method `log`, which vector cannot model yet
     tests/fixtures/prove/blockers.ts:22:3: everywhere uses `atLeast`, which takes f64, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:29:7: everywhere uses a write to an array, which vector cannot model yet
     tests/fixtures/prove/blockers.ts:29:20: everywhere uses `Math.imul`, which vector cannot model yet
     tests/fixtures/prove/blockers.ts:11:1: outside uses code written outside nish, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:38:5: everywhere uses a write to an array, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:38:5: everywhere uses a call of the method `push`, which vector cannot model yet
 UNSUPPORTED  claimOnce
   tests/fixtures/prove/blockers.ts:45:9: once uses a local of type i32[], which vector cannot model yet
 UNSUPPORTED  claimInside
@@ -21,13 +20,12 @@ UNSUPPORTED  claimPassed
     tests/fixtures/prove/blockers.ts:70:73: scale uses `Math.imul`, which vector cannot model yet
 UNSUPPORTED  claimAgain
   at least these 2:
-    tests/fixtures/prove/blockers.ts:74:3: again uses a write to an array, which vector cannot model yet
+    tests/fixtures/prove/blockers.ts:74:3: again uses a call of the method `push`, which vector cannot model yet
     tests/fixtures/prove/blockers.ts:73:1: again uses recursion, which vector cannot model yet
 UNSUPPORTED  claimWritten
-  at least these 4:
+  at least these 3:
     tests/fixtures/prove/blockers.ts:80:3: written uses a write to something other than a local, which vector cannot model yet
     tests/fixtures/prove/blockers.ts:80:3: written uses `made`, which returns Box, which vector cannot model yet
-    tests/fixtures/prove/blockers.ts:81:3: written uses a write to an array, which vector cannot model yet
     tests/fixtures/prove/blockers.ts:81:6: written uses `Math.imul`, which vector cannot model yet
 UNSUPPORTED  claimSkipped
   at least these 4:
