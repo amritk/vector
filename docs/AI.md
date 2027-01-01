@@ -23,9 +23,10 @@ vector does two things, neither with a model:
 3. **`UNKNOWN` from `prove` often means the arithmetic is non-linear.**
    Multiply variables only by literals. A loop vector cannot unroll is
    `UNKNOWN` too, and named.
-4. **A `TRIVIAL` claim says nothing about the code.** Its precondition lets
-   no input through, or it holds whatever the functions answer. Restate it as
-   a real constraint on the result.
+4. **A `TRIVIAL` claim says nothing about the code.** It calls no
+   imported function (import the one under test), its precondition lets no
+   input through, or it holds whatever the functions answer. Restate it as a
+   real constraint on the result.
 5. **`spec run` `SATISFIED` is evidence, not proof.** The code returned
    the printed vectors and held each property at its samples. A failure is
    `shrunk`. `spec mutate` (own modules: `--package <name>=<dir>`;

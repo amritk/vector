@@ -1,10 +1,10 @@
 # Your first proof
 
-`vector prove` takes a [Nish](https://github.com/amritk/nish) file of claims about functions that are already written. It proves that each claim holds for every input, or shows an input on which it does not.
+`vector prove` takes a [Nish](https://github.com/amritk/nish) file of claims about functions that are already written. For each claim it proves that it holds for every input, shows an input on which it does not, or says why it could do neither.
 
 ## The claims
 
-A claim is an exported function that returns `boolean`. Its parameters are the inputs, and it holds when it returns `true` and nothing in it panics, whatever they are.
+A claim is an exported function that returns `boolean` and calls the function it is about, which it imports. Its parameters are the inputs, and it holds when it returns `true` and nothing in it panics, whatever they are.
 
 The repository has three about the packet number decoder in nish's own `std/`, [tests/fixtures/prove/packet-number.ts](https://github.com/amritk/vector/blob/main/tests/fixtures/prove/packet-number.ts). A QUIC packet carries only the last 1 to 4 bytes of its number, and the receiver works out the rest from the largest number it has seen. This is the second claim:
 
