@@ -121,6 +121,11 @@ printed.
 That run is a check at those inputs, not a proof that the compiler is right:
 the claims are proved of the source nish read.
 
+nish replaces a few loops of its own `std/`, such as the walk in `copyBytes` of
+`nish/bytes`, with code from its runtime when it compiles them. A proof about
+such a function is about the loop in the source. The code that runs in its
+place is only checked on those inputs.
+
 ## What it can read
 
 The integer types `i32`, `i64`, `u8`, `u16`, `u32` and `u64`, ranged integers
@@ -205,7 +210,7 @@ through is `REFUTED`:
 
 ```text
 REFUTED  upToTheLength
-  upToTheLength(xs = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], i = 16): an index outside the array at tests/fixtures/prove/bytes.ts:69:58, which panics
+  upToTheLength(xs = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], i = 11): an index outside the array at tests/fixtures/prove/bytes.ts:69:58, which panics
 ```
 
 vector tries every array of up to 16 bytes, or up to `--max-length <n>` (1 to

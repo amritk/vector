@@ -1,0 +1,1 @@
+vector prove tests/fixtures/prove/std-writes-claims.ts --nish .nish/bin/nish

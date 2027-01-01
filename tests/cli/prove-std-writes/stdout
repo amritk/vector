@@ -1,0 +1,13 @@
+PROVEN  u16LittleRoundTrips
+PROVEN  u16BigRoundTrips
+PROVEN  u32LittleRoundTrips
+PROVEN  u32BigRoundTrips
+PROVEN  u64LittleRoundTrips
+PROVEN  u64BigRoundTrips
+PROVEN  u64LeavesTheRest
+PROVEN  copiesOverItself
+REFUTED  littleIsBig
+  littleIsBig(b = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], v = 1): it is false
+
+8 of 9 claims proven for every input
+the compiled program answered as vector's model did on 557 inputs (setU16LE, getU16LE, setU16BE, getU16BE, setU32LE, getU32LE, setU32BE, getU32BE, setU64LE, getU64LE, setU64BE, getU64BE, copyBytes)
