@@ -11,6 +11,7 @@ that someone else wrote.
 | RFC 4648, RFC 5869, RFC 7748, RFC 8032, RFC 8439, RFC 8707 | `rfcs/`, excerpts in `contracts/` and `tests/` | IETF Trust Legal Provisions |
 | nish v0.34.0 excerpts | `tests/fixtures/mutate/` | MIT |
 | RFC 7748 excerpt, nish v0.39.0 `std/crypto/x25519.ts` | `tests/fixtures/x25519/` | IETF Trust Legal Provisions; MIT |
+| nish v0.72.0 `std/crypto/` modules, changed; RFC 5869, RFC 7748, RFC 8032 and RFC 8439 excerpts | `tests/fixtures/rfc-broken/` | MIT; IETF Trust Legal Provisions |
 | RFC 9001 and RFC 7914 excerpts | `tests/cli/check-rfc9001-wrapped/`, `tests/cli/check-rfc7914-wrapped/` | IETF Trust Legal Provisions |
 | RFC 6979 excerpt | `tests/cli/check-rfc6979-cases/` | IETF Trust Legal Provisions |
 
@@ -207,7 +208,8 @@ vector commits fetched BibXML in two places:
 - Each built spec XML (`specs/example-hex.xml`,
   `specs/rfc5869-hkdf-sha256.xml`, `specs/rfc7748-x25519.xml`,
   `specs/rfc8032-ed25519.xml`, `specs/rfc8439-chacha20-poly1305.xml`,
-  `tests/fixtures/rfc7748/specs/rfc7748-iterated.xml`)
+  `tests/fixtures/rfc7748/specs/rfc7748-iterated.xml`,
+  `tests/fixtures/rfc-broken/specs/rfc8439-chacha20-poly1305.xml`)
   embeds those `<reference>`s in its back matter, as kramdown-rfc wrote them.
 
 Each holds the bibliographic metadata listed above and the cited RFC's
@@ -261,6 +263,18 @@ Section 5.2 that give the iterated test vectors, excerpted unchanged and
 redistributed under the IETF Trust Legal Provisions. `tests/fixtures/x25519/fixture/x25519.ts` is a copy of nish
 v0.39.0's `std/crypto/x25519.ts`, unchanged below an opening comment that says
 so, under nish's MIT license (the text is in the section above).
+
+### nish's crypto modules, broken (`tests/fixtures/rfc-broken/`)
+
+`hkdf.ts`, `x25519.ts`, `ed25519.ts` and `chacha20poly1305.ts` in
+`tests/fixtures/rfc-broken/broken/crypto/`, and `chacha20poly1305.ts` in
+`tests/fixtures/rfc-broken/carry/crypto/`, are copies of the files of those
+names in nish v0.72.0's `std/crypto/`, changed by the bugs that each one's
+opening comment lists, under nish's MIT license (the text is in the mutate
+section above). The contracts beside them are copies of those in `contracts/`,
+with the module renamed, and `specs/rfc8439-chacha20-poly1305.xml` is an
+unchanged copy of the one in `specs/`: both quote the RFCs as the originals
+do, under the IETF Trust Legal Provisions described above.
 
 ### RFC 9001 and RFC 7914 (`tests/cli/check-rfc*-wrapped/`)
 
