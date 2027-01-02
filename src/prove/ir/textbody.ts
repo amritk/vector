@@ -380,12 +380,16 @@ const irBodyDebugValue = (s: IrScan): Result<IrValue | null, string> => {
   if (s.kind !== IrWord.Meta) {
     return Ok(irParseTyped(s).orReturn())
   }
-  // `!DIArgList(…)` or `!{}`: computed from several values, or from none.
+  // `!DIArgList(…)`, `!{}` or `!5`: computed from several values, or from none.
+  const none: IrValue | null = null
+  const node = irScanCount(s.word) >= 0
   irScanNext(s)
+  if (node) {
+    return Ok(none)
+  }
   const close = irScanIs(s, "{") ? "}" : ")"
   irScanNext(s)
   irParseParts(s, close).orReturn()
-  const none: IrValue | null = null
   return Ok(none)
 }
 
@@ -401,21 +405,29 @@ const irBodyDebugNode = (s: IrScan, call: boolean): Result<i32, string> => {
 }
 
 /** Moves past the last `count` arguments of a call or a record, and its `)`. */
-const irBodySkip = (s: IrScan, count: i32): Result<boolean, string> => {
+const irBodySkip = (s: IrScan, count: i32): Result<string, string> => {
   const parts = irParseParts(s, ")").orReturn()
-  return parts.length === count ? Ok(true) : Err(irScanRefuse(s, `${parts.length} arguments where ${count} belong`))
+  return parts.length === count && parts.length > 0
+    ? Ok(parts[parts.length - 1])
+    : Err(irScanRefuse(s, `${parts.length} arguments where ${count} belong`))
 }
+
+/** Whether a debug location is in code inlined here, even from the same function. */
+const irBodyInlined = (m: IrModule, location: i32): boolean => irMetaNumber(m, location, "inlinedAt") >= 0
 
 /**
  * Reads the arguments of a debug intrinsic or of a debug record, from after the
- * `(` to after the `)`. `what` is the end of its name, such as `value`.
+ * `(` to after the `)`. `what` is the end of its name, such as `value`. A
+ * record's location is its last argument; a call's follows it.
  */
 const irBodyDebug = (c: IrBodyRead, what: string, call: boolean): Result<boolean, string> => {
   const s = c.s
   if (what === "label") {
-    return irBodySkip(s, call ? 1 : 2)
+    irBodySkip(s, call ? 1 : 2).orReturn()
+    return Ok(true)
   }
   const line = s.line
+  let inlined = false
   irBodyDebugWord(s, call).orReturn()
   const value = irBodyDebugValue(s).orReturn()
   const node = irBodyDebugNode(s, call).orReturn()
@@ -431,14 +443,15 @@ const irBodyDebug = (c: IrBodyRead, what: string, call: boolean): Result<boolean
   if (what === "assign") {
     // The store that made the assignment: its id, its address and their line.
     irScanExpect(s, ",").orReturn()
-    irBodySkip(s, call ? 3 : 4).orReturn()
+    const last = irBodySkip(s, call ? 3 : 4).orReturn()
+    inlined = irBodyInlined(c.m, toI32(irScanCount(last.substring(1))))
   } else {
     if (!call) {
-      irBodyDebugNode(s, false).orReturn()
+      inlined = irBodyInlined(c.m, irBodyDebugNode(s, false).orReturn())
     }
     irScanExpect(s, ")").orReturn()
   }
-  const own = irMetaNumber(c.m, node, "scope") === c.fn.subprogram
+  const own = !inlined && irMetaNumber(c.m, node, "scope") === c.fn.subprogram
   const arg = own ? irMetaNumber(c.m, node, "arg") : 0
   const direct = steps.length === 0 || part
   const name = irMetaField(c.m, node, "name")
@@ -491,6 +504,7 @@ const irBodyCall = (c: IrBodyRead, inst: IrInst): Result<boolean, string> => {
   }
   irScanExpect(s, "(").orReturn()
   const debug = inst.intrinsic.startsWith("llvm.dbg.")
+  const before = c.body.debug.length
   // Says where a promise not to alias starts, and vector reads no such promise.
   const scope = inst.intrinsic === "llvm.experimental.noalias.scope.decl"
   if (debug) {
@@ -502,6 +516,11 @@ const irBodyCall = (c: IrBodyRead, inst: IrInst): Result<boolean, string> => {
   }
   inst.attrs = irMetaGroups(c.m, irParseAttrs(s, true).orReturn(), s.line).orReturn()
   irBodyTail(c, inst).orReturn()
+  if (inst.attached.some((attach) => attach.name === "dbg" && irBodyInlined(c.m, attach.node))) {
+    for (let i = before; i < c.body.debug.length; i++) {
+      c.body.debug[i].arg = 0
+    }
+  }
   if (!debug && !scope) {
     c.insts.push(inst)
   }
@@ -694,20 +713,19 @@ const irBodyClaims = (c: IrBodyRead): IrBodyClaim[] => {
  * as both do after `a` and `b` are swapped, so that a claim is believed only
  * where it also keeps the order of the source: each parameter is the next one
  * there, or a further part of the one before it. Where both fit, or neither
- * does, the order is lost, and neither that one nor any after it has a name.
+ * does, as when nothing is said of a parameter, the order is lost, and neither
+ * that one nor any after it has a name.
  */
 const irBodyNames = (c: IrBodyRead): void => {
   const claims = irBodyClaims(c)
   const names: string[] = []
   let last: u64 = 0
-  let named = false
   let lost = false
   for (let i = 0; i < c.fn.params.length; i++) {
     if (lost || c.fn.params[i].attrs.some((attr) => attr.name === "sret")) {
       names.push("")
       continue
     }
-    let claimed = false
     let next = ""
     let again = ""
     for (const claim of claims) {
@@ -715,16 +733,14 @@ const irBodyNames = (c: IrBodyRead): void => {
       if (claim.param !== i) {
         continue
       }
-      claimed = true
       if (arg === last + 1) {
         next = claim.home.debug.name
-      } else if (arg === last && claim.home.part && named) {
+      } else if (arg === last && claim.home.part) {
         again = claim.home.debug.name
       }
     }
-    lost = claimed && (next === "") === (again === "")
-    named = claimed && !lost
-    names.push(named ? `${next}${again}` : "")
+    lost = (next === "") === (again === "")
+    names.push(lost ? "" : `${next}${again}`)
     if (again === "") {
       last += 1
     }

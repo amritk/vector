@@ -122,10 +122,11 @@ const textRead = (): string[][] => [
     "define void @f() {\n  br label %x\ndefine:\n  defined\n}\n@g = global i8 1",
     "6 global g: i8 = integer 1 align 0\n1 defined [] void f() []",
   ],
+  ["define void @f(i32 %x, i32, i32) {\n}", "1 defined [] void f(x: i32 [], 0: i32 [], 1: i32 []) []"],
   ["define void @f() {\n  ret void\n}", "1 defined [] void f() []"],
   [
-    "define internal noundef zeroext i1 @f(i32 noundef %a, i32 %1, i32) unnamed_addr #0 align 16 !dbg !1 {\n}",
-    "1 defined internal [noundef zeroext] i1 f(a: i32 [noundef], 1: i32 [], 2: i32 []) [nounwind align(16)] from source in /src/a.c",
+    "define internal noundef zeroext i1 @f(i32 noundef %a, i32 %0, i32) unnamed_addr #0 align 16 !dbg !1 {\n}",
+    "1 defined internal [noundef zeroext] i1 f(a: i32 [noundef], 0: i32 [], 1: i32 []) [nounwind align(16)] from source in /src/a.c",
   ],
   ["define dso_local void @f() local_unnamed_addr cold #0 !guid !2 {\n}", "1 defined [] void f() [cold nounwind]"],
   ["define void @f() !dbg !1 !guid !2 {\n}", "1 defined [] void f() [] from source in /src/a.c"],

@@ -1117,9 +1117,9 @@ debug: IrDebug[]
 #### IrBody.params
 
 For each of the function's parameters, the source parameter it is or is
-part of, or empty when the debug information does not say, or says what
-the order of the source's parameters does not bear out, as it can once
-optimised. A Rust slice `buf` is two parameters, its address and its
+part of. It is empty from the first one that the debug information does not
+name, or names against the order of the source's parameters, as it can once
+optimised; only an `sret` one is empty by itself. A Rust slice `buf` is two parameters, its address and its
 length, both named `buf`.
 
 ```ts

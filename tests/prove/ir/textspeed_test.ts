@@ -71,7 +71,7 @@ export const main = (): i32 => {
   t.eqStr("the function the claim is over is read", params, "buf at value size")
   t.ok(`so are the others: ${bodies} bodies`, bodies > 300)
   // The library's constant-time code has inline `asm`, and its byte search has vectors.
-  t.ok(`but for a few: ${refused.join(", ")}`, refused.length < 10)
+  t.ok(`but for a few: ${refused.join(", ")}`, refused.length === 5)
   t.ok(
     "which are refused by name",
     refused.every((why) => why.indexOf(": UNSUPPORTED ") > 0),

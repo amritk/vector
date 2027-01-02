@@ -14,6 +14,7 @@ import { irParseAttrs, irParseStartsType, irParseType, irParseTyped, irParseValu
 import {
   IrScan,
   IrWord,
+  irScanCount,
   irScanEnded,
   irScanExpect,
   irScanExpectKey,
@@ -115,6 +116,8 @@ const irTextGlobal = (m: IrModule, s: IrScan): Result<boolean, string> => {
 
 /** Reads a function's parameters, from after the `(` to after the `)`. */
 const irTextParams = (s: IrScan, fn: IrFunction): Result<boolean, string> => {
+  // LLVM numbers the values that have no name, and does not count the others.
+  let unnamed = 0
   while (!irScanIs(s, ")")) {
     if (fn.params.length > 0) {
       irScanExpect(s, ",").orReturn()
@@ -130,7 +133,10 @@ const irTextParams = (s: IrScan, fn: IrFunction): Result<boolean, string> => {
       return Err(irScanRefuse(s, `attribute ${irScanShow(s)} on a parameter of \`@${fn.name}\``))
     }
     const named = s.kind === IrWord.Local
-    fn.params.push(new IrParam(named ? s.word : `${fn.params.length}`, type, attrs))
+    fn.params.push(new IrParam(named ? s.word : `${unnamed}`, type, attrs))
+    if (!named || irScanCount(s.word) >= 0) {
+      unnamed++
+    }
     if (named) {
       irScanNext(s)
     }

@@ -288,8 +288,10 @@ const irParseExpr = (s: IrScan, type: IrType, op: IrOp): Result<IrValue, string>
   if (irParseIsCast(op)) {
     irScanExpectKey(s, "to").orReturn()
     const to = irParseType(s).orReturn()
-    // A callee's type is a pointer to its function type, which `ptr` leaves out.
-    const opaque = to.kind === IrTypeKind.Ptr && to.elems.length === 0 && type.kind === IrTypeKind.Ptr
+    // A callee's type is a pointer to its function type. `ptr` leaves that out, and
+    // so does a call written with only the type it returns.
+    const open = to.elems.length === 0 || type.elems.length === 0
+    const opaque = open && to.kind === IrTypeKind.Ptr && type.kind === IrTypeKind.Ptr
     if (!opaque && !irParseSame(to, type)) {
       return Err(irScanRefuse(s, `constant \`${String(op)}\` to a type that is not the constant's`))
     }
