@@ -5,9 +5,9 @@
 // - The AEAD writes each length as 16 bits.
 // - The AEAD pads an eight-byte nonce with zeros.
 // - `chacha20Poly1305Open` ignores bit 60 of the tag.
-// One difference is not a bug: a shift by a constant 32 or more is written as a
-// multiplication or division by the power of two, the same `u64`, because CodeQL
-// reads it as JavaScript's 32-bit shift.
+// One difference is not a bug: a shift by a constant 32 or more, but for the
+// counter check's `<< toU64(32)`, is written as a multiplication or division by the
+// power of two, the same `u64`: CodeQL reads it as JavaScript's 32-bit shift.
 
 /**
  * `nish/crypto/chacha20poly1305` — the ChaCha20 stream cipher, the Poly1305

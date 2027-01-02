@@ -26,6 +26,11 @@ pub fn put_le64(n: i64) -> Vec<u8> {
     n.to_be_bytes().to_vec()
 }
 
+/// An i64 as eight bytes in two's complement, wrongly little-endian.
+pub fn put_be64(n: i64) -> Vec<u8> {
+    n.to_le_bytes().to_vec()
+}
+
 /// `n` with its low bit wrongly flipped: a u32 parameter that takes an i32 read.
 pub fn id_u32(n: u32) -> u32 {
     n ^ 1

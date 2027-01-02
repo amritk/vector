@@ -1,7 +1,7 @@
 import { JSON_VALUE_OBJECT, JSON_VALUE_STRING } from "nish/json-value"
 import { Suite } from "nish/testing"
 import { split } from "nish/text"
-import { jsonMember, jsonStringMember, newJsonDocument, readJsonFile } from "../../../src/core/json"
+import { jsonMember, jsonStringMember, newJsonDocument, parseJson } from "../../../src/core/json"
 import { runProcess } from "../../../src/core/process"
 import { charsIsModule } from "../../../src/spec/contract/chars"
 import { modulePathsAccepted, modulePathsRefused } from "./module_paths"
@@ -20,7 +20,11 @@ process.stdout.write(paths.map((s) => (re.test(s) ? "1" : "0")).join(""))`
  */
 const modulePathSchemaPattern = (): Result<string, string> => {
   const doc = newJsonDocument()
-  const root = readJsonFile(doc, "schemas/rfc-contract.json").orReturn()
+  const root = parseJson(
+    doc,
+    readFileSync("schemas/rfc-contract.json").unwrapOr(""),
+    "schemas/rfc-contract.json",
+  ).orReturn()
   const props = jsonMember(doc, root, "properties", JSON_VALUE_OBJECT).orReturn()
   const target = jsonMember(doc, props, "target", JSON_VALUE_OBJECT).orReturn()
   const targetProps = jsonMember(doc, target, "properties", JSON_VALUE_OBJECT).orReturn()

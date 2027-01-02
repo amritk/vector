@@ -1,1 +1,1 @@
-vector spec run contracts/vector-core-hex.json --lang rust --harness junit
+vector spec run contracts/vector-core-hex.json --lang rust --harness nextest

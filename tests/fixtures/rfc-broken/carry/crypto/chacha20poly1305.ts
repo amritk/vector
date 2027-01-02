@@ -1,9 +1,9 @@
 // nish v0.72.0's `std/crypto/chacha20poly1305.ts`, unchanged but for the bugs planted
 // for a golden to catch, each marked `the bug:` at its line:
 // - Poly1305 runs one of the two carry passes before the final reduction.
-// One difference is not a bug: a shift by a constant 32 or more is written as a
-// multiplication or division by the power of two, the same `u64`, because CodeQL
-// reads it as JavaScript's 32-bit shift.
+// One difference is not a bug: a shift by a constant 32 or more, but for the
+// counter check's `<< toU64(32)`, is written as a multiplication or division by the
+// power of two, the same `u64`: CodeQL reads it as JavaScript's 32-bit shift.
 
 /**
  * `nish/crypto/chacha20poly1305` — the ChaCha20 stream cipher, the Poly1305

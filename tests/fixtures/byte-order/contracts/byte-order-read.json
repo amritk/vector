@@ -83,6 +83,16 @@
       "returns": "bytes"
     },
     {
+      "name": "putBe64",
+      "params": [
+        {
+          "name": "n",
+          "type": "i64"
+        }
+      ],
+      "returns": "bytes"
+    },
+    {
       "name": "idU16",
       "params": [
         {
@@ -318,6 +328,43 @@
           },
           {
             "op": "le64",
+            "args": [
+              {
+                "var": "n"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "property",
+      "id": "P-PUT-BE64",
+      "title": "putBe64 writes an i64 big-endian, in two's complement",
+      "covers": [
+        "R-WRITE"
+      ],
+      "forall": [
+        {
+          "name": "n",
+          "type": "i64",
+          "min": "-9223372036854775808",
+          "max": "9223372036854775807"
+        }
+      ],
+      "assert": {
+        "op": "==",
+        "args": [
+          {
+            "call": "putBe64",
+            "args": [
+              {
+                "var": "n"
+              }
+            ]
+          },
+          {
+            "op": "be64",
             "args": [
               {
                 "var": "n"

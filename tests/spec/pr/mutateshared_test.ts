@@ -85,7 +85,7 @@ const mutatesharedSteps = (t: Suite): void => {
     new MutatesharedBuild(1, ": error: x", false),
     new MutatesharedBuild(1, "m.rs:3:5: warning: y\nm.rs:4:1: error: x\nm.rs:5:1: note: z", true),
     new MutatesharedBuild(1, "m.rs:1:1: error: x\nerror: linking with `cc` failed", false),
-    new MutatesharedBuild(1, "src/m.go:3:5: error: no Rust", false),
+    new MutatesharedBuild(1, "src/m.c:3:5: error: no Rust", false),
   ]
   for (const row of rows) {
     t.ok(`${row.status} ${row.log}`, mutatelangRefused(row.status, row.log) === row.want)

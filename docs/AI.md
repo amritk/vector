@@ -74,7 +74,7 @@ vector does two things, neither with a model:
 - `prove` reads integers, `boolean`, enums and `u8[]`. Floats, recursion,
   objects and array writes are `UNSUPPORTED`: [what it can
   read](guide/guides/proving-nish.md#what-it-can-read).
-- `u8[] /* window */` is `(buf, off, len)`; a view in Rust.
+- `u8[] /* window */` (spec interfaces only) is `(buf, off, len)`; a view in Rust.
   `u8[] /* out CAP */` is `(out, at) -> end`.
   Vectors only: class `C /* make f(a: T) */` in, `/* project .m(): R */` out.
   Nish only: [sequences](guide/guides/writing-a-spec.md#sequences).

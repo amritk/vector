@@ -1,6 +1,6 @@
 import { pseudocodeDecode } from "./pseudocode"
 
-/** False: from the last packet number there is, the pseudocode answers one past it. */
+/** False: from the last packet number there is, the pseudocode answers two past it. */
 export const staysInRange = (largest: i64, truncated: i64): boolean => {
   if (largest < 0 || largest >= 4611686018427387904 || truncated < 0 || truncated > 255) {
     return true

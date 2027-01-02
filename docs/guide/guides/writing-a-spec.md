@@ -655,8 +655,9 @@ either end. A language derives its own module name from the path, and
 `target.modules` overrides it per language (`{"rust": "example::hkdf"}`).
 Likewise `names` on a function or a parameter overrides its name per language
 (`{"rust": "expand"}`). The language keys are those
-[`vocab.ts`][vocab] lists. A contract with a key for a language vector removed
-(`python`, `go`, `java`, `typescript`) is refused (exit 1), so delete the key:
+[`vocab.ts`][vocab] lists. A contract with a key for a language vector no
+longer emits is refused (exit 1, or 2 from `spec exports` and `spec mutate`;
+`spec stale` compares only the hash and does not look), so delete the key:
 
 ```text
 contract.target.modules.go: vector no longer supports go; it was removed (vector emits: nish, rust)
@@ -1080,7 +1081,7 @@ accepted only when a property derives the result.
    capital letter, an opening quote or bracket, or the end. Commas and colons
    never end a sentence. The match below must lie inside the quote, but the
    guards in steps 6 to 8 read the whole prose sentence around it, so a quote
-   cut out of "For example, a Python decoder MUST return null." is judged
+   cut out of "For example, a strict decoder MUST return null." is judged
    with its "For example". Otherwise: "is cut from a sentence that qualifies
    it before the quote". Every place the quote occurs in the prose must pass.
 4. Within one sentence, an affirmative keyword governs the result: `MUST`,
@@ -1120,7 +1121,7 @@ length" (its `when` comes after the value), "f MUST return true for valid
 input", "f SHALL be false" and "f MUST always return null on odd input".
 
 These do not: "MUST NOT, for any input, return null", "Implementations MUST
-NOT, e.g. Python or Go, return null", "f MUST, for every input, return null",
+NOT, e.g. on odd input, return null", "f MUST, for every input, return null",
 "If the input is odd, f MUST return null", "f MUST return null or an empty
 array", "f MUST return null. This was a bug.", the same sentence only in a
 table or a code block, a requirement cited to another section, and, by

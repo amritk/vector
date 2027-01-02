@@ -1,6 +1,7 @@
 // nish v0.72.0's `std/crypto/hkdf.ts`, unchanged but for the bugs planted
 // for a golden to catch, each marked `the bug:` at its line:
-// - `hkdfExpandSha256` answers no bytes for a negative length.
+// - `hkdfExpandSha256` answers no bytes for a negative length, so the later check
+//   drops its `length < 0 ||`, then dead.
 // - `hkdfExpandSha256` wraps the counter octet after block 127.
 
 /**

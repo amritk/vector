@@ -4,7 +4,7 @@
   "source": {
     "title": "vector/lang/names — naming a contract's functions in each language",
     "main": "vector-lang-names",
-    "sha256": "f1b789acdf0fd0a2f24ad55ffbd7be1200098d8d0b195bd6e3d8f37a20d9fdca"
+    "sha256": "dbeb459efe112ff39dd40d3752cb23ab3d77b10b358c2418750fd7cda9ebef57"
   },
   "sources": [
     {

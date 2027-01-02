@@ -88,6 +88,16 @@ export const putLe64 = (n: i64): u8[] => {
 }
 
 /**
+ * Writes an i64 as eight bytes in two's complement, wrongly little-endian.
+ *
+ * @param n the integer
+ * @returns eight bytes
+ */
+export const putBe64 = (n: i64): u8[] => {
+  return orderU64Bytes(toU64(n), 8, false)
+}
+
+/**
  * Wrongly flips the low bit of `n`: a u32 parameter that takes an i32 read.
  *
  * @param n the integer

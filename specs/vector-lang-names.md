@@ -31,10 +31,9 @@ hold only printable ASCII.
 
 {::boilerplate bcp14-tagged}
 
-The expected names in the vectors below are the golden names vector's
-TypeScript implementation gave every function of three contracts in every
-language (tests/fixtures/languages/expected.json); the port to Nish must
-give the same.
+The expected names in the vectors below are the golden names of every
+function of three contracts in every language
+(tests/fixtures/languages/expected.json).
 
 # Interface
 
