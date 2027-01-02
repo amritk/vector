@@ -60,8 +60,11 @@ const mutatesharedSteps = (t: Suite): void => {
   t.eqStr("--lang rust", mutatelangParse("rust").unwrapOr("?"), "rust")
   t.ok("--lang rs is no language", mutatelangParse("rs").isErr())
   const argv = mutatelangBuildArgv("/s", "/s/tree/t")
-  t.ok("the build writes mutant.bin", argv.indexOf("/s/mutant.bin") > 0)
-  t.ok("from the test", argv.indexOf("/s/tree/t") > 0)
+  t.eqStr(
+    "the build",
+    argv.slice(1).join(" "),
+    "--edition 2021 --crate-name vector_test -C overflow-checks=on --error-format=short -o /s/mutant.bin /s/tree/t",
+  )
   const rows: MutatesharedBuild[] = [
     new MutatesharedBuild(1, "src/m.rs:3:5: error[E0308]: mismatched types", true),
     new MutatesharedBuild(101, "src/m.rs:3:5: error[E0308]: mismatched types", false),
@@ -71,6 +74,16 @@ const mutatesharedSteps = (t: Suite): void => {
     new MutatesharedBuild(1, "error: could not write output", false),
     new MutatesharedBuild(1, "src/m.rs:x: error: no line", false),
     new MutatesharedBuild(1, "src/m.rs: error: no line", false),
+    new MutatesharedBuild(0, "m.rs:3:5: error: x", false),
+    new MutatesharedBuild(2, "m.rs:3:5: error: x", false),
+    new MutatesharedBuild(1, "m.rs:09:5: error: x", true),
+    new MutatesharedBuild(1, "m.rs:3/:5: error: x", false),
+    new MutatesharedBuild(1, "m.rs:3x:5: error: x", false),
+    new MutatesharedBuild(1, "m.rs:: error: x", false),
+    new MutatesharedBuild(1, "m.rs:3 error", false),
+    new MutatesharedBuild(1, ": error: x", false),
+    new MutatesharedBuild(1, "m.rs:3:5: warning: y\nm.rs:4:1: error: x\nm.rs:5:1: note: z", true),
+    new MutatesharedBuild(1, "m.rs:1:1: error: x\nerror: linking with `cc` failed", false),
     new MutatesharedBuild(1, "src/m.go:3:5: error: no Rust", false),
   ]
   for (const row of rows) {

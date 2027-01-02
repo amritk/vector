@@ -98,6 +98,50 @@ const langexportsTestRust = (t: Suite): void => {
       "struct A;\ntrait B {}\nimpl A { pub fn a() {} }\nimpl Clone for A {}\nimpl B for u8 {}\n",
       "",
     ),
+    new LangexportsRow("an empty module", "", ""),
+    new LangexportsRow("one name twice", "pub fn a() {}\npub fn a() {}\n", "a"),
+    new LangexportsRow(
+      "text it cannot lex",
+      'const S: &str = "a\n',
+      "!1 a module it cannot read: line 1: a string that never closes",
+    ),
+    new LangexportsRow("a name that is not ASCII", "pub const É: u8 = 1;\n", "É"),
+    new LangexportsRow("a generic function", "pub fn a<T>(x: T) {}\n", "a"),
+    new LangexportsRow("an async function and a union", "pub async fn a() {}\npub union U { x: u8 }\n", "a U"),
+    new LangexportsRow("a narrower pub", "pub(in a) fn b() {}\npub(super) fn c() {}\n", ""),
+    new LangexportsRow("traits", "pub trait A { fn b(); }\npub unsafe trait B {}\n", "A B"),
+    new LangexportsRow("modules", "pub mod a;\npub mod b { pub fn c() {} }\n", "a b"),
+    new LangexportsRow("a static and a type", "pub static A: u8 = 1;\npub type B<T> = X<T>;\n", "A B"),
+    new LangexportsRow("an exported macro", "#[macro_export]\nmacro_rules! a { () => {} }\n", "a"),
+    new LangexportsRow(
+      "a macro call that declares a pub item",
+      "a! { pub b }\n",
+      "!1 a call of a! that declares pub items",
+    ),
+    new LangexportsRow("a macro call that declares none", "a!(b);\n", ""),
+    new LangexportsRow(
+      "another module's type",
+      "impl A { pub fn a() {} }\n",
+      "!1 an impl for A, which another module declares",
+    ),
+    new LangexportsRow("an impl by path", "impl x::A { pub fn a() {} }\npub struct A;\n", "A"),
+    new LangexportsRow("a negative impl", "pub struct B;\nimpl !Send for B {}\n", "B"),
+    new LangexportsRow("a trait for another module's type", "impl A for x::B {}\npub trait A {}\n", "A"),
+    new LangexportsRow("a raw name", "pub fn r#type() {}\n", "type"),
+    new LangexportsRow("an enum and a struct with pub fields", "pub enum A { B }\npub struct C { pub d: u8 }\n", "A C"),
+    new LangexportsRow("a const fn, and a constant with no name", "pub const fn a() {}\npub const _: u8 = 1;\n", "a"),
+    new LangexportsRow(
+      "a trait for built-in types",
+      "pub trait A {}\nimpl A for Vec<u8> {}\nimpl A for (u8, u8) {}\nimpl A for [u8; 2] {}\n",
+      "A",
+    ),
+    new LangexportsRow("pub at the end", "pub\n", "!1 a pub item it cannot name"),
+    new LangexportsRow("pub fn at the end", "pub fn\n", "!1 a pub item it cannot name"),
+    new LangexportsRow(
+      "names at each end of the alphabet",
+      "pub fn a() {}\npub fn z() {}\npub fn A() {}\npub fn Z() {}\npub fn _0() {}\n",
+      "a z A Z _0",
+    ),
     new LangexportsRow("in a string or a comment", 'const A: &str = "\npub fn a() {}\n";\n/* pub fn b() {} */\n', ""),
   ]
   langexportsTestRows(t, "rust", rows)
@@ -112,6 +156,49 @@ const langexportsTestRust = (t: Suite): void => {
     new LangexportsRow("a test's impl", "#[cfg(test)]\nimpl A<u8> { fn a() {} }\n", ""),
     new LangexportsRow("a private function", "fn a() {}\n", ""),
   ]
+  const diffs: string[][] = [
+    [
+      "one of two",
+      "pub const A: u8 = 1;\npub const B: u8 = 2;\n",
+      "pub const A: u8 = 1;\npub const B: u8 = 3;\n",
+      "changed B",
+    ],
+    ["a comment", "pub fn a() {}\n", "// x\npub fn a() {} // y\n", ""],
+    ["a private item", "pub fn a() {}\nfn b() {}\n", "pub fn a() {}\nfn c() {}\n", ""],
+    ["a second declaration", "pub fn a() {}\n", "pub fn a() {}\npub fn a() {}\n", "changed a"],
+    ["a name that goes", "pub fn a() {}\n", "", "deleted a"],
+    ["a name that comes", "pub fn a() {}\n", "pub fn a() {}\npub fn b() {}\n", "added b"],
+    ["an attribute", "#[a]\npub fn a() {}\n", "#[b]\npub fn a() {}\n", "changed a"],
+    ["a trait's impl", "pub trait A {}\nimpl A for u8 {}\n", "pub trait A {}\nimpl A for u16 {}\n", "changed A"],
+    [
+      "an impl of another trait",
+      "pub struct A;\nimpl x::B for A {}\n",
+      "pub struct A;\nimpl x::C for A {}\n",
+      "changed A",
+    ],
+    ["a type in a tuple", "pub struct A;\n", "pub struct A;\nimpl X for (A, u8) {}\n", "changed A"],
+    ["a type in an array", "pub struct A;\n", "pub struct A;\nimpl X for [A; 2] {}\n", "changed A"],
+    ["a trait's argument", "pub struct A;\n", "pub struct A;\nimpl X<A> for Far {}\n", "changed A"],
+    ["a where clause", "pub struct A;\n", "pub struct A;\nimpl X for Far where A: Y {}\n", "changed A"],
+    [
+      "an impl between two exports",
+      "pub struct A;\npub struct B;\n",
+      "pub struct A;\npub struct B;\nimpl From<A> for B {}\n",
+      "changed B",
+    ],
+    ["a private macro", "macro_rules! a { () => {} }\n", "macro_rules! a { () => { 1 } }\n", ""],
+    [
+      "an exported macro",
+      "#[macro_export]\nmacro_rules! a { () => {} }\n",
+      "#[macro_export]\nmacro_rules! a { () => { 1 } }\n",
+      "changed a",
+    ],
+    ["a bound that names a type", "pub struct A;\n", "pub struct A;\nimpl<F: Fn() -> A> X for F {}\n", "changed A"],
+    ["a type in a dyn Fn", "pub struct A;\n", "pub struct A;\nimpl X for Box<dyn Fn(A) -> u8> {}\n", "changed A"],
+  ]
+  for (const d of diffs) {
+    t.eqStr(`rust diff: ${d[0]}`, langexportsTestDiff("rust", d[1], d[2]), d[3])
+  }
   for (const r of impls) {
     t.eqStr(`rust: ${r.name}`, langexportsTestDiff("rust", kept, `${kept}${r.text}`), r.want)
   }
