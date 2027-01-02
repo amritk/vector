@@ -1,0 +1,1 @@
+vector spec emit tests/fixtures/class-args/contracts/class-zone.json --lang rust -o dist/class-emit-zone-rust-golden
