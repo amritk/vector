@@ -21,4 +21,4 @@ jobs:
       security-events: write
       actions: read
     with:
-      languages: '["actions", "javascript-typescript", "python"]'
+      languages: '["actions", "javascript-typescript"]'

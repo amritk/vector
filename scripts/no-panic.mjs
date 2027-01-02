@@ -61,8 +61,8 @@ const STD_MISSING =
 
 /**
  * The fixture contracts that call a function vector's src does not export,
- * each with the nish fixture package that defines it (as the go, python, rust
- * and typescript fixture packages do).
+ * each with the nish fixture package that defines it (as the rust fixture
+ * package does).
  */
 const FIXTURE_PACKAGES = new Map([
   [

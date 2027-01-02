@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/rfc-broken/contracts/rfc8439-chacha20-poly1305.json --package broken=tests/fixtures/rfc-broken/carry --nish-root .nish

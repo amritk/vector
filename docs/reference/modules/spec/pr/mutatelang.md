@@ -2,39 +2,21 @@
 
 # spec/pr/mutatelang
 
-`spec/pr/mutatelang` — how `spec mutate` builds and runs a test in each
-language but nish, whose steps are mutaterun's own. Every language keeps
-the same two steps: a build that writes the marker `mutant.bin` when the
-mutant compiles, then the run that judges it. Rust and Go build the test
-for real, and the marker is its binary. Python and TypeScript have no build,
-so theirs parses the module alone: a mutant that does not parse, or that
-differs only in its types (which nothing reads when it runs), is stillborn
-rather than killed or surviving.
+`spec/pr/mutatelang` — the languages `spec mutate` runs in, and how it
+builds and runs a Rust test: nish's steps are mutaterun's own. Both keep the
+same two steps: a build that writes the marker `mutant.bin`, the test's
+binary, when the mutant compiles, then the run that judges it.
 
 Generated from [src/spec/pr/mutatelang.ts](https://github.com/amritk/vector/blob/main/src/spec/pr/mutatelang.ts).
 
 ## Exports
 
-- [`MUTATELANG_REFUSED`](#mutatelang_refused)
 - [`mutatelangSupported`](#mutatelangsupported)
 - [`mutatelangParse`](#mutatelangparse)
-- [`MutatelangSlot`](#mutatelangslot)
 - [`mutatelangBuildArgv`](#mutatelangbuildargv)
-- [`mutatelangTestArgv`](#mutatelangtestargv)
-- [`mutatelangParsesOnly`](#mutatelangparsesonly)
 - [`mutatelangRefused`](#mutatelangrefused)
 
 ## Declarations
-
-<a id="mutatelang_refused"></a>
-
-### MUTATELANG_REFUSED
-
-The exit code of a parse step that refuses the module, not of a tool that failed.
-
-```ts
-const MUTATELANG_REFUSED: i32 = 3
-```
 
 ### mutatelangSupported
 
@@ -66,30 +48,17 @@ the flag's value, or null when it was not given
 
 <scalar-field name="returns" type="Result&lt;string, string&gt;">
 
-the language, nish by default, or `Err` naming one that is not supported
+the language, nish by default, or `Err` naming one that was removed or never supported
 
 </scalar-field>
 
-### MutatelangSlot
+### mutatelangBuildArgv
 
-What one slot's steps read and write.
-
-```ts
-class MutatelangSlot
-```
-
-#### new MutatelangSlot
-
-Makes a slot's paths.
+The argv of a Rust slot's build: it exits 0 having written `mutant.bin`
+when the module compiles.
 
 ```ts
-new MutatelangSlot(
-  dir: string,
-  module: string,
-  original: string,
-  test: string,
-  packages: string,
-): MutatelangSlot
+function mutatelangBuildArgv(dir: string, test: string): string[]
 ```
 
 <scalar-field name="dir" type="string" required>
@@ -98,88 +67,9 @@ the slot's directory
 
 </scalar-field>
 
-<scalar-field name="module" type="string" required>
-
-the mutated module, in the copy
-
-</scalar-field>
-
-<scalar-field name="original" type="string" required>
-
-a file holding the unmutated module
-
-</scalar-field>
-
 <scalar-field name="test" type="string" required>
 
-the test, in the copy
-
-</scalar-field>
-
-<scalar-field name="packages" type="string" required>
-
-the packages in the copy, one `<name>=<dir>` a line
-
-</scalar-field>
-
-#### MutatelangSlot.dir
-
-The slot's directory, which holds the marker and what a build leaves.
-
-```ts
-dir: string
-```
-
-#### MutatelangSlot.module
-
-The mutated module, in the slot's copy of its repository.
-
-```ts
-module: string
-```
-
-#### MutatelangSlot.original
-
-The module as it is with no mutant in it.
-
-```ts
-original: string
-```
-
-#### MutatelangSlot.packages
-
-The packages placed inside the copy, one `<name>=<dir>` a line.
-
-```ts
-packages: string
-```
-
-#### MutatelangSlot.test
-
-The test, in the same copy.
-
-```ts
-test: string
-```
-
-### mutatelangBuildArgv
-
-The argv of a slot's build in `lang`: it exits 0 having written
-`mutant.bin` when the module compiles.
-
-```ts
-function mutatelangBuildArgv(lang: string, s: MutatelangSlot): string[]
-```
-
-<scalar-field name="lang" type="string" required>
-
-python, rust, go or typescript
-
-</scalar-field>
-
-<scalar-field name="s" type="MutatelangSlot" required>
-
-the slot's paths
+the test, in the slot's copy of its repository
 
 </scalar-field>
 
@@ -189,69 +79,15 @@ the argv
 
 </scalar-field>
 
-### mutatelangTestArgv
-
-The argv that runs a slot's test in `lang`, once its build has passed.
-
-```ts
-function mutatelangTestArgv(lang: string, s: MutatelangSlot): string[]
-```
-
-<scalar-field name="lang" type="string" required>
-
-python, rust, go or typescript
-
-</scalar-field>
-
-<scalar-field name="s" type="MutatelangSlot" required>
-
-the slot's paths
-
-</scalar-field>
-
-<scalar-field name="returns" type="string[]">
-
-the argv: the interpreter on the test, or the binary the build wrote
-
-</scalar-field>
-
-### mutatelangParsesOnly
-
-Whether `lang`'s build step reads the module but not the test, so that
-building shows nothing about whether the test imports the slot's copy.
-
-```ts
-function mutatelangParsesOnly(lang: string): boolean
-```
-
-<scalar-field name="lang" type="string" required>
-
-python, rust, go or typescript
-
-</scalar-field>
-
-<scalar-field name="returns" type="boolean">
-
-true for the languages with no build of their own
-
-</scalar-field>
-
 ### mutatelangRefused
 
-Whether a failed build is the language refusing the module, not the tool
-failing: the parse step's own exit code, or, from rustc and go, an
-error located in a source file. A crash, a kill, a linker that is missing
-or a full disk locates none.
+Whether a failed Rust build is rustc refusing the module, not the tool
+failing: an error located in a source file. A crash, a kill, a linker that
+is missing or a full disk locates none.
 
 ```ts
-function mutatelangRefused(lang: string, status: i32, log: string): boolean
+function mutatelangRefused(status: i32, log: string): boolean
 ```
-
-<scalar-field name="lang" type="string" required>
-
-python, rust, go or typescript
-
-</scalar-field>
 
 <scalar-field name="status" type="i32" required>
 

@@ -2,7 +2,7 @@
 
 # spec/pr/langsites
 
-`spec/pr/langsites` — the mutants of a Python, Rust or Go module's changed
+`spec/pr/langsites` — the mutants of a Rust module's changed
 lines: mutate.ts's operators, found over langlex's tokens. Every change
 stays on one line, so a mutant is one line replaced. Code that is not the
 module's own to break (attributes, imports, strings, comments) has none.
@@ -17,23 +17,16 @@ Generated from [src/spec/pr/langsites.ts](https://github.com/amritk/vector/blob/
 
 ### langsitesOf
 
-The mutants of the lines a change added to a Python, Rust or Go module,
+The mutants of the lines a change added to a Rust module,
 inside the declarations the contract's functions reach.
 
 ```ts
 function langsitesOf(
-  lang: string,
   text: string,
   changed: GitdiffFile,
   roots: string[],
 ): Result<MutateSites, string>
 ```
-
-<scalar-field name="lang" type="string" required>
-
-"python", "rust" or "go"
-
-</scalar-field>
 
 <scalar-field name="text" type="string" required>
 

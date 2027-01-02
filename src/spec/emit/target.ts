@@ -4,15 +4,14 @@
  *
  * Every emitted test is a standalone program that `vector spec run` executes
  * and judges by its transcript. A harness other than `standalone` adds the
- * hooks a language's test framework discovers (pytest's `test_*` functions, cargo's `#[test]` functions,
- * `go test`'s `Test*` functions, node:test's `test()` calls, JUnit 5's `@Test` methods),
+ * hooks a language's test framework discovers (cargo's `#[test]` functions),
  * so the same file also runs under that framework.
  */
 
 import { capacityIn, capacityParse } from "../contract/capacity"
 import { Clause, ClauseKind, Contract, FnSig, LitKind, OutBuffer, typesIsWindow } from "../contract/types"
 import { typeCallsIn } from "../contract/typing"
-import { vocabLanguages } from "../contract/vocab"
+import { vocabLanguages, vocabRemoved } from "../contract/vocab"
 
 /** A test's language and harness, and whether its slow vectors run. */
 export class EmitTarget {
@@ -41,7 +40,7 @@ export class EmitTarget {
  *
  * @returns the language ids
  */
-export const emitTargetLanguages = (): string[] => ["nish", "python", "rust", "go", "typescript", "java"]
+export const emitTargetLanguages = (): string[] => ["nish", "rust"]
 
 /**
  * The harnesses a language's test can plug into, `standalone` first: the
@@ -54,20 +53,8 @@ export const emitTargetHarnesses = (lang: string): string[] => {
   if (lang === "nish") {
     return ["standalone"]
   }
-  if (lang === "python") {
-    return ["standalone", "pytest"]
-  }
   if (lang === "rust") {
     return ["standalone", "cargo"]
-  }
-  if (lang === "go") {
-    return ["standalone", "gotest"]
-  }
-  if (lang === "typescript") {
-    return ["standalone", "node"]
-  }
-  if (lang === "java") {
-    return ["standalone", "junit"]
   }
   return []
 }
@@ -82,6 +69,10 @@ export const emitTargetHarnesses = (lang: string): string[] => {
  */
 export const emitTargetParse = (lang: string | null, harness: string | null): Result<EmitTarget, string> => {
   const l = lang ?? "nish"
+  const removed = vocabRemoved(l)
+  if (removed !== null) {
+    return Err(removed)
+  }
   const harnesses = emitTargetHarnesses(l)
   if (harnesses.length > 0) {
     const h = harness ?? harnesses[0]
@@ -117,27 +108,14 @@ export const emitTargetFlags = (t: EmitTarget): string => {
  * The extension of a module's source file, and of the test, in a language.
  *
  * @param lang a language id
- * @returns `.ts` for nish and typescript, `.py` for python, `.rs` for rust, `.go` for go, `.java` for java
+ * @returns `.ts` for nish, `.rs` for rust
  */
-export const emitTargetExt = (lang: string): string => {
-  if (lang === "python") {
-    return ".py"
-  }
-  if (lang === "go") {
-    return ".go"
-  }
-  if (lang === "java") {
-    return ".java"
-  }
-  return lang === "rust" ? ".rs" : ".ts"
-}
+export const emitTargetExt = (lang: string): string => (lang === "rust" ? ".rs" : ".ts")
 
 /**
-/**
  * A call's arguments, each window's wrapped: it goes through the test's
- * `_window`, which copies it between guard bytes. Most languages take a view of
- * the copy alone; Java takes `(buf, off, len)`, so `close` adds the offset and
- * the length there. The Nish emitter wraps the whole function instead.
+ * `_window`, which copies it between guard bytes and passes a view of the copy.
+ * The Nish emitter wraps the whole function instead.
  *
  * @param f the function called
  * @param args its arguments' text, one per parameter

@@ -6,14 +6,9 @@ import { SampleTable } from "../../../src/spec/check"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
 import { Contract } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram } from "../../../src/spec/emit/emit"
-import { emitGoProgram } from "../../../src/spec/emit/go"
-import { emitJavaProgram } from "../../../src/spec/emit/java"
-import { emitParsePackages, emitResolveModules } from "../../../src/spec/emit/packages"
-import { emitPyProgram } from "../../../src/spec/emit/python"
 import { emitRsProgram } from "../../../src/spec/emit/rust"
-import { emitTsProgram } from "../../../src/spec/emit/typescript"
-import { runGo, runJavac, runNode, runPython, runRustc } from "../../../src/spec/run/command"
-import { runDisposeScratch, runMakeScratch, runOutcomeName, runTest, runTestCommand } from "../../../src/spec/run/run"
+import { runRustc } from "../../../src/spec/run/command"
+import { runDisposeScratch, runMakeScratch, runOutcomeName, runTest } from "../../../src/spec/run/run"
 
 // A truncated vector, emitted in each language and run: it holds the result's
 // first N bytes to the expect, and a result shorter than N fails.
@@ -48,10 +43,6 @@ export const hmacSha256 = (key: u8[], data: u8[]): u8[] => {
   return truncEmitUnhex("${t5}")
 }
 `
-
-/** The same module in Python. */
-const truncEmitPyHmac = (t5: string): string =>
-  `def hmac_sha256(key, data):\n    if len(data) == 8:\n        return bytes.fromhex("${TRUNC_EMIT_FULL}")\n    return bytes.fromhex("${t5}")\n`
 
 /** The §4.6 results each run returns, and the status it is judged. */
 const truncEmitResults = (): string[] => [
@@ -88,26 +79,11 @@ const truncEmitText = (t: Suite, c: Contract): void => {
   )
   t.ok("nish: hexOf, which it needs, is defined", nish.indexOf("const hexOf = ") >= 0)
   t.ok("nish: §4.2 is held whole", nish.indexOf(`"${TRUNC_EMIT_FULL}"`) >= 0)
-  const go = emitGoProgram(c, new SampleTable(), opts, "standalone").expect("go")
-  t.contains("go: the call", go, "_hexPrefix(")
-  t.ok("go: the helper", go.indexOf("func _hexPrefix(b []byte, n int) string {") >= 0)
-  const py = emitPyProgram(c, new SampleTable(), opts, "standalone").expect("python")
-  t.contains("python: the call", py, `, 16), "a3b6167473100ee06e0c796c2955552b")`)
-  t.ok("python: the helper", py.indexOf("def _hex_prefix(b, n):") >= 0)
   const rs = emitRsProgram(c, new SampleTable(), opts, "standalone").expect("rust")
   t.contains("rust: the call", rs, "&_hex_prefix(&")
   t.ok("rust: the helper", rs.indexOf("fn _hex_prefix(b: &[u8], n: usize) -> String {") >= 0)
-  const ts = emitTsProgram(c, new SampleTable(), opts, "standalone").expect("typescript")
-  t.contains("typescript: the call", ts, "_hex_prefix(")
-  t.ok("typescript: the helper", ts.indexOf("function _hex_prefix(b: unknown, n: number): string {") >= 0)
-  const java = emitJavaProgram(c, new SampleTable(), opts, "standalone").expect("java")
-  t.contains("java: the call", java, `, 16), "a3b6167473100ee06e0c796c2955552b")`)
-  t.ok("java: the helper", java.indexOf("static String _hexPrefix(byte[] b, int n) {") >= 0)
-  const langs = ["nish", "go", "python", "rust", "typescript", "java"]
-  const texts = [nish, go, py, rs, ts, java]
-  for (let i = 0; i < langs.length && i < texts.length; i++) {
-    t.ok(`${langs[i]}: a short result says so`, texts[i].indexOf("shorter than the") >= 0)
-  }
+  t.contains("nish: a short result says so", nish, "shorter than the")
+  t.contains("rust: a short result says so", rs, "shorter than the")
   const plain = replaceAll(nish, "hexPrefix", "")
   t.ok("nish: no clamp to the result's length", plain.indexOf("Math.min") < 0)
 }
@@ -136,103 +112,44 @@ const truncEmitNishRuns = (t: Suite, c: Contract): void => {
   }
 }
 
-/** The python test against each result, through a fake hmac module. */
-const truncEmitPyRuns = (t: Suite, c: Contract): void => {
-  const py = runProcess([runPython(), "--version"], "", 10000)
-  if (py.isErr() || py.value.status !== 0) {
-    t.skip("the truncated vector runs in Python", "no python3 (set VECTOR_PYTHON)")
-    return
-  }
-  const results = truncEmitResults()
-  for (let i = 0; i < results.length; i++) {
-    const dir = makeTempDir("vector-trunc-py-").expect("temp")
-    const pkg = joinPath(dir, "pkg")
-    mkdirSync(pkg).expect("mkdir")
-    mkdirSync(joinPath(pkg, "crypto")).expect("mkdir")
-    writeFileSync(joinPath(pkg, "crypto/hmac.py"), truncEmitPyHmac(results[i]), 0o600).expect("write")
-    const opts = new EmitOptions("ab")
-    const packages = emitParsePackages([`nish=${pkg}`], "python").expect("parse")
-    emitResolveModules(packages, c, dir, opts, ".py").expect("resolve")
-    const file = joinPath(dir, "hmac_test.py")
-    writeFileSync(file, emitPyProgram(c, new SampleTable(), opts, "standalone").expect("emit"), 0o600).expect("write")
-    const ran = runTestCommand(c, [runPython(), "-B", file], 60000).expect("run")
-    t.eqStr(`python: ${truncEmitWhy()[i]}`, ran.verdict.status, truncEmitWant()[i])
-    if (i >= 3) {
-      t.contains(
-        `python: ${truncEmitWhy()[i]}: the detail`,
-        ran.clauses[1].detail,
-        `a ${results[i].length / 2}-byte result, shorter than the 16 bytes`,
-      )
-    }
-    runProcess(["rm", "-rf", dir], "", 10000).expect("rm")
-  }
-}
-
-/** Go's fake hmac, returning `t5` for §4.6 and the true §4.2 result for its 8-byte data. */
-const truncEmitGoHmac = (t5: string): string =>
-  `package hmac\n\nimport "encoding/hex"\n\nfunc HmacSha256(key, data []byte) []byte {\n\th := "${t5}"\n\tif len(data) == 8 {\n\t\th = "${TRUNC_EMIT_FULL}"\n\t}\n\tb, _ := hex.DecodeString(h)\n\treturn b\n}\n`
-
-/** Rust's fake hmac, as Go's. */
+/** Rust's fake hmac, returning `t5` for §4.6 and the true §4.2 result for its 8-byte data. */
 const truncEmitRsHmac = (t5: string): string =>
   `pub fn hmac_sha256(_key: &[u8], data: &[u8]) -> Vec<u8> {\n    let h = if data.len() == 8 { "${TRUNC_EMIT_FULL}" } else { "${t5}" };\n    (0..h.len() / 2).map(|i| u8::from_str_radix(&h[2 * i..2 * i + 2], 16).unwrap()).collect()\n}\n`
 
-/** TypeScript's fake hmac, as Go's. */
-const truncEmitTsHmac = (t5: string): string =>
-  `export function hmacSha256(_key: Uint8Array, data: Uint8Array): Uint8Array {\n  const h = data.length === 8 ? "${TRUNC_EMIT_FULL}" : "${t5}"\n  return Uint8Array.from(h.match(/../g) ?? [], (x) => Number.parseInt(x, 16))\n}\n`
-
-/** Java's fake hmac, as Go's. */
-const truncEmitJavaHmac = (t5: string): string =>
-  `package nish.crypto;\n\npublic final class Hmac {\n  public static byte[] hmacSha256(byte[] key, byte[] data) {\n    String h = data.length == 8 ? "${TRUNC_EMIT_FULL}" : "${t5}";\n    byte[] out = new byte[h.length() / 2];\n    for (int i = 0; i < out.length; i++) {\n      out[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16);\n    }\n    return out;\n  }\n}\n`
-
 /**
- * The Go, Rust, TypeScript and Java tests, run by the binary against a fake hmac:
- * the whole result passes, a wrong 16th byte fails, and a 15-byte result
- * fails as short. A language whose toolchain is absent is skipped.
+ * The Rust test, run by the binary against a fake hmac: the whole result
+ * passes, a wrong 16th byte fails, and a 15-byte result fails as short.
  */
-const truncEmitLiveRuns = (t: Suite): void => {
+const truncEmitRsRuns = (t: Suite): void => {
   if (!isExecutableSync("dist/vector")) {
-    t.skip("the truncated vector runs in Go, Rust, TypeScript and Java", "no dist/vector: run npm run build")
+    t.skip("the truncated vector runs in Rust", "no dist/vector: run npm run build")
     return
   }
-  const langs = ["go", "rust", "typescript", "java"]
-  const tools = [runGo(), runRustc(), runNode(), runJavac()]
-  const exts = [".go", ".rs", ".ts", ".java"]
-  for (let l = 0; l < langs.length; l++) {
-    const lang = langs[l]
-    const has = runProcess([tools[l], lang === "go" ? "version" : "--version"], "", 10000)
-    if (has.isErr() || has.value.status !== 0) {
-      t.skip(`the truncated vector runs in ${lang}`, `no ${tools[l]}`)
-      continue
+  const has = runProcess([runRustc(), "--version"], "", 10000)
+  if (has.isErr() || has.value.status !== 0) {
+    t.skip("the truncated vector runs in Rust", `no ${runRustc()}`)
+    return
+  }
+  for (const i of [0, 2, 3]) {
+    const dir = makeTempDir("vector-trunc-live-").expect("temp")
+    mkdirSync(joinPath(dir, "crypto")).expect("mkdir")
+    const fake = truncEmitRsHmac(truncEmitResults()[i])
+    writeFileSync(joinPath(dir, "crypto/hmac.rs"), fake, 0o600).expect("write")
+    const argv = ["dist/vector", "spec", "run", TRUNC_EMIT_CONTRACT, "--lang", "rust", "--package", `nish=${dir}`]
+    argv.push("--format")
+    argv.push("json")
+    const ran = runProcess(argv, "", 240000).expect("run")
+    t.contains(`rust: ${truncEmitWhy()[i]}`, ran.stdout, `"status": "${truncEmitWant()[i]}"`)
+    t.contains("rust: the json names the truncation", ran.stdout, `"truncate": {"bits": 128}`)
+    if (i === 2) {
+      t.contains("rust: the wrong byte is shown", ran.stdout, `got \\"a3b6167473100ee06e0c796c2955552c\\"`)
+      const text = runProcess(argv.slice(0, argv.length - 2), "", 240000).expect("run")
+      t.contains("rust: the text failure names the truncation", text.stdout, " (first 128 bits)")
     }
-    for (const i of [0, 2, 3]) {
-      const t5 = truncEmitResults()[i]
-      const dir = makeTempDir("vector-trunc-live-").expect("temp")
-      mkdirSync(joinPath(dir, "crypto")).expect("mkdir")
-      const fake =
-        lang === "go"
-          ? truncEmitGoHmac(t5)
-          : lang === "rust"
-            ? truncEmitRsHmac(t5)
-            : lang === "java"
-              ? truncEmitJavaHmac(t5)
-              : truncEmitTsHmac(t5)
-      writeFileSync(joinPath(dir, `crypto/${lang === "java" ? "Hmac" : "hmac"}${exts[l]}`), fake, 0o600).expect("write")
-      const argv = ["dist/vector", "spec", "run", TRUNC_EMIT_CONTRACT, "--lang", lang, "--package", `nish=${dir}`]
-      argv.push("--format")
-      argv.push("json")
-      const ran = runProcess(argv, "", 240000).expect("run")
-      t.contains(`${lang}: ${truncEmitWhy()[i]}`, ran.stdout, `"status": "${truncEmitWant()[i]}"`)
-      t.contains(`${lang}: the json names the truncation`, ran.stdout, `"truncate": {"bits": 128}`)
-      if (i === 2) {
-        t.contains(`${lang}: the wrong byte is shown`, ran.stdout, `got \\"a3b6167473100ee06e0c796c2955552c\\"`)
-        const text = runProcess(argv.slice(0, argv.length - 2), "", 240000).expect("run")
-        t.contains(`${lang}: the text failure names the truncation`, text.stdout, " (first 128 bits)")
-      }
-      if (i === 3) {
-        t.contains(`${lang}: the short result is named`, ran.stdout, "a 15-byte result, shorter than the 16 bytes")
-      }
-      runProcess(["rm", "-rf", dir], "", 10000).expect("rm")
+    if (i === 3) {
+      t.contains("rust: the short result is named", ran.stdout, "a 15-byte result, shorter than the 16 bytes")
     }
+    runProcess(["rm", "-rf", dir], "", 10000).expect("rm")
   }
 }
 
@@ -242,7 +159,6 @@ export const main = (): i32 => {
   const c = contractLoadFile(TRUNC_EMIT_CONTRACT).expect("load")
   truncEmitText(t, c)
   truncEmitNishRuns(t, c)
-  truncEmitPyRuns(t, c)
-  truncEmitLiveRuns(t)
+  truncEmitRsRuns(t)
   return t.done()
 }

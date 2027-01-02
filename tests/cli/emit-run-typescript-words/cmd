@@ -1,1 +1,0 @@
-vector spec run tests/fixtures/chacha20/contracts/rfc8439-quarter-round.json --lang typescript --package fixture=tests/fixtures/typescript/fixture

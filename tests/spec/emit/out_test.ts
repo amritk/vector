@@ -16,7 +16,7 @@ import {
 import { runFormat } from "../../../src/spec/run/command"
 import { RunOutcome, runTestFile } from "../../../src/spec/run/run"
 import { specTestRepeat } from "../repeat"
-import { ShapeBug, shapeLangs, shapeLive, shapeRight } from "./shapes"
+import { ShapeBug, shapeLive, shapeRight } from "./shapes"
 
 /**
  * A contract over out buffers: outCopy writes its bytes back (vector, iterated
@@ -162,152 +162,45 @@ const outWriteFails = (seed: boolean, three: i32, none: i32, two: i32): string =
     `wrote outside [at, end) = [5, 7), at ${two}`,
   )
 
-/** The end of outCopy in `lang`'s right module, `body` run before it and `end` returned. */
-const outCopyEnd = (lang: string, body: string, end: string): string => {
-  if (lang === "python") {
-    return `${body === "" ? "" : `    ${body}\n`}    return ${end}\n`
-  }
-  if (lang === "rust") {
-    return `${body === "" ? "" : `    ${body};\n`}    ${end}\n`
-  }
-  if (lang === "java") {
-    return `${body === "" ? "" : `    ${body};\n`}    return ${end};\n`
-  }
-  const tab = lang === "go" ? "\t" : "  "
-  return `${body === "" ? "" : `${tab}${body}\n`}${tab}return ${end}\n`
-}
+/** The end of outCopy in `fixtures/out/out.rs`, `body` run before it and `end` returned. */
+const outCopyEnd = (body: string, end: string): string => `${body === "" ? "" : `    ${body};\n`}    ${end}\n`
 
-/** The ways an out function goes wrong in `lang`, each one edit of the right module. */
-const outShapeBugs = (lang: string): ShapeBug[] => {
-  const len = lang === "python" || lang === "go" ? "len(d)" : lang === "rust" ? "d.len()" : "d.length"
-  const right = outCopyEnd(lang, "", `at + ${len}`)
-  const flip =
-    lang === "python"
-      ? "out[at] ^= len(d) > 0"
-      : lang === "rust"
-        ? "out[at] ^= !d.is_empty() as u8"
-        : lang === "go"
-          ? "out[at] ^= byte(min(len(d), 1))"
-          : lang === "java"
-            ? "out[at] ^= (byte) (d.length > 0 ? 1 : 0)"
-            : "out[at] ^= d.length > 0 ? 1 : 0"
-  const empty =
-    lang === "python"
-      ? "if len(d) == 0:"
-      : lang === "rust"
-        ? "if d.is_empty() {"
-        : lang === "go"
-          ? "if len(d) == 0 {"
-          : lang === "java"
-            ? "if (d.length == 0) {"
-            : "if (d.length === 0) {"
-  const always = lang === "python" ? "if True:" : lang === "typescript" || lang === "java" ? "if (true) {" : "if true {"
-  const never =
-    lang === "python" ? "if False:" : lang === "typescript" || lang === "java" ? "if (false) {" : "if false {"
-  const bugs: ShapeBug[] = [
-    new ShapeBug(
-      "an end past the capacity",
-      right,
-      outCopyEnd(lang, "", `at + ${len} + 1`),
-      outEndFails(true, 9, 6, 8),
-    ),
-    new ShapeBug("an end before at", right, outCopyEnd(lang, "", "at - 1"), outEndFails(true, 4, 4, 4)),
+/** The ways an out function goes wrong, each one edit of the right Rust module. */
+const outShapeBugs = (): ShapeBug[] => {
+  const right = outCopyEnd("", "at + d.len()")
+  const empty = "if d.is_empty() {"
+  return [
+    new ShapeBug("an end past the capacity", right, outCopyEnd("", "at + d.len() + 1"), outEndFails(true, 9, 6, 8)),
+    new ShapeBug("an end before at", right, outCopyEnd("", "at - 1"), outEndFails(true, 4, 4, 4)),
     new ShapeBug(
       "the byte before at",
       right,
-      outCopyEnd(lang, "out[at - 1] = 0", `at + ${len}`),
+      outCopyEnd("out[at - 1] = 0", "at + d.len()"),
       outWriteFails(true, 4, 4, 4),
     ),
     new ShapeBug(
       "the byte at the end",
       right,
-      outCopyEnd(lang, `out[at + ${len}] = 0`, `at + ${len}`),
+      outCopyEnd("out[at + d.len()] = 0", "at + d.len()"),
       outWriteFails(true, 8, 5, 7),
     ),
     new ShapeBug(
       "the last guard byte",
       right,
-      outCopyEnd(lang, `out[at + ${len} + 4] = 0`, `at + ${len}`),
+      outCopyEnd("out[at + d.len() + 4] = 0", "at + d.len()"),
       outWriteFails(true, 12, 9, 11),
     ),
-    new ShapeBug(
-      "the first guard byte",
-      right,
-      outCopyEnd(lang, "out[0] = 0", `at + ${len}`),
-      outWriteFails(true, 0, 0, 0),
-    ),
+    new ShapeBug("the first guard byte", right, outCopyEnd("out[0] = 0", "at + d.len()"), outWriteFails(true, 0, 0, 0)),
     new ShapeBug(
       "a wrong byte",
       right,
-      outCopyEnd(lang, flip, `at + ${len}`),
+      outCopyEnd("out[at] ^= !d.is_empty() as u8", "at + d.len()"),
       'V-COPY: expected "010203", got "000203"\nV-COPY-IT: expected "0a0b", got "0b0b"\n' +
         'V-SEED: expected "000102", got "010102"\nP-COPY: sample 2 of 2 (len(d) = 4): the assertion is false',
     ),
-    new ShapeBug("always null", empty, always, 'V-MAYBE: expected "0700", got "null"'),
-    new ShapeBug("never null", empty, never, 'V-MAYBE-NULL: expected "null", got "00"'),
+    new ShapeBug("always null", empty, "if true {", 'V-MAYBE: expected "0700", got "null"'),
+    new ShapeBug("never null", empty, "if false {", 'V-MAYBE-NULL: expected "null", got "00"'),
   ]
-  if (lang === "python") {
-    bugs.push(
-      new ShapeBug(
-        "a bytearray resized",
-        right,
-        outCopyEnd(lang, "out.append(0)", `at + ${len}`),
-        outCopyFails(
-          true,
-          "resized out from 13 bytes to 14",
-          "resized out from 10 bytes to 11",
-          "resized out from 12 bytes to 13",
-        ),
-      ),
-    )
-    bugs.push(
-      new ShapeBug(
-        "no end",
-        right,
-        outCopyEnd(lang, "", "None"),
-        outCopyFails(
-          true,
-          "returned None, not the end it wrote to",
-          "returned None, not the end it wrote to",
-          "returned None, not the end it wrote to",
-        ),
-      ),
-    )
-  }
-  if (lang === "java") {
-    bugs.push(
-      new ShapeBug(
-        "null for a refusal",
-        "return OptionalInt.empty();",
-        "return null;",
-        "V-MAYBE-NULL: outMaybe returned null, where a refusal is OptionalInt.empty()",
-      ),
-    )
-  }
-  if (lang === "typescript") {
-    bugs.push(
-      new ShapeBug(
-        "the view's byteOffset ignored",
-        right,
-        outCopyEnd(lang, "new Uint8Array(out.buffer)[at] = 0", `at + ${len}`),
-        outWriteFails(true, -3, -3, -3),
-      ),
-    )
-    bugs.push(
-      new ShapeBug(
-        "half an end",
-        right,
-        outCopyEnd(lang, "", "at + 0.5"),
-        outCopyFails(
-          true,
-          "returned 5.5, not the end it wrote to",
-          "returned 5.5, not the end it wrote to",
-          "returned 5.5, not the end it wrote to",
-        ),
-      ),
-    )
-  }
-  return bugs
 }
 
 /** P-COPY's samples: no bytes, and the longest. */
@@ -512,9 +405,7 @@ export const main = (): i32 => {
     outEmitRun(big, dir, bigProgram, ""),
     over,
   )
-  for (const lang of shapeLangs()) {
-    shapeLive(t, "out", lang, outSamples(), outShapeBugs(lang))
-    shapeRight(t, "out", lang, big, outSamples(), over)
-  }
+  shapeLive(t, "out", outSamples(), outShapeBugs())
+  shapeRight(t, "out", big, outSamples(), over)
   return t.done()
 }

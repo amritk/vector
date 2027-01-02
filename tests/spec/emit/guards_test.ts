@@ -3,33 +3,18 @@ import { checkAddSample, Sample, SampleTable } from "../../../src/spec/check"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
 import { Clause, Contract, Expr, ExprKind, Literal, LitKind } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram } from "../../../src/spec/emit/emit"
-import { emitGoProgram } from "../../../src/spec/emit/go"
-import { emitJavaProgram } from "../../../src/spec/emit/java"
 import { emitCommentText, emitLiteralHex, emitQuote } from "../../../src/spec/emit/lit"
 import { EmitPackages, emitModuleFile, emitPackageFlags, emitParsePackages } from "../../../src/spec/emit/packages"
-import { emitPyProgram } from "../../../src/spec/emit/python"
 import { emitRsProgram } from "../../../src/spec/emit/rust"
 import { EmitTarget, emitTargetFlags, emitTargetParse } from "../../../src/spec/emit/target"
-import { emitTsProgram } from "../../../src/spec/emit/typescript"
 
 const GUARDS_FORMS: string = "tests/spec/emit/fixtures/forms.json"
 /** Every language vector emits. */
-const guardsLangs = (): string[] => ["nish", "go", "rust", "python", "typescript", "java"]
+const guardsLangs = (): string[] => ["nish", "rust"]
 
 /** The emitted program in `lang`, or its errors joined by `|` behind `ERR `. */
 const guardsEmit = (lang: string, c: Contract, table: SampleTable, opts: EmitOptions): string => {
-  const r =
-    lang === "nish"
-      ? emitProgram(c, table, opts)
-      : lang === "go"
-        ? emitGoProgram(c, table, opts, "standalone")
-        : lang === "rust"
-          ? emitRsProgram(c, table, opts, "standalone")
-          : lang === "python"
-            ? emitPyProgram(c, table, opts, "standalone")
-            : lang === "java"
-              ? emitJavaProgram(c, table, opts, "standalone")
-              : emitTsProgram(c, table, opts, "standalone")
+  const r = lang === "nish" ? emitProgram(c, table, opts) : emitRsProgram(c, table, opts, "standalone")
   return r.isOk() ? r.value : `ERR ${r.error.join("|")}`
 }
 
@@ -64,23 +49,11 @@ const guardsWrapTable = (n: i32): SampleTable => {
 
 /** Every language emits `c`, or refuses it with exactly `want`. */
 const guardsEvery = (t: Suite, what: string, c: Contract | null, table: SampleTable, want: string | null): void => {
-  guardsIn(t, guardsLangs(), what, c, table, want)
-}
-
-/** Each of `langs` emits `c`, or refuses it with exactly `want`. */
-const guardsIn = (
-  t: Suite,
-  langs: string[],
-  what: string,
-  c: Contract | null,
-  table: SampleTable,
-  want: string | null,
-): void => {
   if (c === null) {
     t.fail(what, "no such clause")
     return
   }
-  for (const lang of langs) {
+  for (const lang of guardsLangs()) {
     const got = guardsEmit(lang, c, table, new EmitOptions("ab"))
     if (want === null) {
       t.ok(`${what} (${lang}) emits`, !got.startsWith("ERR "))
@@ -90,14 +63,6 @@ const guardsIn = (
   }
 }
 
-/**
- * The languages that index a vector's arguments, or an iterate's lists, by
- * the function's parameters; Python's and TypeScript's iterate, and Python's
- * vector, walk the lists themselves and index nothing.
- */
-const guardsIndexing = (iterate: boolean): string[] =>
-  iterate ? ["nish", "go", "rust", "java"] : ["nish", "go", "rust", "typescript", "java"]
-
 /** A vector's and a call's argument count against the function's. */
 const guardsArity = (t: Suite): void => {
   const t0 = new SampleTable()
@@ -106,26 +71,12 @@ const guardsArity = (t: Suite): void => {
   if (short !== null) {
     short.clauses[0].args.pop()
   }
-  guardsIn(
-    t,
-    guardsIndexing(false),
-    "a vector one argument short",
-    short,
-    t0,
-    "V-I64-MIN: addI64 takes 2 arguments, got 1",
-  )
+  guardsEvery(t, "a vector one argument short", short, t0, "V-I64-MIN: addI64 takes 2 arguments, got 1")
   const long = guardsOnly("V-I64-MIN")
   if (long !== null) {
     long.clauses[0].args.push(guardsInt("1"))
   }
-  guardsIn(
-    t,
-    guardsIndexing(false),
-    "a vector one argument over",
-    long,
-    t0,
-    "V-I64-MIN: addI64 takes 2 arguments, got 3",
-  )
+  guardsEvery(t, "a vector one argument over", long, t0, "V-I64-MIN: addI64 takes 2 arguments, got 3")
   const table = guardsWrapTable(2)
   guardsEvery(t, "P-WRAP as written", guardsOnly("P-WRAP"), table, null)
   // P-WRAP asserts addI64(a, b) == a + b: drop the call's b, then the =='s right side.
@@ -158,14 +109,7 @@ const guardsIterate = (t: Suite): void => {
       it.names.pop()
     }
   }
-  guardsIn(
-    t,
-    guardsIndexing(true),
-    "an iterate one name short",
-    names,
-    t0,
-    "IT-FIB: the iterate has 1 names and 2 next for 2 parameters",
-  )
+  guardsEvery(t, "an iterate one name short", names, t0, "IT-FIB: the iterate has 1 names and 2 next for 2 parameters")
   const next = guardsOnly("IT-FIB")
   if (next !== null) {
     const it = next.clauses[0].iterate
@@ -173,14 +117,7 @@ const guardsIterate = (t: Suite): void => {
       it.next.push(new Expr(ExprKind.Var, "a"))
     }
   }
-  guardsIn(
-    t,
-    guardsIndexing(true),
-    "an iterate one next over",
-    next,
-    t0,
-    "IT-FIB: the iterate has 2 names and 3 next for 2 parameters",
-  )
+  guardsEvery(t, "an iterate one next over", next, t0, "IT-FIB: the iterate has 2 names and 3 next for 2 parameters")
   const both = guardsOnly("IT-FIB")
   if (both !== null) {
     const it = both.clauses[0].iterate
@@ -189,9 +126,8 @@ const guardsIterate = (t: Suite): void => {
       it.next.pop()
     }
   }
-  guardsIn(
+  guardsEvery(
     t,
-    guardsIndexing(true),
     "an iterate one name and one next short",
     both,
     t0,
@@ -211,14 +147,14 @@ const guardsSamples = (t: Suite): void => {
   )
 }
 
-/** One import path per local module, in every language that imports them (Go imports by package path, Java by class name). */
+/** One import path per local module, in every language. */
 const guardsLocal = (t: Suite): void => {
   const c = guardsOnly("V-I64-MIN")
   if (c === null) {
     t.fail("local modules", "no V-I64-MIN")
     return
   }
-  for (const lang of ["nish", "rust", "python", "typescript"]) {
+  for (const lang of guardsLangs()) {
     const more = new EmitOptions("ab")
     more.localModules.push("acme/x")
     t.eqStr(
@@ -266,15 +202,15 @@ const guardsLit = (t: Suite): void => {
 const guardsPackages = (t: Suite): void => {
   const refused = ["a=", "=b", "=", "", "a", "a//b=d", "a/.=d", "./a=d", "a/=d", "/a=d", "a/..=d", "a\\b=d"]
   for (const f of refused) {
-    t.ok(`--package ${f} is refused`, emitParsePackages([f], "go").isErr())
+    t.ok(`--package ${f} is refused`, emitParsePackages([f], "rust").isErr())
   }
-  const empty = emitParsePackages(["=b"], "go")
+  const empty = emitParsePackages(["=b"], "rust")
   t.eqStr(
     "--package =b: no name before the =",
     empty.isErr() ? empty.error : "ok",
     "--package =b: expected <name>=<dir>",
   )
-  const ok = emitParsePackages(["a=b", "c==d", "x/y=z/w"], "go")
+  const ok = emitParsePackages(["a=b", "c==d", "x/y=z/w"], "rust")
   t.ok("a=b, c==d and x/y=z/w are read", ok.isOk())
   if (ok.isOk()) {
     const m = ok.value
@@ -287,14 +223,14 @@ const guardsPackages = (t: Suite): void => {
   m.dirs.push("lib")
   m.names.push("acme/util")
   m.dirs.push("u")
-  t.eqStr("the longest name wins", emitModuleFile(m, "acme/util/hex", ".go") ?? "null", "u/hex.go")
-  t.eqStr("whatever order it came in", emitModuleFile(m, "acme/x", ".go") ?? "null", "lib/x.go")
-  t.eqStr("a name must end at a /", emitModuleFile(m, "acmex/y", ".go") ?? "null", "null")
-  t.eqStr("the name alone is no module", emitModuleFile(m, "acme/", ".go") ?? "null", "null")
-  t.eqStr("a rest with ..", emitModuleFile(m, "acme/../y", ".go") ?? "null", "null")
+  t.eqStr("the longest name wins", emitModuleFile(m, "acme/util/hex", ".rs") ?? "null", "u/hex.rs")
+  t.eqStr("whatever order it came in", emitModuleFile(m, "acme/x", ".rs") ?? "null", "lib/x.rs")
+  t.eqStr("a name must end at a /", emitModuleFile(m, "acmex/y", ".rs") ?? "null", "null")
+  t.eqStr("the name alone is no module", emitModuleFile(m, "acme/", ".rs") ?? "null", "null")
+  t.eqStr("a rest with ..", emitModuleFile(m, "acme/../y", ".rs") ?? "null", "null")
   const hand = new EmitPackages()
   hand.names.push("acme")
-  t.eqStr("a name with no dir maps nothing", emitModuleFile(hand, "acme/x", ".go") ?? "null", "null")
+  t.eqStr("a name with no dir maps nothing", emitModuleFile(hand, "acme/x", ".rs") ?? "null", "null")
   t.eqStr("nor gives a flag", emitPackageFlags(hand), "")
 }
 
@@ -306,27 +242,25 @@ const guardsTarget = (t: Suite): void => {
     t.eqStr("default: nish standalone", `${d.value.lang} ${d.value.harness}`, "nish standalone")
     t.eqStr("which needs no flag", emitTargetFlags(d.value), "")
   }
-  const go = emitTargetParse("go", null)
-  if (go.isOk()) {
-    t.eqStr("go's default harness", go.value.harness, "standalone")
-  } else {
-    t.fail("go's default harness", go.error)
+  const rs = emitTargetParse("rust", null)
+  t.eqStr("rust's default harness", rs.isOk() ? rs.value.harness : rs.error, "standalone")
+  t.ok("nish is read by name", emitTargetParse("nish", null).isOk())
+  const named = emitTargetParse("rust", "cargo")
+  t.eqStr("a named harness", named.isOk() ? emitTargetFlags(named.value) : named.error, " --lang rust --harness cargo")
+  t.ok("a harness of another language", emitTargetParse("rust", "pytest").isErr())
+  for (const lang of ["python", "go", "java", "typescript"]) {
+    const gone = emitTargetParse(lang, null)
+    t.eqStr(
+      `${lang} was removed`,
+      gone.isErr() ? gone.error : "ok",
+      `--lang ${lang}: vector no longer supports ${lang}; it was removed (vector emits: nish, rust)`,
+    )
   }
-  const gt = emitTargetParse("go", "gotest")
-  if (gt.isOk()) {
-    t.eqStr("a named harness", emitTargetFlags(gt.value), " --lang go --harness gotest")
-  } else {
-    t.fail("a named harness", gt.error)
+  for (const lang of ["zig", "cobol"]) {
+    const never = emitTargetParse(lang, null)
+    t.ok(`${lang} is refused`, never.isErr())
+    t.ok(`${lang} was never there to remove`, never.isErr() && never.error.indexOf("removed") < 0)
   }
-  const ju = emitTargetParse("java", "junit")
-  if (ju.isOk()) {
-    t.eqStr("java's named harness", emitTargetFlags(ju.value), " --lang java --harness junit")
-  } else {
-    t.fail("java's named harness", ju.error)
-  }
-  t.ok("go's harness is not java's", emitTargetParse("java", "gotest").isErr())
-  t.ok("a harness of another language", emitTargetParse("go", "pytest").isErr())
-  t.ok("no such language", emitTargetParse("cobol", null).isErr())
   t.eqStr(
     "a target built by hand",
     emitTargetFlags(new EmitTarget("cobol", "standalone")),

@@ -11,15 +11,15 @@ import { emitWordDigits, emitWordsList, emitWordsWant } from "../../../src/spec/
 import { EmitTarget } from "../../../src/spec/emit/target"
 import { RunRequest, runFormat, runWith } from "../../../src/spec/run/command"
 import { RunOutcome, runTestFile } from "../../../src/spec/run/run"
-import { ShapeBug, shapeLangs, shapeLive } from "./shapes"
+import { ShapeBug, shapeLive } from "./shapes"
 
 /**
  * A contract over u16[] and u64[] word arrays: one function reverses a u16
  * array, one swaps a u64 array's halves or refuses a long one, one takes an
  * optional u64 array, and one adds 1 to each word of a u32 array. Beside it
- * is the module it tests in each other language. The chacha20 fixture's u32
+ * is the module it tests in Rust. The chacha20 fixture's u32
  * case also runs through the binary in tests/cli/run-chacha20-quarter-round
- * and tests/cli/emit-run-<lang>-words.
+ * and tests/cli/emit-run-rust-words.
  */
 const WORDS_EMIT_C: string = "tests/spec/emit/fixtures/words/words.json"
 
@@ -89,7 +89,7 @@ const wordsEmitRun = (c: Contract, dir: string, program: string, bug: string): s
   return out
 }
 
-/** What each language's test says of each bug: the same text in every one of them. */
+/** What the Rust test says of each bug. */
 const wordsEmitWants = (): string[] => [
   `V-REV16: expected "[ffff 00ff 0000]", got "[0000 00ff ffff]"`,
   `V-INC32: expected "[00000001 ffffffff]", got "[00000002 00000000]"\nV-INC32-3: expected "[80000001]", got "[80000004]"`,
@@ -102,115 +102,19 @@ const wordsEmitWants = (): string[] => [
 const wordsBug = (title: string, from: string, to: string, want: string): ShapeBug =>
   new ShapeBug(title, from, to, want)
 
-/** The bugs of `lang`'s module, and the results only its test must refuse. */
-const wordsEmitBugs = (lang: string): ShapeBug[] => {
+/** The bugs of `fixtures/words/words.rs`. */
+const wordsEmitBugs = (): ShapeBug[] => {
   const w = wordsEmitWants()
-  if (lang === "python") {
-    return [
-      wordsBug("rev16 keeps the order", "w[::-1]", "w[:]", w[0]),
-      wordsBug("inc32 adds 2", "x + 1 for", "(x + 2) % 2**32 for", w[1]),
-      wordsBug("swap64 leaves the halves", "(x << 32 | x >> 32) & 0xFFFFFFFFFFFFFFFF", "x", w[2]),
-      wordsBug("two words are refused", "> 2", "> 1", w[3]),
-      wordsBug("three are taken", "> 2", "> 3", w[4]),
-      wordsBug(
-        "a word past its width",
-        "x + 1 for",
-        "x + 2 for",
-        `V-INC32: raised ValueError: word 1 of the result is 4294967296, not an unsigned 32-bit integer\nV-INC32-3: expected "[80000001]", got "[80000004]"`,
-      ),
-      wordsBug(
-        "a negative word",
-        "w[::-1]",
-        "[x - 1 for x in w[::-1]]",
-        `V-REV16: raised ValueError: word 2 of the result is -1, not an unsigned 16-bit integer\nV-REV16-TWICE: raised ValueError: word 0 of the result is -1, not an unsigned 16-bit integer`,
-      ),
-      wordsBug(
-        "words as bytes",
-        "return w[::-1]",
-        'return b"ab"',
-        `V-REV16: expected "[ffff 00ff 0000]", got "b'ab'"\nV-REV16-TWICE: expected "[0001 8000]", got "b'ab'"`,
-      ),
-    ]
-  }
-  if (lang === "rust") {
-    return [
-      wordsBug("rev16 keeps the order", "iter().rev()", "iter()", w[0]),
-      wordsBug("inc32 adds 2", "x + 1", "x.wrapping_add(2)", w[1]),
-      wordsBug("swap64 leaves the halves", "x.rotate_left(32)", "*x", w[2]),
-      wordsBug("two words are refused", "> 2", "> 1", w[3]),
-      wordsBug("three are taken", "> 2", "> 3", w[4]),
-    ]
-  }
-  if (lang === "go") {
-    return [
-      wordsBug("rev16 keeps the order", "w[i])", "w[len(w)-1-i])", w[0]),
-      wordsBug("inc32 adds 2", "x + 1", "x + 2", w[1]),
-      wordsBug("swap64 leaves the halves", "bits.RotateLeft64(x, 32)", "bits.RotateLeft64(x, 0)", w[2]),
-      wordsBug("two words are refused", "> 2", "> 1", w[3]),
-      wordsBug("three are taken", "> 2", "> 3", w[4]),
-    ]
-  }
-  if (lang === "java") {
-    return [
-      wordsBug("rev16 keeps the order", "w[w.length - 1 - i]", "w[i]", w[0]),
-      wordsBug("inc32 adds 2", "w[i] + 1", "(w[i] + 2) & 0xffffffffL", w[1]),
-      wordsBug("swap64 leaves the halves", "Long.rotateLeft(w[i], 32)", "w[i]", w[2]),
-      wordsBug("two words are refused", "> 2", "> 1", w[3]),
-      wordsBug("three are taken", "> 2", "> 3", w[4]),
-      wordsBug(
-        "a word past its width",
-        "w[i] + 1",
-        "w[i] + 2",
-        'V-INC32: wordsInc32 returned 4294967296, outside 0 to 4294967295\nV-INC32-3: expected "[80000001]", got "[80000004]"',
-      ),
-      wordsBug(
-        "a sign-extended word",
-        "w[w.length - 1 - i]",
-        "(short) w[w.length - 1 - i]",
-        "V-REV16: wordsRev16 returned -1, outside 0 to 65535\nV-REV16-TWICE: wordsRev16 returned -32768, outside 0 to 65535",
-      ),
-      wordsBug(
-        "null for an array",
-        "return out;\n  }\n\n  public static Optional",
-        "return null;\n  }\n\n  public static Optional",
-        "V-REV16: wordsRev16 returned null, which is no value of its type\nV-REV16-TWICE: wordsRev16 returned null, which is no value of its type",
-      ),
-      wordsBug(
-        "null for an Optional",
-        "return Optional.empty()",
-        "return null",
-        "V-SWAP64-NULL: wordsSwap64 returned null, where a refusal is Optional.empty()",
-      ),
-    ]
-  }
   return [
-    wordsBug("rev16 keeps the order", "w.slice().reverse()", "w.slice()", w[0]),
-    wordsBug("inc32 adds 2", "x + 1)", "x + 2)", w[1]),
-    wordsBug("swap64 leaves the halves", "(x << 32n) | (x >> 32n)", "x", w[2]),
+    wordsBug("rev16 keeps the order", "iter().rev()", "iter()", w[0]),
+    wordsBug("inc32 adds 2", "x + 1", "x.wrapping_add(2)", w[1]),
+    wordsBug("swap64 leaves the halves", "x.rotate_left(32)", "*x", w[2]),
     wordsBug("two words are refused", "> 2", "> 1", w[3]),
     wordsBug("three are taken", "> 2", "> 3", w[4]),
-    wordsBug(
-      "a 64-bit word as a number",
-      "w.map((x) => (x << 32n) | (x >> 32n))",
-      "(Array.from(w, (x) => Number((x << 32n) | (x >> 32n))) as unknown as BigUint64Array)",
-      "V-SWAP64: threw RangeError: word 0 of the result is the number 3.521251667300637e+26, not an unsigned 64-bit bigint\nV-SWAP64-HIGH: threw RangeError: word 0 of the result is the number 7.922816251426434e+28, not an unsigned 64-bit bigint\nV-SWAP64-3: threw RangeError: word 0 of the result is the number 3.521251667300637e+26, not an unsigned 64-bit bigint",
-    ),
-    wordsBug(
-      "a signed 32-bit word",
-      "w.map((x) => x + 1)",
-      "(Array.from(w, (x) => (x + 1) | 0) as unknown as Uint32Array)",
-      "V-INC32: threw RangeError: word 1 of the result is the number -1, not an unsigned 32-bit integer\nV-INC32-3: threw RangeError: word 0 of the result is the number -2147483648, not an unsigned 32-bit integer",
-    ),
-    wordsBug(
-      "a 32-bit word past its width",
-      "w.map((x) => x + 1)",
-      "(Array.from(w, (x) => x + 2) as unknown as Uint32Array)",
-      'V-INC32: threw RangeError: word 1 of the result is the number 4294967296, not an unsigned 32-bit integer\nV-INC32-3: expected "[80000001]", got "[80000004]"',
-    ),
   ]
 }
 
-/** The words as each language's source and every test's text spell them. */
+/** The words as Rust source and every test's text spell them. */
 const wordsEmitDigits = (t: Suite): void => {
   const lit = new Literal(LitKind.Words32, "")
   lit.words = ["0x0000000f", "0xffffffff"]
@@ -223,9 +127,9 @@ const wordsEmitDigits = (t: Suite): void => {
 /** `runWith` judges the file it is given: one that prints no transcript is an error, not a pass. */
 const wordsRunSilent = (t: Suite, c: Contract): void => {
   const dir = makeTempDir("vector-shape-").expect("temp")
-  const file = joinPath(dir, "check_test.py")
-  writeFileSync(file, "print('PASS')\n", 0o600).expect("write")
-  const ran = runWith(new RunRequest(""), new EmitTarget("python", "standalone"), c, file)
+  const file = joinPath(dir, "check_test.rs")
+  writeFileSync(file, 'fn main() {\n    println!("PASS");\n}\n', 0o600).expect("write")
+  const ran = runWith(new RunRequest(""), new EmitTarget("rust", "standalone"), c, file)
   t.eqStr("a test with no transcript", ran.isErr() ? ran.error : ran.value.verdict.status, "ERROR")
   runProcess(["rm", "-rf", dir], "", 10000).expect("rm")
 }
@@ -268,9 +172,7 @@ export const main = (): i32 => {
       `VIOLATED\n${failed[i]}`,
     )
   }
-  for (const lang of shapeLangs()) {
-    shapeLive(t, "words", lang, new SampleTable(), wordsEmitBugs(lang))
-  }
+  shapeLive(t, "words", new SampleTable(), wordsEmitBugs())
   wordsRunSilent(t, c)
   wordsEmitDigits(t)
   return t.done()

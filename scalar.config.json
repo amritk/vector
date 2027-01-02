@@ -472,20 +472,10 @@
                     "title": "spec/emit/file",
                     "filepath": "docs/reference/modules/spec/emit/file.md"
                   },
-                  "/spec-emit-go": {
-                    "type": "page",
-                    "title": "spec/emit/go",
-                    "filepath": "docs/reference/modules/spec/emit/go.md"
-                  },
                   "/spec-emit-helpers": {
                     "type": "page",
                     "title": "spec/emit/helpers",
                     "filepath": "docs/reference/modules/spec/emit/helpers.md"
-                  },
-                  "/spec-emit-java": {
-                    "type": "page",
-                    "title": "spec/emit/java",
-                    "filepath": "docs/reference/modules/spec/emit/java.md"
                   },
                   "/spec-emit-lit": {
                     "type": "page",
@@ -496,11 +486,6 @@
                     "type": "page",
                     "title": "spec/emit/packages",
                     "filepath": "docs/reference/modules/spec/emit/packages.md"
-                  },
-                  "/spec-emit-python": {
-                    "type": "page",
-                    "title": "spec/emit/python",
-                    "filepath": "docs/reference/modules/spec/emit/python.md"
                   },
                   "/spec-emit-rust": {
                     "type": "page",
@@ -516,11 +501,6 @@
                     "type": "page",
                     "title": "spec/emit/target",
                     "filepath": "docs/reference/modules/spec/emit/target.md"
-                  },
-                  "/spec-emit-typescript": {
-                    "type": "page",
-                    "title": "spec/emit/typescript",
-                    "filepath": "docs/reference/modules/spec/emit/typescript.md"
                   },
                   "/spec-extract": {
                     "type": "page",
