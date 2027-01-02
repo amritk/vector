@@ -14,6 +14,11 @@ export enum Dup {
   Two = 2,
 }
 
+export enum Below {
+  Far = -7,
+  Near = -2,
+}
+
 enum Hidden {
   Only,
 }
@@ -108,3 +113,4 @@ export const stray = (n: i32): i32 => {
   return n
 }
 export const dup = (d: Dup, ds: Dup[]): Dup => (ds.length > 0 ? ds[0] : d)
+export const below = (b: Below, bs: Below[]): Below => (bs.length > 0 ? bs[0] : b)

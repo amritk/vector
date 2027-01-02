@@ -29,8 +29,10 @@ each call did.
 A call that panicked, or that the machine stopped, has no arrays in its
 answer: the process is gone before their memory can be read. The panic's
 message is all the program wrote to standard error. A function that stops
-the program some other way, or runs out of time or memory, is an `Err`, and
-so is an argument its parameter's type cannot have.
+the program some other way, or runs out of time, is an `Err`, and so is an
+argument its parameter's type cannot have. So is a program the run-time
+stopped, out of memory or of another resource: any whose last line on
+standard error starts with `nish:`, a panic the function words so included.
 
 Only the exit status and standard error tell those apart, so a function
 that calls `process.exit` can pass for another: with 1 after it wrote to

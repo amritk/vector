@@ -31,8 +31,12 @@ const IR_NISH_BUILD_MS: i32 = 120000
 /** How long one call may take, in milliseconds. */
 const IR_NISH_RUN_MS: i32 = 10000
 
-/** What the run-time says when there is no memory left, which is no panic of the function's. */
-const IR_NISH_NO_MEMORY: string = "nish: out of memory"
+/**
+ * How a line starts that the run-time writes when it stops a program itself,
+ * as it does out of memory. That says nothing about the function, and no check
+ * the compiler put in the function starts its message this way.
+ */
+const IR_NISH_RUNTIME: string = "nish:"
 
 /** The program being written, and what reading its output needs. */
 class IrNishDriver {
@@ -332,8 +336,10 @@ const irNishAnswer = (d: IrNishDriver, ran: ProcessResult): Result<IrAnswer, str
   }
   const returned = parts.length > 1
   const said = trimEnd(ran.stderr)
-  if (`\n${said}`.endsWith(`\n${IR_NISH_NO_MEMORY}`)) {
-    return Err("there was not enough memory")
+  const lines = split(said, "\n")
+  const last = lines.length > 0 ? lines[lines.length - 1] : ""
+  if (last.startsWith(IR_NISH_RUNTIME)) {
+    return Err(`the run-time stopped it: ${last}`)
   }
   if (!returned && ran.status === 1 && said.length > 0) {
     return Ok(new IrAnswer(IrEnd.Panicked, "", said))
@@ -354,7 +360,10 @@ const irNishBuildAndRun = (nish: string, d: IrNishDriver, inputs: IrInput[]): Re
     return Err(`cannot write ${file} (errno ${wrote.error})`)
   }
   const built = runProcess(runNishLinkArgv(nish, file, bin), "", IR_NISH_BUILD_MS).orReturn()
-  if (built.timedOut || built.status !== 0) {
+  if (built.timedOut) {
+    return Err(`a program that calls ${d.fn.name} did not build within ${IR_NISH_BUILD_MS / 1000} seconds`)
+  }
+  if (built.status !== 0) {
     return Err(`cannot build a program that calls ${d.fn.name}:\n${built.stderr}`)
   }
   const answers: IrAnswer[] = []
@@ -374,8 +383,10 @@ const irNishBuildAndRun = (nish: string, d: IrNishDriver, inputs: IrInput[]): Re
  * A call that panicked, or that the machine stopped, has no arrays in its
  * answer: the process is gone before their memory can be read. The panic's
  * message is all the program wrote to standard error. A function that stops
- * the program some other way, or runs out of time or memory, is an `Err`, and
- * so is an argument its parameter's type cannot have.
+ * the program some other way, or runs out of time, is an `Err`, and so is an
+ * argument its parameter's type cannot have. So is a program the run-time
+ * stopped, out of memory or of another resource: any whose last line on
+ * standard error starts with `nish:`, a panic the function words so included.
  *
  * Only the exit status and standard error tell those apart, so a function
  * that calls `process.exit` can pass for another: with 1 after it wrote to

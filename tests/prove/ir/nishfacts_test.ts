@@ -108,6 +108,9 @@ export const main = (): i32 => {
       `a array i32 ${I32} =f | b array u16 0..65535 | c array u64 ${U64} | d array u8 0..1 | e array i32 1..9 ro | f array i32 ${I32} =a`,
     ],
     ["three", "a array u8 0..255 =b,c | b array u8 0..255 =a,c | c array u8 0..255 ro =a,b"],
+    // No member is 0, which a new array is filled with.
+    ["dup", "d enum i32 0..2 {0,1,2} | ds array i32 0..2"],
+    ["below", "b enum i32 -7..0 {0,-7,-2} | bs array i32 -7..0"],
     ["hidden", "h enum i32 0..0 {0}"],
     ["alias", "k enum i32 0..1 {0,1} | ks array i32 0..1"],
     ["noise", ""],

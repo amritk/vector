@@ -218,8 +218,13 @@ export const main = (): i32 => {
 
   // What no program is sure to do, from a stand-in for the compiler.
   const fake: string[][] = [
-    ["n=1", "cannot tell what stop does on input 0: there was not enough memory"],
-    ["n=2", "cannot tell what stop does on input 0: there was not enough memory"],
+    ["n=1", "cannot tell what stop does on input 0: the run-time stopped it: nish: out of memory"],
+    ["n=2", "cannot tell what stop does on input 0: the run-time stopped it: nish: out of memory"],
+    [
+      "n=10",
+      "cannot tell what stop does on input 0: the run-time stopped it: nish: the compact-class arena cannot reserve its 15 GiB range",
+    ],
+    ["n=8", "panicked nish: before\ntold to "],
     ["n=3", "panicked no nish: out of memory "],
     [
       "n=4,n=4,n=4,n=4,n=4",
@@ -233,6 +238,12 @@ export const main = (): i32 => {
     row(t, `a program that ends as ${r[0]} says`, ran(FAKE, program, "stop", split(r[0], ",")).join(";"), r[1])
   }
   t.ok("a result that is no number is refused", ran(FAKE, program, "stop", ["n=7"]).join(";").startsWith("cannot tell"))
+
+  // The stand-in's program panics with its own path, which is in the folder.
+  const where = irNishRun(FAKE, program, fnOf(program, "stop"), [inputOf("n=11")]).expect("it panics")
+  const bin = where[0].message
+  t.ok("the program was in a temporary folder", bin.indexOf("/vector-ir-") >= 0 && bin.endsWith("/main"))
+  t.ok("the folder is removed", realpathOrNull(bin.substring(0, bin.length - 5)) === null)
 
   const refused: string[][] = [
     ["stop", "n=2", "cannot tell what stop does on input 0: it ended with status 0 and no answer"],

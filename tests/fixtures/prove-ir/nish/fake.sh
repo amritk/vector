@@ -18,6 +18,9 @@ case "$*" in
     5) echo "printf '\\n$mark\\n'; echo after >&2; exit 1" ;;
     6) echo "printf '\\n$mark\\n'; kill -11 \$\$" ;;
     7) echo "printf '\\n$mark\\nx\\n'" ;;
+    8) echo 'echo "nish: before" >&2; echo "told to" >&2; exit 1' ;;
+    10) echo 'echo "nish: the compact-class arena cannot reserve its 15 GiB range" >&2; exit 1' ;;
+    11) echo 'echo "$0" >&2; exit 1' ;;
     9) echo 'kill -9 $$' ;;
     esac
   } >"$bin"
@@ -26,6 +29,10 @@ case "$*" in
 *)
   for dir; do :; done
   case "$1" in
+  where)
+    printf '%s' "$dir" >&2
+    exit 1
+    ;;
   gone) rmdir "$dir" ;;
   other) echo "no IR" >"$dir/notes.txt" ;;
   folder) mkdir "$dir/a.ll" ;;

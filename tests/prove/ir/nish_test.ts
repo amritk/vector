@@ -77,6 +77,11 @@ export const main = (): i32 => {
     const why = got.isErr() ? got.error : "no refusal"
     t.ok(`IR the compiler did not write as asked is refused: ${r[0]}: ${why}`, isIn(why, r[1]))
   }
+  // The stand-in refuses this one with the folder it was told to write to.
+  const where = irNishObtain("tests/fixtures/prove-ir/nish/fake.sh", "where")
+  const told = where.isErr() ? where.error.substring("nish refuses where:\n".length) : ""
+  t.ok("the IR is written to a temporary folder", isIn(told, "/vector-ir-"))
+  t.ok("the folder the IR was in is removed", realpathOrNull(told) === null)
   t.ok("a file that is not there is refused", irNishObtain(NISH, "tests/fixtures/prove-ir/nish/none.ts").isErr())
   return t.done()
 }
