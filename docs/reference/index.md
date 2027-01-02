@@ -20,7 +20,7 @@ The JSON Schema in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 131 source files of `src/`, from their doc comments.
+The 132 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -71,6 +71,7 @@ The 131 source files of `src/`, from their doc comments.
 | [`main`](modules/main.md) | the binary's entry point. |
 | [`prove/ask`](modules/prove/ask.md) | one z3 run for `vector prove`, taken whole or refused. |
 | [`prove/conform`](modules/prove/conform.md) | vector's model of a function, held to the compiled one. |
+| [`prove/ir/modelcfg`](modules/prove/ir/modelcfg.md) | The shape of one function's body: which block may follow which, which blocks form a loop, and which values a block needs from the ones before it. |
 | [`prove/ir/modelctx`](modules/prove/ir/modelctx.md) | what one evaluation of an IR function keeps: the SMT definitions made so far, the memory as it is now, and every panic, fault and overrun met on the way. |
 | [`prove/ir/modelgep`](modules/prove/ir/modelgep.md) | What a `getelementptr` computes, and the promise `inbounds` makes about it. |
 | [`prove/ir/modellayout`](modules/prove/ir/modellayout.md) | how many bytes a type takes, how it is aligned, and where a struct's fields are, by the rules of a 64-bit little-endian target. |

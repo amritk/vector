@@ -357,6 +357,11 @@
                     "title": "prove/conform",
                     "filepath": "docs/reference/modules/prove/conform.md"
                   },
+                  "/prove-ir-modelcfg": {
+                    "type": "page",
+                    "title": "prove/ir/modelcfg",
+                    "filepath": "docs/reference/modules/prove/ir/modelcfg.md"
+                  },
                   "/prove-ir-modelctx": {
                     "type": "page",
                     "title": "prove/ir/modelctx",
