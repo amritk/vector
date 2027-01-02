@@ -32,13 +32,13 @@ UNKNOWN  src/ring.ts  trayOf
   it rests on low in src/ring.ts, which is UNKNOWN
   unchanged itself; it reaches low in src/ring.ts
 UNSUPPORTED  src/torn.ts  torn
-  after: nish refuses it: src/torn.ts:3:1: syntax error: expected an expression, found `END`
+  after: nish refuses it: src/torn.ts:2:21: syntax error: expected an expression, found `function`
 UNSUPPORTED  src/torn.ts  Torn.get
-  after: nish refuses it: src/torn.ts:3:1: syntax error: expected an expression, found `END`
+  after: nish refuses it: src/torn.ts:2:21: syntax error: expected an expression, found `function`
 UNSUPPORTED  src/torn.ts  class Torn
-  after: nish refuses it: src/torn.ts:3:1: syntax error: expected an expression, found `END`
+  after: nish refuses it: src/torn.ts:2:21: syntax error: expected an expression, found `function`
 UNSUPPORTED  after: src/link.ts: it is a symlink, which vector does not follow
-UNSUPPORTED  after: src/torn.ts: nish refuses it: src/torn.ts:3:1: syntax error: expected an expression, found `END`
+UNSUPPORTED  after: src/torn.ts: nish refuses it: src/torn.ts:2:21: syntax error: expected an expression, found `function`
 
 0 of 15 touched functions are the same for every input
 not compared: tests/a_test.ts

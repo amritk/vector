@@ -13,15 +13,7 @@ import { runProcess } from "../core/process"
 import { gitdiffCompare, gitdiffTop } from "../spec/pr/gitdiff"
 import { runDisposeScratch, runMakeScratch, runNishDumpArgv, runWriteInside } from "../spec/run/run"
 import { ProveSample, proveConform } from "./conform"
-import {
-  EQUIV_BOUNDED,
-  EQUIV_SAME,
-  EQUIV_UNKNOWN,
-  EQUIV_UNSUPPORTED,
-  EquivResult,
-  EquivSide,
-  equivCompare,
-} from "./equiv"
+import { EQUIV_SAME, EQUIV_UNKNOWN, EQUIV_UNSUPPORTED, EquivResult, EquivSide, equivCompare } from "./equiv"
 import {
   Graph,
   GraphDecl,
@@ -35,7 +27,7 @@ import {
   graphRetyped,
   graphSignature,
 } from "./graph"
-import { ProveFn, ProveModule, ProveNode, ProveProgram, proveReadProgram, proveReadTrees, proveSlice } from "./program"
+import { ProveFn, ProveNode, ProveProgram, proveReadProgram, proveReadTrees, proveSlice } from "./program"
 import { TreesPair, TreesSide, treesDispose, treesIsCompared, treesMake, treesPaths, treesUsers } from "./trees"
 
 /** Only the version after has it. */
