@@ -200,6 +200,9 @@ const repoGit = (dir, args) => {
       GIT_AUTHOR_EMAIL: "t@example.invalid",
       GIT_COMMITTER_NAME: "t",
       GIT_COMMITTER_EMAIL: "t@example.invalid",
+      // A commit's hash is then the same on every run, so a golden may hold it.
+      GIT_AUTHOR_DATE: "2000-01-01T00:00:00Z",
+      GIT_COMMITTER_DATE: "2000-01-01T00:00:00Z",
     },
   });
   if (r.status !== 0)

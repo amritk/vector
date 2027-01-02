@@ -153,6 +153,8 @@ export class ProveCtx {
   lines: string[]
   /** Every panic met. */
   panics: ProvePanic[]
+  /** What the panics met say, in order: what panics, and each message literal as it is written, with when it is reached. */
+  said: ProvePanic[]
   /** What ends an unrolled loop too early: the inputs that need another turn, and the loop's place. */
   overruns: ProvePanic[]
   /** The place in the source of each branch met, one entry however often it is met. */
@@ -202,6 +204,7 @@ export class ProveCtx {
     this.longest = program.maxLength
     this.lines = []
     this.panics = []
+    this.said = []
     this.overruns = []
     this.armKeys = []
     this.arms = []
@@ -993,6 +996,7 @@ const provePanicWhen = (
 ): void => {
   const term = proveDef(c, "Bool", `(and ${s.live} ${cond})`)
   c.panics.push(new ProvePanic(term, what, c.program.place(f.fn.module, node.start)))
+  c.said.push(new ProvePanic(term, what, ""))
 }
 
 /** `a op b` for two integers of one type. */
@@ -1341,6 +1345,9 @@ const proveArrayLiteral = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: Prov
 const proveString = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<ProveVal, string> => {
   const at = node.kind === "IDENT" ? s.find(node.text) : -1
   const held = at >= 0 && at < s.vals.length ? s.vals[at].type : ""
+  if (node.kind === "STRING") {
+    c.said.push(new ProvePanic(s.live, c.program.source(f.fn.module, node), ""))
+  }
   if (node.kind === "STRING" || held === "string") {
     return Ok(new ProveVal("string", ""))
   }

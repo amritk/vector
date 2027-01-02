@@ -1,0 +1,7 @@
+SAME  src/math.ts  average
+SAME  src/math.ts  atMost
+SAME  src/math.ts  middle
+  unchanged itself; it reaches average in src/math.ts
+
+3 of 3 touched functions are the same for every input
+the compiled programs answered as vector's model did on 148 inputs

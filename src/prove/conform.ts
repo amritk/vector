@@ -11,6 +11,7 @@
  * branch that stays undecided is refused, never left out.
  */
 
+import { trimEnd } from "nish/text"
 import { basename, dirname, joinPath, makeTempDir, realpathOrNull, relativePath } from "../core/fs"
 import { runProcess } from "../core/process"
 import { QueryAnswer } from "../core/smt"
@@ -69,6 +70,14 @@ export class ProveSample {
    * `3 with xs = [1, 2]`.
    */
   expected: string
+  /** What the model answers without what it leaves in the arrays. */
+  ends: string
+  /** What it leaves in each `u8[]` the function takes, in order; none when it panics. */
+  left: string[]
+  /** The exported function the program calls for it; "" for `fn` itself. */
+  called: string = ""
+  /** The module `called` is in, as an absolute path without `.ts` or a `nish/` name. */
+  from: string = ""
 
   /**
    * Makes a sample.
@@ -81,7 +90,49 @@ export class ProveSample {
     this.fn = fn
     this.args = args
     this.expected = expected
+    this.ends = expected
+    this.left = []
   }
+
+  /**
+   * The same sample of another version of the function, which may name its
+   * parameters otherwise.
+   *
+   * @param fn the other version, which takes and returns the same types
+   * @returns the sample of it
+   */
+  of(fn: ProveFn): ProveSample {
+    const args: string[] = []
+    for (let i = 0; i < this.args.length && i < fn.types.length; i++) {
+      const arg = this.args[i]
+      const at = proveIsBytes(fn.types[i]) ? toI32(this.fn.params.indexOf(arg)) : -1
+      args.push(at >= 0 && at < fn.params.length ? fn.params[at] : arg)
+    }
+    return proveSampleLeft(fn, args, this.ends, this.left)
+  }
+}
+
+/**
+ * A sample of a run that ends in `ends` and leaves `left` in its arrays.
+ *
+ * @param fn the function
+ * @param args its arguments, as `ProveSample` has them
+ * @param ends what it answers
+ * @param left what it leaves in each `u8[]` it takes, in order
+ * @returns the sample
+ */
+const proveSampleLeft = (fn: ProveFn, args: string[], ends: string, left: string[]): ProveSample => {
+  const said: string[] = []
+  for (let i = 0; i < fn.types.length && i < fn.params.length; i++) {
+    const at = said.length
+    if (fn.types[i] === "u8[]" && at < left.length) {
+      said.push(`${fn.params[i]} = ${left[at]}`)
+    }
+  }
+  const s = new ProveSample(fn, args, said.length > 0 ? `${ends} with ${said.join(", ")}` : ends)
+  s.ends = ends
+  s.left = left
+  return s
 }
 
 /**
@@ -258,7 +309,6 @@ export const proveToldSample = (
   const left: string[] = []
   for (let i = 0; i < told.args.length && i < fn.types.length && i < fn.params.length; i++) {
     const type = fn.types[i]
-    const param = fn.params[i]
     const reads = told.args[i]
     const ref = i < told.refs.length ? told.refs[i] : ""
     const own = i < told.owns.length ? told.owns[i] : ""
@@ -278,14 +328,15 @@ export const proveToldSample = (
       if (after.length === 0) {
         return null
       }
-      left.push(`${param} = ${after}`)
+      left.push(after)
     }
   }
   const ret = ends.length > 0 ? ends : proveShowRead(program, fn.returns, told.ret, a)
   if (ret.length === 0) {
     return null
   }
-  return new ProveSample(fn, args, ret === PROVE_PANICS || left.length === 0 ? ret : `${ret} with ${left.join(", ")}`)
+  const none: string[] = []
+  return proveSampleLeft(fn, args, ret, ret === PROVE_PANICS ? none : left)
 }
 
 /**
@@ -909,12 +960,15 @@ const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSampl
   const enums: string[] = []
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i]
-    let at = toI32(symbols.indexOf(s.fn.symbol))
+    const called = s.called.length > 0 ? s.called : s.fn.symbol
+    let at = toI32(symbols.indexOf(called))
     if (at < 0) {
       at = toI32(symbols.length)
-      symbols.push(s.fn.symbol)
+      symbols.push(called)
       let from = joinPath(dirname(real), basename(real).substring(0, basename(real).indexOf(".ts")))
-      if (s.fn.module !== 0) {
+      if (s.called.length > 0) {
+        from = s.from
+      } else if (s.fn.module !== 0) {
         for (const m of entry.imports) {
           if (m.target === `function @${s.fn.symbol}`) {
             from = m.from.startsWith(".") ? joinPath(dirname(real), m.from) : m.from
@@ -922,7 +976,7 @@ const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSampl
         }
       }
       const spec = from.startsWith("/") ? relativePath(dir, proveNormalize(from)) : from
-      imports.push(`import { ${s.fn.name} as run${at} } from ${emitQuote(spec)}`)
+      imports.push(`import { ${s.called.length > 0 ? s.called : s.fn.name} as run${at} } from ${emitQuote(spec)}`)
     }
     const names: string[] = []
     const left: string[] = []
@@ -965,8 +1019,14 @@ const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSampl
   )
 }
 
-/** An absolute path with its `.` and `..` parts resolved, as `relativePath` needs it. */
-const proveNormalize = (path: string): string => {
+/**
+ * An absolute path with its `.` and `..` parts resolved, as `relativePath`
+ * needs it.
+ *
+ * @param path the path
+ * @returns the path without them
+ */
+export const proveNormalize = (path: string): string => {
   const kept: string[] = []
   let start = 0
   const text = `${path}/`
@@ -1020,7 +1080,7 @@ const proveBuildAndRun = (
   const bin = joinPath(real, "samples")
   const built = runProcess(runNishLinkArgv(nish, file, bin), "", PROVE_BUILD_MS).orReturn()
   if (built.status !== 0) {
-    return Err(`the program that runs the samples does not build: ${built.stderr.substring(0, 2000)}`)
+    return Err(`the program that runs the samples does not build: ${trimEnd(built.stderr.substring(0, 2000))}`)
   }
   return proveRunAll(bin, samples)
 }

@@ -3,7 +3,9 @@
 `vector prove` proves claims about functions that are already written in
 [Nish](https://github.com/amritk/nish), for every input, from their source. It
 is for the small integer and byte functions where one wrong corner is a bug: a decoder
-of a truncated counter, a size bound, a length check.
+of a truncated counter, a size bound, a length check. To change such a function
+and know that it still does what it did,
+[compare two versions](#compare-two-versions): that needs no claim.
 
 ## Write the claims
 
@@ -104,6 +106,176 @@ the compiled program answered as vector's model did on 93 inputs (quicPacketNumb
 
 Only `PROVEN` for every claim exits 0. Any other verdict exits 1, `BOUNDED`
 included.
+
+## Compare two versions
+
+`vector prove --base <ref>` needs no claim. It finds every function a change
+touches and proves that it does as it did: both versions answer the same,
+leave the same bytes in the arrays they are given, and panic on the same
+inputs. `tests/fixtures/prove-base-same` has two versions of
+a small file, so commit the first and put the second over it:
+
+```sh
+mkdir ../average && cp -R tests/fixtures/prove-base-same/base/. ../average
+git -C ../average init -q
+git -C ../average add -A
+git -C ../average commit -qm base
+cp tests/fixtures/prove-base-same/head/src/math.ts ../average/src/math.ts
+./dist/vector prove --base HEAD ../average --nish .nish/bin/nish
+```
+
+```text
+SAME  src/math.ts  average
+SAME  src/math.ts  atMost
+SAME  src/math.ts  middle
+  unchanged itself; it reaches average in src/math.ts
+
+3 of 3 touched functions are the same for every input
+the compiled programs answered as vector's model did on 148 inputs
+```
+
+Now leave out the carry of `(a >>> 1) + (b >>> 1) + (a & b & 1)`:
+
+```sh
+sed -i 's/ + (a & b & 1)//' ../average/src/math.ts
+./dist/vector prove --base HEAD ../average --nish .nish/bin/nish
+```
+
+```text
+DIFFERS  src/math.ts  average
+  average(1, 1)
+  before: 1
+  after: 0
+SAME  src/math.ts  atMost
+SAME  src/math.ts  middle
+  unchanged itself; it reaches average in src/math.ts
+
+2 of 3 touched functions are the same for every input
+the compiled programs answered as vector's model did on 154 inputs
+```
+
+`middle` is still `SAME`: it only asks for the average with 100, which is even.
+
+The change is everything since the merge base with `<ref>`: committed, staged,
+unstaged or untracked. A function is **touched** when its own text changed, or
+when it reaches something that did: a function, a constant, an enum or another
+type, through any number of calls and in any file. A change of comments or
+spaces alone touches nothing. Functions that are not exported are compared too.
+
+The path is a file or a directory, and the report is then about its functions
+alone, including those that reach a change in another file. Without a path it is
+about the whole repository of the current directory; with `--nish-root <dir>` instead, about
+the `std/` of that nish checkout, each version built with the checkout's last
+release.
+
+| Verdict | Means |
+| --- | --- |
+| `SAME` | for every input both versions give the same answer and [leave the same bytes](#writes) in the arrays they are given, or both panic |
+| `SAME up to length n` | so for every `u8[]` of at most `n` bytes ([`--max-length`](#byte-arrays)); a longer one may still tell them apart |
+| `DIFFERS` | they part on the input shown, and both compiled programs did |
+| `UNSUPPORTED` | one version uses a form vector has no model of, [named with its place](#what-it-can-read) |
+| `UNKNOWN` | z3 did not decide it in time, or a [loop](#loops) can take more turns than vector unrolls |
+| `ADDED`, `REMOVED` | only one version has the function |
+| `RETYPED` | its parameters, its answer, a type they name or whether it is exported changed, so there is no one question to ask of both |
+| `CHANGED` | a constant, an enum or another type that changed; the functions it reaches have verdicts of their own |
+
+Exit 0 means that vector has an answer for every touched function, not that
+nothing changed. `DIFFERS` passes, since many changes are meant to change what
+a function does, and so do `ADDED`, `REMOVED`, `RETYPED` and `CHANGED`: the
+report says what to look at. What vector could not settle exits 1: `SAME up to
+length n`, `UNSUPPORTED`, `UNKNOWN`, and a file it cannot compare.
+
+For a change that is meant to change nothing, such as a refactoring, give
+`--same`. Then only `SAME` for every touched function passes, with no exported
+constant, enum or type changed and nothing that runs when a module is loaded.
+Here it exits 1:
+
+<!-- exit 1 -->
+```sh
+./dist/vector prove --base HEAD --same ../average --nish .nish/bin/nish
+```
+
+- **A panic is compared by whether it happens.** When both versions panic but
+  may say something else, the function is `SAME`, with a note.
+- **An answer is compared by its value.** Two versions that return the same
+  bytes but perhaps not the same array are `UNSUPPORTED`.
+- **Two arrays may be one.** Versions that part only when a caller gives the
+  same array twice are `DIFFERS`, and the input then reads `from = to`.
+- **What a panic leaves behind is not compared.** When both versions panic,
+  the bytes each wrote before it may differ.
+- **Both versions run.** As for a claim, each is compiled and run on an input
+  for each of its branches, and an answer that differs from the model's is a
+  `MISMATCH`.
+- **The files left out are named.** Tests (`_test.ts`, `.test.ts`),
+  declaration files (`.d.ts`) and, under `--nish-root`, files outside `std/`
+  are on the `not compared` line. A changed file that is a symlink is
+  `UNSUPPORTED`.
+
+A change that touches much of a library takes more: one that reaches 402
+functions of nish's `std/` took 36 seconds and 3 GB of memory. Naming one file
+shortens the report, but hardly the wait: most of it goes to reading every
+module.
+
+### Read the result as JSON
+
+`--json` prints the same report for a program to read, such as one that writes
+a pull request's description. The exit codes stay as they are. Of `average` it
+holds:
+
+```sh
+./dist/vector prove --base HEAD ../average --nish .nish/bin/nish --json |
+  sed -n '/"function": "average"/,/"through"/p'
+```
+
+```text
+      "function": "average",
+      "module": "src/math.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "DIFFERS",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [
+        {
+          "name": "a",
+          "value": "1"
+        },
+        {
+          "name": "b",
+          "value": "1"
+        }
+      ],
+      "before": "1",
+      "after": "0",
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+```
+
+| Field | Holds |
+| --- | --- |
+| `base`, `commit` | the ref as given, and the merge base compared with |
+| `path`, `maxLength` | the path as given, from the repository's top (`""` for all of it), and `--max-length` |
+| `decided` | `true` when the command exits 0 without `--same` |
+| `same` | `true` when it exits 0 with `--same` |
+| `mismatch` | `null`, or what differed from vector's model. `functions` is then empty |
+| `functions` | every touched function, in the order of the text report |
+| `declarations` | every changed constant, enum and type: `name`, `module`, `kind`, `exported`, `change`, `detail` and `through` |
+| `refused` | what could not be compared at all, such as a file |
+| `skipped` | the changed `.ts` files that are not compared |
+| `ran` | on how many inputs the compiled programs ran |
+
+Of a function:
+
+| Field | Holds |
+| --- | --- |
+| `function`, `module`, `kind`, `exported` | its name, its file, `function` or `method`, and whether it is exported |
+| `verdict` | as above. `SAME_UP_TO_LENGTH` is the one that is written differently, and `maxLength` is then its length, else `null` |
+| `detail`, `blockers` | why, in words, and the forms vector has no model of |
+| `input`, `before`, `after` | the input that tells the versions apart, as `name` and `value` (the name of an earlier parameter when it is the same array), and what each version did with it, for `DIFFERS` |
+| `panicMessageChanged` | whether a panic may say something else than before |
+| `changed`, `through` | whether its own text changed, and the changed things it reaches, as `module#name` |
 
 ## What a proof rests on
 

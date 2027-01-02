@@ -20,7 +20,7 @@ The JSON Schema in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 121 source files of `src/`, from their doc comments.
+The 126 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -36,7 +36,7 @@ The 121 source files of `src/`, from their doc comments.
 
 | Module | What it holds |
 | --- | --- |
-| [`cli/prove`](modules/cli/prove.md) | `vector prove`: prove claims about Nish functions, read from their source. |
+| [`cli/prove`](modules/cli/prove.md) | `vector prove`: prove claims about Nish functions, read from their source, or with `--base` that a change leaves what they do as it was. |
 | [`cli/spec-check`](modules/cli/spec-check.md) | `vector spec check`: check a contract's quotes and vectors against its source. |
 | [`cli/spec-emit`](modules/cli/spec-emit.md) | `vector spec emit`: emit the test a contract implies. |
 | [`cli/spec-exports`](modules/cli/spec-exports.md) | `vector spec exports`: refuse a new export its contract does not cover. |
@@ -70,7 +70,11 @@ The 121 source files of `src/`, from their doc comments.
 | [`lang/zig`](modules/lang/zig.md) | the Zig table: how Zig writes each construct of the contract vocabulary, and what it drops. |
 | [`main`](modules/main.md) | the binary's entry point. |
 | [`prove/ask`](modules/prove/ask.md) | one z3 run for `vector prove`, taken whole or refused. |
+| [`prove/compare`](modules/prove/compare.md) | `vector prove --base`: for each function a change touches, whether the version before and the version after answer the same and panic on the same inputs. |
+| [`prove/compared`](modules/prove/compared.md) | what `vector prove --base` prints: a line for each touched function, or the same as JSON for a program to read. |
 | [`prove/conform`](modules/prove/conform.md) | vector's model of a function, held to the compiled one. |
+| [`prove/equiv`](modules/prove/equiv.md) | whether two versions of one function answer the same and panic on the same inputs. |
+| [`prove/graph`](modules/prove/graph.md) | what a module declares at its top level and what each declaration names, read from the trees of `nish --emit-ast`, so that `vector prove --base` knows which functions a change reaches. |
 | [`prove/ir/text`](modules/prove/ir/text.md) | reads LLVM's textual IR (`.ll`), as nish, clang and rustc print it, into an `IrModule`. |
 | [`prove/ir/textbody`](modules/prove/ir/textbody.md) | a function's body: its blocks, their instructions, and what the debug information says about its variables. |
 | [`prove/ir/textmeta`](modules/prove/ir/textmeta.md) | what a module's text says by number: its metadata nodes, which are read where they are asked for, and its attribute groups. |
@@ -81,6 +85,7 @@ The 121 source files of `src/`, from their doc comments.
 | [`prove/program`](modules/prove/program.md) | a checked Nish program, read from what the compiler prints: the tree of every module from `nish --emit-ast`, and the constants, signatures, locals and imports its checker recorded from `nish --emit-checked`. |
 | [`prove/prove`](modules/prove/prove.md) | `vector prove`: claims about Nish functions, proved for every input. |
 | [`prove/smt`](modules/prove/smt.md) | the meaning of a Nish function, as SMT-LIB2 over bit-vectors. |
+| [`prove/trees`](modules/prove/trees.md) | the two versions `vector prove --base` compares, each as a directory of its own that nish can read: the work tree as it is now, and the same tree with every changed file as the fork point has it. |
 | [`spec/check`](modules/spec/check.md) | the pipeline every contract goes through: an ordered registry of gates, each a top-level function that reads the contract and returns its findings. |
 | [`spec/contract/capacity`](modules/spec/contract/capacity.md) | The capacity of an out buffer: how many bytes a function that writes its result into `(out, at)` may write after `at`. |
 | [`spec/contract/chars`](modules/spec/contract/chars.md) | the character-level checks a contract's text needs: UTF-8 decoding one code point at a time, control characters, and the patterns its ids, sections and numbers are written in. |

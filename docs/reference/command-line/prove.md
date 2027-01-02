@@ -7,14 +7,14 @@ Prove claims about Nish functions for every input.
 ## Usage
 
 ```text
-vector prove <claims.ts> [flags]
+vector prove [path] [flags]
 ```
 
 ## Arguments
 
-<scalar-field name="&lt;claims.ts&gt;" required>
+<scalar-field name="[path]">
 
-a Nish file whose exported boolean functions are the claims
+a Nish file whose exported boolean functions are the claims; with --base, the file or directory to compare
 
 </scalar-field>
 
@@ -35,6 +35,24 @@ a nish checkout: its std/, built with its last release
 <scalar-field name="--max-length" type="&lt;n&gt;">
 
 the longest array to prove claims for (default 16)
+
+</scalar-field>
+
+<scalar-field name="--base" type="&lt;ref&gt;">
+
+prove the functions changed since &lt;ref&gt; do as they did, with no claims
+
+</scalar-field>
+
+<scalar-field name="--json">
+
+with --base, print the result as JSON
+
+</scalar-field>
+
+<scalar-field name="--same">
+
+with --base, also fail when a function or an exported declaration changed
 
 </scalar-field>
 

@@ -1,0 +1,6 @@
+SAME  src/alias.ts  isOne
+SAME  src/alias.ts  messages
+  a panic may say something else than before, on the same inputs
+
+2 of 2 touched functions are the same for every input
+the compiled programs answered as vector's model did on 216 inputs

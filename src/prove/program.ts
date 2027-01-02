@@ -20,6 +20,8 @@ export class ProveNode {
   text: string
   /** The node's children, in source order. */
   children: ProveNode[]
+  /** The byte offset after its last character. */
+  end: i32 = 0
   /** The last listing of blockers that met this node, or walked this function; 0 for none. */
   listing: u32 = 0
 
@@ -383,7 +385,33 @@ export class ProveProgram {
     }
     return `${path}:${proveLineCol(text, at)}`
   }
+
+  /**
+   * A node's source text.
+   *
+   * @param module its module's index
+   * @param node the node
+   * @returns the text, or "" when the source cannot be read
+   */
+  source(module: i32, node: ProveNode): string {
+    if (module < 0 || module >= this.modules.length) {
+      return ""
+    }
+    const path = this.modules[module].path
+    const text = readTextOrNull(path.startsWith("std/") ? joinPath(this.install, path) : path)
+    return text === null ? "" : proveSlice(text, node)
+  }
 }
+
+/**
+ * The part of a module's source that is a node.
+ *
+ * @param text the module's source
+ * @param node a node of its tree
+ * @returns the node's text, or "" when its offsets are not in `text`
+ */
+export const proveSlice = (text: string, node: ProveNode): string =>
+  node.start >= 0 && node.start <= node.end && node.end <= text.length ? text.substring(node.start, node.end) : ""
 
 /** `text` up to the first `mark`, or all of it when there is none. */
 const proveBefore = (text: string, mark: string): string => {
@@ -406,7 +434,9 @@ const proveTreeLine = (line: string): ProveNode | null => {
   if (kind.length === 0 || start.length === 0 || end.length === 0) {
     return null
   }
-  return new ProveNode(kind, parseInt(start), proveAfter(end, " "))
+  const node = new ProveNode(kind, parseInt(start), proveAfter(end, " "))
+  node.end = parseInt(proveBefore(end, " "))
+  return node
 }
 
 /**

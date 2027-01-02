@@ -1,0 +1,12 @@
+SAME  src/wire.ts  put16
+DIFFERS  src/wire.ts  putPair
+  putPair([0, 1, 0], 3)
+  before: returned with out = [3, 252, 0]
+  after: returned with out = [3, 124, 0]
+DIFFERS  src/wire.ts  swap2
+  swap2(to = [1, 0], from = to)
+  before: returned with to = [0, 1], from = [0, 1]
+  after: returned with to = [0, 0], from = [0, 0]
+
+1 of 3 touched functions are the same for every input
+the compiled programs answered as vector's model did on 76 inputs

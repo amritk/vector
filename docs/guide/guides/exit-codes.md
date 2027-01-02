@@ -18,6 +18,7 @@ output: `vector spec check … | tail` exits with `tail`'s status, 0.
 | Command | 0 | 1 | 2 |
 | --- | --- | --- | --- |
 | `prove` | every claim `PROVEN`, and the compiled program agrees with vector's model | a claim is `BOUNDED` (proven only for arrays up to a length), `REFUTED`, `UNKNOWN`, `TRIVIAL` or `UNSUPPORTED` | bad usage, a file nish refuses or that exports no claim, no nish, a z3 failure, `MISMATCH` (the compiled program and the model differ, in an answer or in whether it panics: a bug in vector) |
+| `prove --base` | every touched function has an answer: `SAME` for every input, `DIFFERS`, `ADDED`, `REMOVED` or `RETYPED`; or none is touched. With `--same`, only when each is `SAME` and no exported declaration changed | a function is `SAME up to length n`, `UNKNOWN` or `UNSUPPORTED`, or a file cannot be compared. With `--same`, any change too | bad usage, a git failure, a path that holds nothing to compare, no nish, a z3 failure, `MISMATCH` (a compiled version and the model differ: a bug in vector) |
 | `spec extract` | written, or up to date with `--check` | refusals, or a difference with `--check` | bad usage, an unreadable file, a missing RFC, a z3 failure |
 | `spec check` | `CONTRACT_VALID` | `INVALID` | bad usage, an unreadable file, a missing RFC, a z3 failure |
 | `spec emit` | written | the contract does not check | bad usage, an unwritable `-o`, a z3 failure |
@@ -90,7 +91,7 @@ vector: prove: z3 (/bin/false) exited 1 before query 1
 
 ## Other tools
 
-- **git**: `frozen`, `exports` and `mutate` read the change from git. A ref
+- **git**: `prove --base`, `frozen`, `exports` and `mutate` read the change from git. A ref
   it cannot resolve, or a directory that is not a repository, exits 2 with
   git's own message.
 - **nish**: `prove` reads a file through nish and builds the program it runs

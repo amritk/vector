@@ -352,10 +352,30 @@
                     "title": "prove/ask",
                     "filepath": "docs/reference/modules/prove/ask.md"
                   },
+                  "/prove-compare": {
+                    "type": "page",
+                    "title": "prove/compare",
+                    "filepath": "docs/reference/modules/prove/compare.md"
+                  },
+                  "/prove-compared": {
+                    "type": "page",
+                    "title": "prove/compared",
+                    "filepath": "docs/reference/modules/prove/compared.md"
+                  },
                   "/prove-conform": {
                     "type": "page",
                     "title": "prove/conform",
                     "filepath": "docs/reference/modules/prove/conform.md"
+                  },
+                  "/prove-equiv": {
+                    "type": "page",
+                    "title": "prove/equiv",
+                    "filepath": "docs/reference/modules/prove/equiv.md"
+                  },
+                  "/prove-graph": {
+                    "type": "page",
+                    "title": "prove/graph",
+                    "filepath": "docs/reference/modules/prove/graph.md"
                   },
                   "/prove-ir-text": {
                     "type": "page",
@@ -406,6 +426,11 @@
                     "type": "page",
                     "title": "prove/smt",
                     "filepath": "docs/reference/modules/prove/smt.md"
+                  },
+                  "/prove-trees": {
+                    "type": "page",
+                    "title": "prove/trees",
+                    "filepath": "docs/reference/modules/prove/trees.md"
                   },
                   "/spec-check": {
                     "type": "page",

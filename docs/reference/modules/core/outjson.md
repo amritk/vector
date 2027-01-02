@@ -13,6 +13,8 @@ Generated from [src/core/outjson.ts](https://github.com/amritk/vector/blob/main/
 - [`OutJson`](#outjson)
 - [`outJsonString`](#outjsonstring)
 - [`outJsonBool`](#outjsonbool)
+- [`outJsonInt`](#outjsonint)
+- [`outJsonNull`](#outjsonnull)
 - [`outJsonArray`](#outjsonarray)
 - [`outJsonObject`](#outjsonobject)
 - [`outJsonStrings`](#outjsonstrings)
@@ -23,7 +25,7 @@ Generated from [src/core/outjson.ts](https://github.com/amritk/vector/blob/main/
 
 ### OutJson
 
-One JSON value: a string, a boolean, an array or an object.
+One JSON value: a string, a literal (number, boolean, null), an array or an object.
 
 ```ts
 class OutJson
@@ -75,7 +77,7 @@ kind: i32
 
 #### OutJson.text
 
-A string's text, or a boolean's.
+A string's text, or a literal's source.
 
 ```ts
 text: string
@@ -160,6 +162,40 @@ function outJsonBool(b: boolean): OutJson
 the boolean
 
 </scalar-field>
+
+<scalar-field name="returns" type="OutJson">
+
+the value
+
+</scalar-field>
+
+### outJsonInt
+
+A JSON integer.
+
+```ts
+function outJsonInt(n: i32): OutJson
+```
+
+<scalar-field name="n" type="i32" required>
+
+the integer
+
+</scalar-field>
+
+<scalar-field name="returns" type="OutJson">
+
+the value
+
+</scalar-field>
+
+### outJsonNull
+
+The JSON null.
+
+```ts
+function outJsonNull(): OutJson
+```
 
 <scalar-field name="returns" type="OutJson">
 

@@ -1,0 +1,1 @@
+vector prove --base main {{repo}} --nish .nish/bin/nish

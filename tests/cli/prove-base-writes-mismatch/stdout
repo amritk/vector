@@ -1,0 +1,1 @@
+MISMATCH  after: put16(out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], value = 0) is returned with out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] in vector's model and returned with out = [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] in the compiled program: this is a bug in vector, not in your program — please report it

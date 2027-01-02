@@ -1,0 +1,1 @@
+vector prove --same tests/fixtures/prove/half-claims.ts --nish .nish/bin/nish

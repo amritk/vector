@@ -28,6 +28,7 @@ Generated from [src/prove/conform.ts](https://github.com/amritk/vector/blob/main
 - [`proveCallText`](#provecalltext)
 - [`proveSpent`](#provespent)
 - [`proveSamples`](#provesamples)
+- [`proveNormalize`](#provenormalize)
 - [`proveConform`](#proveconform)
 
 ## Declarations
@@ -84,6 +85,22 @@ Its arguments, as Nish literals; an array that is an earlier parameter's is that
 args: string[]
 ```
 
+#### ProveSample.called
+
+The exported function the program calls for it; "" for `fn` itself.
+
+```ts
+called: string
+```
+
+#### ProveSample.ends
+
+What the model answers without what it leaves in the arrays.
+
+```ts
+ends: string
+```
+
 #### ProveSample.expected
 
 What the model answers: the printed value, `returned` for none, or `a
@@ -101,6 +118,43 @@ The function run.
 ```ts
 fn: ProveFn
 ```
+
+#### ProveSample.from
+
+The module `called` is in, as an absolute path without `.ts` or a `nish/` name.
+
+```ts
+from: string
+```
+
+#### ProveSample.left
+
+What it leaves in each `u8[]` the function takes, in order; none when it panics.
+
+```ts
+left: string[]
+```
+
+#### ProveSample.of
+
+The same sample of another version of the function, which may name its
+parameters otherwise.
+
+```ts
+of(fn: ProveFn): ProveSample
+```
+
+<scalar-field name="fn" type="ProveFn" required>
+
+the other version, which takes and returns the same types
+
+</scalar-field>
+
+<scalar-field name="returns" type="ProveSample">
+
+the sample of it
+
+</scalar-field>
 
 ### proveShow
 
@@ -437,6 +491,27 @@ the list the samples are added to
 `Ok(true)`, or `Err` when the function has no model, has too many
   branches, or z3 cannot say whether a branch is reachable or what the
   answer is at a corner
+
+</scalar-field>
+
+### proveNormalize
+
+An absolute path with its `.` and `..` parts resolved, as `relativePath`
+needs it.
+
+```ts
+function proveNormalize(path: string): string
+```
+
+<scalar-field name="path" type="string" required>
+
+the path
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the path without them
 
 </scalar-field>
 

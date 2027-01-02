@@ -1,0 +1,86 @@
+SAME  src/lib.ts  double
+SAME  src/lib.ts  callsDouble
+  unchanged itself; it reaches double in src/lib.ts
+DIFFERS  src/lib.ts  half
+  half(-1073741824)
+  before: -536870912
+  after: -536870911
+DIFFERS  src/lib.ts  callsHalf
+  callsHalf(-1073741824)
+  before: -536870912
+  after: -536870911
+  unchanged itself; it reaches half in src/lib.ts
+SAME  src/lib.ts  halfOfSmall
+  unchanged itself; it reaches half in src/lib.ts
+DIFFERS  src/lib.ts  clamp
+  clamp(15)
+  before: 10
+  after: 11
+  unchanged itself; it reaches LIMIT in src/limits.ts
+UNSUPPORTED  src/lib.ts  look
+  both: src/lib.ts:17:53: look uses the array `TABLE` of a module, which vector cannot model yet
+  both: src/lib.ts:17:74: look uses the array `TABLE` of a module, which vector cannot model yet
+  unchanged itself; it reaches TABLE in src/limits.ts
+SAME up to length 16  src/lib.ts  sum
+  proven only for arrays of length 0..16; a longer one may still tell them apart
+DIFFERS  src/lib.ts  first
+  first([1], -2147483648)
+  before: a panic, an index outside the array at src/lib.ts:27:64
+  after: 0
+SAME  src/lib.ts  check
+  a panic may say something else than before, on the same inputs
+DIFFERS  src/lib.ts  step
+  step(2)
+  before: 3
+  after: 4
+  unchanged itself; it reaches STEPS in src/lib.ts
+DIFFERS  src/lib.ts  pick
+  pick([1], [0, 0], true)
+  before: [1]
+  after: [0, 0]
+UNSUPPORTED  src/lib.ts  same
+  both return the same bytes, but may return two different arrays, which vector cannot compare yet
+UNKNOWN  src/lib.ts  spin
+  before: the loop at src/lib.ts:44:3 can take more than 256 turns, the most vector unrolls
+UNSUPPORTED  src/lib.ts  note
+  both: src/lib.ts:52:11: note uses a string that is not a literal or a parameter, which vector cannot model yet
+  unchanged itself; it reaches NOTE in src/limits.ts
+UNSUPPORTED  src/lib.ts  down
+  both: src/lib.ts:56:1: down uses recursion, which vector cannot model yet
+UNSUPPORTED  src/lib.ts  say
+  both: src/lib.ts:58:40: say uses the property `length`, which vector cannot model yet
+RETYPED  src/lib.ts  wide
+  it was (i32) => i32 and is (i64) => i32
+RETYPED  src/lib.ts  sized
+  its type Size changed
+  unchanged itself; it reaches Size in src/limits.ts
+RETYPED  src/lib.ts  isHigh
+  its type Mode changed
+  unchanged itself; it reaches Mode in src/limits.ts
+RETYPED  src/lib.ts  hidden
+  it is no longer exported
+ADDED  src/lib.ts  came
+DIFFERS  src/lib.ts  inner
+  inner(16)
+  before: 0
+  after: 16
+DIFFERS  src/lib.ts  outer
+  outer(16)
+  before: 1
+  after: 17
+  unchanged itself; it reaches inner in src/lib.ts
+UNSUPPORTED  src/lib.ts  Box.get2
+  it is a method, which vector cannot model yet
+REMOVED  src/lib.ts  gone
+CHANGED  src/lib.ts  constant STEPS
+CHANGED  src/lib.ts  class Box
+CHANGED  src/limits.ts  constant LIMIT
+CHANGED  src/limits.ts  constant UNUSED
+CHANGED  src/limits.ts  constant NOTE
+CHANGED  src/limits.ts  constant TABLE
+CHANGED  src/limits.ts  enum Mode
+CHANGED  src/limits.ts  type Size
+
+4 of 26 touched functions are the same for every input
+1 more the same only for arrays of length 0..16, which does not pass
+the compiled programs answered as vector's model did on 322 inputs

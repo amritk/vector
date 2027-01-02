@@ -1,6 +1,14 @@
 import { Suite } from "nish/testing"
 import { runProcess } from "../../src/core/process"
-import { PROVE_ENUM, ProveEnum, ProveProgram, proveReadProgram, proveReadTrees } from "../../src/prove/program"
+import {
+  PROVE_ENUM,
+  ProveEnum,
+  ProveNode,
+  ProveProgram,
+  proveReadProgram,
+  proveReadTrees,
+  proveSlice,
+} from "../../src/prove/program"
 import { ProveCtx, proveApply } from "../../src/prove/smt"
 import { runNishDumpArgv } from "../../src/spec/run/run"
 
@@ -225,5 +233,14 @@ export const main = (): i32 => {
   const ran = runProcess(argv, "", 60000).expect("run nish")
   t.eqI32("nish dumps a module that may panic", ran.status, 0)
   t.ok("a real dump reads", proveReadTrees(ran.stdout).isOk())
+
+  const starts: i32[] = [2, 0, 3, -1, 4, 0]
+  const ends: i32[] = [4, 6, 3, 2, 3, 7]
+  const slices: string[] = ["cd", "abcdef", "", "", "", ""]
+  for (let i = 0; i < starts.length && i < ends.length; i++) {
+    const node = new ProveNode("IDENT", starts[i], "")
+    node.end = ends[i]
+    t.eqStr(`the text from ${starts[i]} to ${ends[i]}`, proveSlice("abcdef", node), slices[i])
+  }
   return t.done()
 }

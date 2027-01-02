@@ -3,14 +3,16 @@
 # cli/prove
 
 `cli/prove` — `vector prove`: prove claims about Nish functions, read from
-their source.
+their source, or with `--base` that a change leaves what they do as it was.
 
 It exits 0 when every claim is `PROVEN` and the compiled program answered
 as vector's model did on every input it was run on. A claim with any other
 verdict exits 1, `BOUNDED` included: it holds for arrays up to a length,
 which is not what the claim says. One that says so itself is `PROVEN`. A
 `MISMATCH` (the model and the compiled program differ), a file nish refuses
-and a tool that cannot run exit 2.
+and a tool that cannot run exit 2. With `--base` it exits 0 when every
+function the change touches has an answer, `DIFFERS` included, and with
+`--same` too only when nothing a caller can see changed.
 
 Generated from [src/cli/prove.ts](https://github.com/amritk/vector/blob/main/src/cli/prove.ts).
 
@@ -49,6 +51,9 @@ new ProveCommand(
   nishFlag: CliFlag,
   nishRootFlag: CliFlag,
   maxLengthFlag: CliFlag,
+  baseFlag: CliFlag,
+  jsonFlag: CliFlag,
+  sameFlag: CliFlag,
   claimsArg: CliArgument,
 ): ProveCommand
 ```
@@ -71,18 +76,52 @@ the `--max-length <n>` flag
 
 </scalar-field>
 
-<scalar-field name="claimsArg" type="CliArgument" required>
+<scalar-field name="baseFlag" type="CliFlag" required>
 
-the `<claims.ts>` argument
+the `--base <ref>` flag
 
 </scalar-field>
 
+<scalar-field name="jsonFlag" type="CliFlag" required>
+
+the `--json` flag
+
+</scalar-field>
+
+<scalar-field name="sameFlag" type="CliFlag" required>
+
+the `--same` flag
+
+</scalar-field>
+
+<scalar-field name="claimsArg" type="CliArgument" required>
+
+the `[path]` argument
+
+</scalar-field>
+
+#### ProveCommand.baseFlag
+
+The `--base <ref>` flag.
+
+```ts
+baseFlag: CliFlag
+```
+
 #### ProveCommand.claimsArg
 
-The `<claims.ts>` argument.
+The `[path]` argument: the claims, or with `--base` what to compare.
 
 ```ts
 claimsArg: CliArgument
+```
+
+#### ProveCommand.jsonFlag
+
+The `--json` flag.
+
+```ts
+jsonFlag: CliFlag
 ```
 
 #### ProveCommand.maxLengthFlag
@@ -107,6 +146,14 @@ The `--nish-root <dir>` flag.
 
 ```ts
 nishRootFlag: CliFlag
+```
+
+#### ProveCommand.sameFlag
+
+The `--same` flag.
+
+```ts
+sameFlag: CliFlag
 ```
 
 #### ProveCommand.run

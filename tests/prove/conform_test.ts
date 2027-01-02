@@ -8,6 +8,7 @@ import {
   ProveTold,
   proveCallText,
   proveConform,
+  proveNormalize,
   proveReads,
   proveSamples,
   proveShow,
@@ -599,5 +600,10 @@ export const main = (): i32 => {
   failures(t)
   beyondZ3(t)
   t.ok("a compiler that cannot run", proveConform(program, "tests/absent", samples).isErr())
+  const paths: string[] = ["/a/./b/../c", "/a//b/", "/../a", "/", "/a/..b"]
+  const kept: string[] = ["/a/c", "/a/b", "/a", "/", "/a/..b"]
+  for (let i = 0; i < paths.length; i++) {
+    t.eqStr(`${paths[i]} without its dots`, proveNormalize(paths[i]), kept[i])
+  }
   return t.done()
 }
