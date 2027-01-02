@@ -65,7 +65,7 @@ const failures = (t: Suite): void => {
   const corner = failingRun("corner", "")
   t.ok("literal inputs settle a corner the one script left", corner.startsWith(proven))
   t.ok("and add that corner and the spread, no corner twice", corner.indexOf(" on 135 inputs ") > 0)
-  for (const steps of ["once literals", "corner literals"]) {
+  for (const steps of ["once literals", "corner literals", "once literal"]) {
     const unrun = failingRun(steps, "")
     t.ok(
       `a corner no step runs is never skipped (${steps})`,
@@ -97,8 +97,8 @@ const arraySize = (text: string): string => {
 /** A sample as one line: its arguments, and the answer. */
 const sampleText = (s: ProveSample): string => `${s.args.join(" ")} = ${s.expected}`
 
-/** Checks that each of `corners` is a sample as often as it is listed, and that `spread` samples come after the last of them. */
-const cornersListed = (t: Suite, samples: ProveSample[], corners: string[], spread: i32): void => {
+/** Checks that each of `corners` is a sample as often as it is listed, and that `spread` samples come after the last of them, `next` first. */
+const cornersListed = (t: Suite, samples: ProveSample[], corners: string[], spread: i32, next: string): void => {
   let last: i32 = -1
   for (const corner of corners) {
     let listed: i32 = 0
@@ -115,6 +115,7 @@ const cornersListed = (t: Suite, samples: ProveSample[], corners: string[], spre
     t.eqI32(`${corner} as often as listed`, times, listed)
   }
   t.eqI32("the spread starts where the corners end", toI32(samples.length) - 1 - last, spread)
+  t.eqStr("with an input that is no corner", last + 1 < samples.length ? sampleText(samples[last + 1]) : "", next)
 }
 
 /** Functions z3 cannot unroll or decide, sampled for real. */
@@ -168,6 +169,7 @@ const beyondZ3 = (t: Suite): void => {
       "2147483647 1 6 Use.Keep true [255] = 261",
     ],
     50,
+    "4294967243 26012 8 Use.Flip false [12, 193, 181] = -8",
   )
   let alike: i32 = 0
   let same: i32 = 0
@@ -256,6 +258,7 @@ const beyondZ3 = (t: Suite): void => {
       "4 Sign.Minus [] 0 = 0",
     ],
     50,
+    "4 Sign.Minus [218, 84, 35] -360930769 = -3",
   )
   let forbidden = ""
   for (const s of scaled) {
