@@ -1,19 +1,25 @@
 /**
  * `cli/prove` — `vector prove`: prove claims about Nish functions, read from
- * their source.
+ * their source, or with `--base` that a change leaves what they do as it was.
  *
  * It exits 0 when every claim is `PROVEN` and the compiled program answered
  * as vector's model did on every input it was run on. A claim with any other
  * verdict exits 1, `BOUNDED` included: it holds for arrays up to a length,
  * which is not what the claim says. One that says so itself is `PROVEN`. A
  * `MISMATCH` (the model and the compiled program differ), a file nish refuses
- * and a tool that cannot run exit 2.
+ * and a tool that cannot run exit 2. With `--base` it exits 0 only when every
+ * function the change touches is `SAME`.
  */
 
 import { Cli, CliArgument, CliFlag, ParseResult } from "nish/cli-args"
 import { EXIT_PASS, EXIT_REFUSED, EXIT_USAGE, report, usageError } from "../core/diag"
+import { basename, dirname, joinPath, realpathOrNull } from "../core/fs"
+import { outJsonRender } from "../core/outjson"
+import { CompareOutcome, compareVersions } from "../prove/compare"
+import { comparedJson, comparedText } from "../prove/compared"
 import { PROVE_MAX_LENGTH } from "../prove/program"
 import { CLAIM_BOUNDED, CLAIM_PROVEN, ProveOutcome, proveFile } from "../prove/prove"
+import { gitdiffBaseProblem, gitdiffTop } from "../spec/pr/gitdiff"
 import { runDisposeScratch, runMakeScratch } from "../spec/run/run"
 
 /** The id `vector prove` is parsed to. */
@@ -30,7 +36,11 @@ export class ProveCommand {
   nishRootFlag: CliFlag
   /** The `--max-length <n>` flag. */
   maxLengthFlag: CliFlag
-  /** The `<claims.ts>` argument. */
+  /** The `--base <ref>` flag. */
+  baseFlag: CliFlag
+  /** The `--json` flag. */
+  jsonFlag: CliFlag
+  /** The `[path]` argument: the claims, or with `--base` what to compare. */
   claimsArg: CliArgument
 
   /**
@@ -39,12 +49,23 @@ export class ProveCommand {
    * @param nishFlag the `--nish <bin>` flag
    * @param nishRootFlag the `--nish-root <dir>` flag
    * @param maxLengthFlag the `--max-length <n>` flag
-   * @param claimsArg the `<claims.ts>` argument
+   * @param baseFlag the `--base <ref>` flag
+   * @param jsonFlag the `--json` flag
+   * @param claimsArg the `[path]` argument
    */
-  constructor(nishFlag: CliFlag, nishRootFlag: CliFlag, maxLengthFlag: CliFlag, claimsArg: CliArgument) {
+  constructor(
+    nishFlag: CliFlag,
+    nishRootFlag: CliFlag,
+    maxLengthFlag: CliFlag,
+    baseFlag: CliFlag,
+    jsonFlag: CliFlag,
+    claimsArg: CliArgument,
+  ) {
     this.nishFlag = nishFlag
     this.nishRootFlag = nishRootFlag
     this.maxLengthFlag = maxLengthFlag
+    this.baseFlag = baseFlag
+    this.jsonFlag = jsonFlag
     this.claimsArg = claimsArg
   }
 
@@ -65,6 +86,20 @@ export class ProveCommand {
     const maxLength = length === null ? PROVE_MAX_LENGTH : proveLengthOf(length)
     if (maxLength < 0) {
       return report(usageError(`prove: --max-length ${length ?? ""} is not a number from 1 to ${PROVE_LENGTH_CAP}`))
+    }
+    const base = r.readValue(this.baseFlag)
+    if (base !== null) {
+      const compared = proveAgainst(base, file, nish ?? "nish", root ?? "", maxLength)
+      if (compared.isErr()) {
+        return report(usageError(`prove: ${compared.error}`))
+      }
+      return provePrintCompared(compared.value, base, r.readFlag(this.jsonFlag))
+    }
+    if (r.readFlag(this.jsonFlag)) {
+      return report(usageError("prove: --json goes with --base"))
+    }
+    if (file.length === 0) {
+      return report(usageError("prove: give a file of claims, or --base <ref> to compare two versions"))
     }
     const outcome = root === null ? proveFile(nish ?? "nish", file, maxLength) : proveInRoot(root, file, maxLength)
     if (outcome.isErr()) {
@@ -93,6 +128,50 @@ const proveInRoot = (root: string, file: string, maxLength: i32): Result<ProveOu
     console.error(`vector: warning: prove: ${gone.error}`)
   }
   return out
+}
+
+/** Compares the work tree with `base`, for the functions of `path` or of the whole repository. */
+const proveAgainst = (
+  base: string,
+  path: string,
+  nish: string,
+  root: string,
+  maxLength: i32,
+): Result<CompareOutcome, string> => {
+  const problem = gitdiffBaseProblem(base)
+  if (problem !== null) {
+    return Err(problem)
+  }
+  if (path.length === 0) {
+    return compareVersions(".", base, "", nish, root, maxLength)
+  }
+  // A removed file, or a whole directory, is still a path of the version before.
+  const parts: string[] = []
+  let at = path
+  while (!isDirectorySync(at) && dirname(at) !== at) {
+    parts.push(basename(at))
+    at = dirname(at)
+  }
+  const found = gitdiffTop(at).orReturn()
+  const top = realpathOrNull(found) ?? found
+  let real = realpathOrNull(at) ?? at
+  for (let i = parts.length - 1; i >= 0; i--) {
+    real = joinPath(real, parts[i])
+  }
+  const scope = real === top ? "" : real.startsWith(`${top}/`) ? real.substring(toI32(toU32(top.length) + 1)) : real
+  return compareVersions(at, base, scope, nish, root, maxLength)
+}
+
+/** Prints what the comparison found and answers its exit code. */
+const provePrintCompared = (o: CompareOutcome, base: string, isJson: boolean): i32 => {
+  if (isJson) {
+    console.log(outJsonRender(comparedJson(o, base)))
+  } else {
+    for (const line of comparedText(o)) {
+      console.log(line)
+    }
+  }
+  return o.mismatch.length > 0 ? EXIT_USAGE : o.isSame() ? EXIT_PASS : EXIT_REFUSED
 }
 
 /** Prints the outcome and answers its exit code. */
@@ -149,8 +228,16 @@ export const registerProve = (cli: Cli, parent: i32): Result<ProveCommand, strin
   const maxLengthFlag = cli
     .tryFlag(handle, "--max-length <n>", "the longest array to prove claims for (default 16)")
     .orReturn()
-  const claimsArg = cli
-    .tryArgument(handle, "<claims.ts>", "a Nish file whose exported boolean functions are the claims")
+  const baseFlag = cli
+    .tryFlag(handle, "--base <ref>", "prove the functions changed since <ref> do as they did, with no claims")
     .orReturn()
-  return Ok(new ProveCommand(nishFlag, nishRootFlag, maxLengthFlag, claimsArg))
+  const jsonFlag = cli.tryFlag(handle, "--json", "with --base, print the result as JSON").orReturn()
+  const claimsArg = cli
+    .tryArgument(
+      handle,
+      "[path]",
+      "a Nish file whose exported boolean functions are the claims; with --base, the file or directory to compare",
+    )
+    .orReturn()
+  return Ok(new ProveCommand(nishFlag, nishRootFlag, maxLengthFlag, baseFlag, jsonFlag, claimsArg))
 }

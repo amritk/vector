@@ -1,0 +1,1 @@
+vector prove --base main --json {{repo}} --nish tests/fixtures/prove-base-lying/after.sh

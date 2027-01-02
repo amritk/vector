@@ -1,0 +1,1 @@
+MISMATCH  before: half(x = -1073741824) is -536870912 in vector's model and -268435456 in the compiled program: this is a bug in vector, not in your program — please report it

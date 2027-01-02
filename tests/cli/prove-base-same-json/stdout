@@ -1,0 +1,64 @@
+{
+  "base": "main",
+  "commit": "c18cc933fbf80356d4c914147df83b4f6cc52617",
+  "path": "",
+  "maxLength": 16,
+  "same": true,
+  "mismatch": null,
+  "functions": [
+    {
+      "function": "average",
+      "module": "src/math.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "SAME",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "atMost",
+      "module": "src/math.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "SAME",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "middle",
+      "module": "src/math.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "SAME",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": false,
+      "through": [
+        "src/math.ts#average"
+      ]
+    }
+  ],
+  "declarations": [],
+  "refused": [],
+  "skipped": [],
+  "ran": 148
+}

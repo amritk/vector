@@ -323,6 +323,14 @@ The program evaluated.
 program: ProveProgram
 ```
 
+#### ProveCtx.said
+
+What the panics met say, in order: what panics, and each message literal as it is written, with when it is reached.
+
+```ts
+said: ProvePanic[]
+```
+
 #### ProveCtx.stack
 
 The symbols of the functions being evaluated, outermost first.

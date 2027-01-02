@@ -32,7 +32,7 @@ vector is a deterministic judge for code a model writes. It proves small numeric
 
 ## What it checks
 
-- **`vector prove`** proves claims about functions written in Nish, from their source: for every input, or, where a loop over a byte array has no bound of its own, for arrays up to a length it states. A claim it refutes comes with an input that breaks it.
+- **`vector prove`** proves claims about functions written in Nish, from their source: for every input, or, where a loop over a byte array has no bound of its own, for arrays up to a length it states. A claim it refutes comes with an input that breaks it. With `--base <ref>` it proves, without a claim, that the functions a change touches still do what they did.
 - **`vector spec`** turns a spec into a contract and a Nish test, and gates a change on it: a frozen contract, a stale test, an uncovered export or a mutant the test misses is refused.
 
 A command that checks something exits 0 when the check passed, 1 when vector refused the input, and 2 for bad usage, an I/O or tool failure, or a `MISMATCH` (a bug in vector); [Exit codes and tool failures](guides/exit-codes.md) lists them by command.

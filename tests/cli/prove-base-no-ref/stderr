@@ -1,0 +1,1 @@
+vector: prove: git merge-base --end-of-options no-such-ref HEAD failed (exit 128): fatal: Not a valid object name no-such-ref

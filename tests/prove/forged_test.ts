@@ -7,6 +7,7 @@
 import { Suite } from "nish/testing"
 import { realpathOrNull } from "../../src/core/fs"
 import { runProcess } from "../../src/core/process"
+import { prTestCommit, prTestRemove, prTestRepo, prTestWrite } from "../spec/pr/repo"
 
 /** Proves `claims` with a z3 whose output goes through the sed script `forge`. */
 const forgedRun = (real: string, forge: string, claims: string): string => {
@@ -24,6 +25,50 @@ const forgedRun = (real: string, forge: string, claims: string): string => {
   const run = runProcess(argv, "", 120000)
   if (run.isErr()) return `spawn failed: ${run.error}`
   return `exit ${run.value.status}\n${run.value.stdout}${run.value.stderr}`
+}
+
+/** Compares two versions of a module with a z3 whose output goes through the sed script `forge`. */
+const forgedBase = (real: string, forge: string, dir: string): string => {
+  const argv = [
+    "env",
+    `VECTOR_Z3=${realpathOrNull("tests/fixtures/mismatch-z3/z3") ?? ""}`,
+    `VECTOR_REAL_Z3=${real}`,
+    `VECTOR_FORGE=${forge}`,
+    "dist/vector",
+    "prove",
+    "--base",
+    "main",
+    dir,
+    "--nish",
+    ".nish/bin/nish",
+  ]
+  const run = runProcess(argv, "", 120000)
+  if (run.isErr()) return `spawn failed: ${run.error}`
+  return `exit ${run.value.status}\n${run.value.stdout}${run.value.stderr}`
+}
+
+/** Only z3's `unsat` is a yes, for each question `--base` asks. */
+const forgedTestBase = (t: Suite, real: string): void => {
+  const dir = prTestRepo("vector-forged-test-").expect("a repository")
+  const arrays = "export const pick = (a: u8[], b: u8[]): u8[] => "
+  prTestWrite(dir, "a.ts", `${arrays}(a.length > 0 ? a : b)\n`).expect("a file")
+  prTestCommit(dir, "base").expect("a commit")
+  prTestWrite(dir, "a.ts", `${arrays}(a.length === 0 ? b : a)\n`).expect("a file")
+  const rows: string[][] = [
+    ["s/x/x/", "exit 0\nSAME  a.ts  pick\n"],
+    ["/@@Q0/{n;s/^unsat/unknown/}", "exit 1\nUNKNOWN  a.ts  pick\n  z3 did not decide it in 25 s"],
+    ["/@@Q1/{n;s/^unsat/unknown/}", "exit 1\nUNKNOWN  a.ts  pick\n  z3 did not decide whether every loop ends"],
+    ["/@@Q2/{n;s/^unsat/unknown/}", "exit 1\nUNSUPPORTED  a.ts  pick\n  both return the same bytes, but"],
+    // The last answer of all is whether it is the same for longer arrays too.
+    ["$s/^unsat/unknown/", "exit 1\nSAME up to length 16  a.ts  pick\n"],
+    // It said there is an input, and gave none.
+    ["/@@Q0/{n;s/^unsat/sat/}", "exit 2\n"],
+  ]
+  for (const row of rows) {
+    const shown = forgedBase(real, row[0], dir)
+    t.eqStr(`an answer through ${row[0]}`, shown.substring(0, row[1].length), row[1])
+  }
+  prTestRemove(dir)
 }
 
 export const main = (): i32 => {
@@ -74,5 +119,6 @@ export const main = (): i32 => {
   // neverSixteen breaks at 16 bytes alone; one fewer and the program says it holds.
   const shorter = forgedRun(real, "s/#x00000010/#x0000000f/", "bytes-bad-claims.ts")
   t.ok("forged bytes are a MISMATCH", shorter.startsWith("exit 2\nMISMATCH  "))
+  forgedTestBase(t, real)
   return t.done()
 }

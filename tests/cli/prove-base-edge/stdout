@@ -1,0 +1,42 @@
+UNSUPPORTED  src/alias.ts  isOne
+  both: src/alias.ts:3:53: isOne uses `===` on u8[] and u8[], which vector cannot model yet
+SAME  src/alias.ts  messages
+  a panic may say something else than before, on the same inputs
+UNSUPPORTED  src/broken.ts  fine
+  after: nish refuses it: src/broken.ts:1:38: error: Unknown function `notThere`
+UNSUPPORTED  src/cycle.ts  isEven
+  both: src/cycle.ts:2:1: isEven uses recursion, which vector cannot model yet
+  unchanged itself; it reaches isOdd in src/cycle.ts
+UNSUPPORTED  src/cycle.ts  isOdd
+  both: src/cycle.ts:9:1: isOdd uses recursion, which vector cannot model yet
+SAME  src/ring.ts  low
+DIFFERS  src/ring.ts  less
+  less(64)
+  before: 64
+  after: 0
+SAME  src/ring.ts  ping
+  unchanged itself; it reaches low in src/ring.ts
+SAME  src/ring.ts  pong
+  unchanged itself; it reaches low in src/ring.ts
+UNSUPPORTED  src/ring.ts  tick
+  both: src/ring.ts:22:1: tick uses recursion, which vector cannot model yet
+  unchanged itself; it reaches less in src/ring.ts
+UNSUPPORTED  src/ring.ts  tock
+  both: src/ring.ts:29:1: tock uses recursion, which vector cannot model yet
+  unchanged itself; it reaches less in src/ring.ts
+SAME  src/ring.ts  Tray.twice
+  unchanged itself; it reaches low in src/ring.ts
+SAME  src/ring.ts  trayOf
+  unchanged itself; it reaches low in src/ring.ts
+UNSUPPORTED  src/torn.ts  torn
+  after: nish refuses it: src/torn.ts:3:1: syntax error: expected an expression, found `END`
+UNSUPPORTED  src/torn.ts  Torn.get
+  after: nish refuses it: src/torn.ts:3:1: syntax error: expected an expression, found `END`
+UNSUPPORTED  src/torn.ts  class Torn
+  after: nish refuses it: src/torn.ts:3:1: syntax error: expected an expression, found `END`
+UNSUPPORTED  after: src/link.ts: it is a symlink, which vector does not follow
+UNSUPPORTED  after: src/torn.ts: nish refuses it: src/torn.ts:3:1: syntax error: expected an expression, found `END`
+
+6 of 15 touched functions are the same for every input
+the compiled programs answered as vector's model did on 154 inputs
+not compared: tests/a_test.ts
