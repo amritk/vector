@@ -1,19 +1,21 @@
 UNKNOWN  triangleIsMore
-  the loop at tests/fixtures/prove/loops.ts:80:3 can take more than 256 turns, the most vector unrolls
+  the loop at tests/fixtures/prove/loops.ts:80:3 can take more than 256 turns, the most vector unrolls; the invariants vector guessed for its loops do not prove it
 UNKNOWN  oneTooMany
-  the loop at tests/fixtures/prove/loops.ts:80:3 can take more than 256 turns, the most vector unrolls
+  the loop at tests/fixtures/prove/loops.ts:80:3 can take more than 256 turns, the most vector unrolls; the invariants vector guessed for its loops do not prove it
 REFUTED  triangleIsSmall
   triangleIsSmall(n = 70): it is false
 REFUTED  neverComesBack
   neverComesBack(n = 2147483617): `+` overflows i32 at tests/fixtures/prove/loops.ts:89:5, which panics
 UNKNOWN  countsUp
-  z3 did not decide whether it says anything about the functions it calls
+  z3 did not decide whether it says anything about the functions it calls; the invariants vector guessed for its loops do not prove it
 UNKNOWN  slowIsSmall
-  the loop at tests/fixtures/prove/loops.ts:104:3 can take more than 256 turns, the most vector unrolls
+  the loop at tests/fixtures/prove/loops.ts:104:3 can take more than 256 turns, the most vector unrolls; the invariants vector guessed for its loops do not prove it
+UNKNOWN  sumsToThousand
+  the loop at tests/fixtures/prove/loops.ts:111:3 can take more than 256 turns, the most vector unrolls; the invariants vector guessed for its loops do not prove it
 UNKNOWN  nothingLeft
-  the loop at tests/fixtures/prove/loops.ts:111:3 can take more than 256 turns, the most vector unrolls
+  z3 found no input to run thousand on
 UNKNOWN  slowPromise
-  the loop at tests/fixtures/prove/endless-claims.ts:35:3 can take more than 256 turns, the most vector unrolls
+  the loop at tests/fixtures/prove/endless-claims.ts:38:3 can take more than 256 turns, the most vector unrolls; the invariants vector guessed for its loops do not prove it
 
-0 of 8 claims proven for every input
-the compiled program answered as vector's model did on 2 inputs
+0 of 9 claims proven for every input
+the compiled program answered as vector's model did on 10 inputs (rest)

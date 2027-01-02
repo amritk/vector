@@ -1,13 +1,13 @@
 BOUNDED  sumIsSmall
-  proven only for arrays of length 0..16; a longer one may still break it
+  proven only for arrays of length 0..16; a longer one may still break it; the invariants vector guessed for its loops do not prove it
 BOUNDED  orderDoesNotMatter
-  proven only for arrays of length 0..16; a longer one may still break it
+  proven only for arrays of length 0..16; a longer one may still break it; the invariants vector guessed for its loops do not prove it
 BOUNDED  skipsNothing
-  proven only for arrays of length 0..16; a longer one may still break it
+  proven only for arrays of length 0..16; a longer one may still break it; the invariants vector guessed for its loops do not prove it
 BOUNDED  findsIt
-  proven only for arrays of length 0..16; a longer one may still break it
+  proven only for arrays of length 0..16; a longer one may still break it; the invariants vector guessed for its loops do not prove it
 BOUNDED  loopsOverTheFirst
-  proven only for arrays of length 0..16; a longer one may still break it
+  proven only for arrays of length 0..16; a longer one may still break it; the invariants vector guessed for its loops do not prove it
 PROVEN  shortSumIsSmall
 PROVEN  longerIsLonger
 PROVEN  readsWhereItIs

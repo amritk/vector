@@ -9,12 +9,16 @@ import { realpathOrNull } from "../../src/core/fs"
 import { runProcess } from "../../src/core/process"
 
 /** Proves `claims` with a z3 whose output goes through the sed script `forge`. */
-const forgedRun = (real: string, forge: string, claims: string): string => {
+const forgedRun = (real: string, forge: string, claims: string): string => forgedWhere(real, "", forge, claims)
+
+/** `forgedRun`, with only the scripts that hold the text `where` lied to. */
+const forgedWhere = (real: string, where: string, forge: string, claims: string): string => {
   const argv = [
     "env",
     `VECTOR_Z3=${realpathOrNull("tests/fixtures/mismatch-z3/z3") ?? ""}`,
     `VECTOR_REAL_Z3=${real}`,
     `VECTOR_FORGE=${forge}`,
+    `VECTOR_FORGE_IF=${where}`,
     "dist/vector",
     "prove",
     `tests/fixtures/prove/${claims}`,
@@ -49,9 +53,9 @@ export const main = (): i32 => {
   )
   t.ok("and no verdict is printed", lied.indexOf("REFUTED") < 0)
 
-  // An output of one query and no model is a loop asking whether to stop, and
-  // here the answer is always yes. The proof's own query must notice.
-  const short = forgedRun(real, "N;$s/^@@Q0\\nsat$/@@Q0\\nunsat/", "bits-claims.ts")
+  // A loop asks whether to stop with 1 s to answer, and here the answer is
+  // always yes. The proof's own query must notice.
+  const short = forgedWhere(real, "(set-option :timeout 1000)", "s/^sat/unsat/", "bits-claims.ts")
   t.ok("a loop stopped too early is never PROVEN", short.startsWith("exit 1\nUNKNOWN  countsBits\n  the loop at "))
 
   const broken = forgedRun(real, 's/^sat/(error "line 1: x")/', "half-claims.ts")

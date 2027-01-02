@@ -235,12 +235,28 @@ The refusals a listing has met, each once.
 blockers: string[]
 ```
 
+#### ProveCtx.broken
+
+Whether an `Err` is z3 failing to run rather than a form or a loop vector cannot model.
+
+```ts
+broken: boolean
+```
+
 #### ProveCtx.ends
 
 How many calls of `panic` were met: each ends its path, as a `return` does.
 
 ```ts
 ends: u32
+```
+
+#### ProveCtx.guess
+
+Whether a loop is described by what each of its turns keeps true rather than unrolled; arrays then have any length.
+
+```ts
+guess: boolean
 ```
 
 #### ProveCtx.hasBytes
@@ -331,6 +347,14 @@ The symbols of the functions being evaluated, outermost first.
 stack: string[]
 ```
 
+#### ProveCtx.summed
+
+How many loops were described that way.
+
+```ts
+summed: u32
+```
+
 #### ProveCtx.tableKeys
 
 The module constants that are arrays, as `<module>:<name>`, once they are defined.
@@ -345,6 +369,14 @@ For each of `tableKeys`, the array.
 
 ```ts
 tables: ProveVal[]
+```
+
+#### ProveCtx.turning
+
+When `guess`, whether the turn that stands for all of a loop's is being evaluated: a loop in it is unrolled.
+
+```ts
+turning: boolean
 ```
 
 #### ProveCtx.units
@@ -649,8 +681,9 @@ what it returns, of type `void` when that is nothing, or `Err` naming the first 
 
 An arbitrary value for each parameter of `fn`. An array has at most
 `program.maxLength` bytes, or, in a `long` evaluation, any number of them
-with one array longer than that: the inputs the first kind leaves out. A
-string is one only for a function of another module, which samples run.
+with one array longer than that: the inputs the first kind leaves out. In a
+`guess` evaluation it has any number, and no input is left out. A string is
+one only for a function of another module, which samples run.
 
 ```ts
 function proveInputs(c: ProveCtx, fn: ProveFn): Result<ProveVal[], string>

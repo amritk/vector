@@ -31,6 +31,7 @@
 
 import { split } from "nish/text"
 import { proveAsk } from "./ask"
+import { InvariantLoop, InvariantPath, InvariantStated, InvariantVar, invariantSolve } from "./invariant"
 import { PROVE_ENUM, ProveConst, ProveFn, ProveModule, ProveNode, ProveProgram } from "./program"
 
 /** The most definitions one evaluation may make before it is refused. */
@@ -127,6 +128,14 @@ export class ProveCtx {
   stack: string[]
   /** Whether arrays have any length, so that a loop over one is given up on early rather than unrolled in full. */
   long: boolean = false
+  /** Whether a loop is described by what each of its turns keeps true rather than unrolled; arrays then have any length. */
+  guess: boolean = false
+  /** When `guess`, whether the turn that stands for all of a loop's is being evaluated: a loop in it is unrolled. */
+  turning: boolean = false
+  /** How many loops were described that way. */
+  summed: u32 = 0
+  /** Whether an `Err` is z3 failing to run rather than a form or a loop vector cannot model. */
+  broken: boolean = false
   /** Whether `lines` declares the sort of a `u8[]`: only a script with an array in it does, as z3 decides others faster without. */
   hasBytes: boolean = false
   /** The most bytes an array of this evaluation has, unless it is `long`. */
@@ -167,6 +176,10 @@ export class ProveCtx {
    * @param live the Bool that holds when it is reached this time
    */
   arm(key: string, live: string): void {
+    // Arms are for samples, which come from an evaluation that unrolls.
+    if (this.guess) {
+      return
+    }
     for (let i = 0; i < this.arms.length && i < this.armKeys.length; i++) {
       if (this.armKeys[i] === key) {
         const joined = proveDef(this, "Bool", `(or ${this.arms[i]} ${live})`)
@@ -236,12 +249,15 @@ class ProveFrame {
   decls: ProveNode[]
   loops: ProveLoop[]
   ret: string = ""
+  /** The Bool each `return` of the loop turn being evaluated is reached by. */
+  returned: string[]
 
   constructor(fn: ProveFn, module: ProveModule) {
     this.fn = fn
     this.module = module
     this.decls = []
     this.loops = []
+    this.returned = []
   }
 }
 
@@ -367,6 +383,27 @@ export const proveDef = (c: ProveCtx, sort: string, term: string): string => {
   return name
 }
 
+/** What every value of a type satisfies besides having its sort. */
+const proveOfType = (c: ProveCtx, type: string, term: string): string[] => {
+  const held: string[] = []
+  const inRange = proveInRange(type, term)
+  if (inRange.length > 0) {
+    held.push(inRange)
+  }
+  if (proveIsBytes(type)) {
+    held.push(`(bvsge (bytesLen ${term}) (_ bv0 32))`)
+  }
+  const e = c.program.enumOf(type)
+  if (e !== null) {
+    const any: string[] = [`(= ${term} (_ bv0 32))`]
+    for (const value of e.values) {
+      any.push(`(= ${term} ${proveSignedLiteral(`${value}`)})`)
+    }
+    held.push(`(or ${any.join(" ")})`)
+  }
+  return held
+}
+
 /**
  * Declares an arbitrary value of a type; one of `integer<Lo, Hi>` is in range,
  * a `u8[]` has any length nish can count, which is an i32, and one of an enum
@@ -381,20 +418,8 @@ export const proveDeclare = (c: ProveCtx, type: string): string => {
   proveNeed(c, sort)
   const name = `v${c.lines.length}`
   c.lines.push(`(declare-const ${name} ${sort})`)
-  const inRange = proveInRange(type, name)
-  if (inRange.length > 0) {
-    c.lines.push(`(assert ${inRange})`)
-  }
-  if (proveIsBytes(type)) {
-    c.lines.push(`(assert (bvsge (bytesLen ${name}) (_ bv0 32)))`)
-  }
-  const e = c.program.enumOf(type)
-  if (e !== null) {
-    const any: string[] = [`(= ${name} (_ bv0 32))`]
-    for (const value of e.values) {
-      any.push(`(= ${name} ${proveSignedLiteral(`${value}`)})`)
-    }
-    c.lines.push(`(assert (or ${any.join(" ")}))`)
+  for (const held of proveOfType(c, type, name)) {
+    c.lines.push(`(assert ${held})`)
   }
   return name
 }
@@ -1524,6 +1549,7 @@ const proveReturn = (c: ProveCtx, f: ProveFrame, s: ProveScope, value: ProveNode
       proveDo(c, f, s, value).orReturn()
     }
     if (c.listing === 0) {
+      f.returned.push(s.live)
       s.live = "false"
     }
     return Ok(true)
@@ -1540,6 +1566,7 @@ const proveReturn = (c: ProveCtx, f: ProveFrame, s: ProveScope, value: ProveNode
   const v = proveExprAs(c, f, s, value, f.fn.returns).orReturn()
   c.arm(proveArmKey(f, value, "return"), s.live)
   f.ret = f.ret === "" ? v.term : proveDef(c, proveSort(v.type), `(ite ${s.live} ${v.term} ${f.ret})`)
+  f.returned.push(s.live)
   s.live = "false"
   return Ok(true)
 }
@@ -1733,6 +1760,249 @@ const proveGoesOn = (
   return Ok(each.array.known ? proveKnow(v, toI64(turn) < toI64(each.array.value) ? 1 : 0) : v)
 }
 
+/** The parts of a loop's source that a turn evaluates. */
+class ProveParts {
+  cond: ProveNode
+  body: ProveNode
+  /** The last clause of a `for`. */
+  update: ProveNode | null
+  each: ProveEach | null
+
+  constructor(cond: ProveNode, body: ProveNode, update: ProveNode | null, each: ProveEach | null) {
+    this.cond = cond
+    this.body = body
+    this.update = update
+    this.each = each
+  }
+}
+
+/** One turn after the loop's test: the body, what its `continue`s join, and the update. `index` is a `for…of`'s. */
+const proveTurn = (
+  c: ProveCtx,
+  f: ProveFrame,
+  s: ProveScope,
+  loop: ProveLoop,
+  parts: ProveParts,
+  index: string,
+): Result<boolean, string> => {
+  const outer = s.names.length
+  const each = parts.each
+  if (each !== null) {
+    s.names.push(each.name)
+    s.vals.push(proveVal(c, "u8", `(select (bytesAt ${each.array.term}) ${index})`))
+  }
+  proveStmt(c, f, s, parts.body).orReturn()
+  for (const from of loop.continues) {
+    proveMerge(c, s, from)
+  }
+  loop.continues = []
+  proveClose(s, outer)
+  const update = parts.update
+  if (update !== null && s.live !== "false") {
+    proveClause(c, f, s, update).orReturn()
+  }
+  return Ok(true)
+}
+
+/**
+ * Adds the locals of `s` that `node` may assign to `out`. One that only
+ * shares its name with a local of the loop is added too, and keeps its value.
+ */
+const proveChanged = (s: ProveScope, node: ProveNode, out: i32[]): void => {
+  const at = proveIsWrite(node) && node.child(0).kind === "IDENT" ? s.find(node.child(0).text) : -1
+  if (at >= 0 && out.indexOf(at) < 0) {
+    out.push(at)
+  }
+  for (const child of node.children) {
+    proveChanged(s, child, out)
+  }
+}
+
+/** Puts `entered` before each condition recorded in `list` since there were `from`: they are about one turn of a loop. */
+const proveUnder = (c: ProveCtx, entered: string, list: ProvePanic[], from: i32): void => {
+  for (let i = from; i < list.length; i++) {
+    const p = list[i]
+    const under = new ProvePanic(proveDef(c, "Bool", `(and ${entered} ${p.term})`), p.what, p.place)
+    if (i >= 0 && i < list.length) {
+      list[i] = under
+    }
+  }
+}
+
+/** `proveUnder` for conditions with no place. */
+const proveAllUnder = (c: ProveCtx, entered: string, list: string[], from: i32): void => {
+  for (let i = from; i < list.length; i++) {
+    const under = proveDef(c, "Bool", `(and ${entered} ${list[i]})`)
+    if (i >= 0 && i < list.length) {
+      list[i] = under
+    }
+  }
+}
+
+/**
+ * A loop of any number of turns. One turn is evaluated from constants that
+ * stand for any state its test is reached in, `prove/invariant` says what
+ * holds of them, and the state after the loop is where that turn leaves it:
+ * by its test, a `break`, a `return` or a panic. All of it is asserted only
+ * of an input that gets to the loop, so that one that does not stays an input.
+ */
+const proveSum = (
+  c: ProveCtx,
+  f: ProveFrame,
+  s: ProveScope,
+  node: ProveNode,
+  loop: ProveLoop,
+  parts: ProveParts,
+): Result<boolean, string> => {
+  const cond = parts.cond
+  const each = parts.each
+  const isDo = node.kind === "DO"
+  if (isDo) {
+    proveTurn(c, f, s, loop, parts, "").orReturn()
+    if (s.live !== "false") {
+      const again = proveExprAs(c, f, s, cond, "boolean").orReturn()
+      if (!proveMayHold(c, proveArrives(c, `(and ${s.live} ${again.term})`))) {
+        loop.breaks.push(s.fork(proveDef(c, "Bool", `(and ${s.live} (not ${again.term}))`)))
+        s.live = proveDef(c, "Bool", `(and ${s.live} ${again.term})`)
+        proveOverrun(c, f, s, node)
+      }
+    }
+  }
+  const early = loop.breaks
+  loop.breaks = []
+  if (s.live === "false") {
+    for (const from of early) {
+      proveMerge(c, s, from)
+    }
+    return Ok(true)
+  }
+  const place = c.program.place(f.fn.module, node.start)
+  const entered = proveArrives(c, s.live)
+  const about = new InvariantLoop(place, "true")
+  about.late = isDo
+  about.entered = entered
+  for (const line of c.lines) {
+    about.before.push(line)
+  }
+  const changed: i32[] = []
+  proveChanged(s, node, changed)
+  for (const at of changed) {
+    if (at >= 0 && at < s.vals.length && at < s.names.length) {
+      const was = s.vals[at]
+      const name = s.names[at]
+      const term = `v${c.lines.length}`
+      const sort = proveSort(was.type)
+      c.lines.push(`(declare-const ${term} ${sort})`)
+      about.vars.push(new InvariantVar(name, term, sort, proveSigned(proveBase(was.type)), was.term))
+      for (const held of proveOfType(c, was.type, term)) {
+        about.invariants.push(new InvariantStated(`the range of ${name}`, place, held, false))
+      }
+      const now = new ProveVal(was.type, term)
+      if (at < s.vals.length) {
+        s.vals[at] = now
+      }
+    }
+  }
+  const index = `v${c.lines.length}`
+  if (each !== null) {
+    c.lines.push(`(declare-const ${index} (_ BitVec 32))`)
+    about.vars.push(new InvariantVar("the index", index, "(_ BitVec 32)", true, "(_ bv0 32)"))
+    const held = `(and (bvsle (_ bv0 32) ${index}) (bvsle ${index} (bytesLen ${each.array.term})))`
+    about.invariants.push(new InvariantStated("the range of the index", place, held, false))
+  }
+  const start = c.lines.length
+  const panics = c.panics.length
+  const overruns = c.overruns.length
+  const mayPanic = c.mayPanic.length
+  const ret = f.ret
+  const returned = f.returned
+  f.ret = ""
+  f.returned = []
+  s.live = "true"
+  c.turning = true
+  if (each !== null) {
+    about.test = proveDef(c, "Bool", `(bvslt ${index} (bytesLen ${each.array.term}))`)
+  } else if (cond.kind !== "EMPTY") {
+    about.test = proveExprAs(c, f, s, cond, "boolean").orReturn().term
+  }
+  const left = s.fork(proveDef(c, "Bool", `(not ${about.test})`))
+  s.live = about.test
+  proveTurn(c, f, s, loop, parts, index).orReturn()
+  c.turning = false
+  // A turn that panics, or in which an inner loop was unrolled too little, does not go on.
+  const stops: string[] = ["false"]
+  for (let i = panics; i < c.panics.length; i++) {
+    stops.push(c.panics[i].term)
+  }
+  for (let i = overruns; i < c.overruns.length; i++) {
+    stops.push(c.overruns[i].term)
+  }
+  const stopped = proveDef(c, "Bool", `(or ${stops.join(" ")})`)
+  const goesOn = proveDef(c, "Bool", `(and ${s.live} (not ${stopped}))`)
+  if (s.live !== "false") {
+    const next: string[] = []
+    for (const at of changed) {
+      if (at >= 0 && at < s.vals.length) {
+        next.push(s.vals[at].term)
+      }
+    }
+    if (each !== null) {
+      next.push(`(bvadd ${index} (_ bv1 32))`)
+    }
+    about.paths.push(new InvariantPath(goesOn, next, ""))
+  }
+  for (const from of loop.breaks) {
+    about.paths.push(new InvariantPath(from.live, [], "break"))
+  }
+  for (const live of f.returned) {
+    about.paths.push(new InvariantPath(live, [], "return"))
+  }
+  about.paths.push(new InvariantPath(stopped, [], "panic"))
+  for (let i = start; i < c.lines.length; i++) {
+    about.turn.push(c.lines[i])
+  }
+  const solved = invariantSolve(about)
+  if (solved.isErr()) {
+    c.broken = true
+    return Err(solved.error)
+  }
+  const answer = solved.value
+  if (answer.reason !== "") {
+    return Err(answer.reason)
+  }
+  c.summed = c.summed + 1
+  for (const fact of answer.facts) {
+    c.lines.push(`(assert (=> ${entered} ${fact}))`)
+  }
+  for (const fact of answer.after) {
+    c.lines.push(`(assert (=> (and ${entered} (not ${about.test})) ${fact}))`)
+  }
+  c.lines.push(`(assert (=> ${entered} (not ${goesOn})))`)
+  proveUnder(c, entered, c.panics, panics)
+  proveUnder(c, entered, c.overruns, overruns)
+  proveAllUnder(c, entered, c.mayPanic, mayPanic)
+  proveAllUnder(c, entered, f.returned, 0)
+  if (f.ret === "") {
+    f.ret = ret
+  } else if (ret !== "") {
+    f.ret = proveDef(c, proveSort(f.fn.returns), `(ite (or ${f.returned.join(" ")}) ${f.ret} ${ret})`)
+  }
+  for (const live of f.returned) {
+    returned.push(live)
+  }
+  f.returned = returned
+  s.live = "false"
+  loop.breaks.push(left)
+  for (const from of loop.breaks) {
+    from.live = proveDef(c, "Bool", `(and ${entered} ${from.live})`)
+    proveMerge(c, s, from)
+  }
+  for (const from of early) {
+    proveMerge(c, s, from)
+  }
+  return Ok(true)
+}
+
 /** A loop, one turn at a time, until no input is seen to need another or `PROVE_MAX_TURNS` is reached. */
 const proveLoop = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): Result<boolean, string> => {
   const isFor = node.kind === "FOR"
@@ -1764,6 +2034,16 @@ const proveLoop = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
     proveClose(s, outer)
     return Ok(true)
   }
+  const last: ProveNode | null = isFor ? node.child(2) : null
+  const parts = new ProveParts(cond, body, last, each)
+  if (c.guess && !c.turning) {
+    proveSum(c, f, s, node, loop, parts).orReturn()
+    if (f.loops.length > 0) {
+      f.loops.pop()
+    }
+    proveClose(s, outer)
+    return Ok(true)
+  }
   let turn: u32 = 0
   let probe: u32 = 1
   let strays = false
@@ -1776,6 +2056,9 @@ const proveLoop = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
       c.arm(proveArmKey(f, node, turn === 0 ? "never entered" : "left"), left.live)
       s.live = proveDef(c, "Bool", `(and ${s.live} ${v.term})`)
       known = v.known ? v.value : cond.kind === "TRUE" ? 1 : -1
+    }
+    if (c.turning && known !== 0 && turn >= (known === 1 ? toU32(PROVE_MAX_TURNS) : PROVE_LONG_TURNS)) {
+      return Err(proveRefuse(c, f, node, "a loop in a loop, with no fixed number of turns"))
     }
     if (known === 0 || turn >= toU32(PROVE_MAX_TURNS)) {
       proveOverrun(c, f, s, node)
@@ -1793,25 +2076,11 @@ const proveLoop = (c: ProveCtx, f: ProveFrame, s: ProveScope, node: ProveNode): 
       }
     }
     c.arm(proveArmKey(f, node, turn === 0 ? "first turn" : "another turn"), s.live)
-    if (each !== null) {
-      s.names.push(each.name)
-      s.vals.push(proveVal(c, "u8", `(select (bytesAt ${each.array.term}) (_ bv${turn} 32))`))
-    }
     const returned = f.ret
     const jumps = loop.breaks.length
     const ends = c.ends
-    proveStmt(c, f, s, body).orReturn()
+    proveTurn(c, f, s, loop, parts, `(_ bv${turn} 32)`).orReturn()
     strays = strays || f.ret !== returned || loop.breaks.length !== jumps || c.ends !== ends
-    for (const from of loop.continues) {
-      proveMerge(c, s, from)
-    }
-    loop.continues = []
-    if (each !== null) {
-      proveClose(s, outer)
-    }
-    if (isFor && s.live !== "false") {
-      proveClause(c, f, s, node.child(2)).orReturn()
-    }
     turn = turn + 1
   }
   for (const from of loop.breaks) {
@@ -1946,8 +2215,9 @@ export const proveApply = (c: ProveCtx, fn: ProveFn, args: ProveVal[], live: str
 /**
  * An arbitrary value for each parameter of `fn`. An array has at most
  * `program.maxLength` bytes, or, in a `long` evaluation, any number of them
- * with one array longer than that: the inputs the first kind leaves out. A
- * string is one only for a function of another module, which samples run.
+ * with one array longer than that: the inputs the first kind leaves out. In a
+ * `guess` evaluation it has any number, and no input is left out. A string is
+ * one only for a function of another module, which samples run.
  *
  * @param c the context to declare them in
  * @param fn the function
@@ -1973,7 +2243,7 @@ export const proveInputs = (c: ProveCtx, fn: ProveFn): Result<ProveVal[], string
     if (proveIsBytes(type)) {
       const over = `(bvsgt (bytesLen ${v.term}) (_ bv${c.program.maxLength} 32))`
       longer.push(over)
-      if (!c.long) {
+      if (!c.long && !c.guess) {
         c.lines.push(`(assert (not ${over}))`)
       }
     }

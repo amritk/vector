@@ -8,7 +8,11 @@
  * panics whatever they are.
  *
  * A `u8[]` is tried up to a length. A claim proven that far is `BOUNDED`; it
- * is `PROVEN` only when z3 also says that no longer array breaks it.
+ * is `PROVEN` only when z3 also says that no longer array breaks it. Where
+ * unrolling its loops leaves that open, each is described by what every turn
+ * of it keeps true instead (`prove/invariant`), which has no length or number
+ * of turns in it. That way only ever proves a claim: an input it does not
+ * rule out may be one the loop never gets to.
  */
 
 import { dirname, realpathOrNull } from "../core/fs"
@@ -21,6 +25,8 @@ import { ProveFn, ProveProgram, proveReadProgram } from "./program"
 import { PROVE_MAX_TURNS, ProveCtx, proveAnyOf, proveApply, proveBlockers, proveInputs, proveIsBytes } from "./smt"
 
 const PROVE_DUMP_MS: i32 = 120000
+/** The most memory z3 may take for one script, in MB, so that it gives up rather than be killed. */
+const PROVE_MEMORY_MB: i32 = 4096
 
 /** The claim holds for every input. */
 export const CLAIM_PROVEN: string = "PROVEN"
@@ -145,22 +151,44 @@ const proveOverran = (c: ProveCtx, fn: ProveFn, answer: QueryAnswer): ClaimResul
   return r
 }
 
-/** Whether the claim still holds when the functions it calls may answer anything, or panic when they answer nothing. */
-const proveIsTrivial = (program: ProveProgram, fn: ProveFn): Result<string, string> => {
+/** `proveAsk` with a limit on z3's memory; each of the `count` questions is `unknown` when it ran into it. */
+const proveAskCapped = (script: string, count: i32): Result<QueryAnswer[], string> => {
+  const run = proveAsk(`(set-option :memory_max_size ${PROVE_MEMORY_MB})\n${script}`, count)
+  if (run.isErr()) {
+    if (run.error.indexOf('(error "out of memory")') < 0) {
+      return Err(run.error)
+    }
+    const spent: QueryAnswer[] = []
+    for (let i = 0; i < count; i++) {
+      spent.push(new QueryAnswer("unknown"))
+    }
+    return Ok(spent)
+  }
+  return run.value.answers.length === count ? Ok(run.value.answers) : Err("z3 answered nothing")
+}
+
+/** What z3 said to the question at `i`; `unknown` when it said nothing. */
+const proveSaid = (answers: QueryAnswer[], i: i32): string =>
+  i >= 0 && i < answers.length ? answers[i].result : "unknown"
+
+/** Whether the claim still holds when the functions it calls may answer anything, or panic when they answer nothing. `guess` is for loops described, not unrolled. */
+const proveIsTrivial = (program: ProveProgram, fn: ProveFn, guess: boolean): Result<string, string> => {
   const c = new ProveCtx(program, true)
+  c.guess = guess
   const args = proveInputs(c, fn).orReturn()
-  const ret = proveApply(c, fn, args, "true").orReturn()
+  const applied = proveApply(c, fn, args, "true")
+  if (applied.isErr() && guess && !c.broken) {
+    return Ok("unknown")
+  }
+  const ret = applied.orReturn()
   const over = proveAnyOf(c.overruns)
   const fails = `(or (not ${ret.term}) ${c.mayPanic.join(" ")})`
-  const run = proveAsk(
+  const answers = proveAskCapped(
     `(set-option :timeout 25000)\n${c.lines.join("\n")}\n(push 1)\n(assert (and (not ${over}) ${fails}))\n(echo "@@Q0")\n(check-sat)\n(pop 1)\n(assert ${over})\n(echo "@@Q1")\n(check-sat)\n`,
     2,
   ).orReturn()
-  if (run.answers.length !== 2) {
-    return Err("z3 answered nothing")
-  }
   // True on every input whose loops end in the turns unrolled is not yet true on every input.
-  return Ok(run.answers[0].result === "unsat" && run.answers[1].result !== "unsat" ? "unknown" : run.answers[0].result)
+  return Ok(proveSaid(answers, 0) === "unsat" && proveSaid(answers, 1) !== "unsat" ? "unknown" : proveSaid(answers, 0))
 }
 
 /**
@@ -178,11 +206,90 @@ const proveIsWhole = (program: ProveProgram, fn: ProveFn): Result<boolean, strin
     return Ok(false)
   }
   const fails = `(or (not ${applied.value.term}) ${proveAnyOf(c.panics)} ${proveAnyOf(c.overruns)})`
-  const run = proveAsk(
+  const answers = proveAskCapped(
     `(set-option :timeout 10000)\n${c.lines.join("\n")}\n(assert ${fails})\n(echo "@@Q0")\n(check-sat)\n`,
     1,
   ).orReturn()
-  return Ok(run.answers.length === 1 && run.answers[0].result === "unsat")
+  return Ok(proveSaid(answers, 0) === "unsat")
+}
+
+/** Adds the functions the claim is about to its result, and to `units`. */
+const proveAbout = (r: ClaimResult, c: ProveCtx, units: ProveFn[]): void => {
+  for (const u of c.units) {
+    r.about.push(u.symbol)
+    let known = false
+    for (const v of units) {
+      known = known || v.symbol === u.symbol
+    }
+    if (!known) {
+      units.push(u)
+    }
+  }
+}
+
+/** The answer for a claim that holds whatever the functions it calls answer; `where` is the inputs that is shown for. */
+const proveTrivial = (fn: ProveFn, where: string): ClaimResult => {
+  const r = new ClaimResult(fn, CLAIM_TRIVIAL)
+  r.detail = `it is true whatever the functions it calls answer${where}, so it says nothing about them`
+  return r
+}
+
+const PROVE_UNSETTLED: string = "z3 did not decide whether it says anything about the functions it calls"
+
+/**
+ * Tries to prove, by what its loops keep true, a claim that unrolling them
+ * left open. `today` is what it is otherwise, which also gets the reason when
+ * the claim has a loop; `free` is what `proveIsTrivial` said of it, or "".
+ */
+const proveByGuess = (
+  program: ProveProgram,
+  fn: ProveFn,
+  units: ProveFn[],
+  today: ClaimResult,
+  free: string,
+): Result<ClaimResult, string> => {
+  const c = new ProveCtx(program, false)
+  c.guess = true
+  const args = proveInputs(c, fn).orReturn()
+  const applied = proveApply(c, fn, args, "true")
+  if (applied.isErr()) {
+    if (c.broken) {
+      return Err(applied.error)
+    }
+    today.detail = `${today.detail}; ${applied.error}`
+    return Ok(today)
+  }
+  if (c.summed === 0) {
+    return Ok(today)
+  }
+  const fails = `(or (not ${applied.value.term}) ${proveAnyOf(c.panics)} ${proveAnyOf(c.overruns)})`
+  const answers = proveAskCapped(
+    `(set-option :timeout 25000)\n${c.lines.join("\n")}\n(assert ${fails})\n(echo "@@Q0")\n(check-sat)\n`,
+    1,
+  ).orReturn()
+  if (proveSaid(answers, 0) !== "unsat") {
+    today.detail = `${today.detail}; the invariants vector guessed for its loops do not prove it`
+    return Ok(today)
+  }
+  let says = free
+  if (says === "") {
+    says = proveIsTrivial(program, fn, false).orReturn()
+  }
+  if (says !== "sat") {
+    says = proveIsTrivial(program, fn, true).orReturn()
+  }
+  if (says === "unsat") {
+    return Ok(proveTrivial(fn, ""))
+  }
+  if (says !== "sat") {
+    if (today.detail !== PROVE_UNSETTLED) {
+      today.detail = `${today.detail}; ${PROVE_UNSETTLED}`
+    }
+    return Ok(today)
+  }
+  const proven = new ClaimResult(fn, CLAIM_PROVEN)
+  proveAbout(proven, c, units)
+  return Ok(proven)
 }
 
 /** A claim's detail: its one blocker, or a list of them that says it may not be all. */
@@ -239,54 +346,51 @@ export const proveClaim = (
     loops.push(o.term)
   }
   // Q0: an input that fails, among those whose loops all end. Q1: an input with a loop that goes on.
-  const run = proveAsk(
+  const answers = proveAskCapped(
     `(set-option :timeout 25000)\n${c.lines.join("\n")}\n(push 1)\n(assert (and (not ${over}) (or ${fails.join(" ")})))\n(echo "@@Q0")\n(check-sat)\n${proveRead(values)}(pop 1)\n(assert ${over})\n(echo "@@Q1")\n(check-sat)\n${proveRead(loops)}`,
     2,
   ).orReturn()
-  if (run.answers.length !== 2) {
+  if (answers.length < 2) {
     return Err("z3 answered nothing")
   }
-  const answer = run.answers[0]
+  const answer = answers[0]
+  const ends = answers[1]
   if (answer.result === "sat") {
     return Ok(proveRefuted(c, fn, reads, answer, samples))
   }
   if (answer.result !== "unsat") {
     const r = new ClaimResult(fn, CLAIM_UNKNOWN)
     r.detail = "z3 did not decide it in 25 s"
-    return Ok(r)
+    return proveByGuess(program, fn, units, r, "")
   }
-  if (run.answers[1].result !== "unsat") {
-    return Ok(proveOverran(c, fn, run.answers[1]))
+  if (ends.result !== "unsat") {
+    return proveByGuess(program, fn, units, proveOverran(c, fn, ends), "")
   }
   let bounded = false
   for (const type of fn.types) {
     bounded = bounded || proveIsBytes(type)
   }
   const lengths = `arrays of length 0..${program.maxLength}`
-  const free = proveIsTrivial(program, fn).orReturn()
+  const free = proveIsTrivial(program, fn, false).orReturn()
+  if (free === "unsat") {
+    return Ok(proveTrivial(fn, bounded ? ` for ${lengths}` : ""))
+  }
   if (free !== "sat") {
-    const r = new ClaimResult(fn, free === "unsat" ? CLAIM_TRIVIAL : CLAIM_UNKNOWN)
-    r.detail =
-      free === "unsat"
-        ? `it is true whatever the functions it calls answer${bounded ? ` for ${lengths}` : ""}, so it says nothing about them`
-        : "z3 did not decide whether it says anything about the functions it calls"
-    return Ok(r)
+    const r = new ClaimResult(fn, CLAIM_UNKNOWN)
+    r.detail = PROVE_UNSETTLED
+    return proveByGuess(program, fn, units, r, free)
   }
-  const whole = !bounded || proveIsWhole(program, fn).orReturn()
-  const proven = new ClaimResult(fn, whole ? CLAIM_PROVEN : CLAIM_BOUNDED)
-  if (!whole) {
-    proven.detail = `proven only for ${lengths}; a longer one may still break it`
-  }
-  for (const u of c.units) {
-    proven.about.push(u.symbol)
-    let known = false
-    for (const v of units) {
-      known = known || v.symbol === u.symbol
+  if (bounded && !proveIsWhole(program, fn).orReturn()) {
+    const r = new ClaimResult(fn, CLAIM_BOUNDED)
+    r.detail = `proven only for ${lengths}; a longer one may still break it`
+    const tried = proveByGuess(program, fn, units, r, free).orReturn()
+    if (tried.verdict === CLAIM_BOUNDED) {
+      proveAbout(tried, c, units)
     }
-    if (!known) {
-      units.push(u)
-    }
+    return Ok(tried)
   }
+  const proven = new ClaimResult(fn, CLAIM_PROVEN)
+  proveAbout(proven, c, units)
   return Ok(proven)
 }
 

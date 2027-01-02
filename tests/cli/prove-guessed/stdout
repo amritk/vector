@@ -1,0 +1,9 @@
+PROVEN  noneOver
+PROVEN  countsBoth
+PROVEN  comesDown
+PROVEN  turnsOnce
+PROVEN  countsOuter
+PROVEN  foundIsEven
+
+6 of 6 claims proven for every input
+the compiled program answered as vector's model did on 259 inputs (allUpTo, counted, upAndDown, atLeastOne, threeEach, evenZero)

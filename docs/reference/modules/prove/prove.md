@@ -11,7 +11,11 @@ inputs, all of them, and it holds when it returns `true` and nothing in it
 panics whatever they are.
 
 A `u8[]` is tried up to a length. A claim proven that far is `BOUNDED`; it
-is `PROVEN` only when z3 also says that no longer array breaks it.
+is `PROVEN` only when z3 also says that no longer array breaks it. Where
+unrolling its loops leaves that open, each is described by what every turn
+of it keeps true instead (`prove/invariant`), which has no length or number
+of turns in it. That way only ever proves a claim: an input it does not
+rule out may be one the loop never gets to.
 
 Generated from [src/prove/prove.ts](https://github.com/amritk/vector/blob/main/src/prove/prove.ts).
 

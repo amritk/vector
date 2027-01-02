@@ -1,5 +1,5 @@
 BOUNDED  countsThemAll
-  proven only for arrays of length 0..256; a longer one may still break it
+  proven only for arrays of length 0..256; a longer one may still break it; the invariants vector guessed for its loops do not prove it
 
 0 of 1 claim proven for every input
 1 more proven only for arrays of length 0..256, which does not pass

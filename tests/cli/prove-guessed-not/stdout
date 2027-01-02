@@ -1,0 +1,16 @@
+UNKNOWN  neverAMillion
+  the loop at tests/fixtures/prove/guessed.ts:26:5 can take more than 256 turns, the most vector unrolls; the invariants vector guessed for its loops do not prove it
+BOUNDED  sixteenAtMost
+  proven only for arrays of length 0..16; a longer one may still break it; the invariants vector guessed for its loops do not prove it
+UNKNOWN  stuckIsZero
+  the loop at tests/fixtures/prove/guessed.ts:88:3 can take more than 256 turns, the most vector unrolls; no measure found for the loop at tests/fixtures/prove/guessed.ts:88:3
+UNKNOWN  sumIsNotNegative
+  z3 cannot say whether a branch of sumsHeavy is reached, so it was not run there
+UNKNOWN  turnsNoMore
+  the loop at tests/fixtures/prove/guessed.ts:44:3 can take more than 256 turns, the most vector unrolls; the invariants vector guessed for its loops do not prove it
+UNKNOWN  countsSlowly
+  the loop at tests/fixtures/prove/guessed.ts:79:5 can take more than 256 turns, the most vector unrolls; tests/fixtures/prove/guessed.ts:79:5: nEach uses a loop in a loop, with no fixed number of turns, which vector cannot model yet
+
+0 of 6 claims proven for every input
+1 more proven only for arrays of length 0..16, which does not pass
+the compiled program answered as vector's model did on 120 inputs (allUpTo)

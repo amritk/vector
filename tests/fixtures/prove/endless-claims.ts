@@ -26,7 +26,10 @@ export const countsUp = (v: u32): boolean => {
 /** Too slow for any input. */
 export const slowIsSmall = (a: u8): boolean => slow(a) <= 0xffff
 
-/** The loop named is the one in `thousand`: `rest` is never given less than 1000. */
+/** The loop named is the one in `thousand`, which runs first: past it, `triangle` is given a value no call returns. */
+export const sumsToThousand = (): boolean => triangle(thousand()) === 500500
+
+/** Proved by what the loops keep true, but `thousand` takes too many turns to sample, so it is not PROVEN. */
 export const nothingLeft = (): boolean => rest(thousand()) === 0
 
 /** Runs for as long as a counter that is not `half`'s takes. */
