@@ -357,6 +357,21 @@
                     "title": "prove/conform",
                     "filepath": "docs/reference/modules/prove/conform.md"
                   },
+                  "/prove-ir-nish": {
+                    "type": "page",
+                    "title": "prove/ir/nish",
+                    "filepath": "docs/reference/modules/prove/ir/nish.md"
+                  },
+                  "/prove-ir-nishfacts": {
+                    "type": "page",
+                    "title": "prove/ir/nishfacts",
+                    "filepath": "docs/reference/modules/prove/ir/nishfacts.md"
+                  },
+                  "/prove-ir-nishrun": {
+                    "type": "page",
+                    "title": "prove/ir/nishrun",
+                    "filepath": "docs/reference/modules/prove/ir/nishrun.md"
+                  },
                   "/prove-ir-text": {
                     "type": "page",
                     "title": "prove/ir/text",
