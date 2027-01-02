@@ -10,14 +10,18 @@
 // Caps only ratchet down: adding an entry or lowering a cap is fine. A REF
 // entry may leave only with its file: git reports the file deleted between REF
 // and HEAD, and it is not on disk; or git reports it renamed, to a path that
-// REF did not cap and the current caps cap no higher. A rename whose old
-// and new text are under half alike (rewritten, or more than doubled) is a
-// deletion to git, and so here; so is one onto a near-exact copy REF already had, or
-// onto a file there when both are under 400 bytes. A REF without the file has
-// no previous caps, so anything passes against it. Exit
-// 2 on a malformed caps file (here or at REF), a REF that names no commit, a
-// git failure while reading that diff, or bad usage, which includes a REF that starts with "-". Paths are relative to
-// the current directory, the repo's root.
+// REF did not cap and the current caps cap no higher. A REF without the caps
+// file has no previous caps, so anything passes against it.
+//
+// Git, and so this script, takes these renames for deletions: one whose old and
+// new text are under half alike (rewritten, or more than doubled), one onto a
+// near-exact copy REF already had, and one onto a file REF already had when
+// both are under 400 bytes.
+//
+// Exit 2 on a malformed caps file (here or at REF), a REF that names no commit,
+// a git failure while reading that diff, or bad usage, which includes a REF
+// that starts with "-". Paths are relative to the current directory, the repo's
+// root.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -84,8 +88,9 @@ const movesSince = (ref) => {
   let out;
   try {
     // -l0 lifts git's limit on rename detection: past it, git reports an edited
-    // rename as a deletion, which would let its cap go. -B does the same for a
-    // rename onto a file REF already had, and 0.01% for one much like the doc.
+    // rename as a deletion, which would let its cap go. -B finds a rename
+    // onto a file REF already had; 0.01% is how little that file may differ from
+    // the doc, where git's default of 50% would miss a near copy.
     out = git(
       "diff",
       "--name-status",
@@ -173,8 +178,7 @@ if (base !== null) {
           `${file}: its cap of ${was} bytes at ${base} was removed, but the file was not deleted since; a cap goes only with its file, ${advice}`,
         );
       } else if (to === undefined) {
-        // Deleted, with its cap.
-        continue;
+        // Deleted, with its cap: nothing to report.
       } else if (Object.hasOwn(baseCaps, to)) {
         problems.push(
           `${file}: renamed to ${to}, which was already capped at ${base}, so its cap of ${was} bytes was removed; caps are never dropped, ${advice}`,

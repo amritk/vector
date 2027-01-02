@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -58,6 +59,10 @@ const git = (dir, ...args) =>
       stdio: "ignore",
     },
   );
+
+/** Replace the caps file of a dir that `repo` made. */
+const writeCaps = (dir, caps) =>
+  writeFileSync(path.join(dir, "scripts/doc-caps.json"), JSON.stringify(caps));
 
 /** Commit the dir as it stands and return the commit's SHA. */
 const commit = (dir) => {
@@ -173,10 +178,7 @@ for (const [name, headCaps, status, lines] of BASE_CASES) {
   test(`--base: ${name}`, (t) => {
     const dir = repo(t, files, baseCaps);
     const sha = commit(dir);
-    writeFileSync(
-      path.join(dir, "scripts/doc-caps.json"),
-      JSON.stringify(headCaps),
-    );
+    writeCaps(dir, headCaps);
     const r = run(dir, "--base", sha);
     assert.equal(r.status, status, r.stderr);
     for (const l of lines) assert.ok(r.stderr.includes(l), r.stderr);
@@ -337,10 +339,7 @@ for (const [
     const dir = repo(t, renameFiles, before);
     const sha = commit(dir);
     change(dir);
-    writeFileSync(
-      path.join(dir, "scripts/doc-caps.json"),
-      JSON.stringify(headCaps),
-    );
+    writeCaps(dir, headCaps);
     commit(dir);
     const r = run(dir, "--base", sha);
     assert.equal(r.status, status, r.stderr);
@@ -368,10 +367,7 @@ for (const [name, change, onDisk] of UNCOMMITTED_CASES) {
     const dir = repo(t, renameFiles, baseCaps);
     const sha = commit(dir);
     change(dir);
-    writeFileSync(
-      path.join(dir, "scripts/doc-caps.json"),
-      JSON.stringify({ "a.md": 10 }),
-    );
+    writeCaps(dir, { "a.md": 10 });
     commit(dir);
     if (onDisk) writeFileSync(path.join(dir, "b.md"), "y\n");
     else rmSync(path.join(dir, "b.md"));
@@ -386,7 +382,7 @@ const long = (word) => `${word} ${word} ${word}\n`.repeat(60);
 
 // [name, the docs at the base with a cap each, other files there, the change,
 // the docs whose entry the change removes, exit status, a line stderr must contain]
-const PARSE_CASES = [
+const LONG_DOC_CASES = [
   [
     "a rename onto a file the base already had",
     ["a.md"],
@@ -428,8 +424,7 @@ const PARSE_CASES = [
     ["a.md"],
     { "s.md": long("a.md").slice(0, 400) + long("s.md") },
     (dir) => {
-      const shared = long("a.md").slice(0, 400);
-      writeFileSync(path.join(dir, "s.md"), `${shared}${long("s.md")}more\n`);
+      appendFileSync(path.join(dir, "s.md"), "more\n");
       rm("a.md")(dir);
     },
     ["a.md"],
@@ -467,7 +462,7 @@ const PARSE_CASES = [
     ["S.md"],
     { "README.md": long("readme") },
     (dir) => {
-      writeFileSync(path.join(dir, "README.md"), `${long("readme")}more\n`);
+      appendFileSync(path.join(dir, "README.md"), "more\n");
       rm("S.md")(dir);
     },
     ["S.md"],
@@ -488,7 +483,7 @@ const PARSE_CASES = [
   ],
 ];
 
-for (const [name, docs, others, change, gone, status, line] of PARSE_CASES) {
+for (const [name, docs, others, change, gone, status, line] of LONG_DOC_CASES) {
   // With and without the setting that turns off git's own rename detection.
   for (const renames of ["true", "false"]) {
     test(`--base: ${name} (diff.renames=${renames})`, (t) => {
@@ -499,10 +494,7 @@ for (const [name, docs, others, change, gone, status, line] of PARSE_CASES) {
       git(dir, "config", "diff.renames", renames);
       change(dir);
       for (const d of gone) delete caps[d];
-      writeFileSync(
-        path.join(dir, "scripts/doc-caps.json"),
-        JSON.stringify(caps),
-      );
+      writeCaps(dir, caps);
       commit(dir);
       const r = run(dir, "--base", sha);
       assert.equal(r.status, status, r.stderr);
@@ -524,7 +516,7 @@ test("--base: an edited rename past git's rename limit is still a rename", (t) =
   mv("b.md", "f.md")(dir);
   writeFileSync(path.join(dir, "e.md"), "x\nx\nx\nz\n");
   writeFileSync(path.join(dir, "f.md"), "y\ny\ny\nz\n");
-  writeFileSync(path.join(dir, "scripts/doc-caps.json"), "{}");
+  writeCaps(dir, {});
   commit(dir);
   const r = run(dir, "--base", sha);
   assert.equal(r.status, 1, r.stderr);
@@ -536,10 +528,7 @@ test("--base: a git failure while reading renames exits 2", (t) => {
   const dir = repo(t, renameFiles, baseCaps);
   const sha = commit(dir);
   mv("b.md", "c.md")(dir);
-  writeFileSync(
-    path.join(dir, "scripts/doc-caps.json"),
-    JSON.stringify({ "a.md": 10, "c.md": 10 }),
-  );
+  writeCaps(dir, { "a.md": 10, "c.md": 10 });
   commit(dir);
   // Delete HEAD's tree, so the base still names a commit but no diff can be read.
   const tree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
@@ -556,10 +545,7 @@ test("--base: a base without the caps file has no previous caps", (t) => {
   const dir = repo(t, files, baseCaps);
   rmSync(path.join(dir, "scripts/doc-caps.json"));
   const sha = commit(dir);
-  writeFileSync(
-    path.join(dir, "scripts/doc-caps.json"),
-    JSON.stringify(baseCaps),
-  );
+  writeCaps(dir, baseCaps);
   const r = run(dir, "--base", sha);
   assert.equal(r.status, 0, r.stderr);
 });
@@ -567,10 +553,7 @@ test("--base: a base without the caps file has no previous caps", (t) => {
 test("--base: a base whose caps file is malformed exits 2", (t) => {
   const dir = repo(t, files, "{ not json");
   const sha = commit(dir);
-  writeFileSync(
-    path.join(dir, "scripts/doc-caps.json"),
-    JSON.stringify(baseCaps),
-  );
+  writeCaps(dir, baseCaps);
   const r = run(dir, "--base", sha);
   assert.equal(r.status, 2, r.stderr);
   assert.ok(r.stderr.includes(`${sha}:scripts/doc-caps.json`), r.stderr);
