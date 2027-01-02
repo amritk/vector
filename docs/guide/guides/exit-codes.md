@@ -7,7 +7,7 @@ can act on the status alone:
 | --- | --- |
 | 0 | the check ran and passed |
 | 1 | the check ran and refused the input |
-| 2 | the command could not run: bad usage, a file that cannot be read or written, or a tool (z3, git, nish) that failed; or `MISMATCH`, a counterexample or witness that does not replay, or a float64 check vector cannot run: a bug in vector to report |
+| 2 | the command could not run: bad usage, a file that cannot be read or written, or a tool (z3, git, nish) that failed; or `MISMATCH`, a compiled program that does not answer as vector's model of it does: a bug in vector to report |
 
 The [command-line reference](../../reference/command-line.md#exit-codes) is
 the normative list. Read a check by its status, never by the tail of its
@@ -17,8 +17,6 @@ output: `vector spec check … | tail` exits with `tail`'s status, 0.
 
 | Command | 0 | 1 | 2 |
 | --- | --- | --- | --- |
-| `verify` | `PROVEN` | `REFUTED`, `UNKNOWN`, `INVALID`, `ERROR` (z3 failed) | bad usage, an unreadable file, an `--emit` file that cannot be written, `MISMATCH` (a counterexample that does not replay, or a float64 check vector cannot run: a bug in vector) |
-| `diff` | `EQUIVALENT` | `DIFFERENT`, `UNDECIDED` | bad usage, an unreadable file, `INVALID`, `ERROR` (z3 failed), `MISMATCH` (a witness that does not replay: a bug in vector) |
 | `prove` | every claim `PROVEN`, and the compiled program agrees with vector's model | a claim is `BOUNDED` (proven only for arrays up to a length), `REFUTED`, `UNKNOWN`, `TRIVIAL` or `UNSUPPORTED` | bad usage, a file nish refuses or that exports no claim, no nish, a z3 failure, `MISMATCH` (the compiled program and the model differ, in an answer or in whether it panics: a bug in vector) |
 | `spec extract` | written, or up to date with `--check` | refusals, or a difference with `--check` | bad usage, an unreadable file, a missing RFC, a z3 failure |
 | `spec check` | `CONTRACT_VALID` | `INVALID` | bad usage, an unreadable file, a missing RFC, a z3 failure |
@@ -29,7 +27,7 @@ output: `vector spec check … | tail` exits with `tail`'s status, 0.
 | `spec exports` | OK | an export the contract does not cover | bad usage (`--nish-root` is required for Nish, `--package` for another `--lang`), a git failure |
 | `spec mutate` | OK | a survivor, no mutants (none in the tested code), none built, too many timeouts | bad usage, a module outside `nish/` that no `--package` places, a `--lang` it does not mutate, no seed and no `--nish`, a git failure, a compiler failure the mutant did not cause, a z3 failure |
 
-[Proving a function](proving.md), [Proving Nish functions](proving-nish.md), [From a spec to a
+[Proving Nish functions](proving-nish.md), [From a spec to a
 contract](spec-to-contract.md), [Testing an implementation](testing.md) and
 [Gating a spec-first PR](pr-gates.md) show each of these with its output.
 
@@ -79,16 +77,15 @@ VECTOR_Z3=/bin/false ./dist/vector spec emit contracts/rfc5869-hkdf-sha256.json 
 vector: contracts/rfc5869-hkdf-sha256.json: cannot be checked: z3 (/bin/false) exited 1 before query 8
 ```
 
-`diff` exits 2 too (`Solver error: …`). `verify` reports it as the `ERROR` verdict, which exits 1
-like every verdict but `PROVEN`:
+`prove` exits 2 too, and prints no verdict:
 
-<!-- exit 1 -->
+<!-- exit 2 -->
 ```sh
-VECTOR_Z3=/bin/false ./dist/vector verify tests/fixtures/currency-spec.json tests/fixtures/currency.json
+VECTOR_Z3=/bin/false ./dist/vector prove tests/fixtures/prove/half-claims.ts --nish .nish/bin/nish
 ```
 
 ```text
-Solver error: z3 (/bin/false) exited 1 before query 8
+vector: prove: z3 (/bin/false) exited 1 before query 1
 ```
 
 ## Other tools

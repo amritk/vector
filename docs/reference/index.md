@@ -14,13 +14,13 @@ What `vector` declares, generated from its source: the commands and their flags,
 
 <scalar-card title="File formats" icon="phosphor/regular/brackets-curly" href="#file-formats">
 
-The 3 JSON Schemas in `schemas/`.
+The JSON Schema in `schemas/`.
 
 </scalar-card>
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 144 source files of `src/`, from their doc comments.
+The 129 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -30,15 +30,12 @@ The 144 source files of `src/`, from their doc comments.
 
 | Schema | What it describes |
 | --- | --- |
-| [`program.json`](formats/program.md) |  |
 | [`rfc-contract.json`](formats/rfc-contract.md) | What a specification (an RFC, or markdown with numbered headings) requires of a set of functions: verbatim requirements, the functions' signatures, and the clauses (test vectors and properties) that check them. |
-| [`spec-plan.json`](formats/spec-plan.md) |  |
 
 ## Modules
 
 | Module | What it holds |
 | --- | --- |
-| [`cli/diff`](modules/cli/diff.md) | `vector diff`: prove two programs equivalent, or show where they differ. |
 | [`cli/prove`](modules/cli/prove.md) | `vector prove`: prove claims about Nish functions, read from their source. |
 | [`cli/spec-check`](modules/cli/spec-check.md) | `vector spec check`: check a contract's quotes and vectors against its source. |
 | [`cli/spec-emit`](modules/cli/spec-emit.md) | `vector spec emit`: emit the test a contract implies. |
@@ -48,11 +45,11 @@ The 144 source files of `src/`, from their doc comments.
 | [`cli/spec-mutate`](modules/cli/spec-mutate.md) | `vector spec mutate`: mutate the changed lines of the contract's module and refuse mutants the test misses. |
 | [`cli/spec-run`](modules/cli/spec-run.md) | `vector spec run`: emit a contract's test and run it. |
 | [`cli/spec-stale`](modules/cli/spec-stale.md) | `vector spec stale`: refuse a generated test that no longer matches its contract. |
-| [`cli/verify`](modules/cli/verify.md) | `vector verify`: prove a program meets its spec plan. |
 | [`core/diag`](modules/core/diag.md) | how vector reports a problem and which exit code it ends with. |
 | [`core/fs`](modules/core/fs.md) | paths and directories: join, dirname, a recursive mkdir and fresh temporary directories. |
 | [`core/hex`](modules/core/hex.md) | bytes as lowercase hex, random hex names, and SHA-256. |
 | [`core/json`](modules/core/json.md) | reading and writing JSON through `nish/json-value`: parse a file into a document, read typed members with a clear error when one is missing or of the wrong kind, and write a document back with a final newline. |
+| [`core/outjson`](modules/core/outjson.md) | a small JSON tree for vector's `--json` output, rendered the way `JSON.stringify(v, null, 2)` renders it: two-space indentation, keys in insertion order, `[]` and `{}` for empty containers. |
 | [`core/process`](modules/core/process.md) | running a child process with its input given and its output collected. |
 | [`core/smt`](modules/core/smt.md) | reading what z3 prints: s-expressions, the numerals in a model, and a whole run's output split into one answer per query by the `(echo "@@Q<i>")` markers the script writes before each `(check-sat)`. |
 | [`core/text`](modules/core/text.md) | ASCII case mapping that cannot panic. |
@@ -168,17 +165,3 @@ The 144 source files of `src/`, from their doc comments.
 | [`spec/xml/doc`](modules/spec/xml/doc.md) | an RFC XML v3 document read into what extract needs: its sections numbered as xml2rfc numbers them, each read as lines, the sentences its `<bcp14>` markup makes normative, its references, and the text each `<xref>` prints when the preptool has not worked it out. |
 | [`spec/xml/reader`](modules/spec/xml/reader.md) | a narrow XML reader for RFC XML v3 (RFC 7991), as xml2rfc and kramdown-rfc write it. |
 | [`spec/xml/text`](modules/spec/xml/text.md) | RFC XML v3 as the plain text xml2rfc's text writer prints, and the blocks of a section read as lines. |
-| [`verify/emit/dashboard`](modules/verify/emit/dashboard.md) | the proof report as a 70-column box: each function's Hoare triple, one mark per postcondition, the counterexamples and hazards the solver found, the float64 gate's findings, and a verdict. |
-| [`verify/emit/float64`](modules/verify/emit/float64.md) | the float64 gate. |
-| [`verify/emit/outjson`](modules/verify/emit/outjson.md) | a small JSON tree for vector's `--json` output, rendered the way `JSON.stringify(v, null, 2)` renders it: two-space indentation, keys in insertion order, `[]` and `{}` for empty containers. |
-| [`verify/emit/typescript`](modules/verify/emit/typescript.md) | the TypeScript a proven program compiles to: a direct transliteration of the expressions the solver proved, with domain guards on every parameter and each requires clause as a runtime throw. |
-| [`verify/equiv/diff`](modules/verify/equiv/diff.md) | the regeneration gate: prove that a new version of a program behaves exactly as the old one did, or show the inputs where it does not. |
-| [`verify/lang/ast`](modules/verify/lang/ast.md) | vector-lang, the expression language a program is written in, as Nish classes: an expression tree, the clauses and functions built from it, and the spec plan whose axioms the clauses cite. |
-| [`verify/lang/check`](modules/verify/lang/check.md) | the semantic checks no schema can express, run on a program whose shape `verify/lang/read` accepted: name resolution, monomorphic types, `result` only in ensures, layering (calls go strictly downward, so the call graph is a DAG and inlining terminates), agreement with the spec plan's units, and axiom traceability. |
-| [`verify/lang/pretty`](modules/verify/lang/pretty.md) | renders vector-lang expressions for people: the `math` style for the dashboard and feedback (`∧`, `∨`, `⇒`, `¬`), and the `ts` style for emitted TypeScript (`&&`, `===`, `Math.abs`), with only the parentheses precedence needs. |
-| [`verify/lang/read`](modules/verify/lang/read.md) | reads a program and a spec plan out of parsed JSON, checking their shape against `schemas/program.json` and `schemas/spec-plan.json`. |
-| [`verify/lang/style`](modules/verify/lang/style.md) | advisory checks that never gate a proof. |
-| [`verify/smt/script`](modules/verify/smt/script.md) | translates a typechecked vector-lang program into one SMT-LIB2 script for z3: per function, a reachability query, a proof and a triviality query per ensures clause, and a query per division, per callee precondition and per Int operation the emitted code evaluates. |
-| [`verify/solve/replay`](modules/verify/solve/replay.md) | re-evaluates, without z3, each input z3 says breaks a program: a counterexample to an ensures clause, an input that reaches a hazard, a witness of `vector diff`. |
-| [`verify/solve/report`](modules/verify/solve/report.md) | runs a program's verification script through z3 and reads the answers into a report. |
-| [`verify/verify`](modules/verify/verify.md) | the whole deterministic gate over a spec plan and a program: shape, types, the plan's decomposition, axiom traceability, z3, then the float64 gate. |

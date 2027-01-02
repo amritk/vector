@@ -1,14 +1,11 @@
 /**
  * `@amritk/vector` — the package's entry point, the module a Nish program
  * reaches with `import { … } from "@amritk/vector"`. It holds the command
- * line (`vectorRun`, which `src/main.ts` calls with the process's arguments)
- * and the two proofs as functions of JSON text, which read no file and print
- * nothing.
+ * line, `vectorRun`, which `src/main.ts` calls with the process's arguments.
  */
 
 import { Style } from "nish/cli"
 import { Cli, finish, PARSE_HELP, ROOT } from "nish/cli-args"
-import { DIFF_ID, registerDiff } from "./cli/diff"
 import { PROVE_ID, registerProve } from "./cli/prove"
 import { registerSpecCheck, SPEC_CHECK_ID } from "./cli/spec-check"
 import { registerSpecEmit, SPEC_EMIT_ID } from "./cli/spec-emit"
@@ -18,14 +15,9 @@ import { registerSpecFrozen, SPEC_FROZEN_ID } from "./cli/spec-frozen"
 import { registerSpecMutate, SPEC_MUTATE_ID } from "./cli/spec-mutate"
 import { registerSpecRun, SPEC_RUN_ID } from "./cli/spec-run"
 import { registerSpecStale, SPEC_STALE_ID } from "./cli/spec-stale"
-import { registerVerify, VERIFY_ID } from "./cli/verify"
 import { EXIT_USAGE, report, usageError } from "./core/diag"
 import { joinPath } from "./core/fs"
-import { newJsonDocument, parseJson } from "./core/json"
 import { sourceInstallRoot } from "./spec/source/path"
-import { outJsonRender } from "./verify/emit/outjson"
-import { diffOutcomeJson, diffPrograms } from "./verify/equiv/diff"
-import { verifyOutcomeJson, verifySpecAndProgram } from "./verify/verify"
 
 /** The version `vector --version` prints; kept equal to package.json's. */
 export const VECTOR_VERSION: string = "0.9.0" // x-release-please-version
@@ -48,14 +40,27 @@ export const vectorAgentsDoc = (root: string): string => {
 }
 
 /**
+ * Whether `command` is one vector no longer has. It is answered by name,
+ * whatever follows it, where an unknown command would only be refused.
+ *
+ * @param command the first word after the program's name
+ * @returns true for `verify` and `diff`
+ */
+const vectorIsRemoved = (command: string): boolean => command === "verify" || command === "diff"
+
+/**
  * Runs vector's command line over `args`, as `vector <args>` would: it
  * prints what the command prints, and `--help`, `--version` and a usage
  * error end the process, as they do for the binary.
  *
- * @param args the words after the program's name, such as `["verify", "spec.json", "program.json"]`
+ * @param args the words after the program's name, such as `["prove", "claims.ts"]`
  * @returns the exit code: 0 pass, 1 refused, 2 usage, I/O or tool failure, or a replay `MISMATCH`
  */
 export const vectorRun = (args: string[]): i32 => {
+  if (args.length > 0 && vectorIsRemoved(args[0])) {
+    console.error(`vector ${args[0]} was removed; to prove nish code, use 'vector prove'`)
+    return EXIT_USAGE
+  }
   const ran = vectorDispatch(args)
   if (ran.isErr()) {
     return report(usageError(ran.error))
@@ -72,8 +77,6 @@ export const vectorRun = (args: string[]): i32 => {
  */
 const vectorDispatch = (args: string[]): Result<i32, string> => {
   const cli = new Cli("vector", VECTOR_VERSION, "Prove small programs correct, and hold implementations to their specs")
-  const verify = registerVerify(cli, ROOT).orReturn()
-  const diff = registerDiff(cli, ROOT).orReturn()
   const prove = registerProve(cli, ROOT).orReturn()
   const spec = cli.tryGroup(ROOT, "spec", "Turn a spec into a contract and a test, and gate changes on it").orReturn()
   const extract = registerSpecExtract(cli, spec).orReturn()
@@ -95,8 +98,6 @@ const vectorDispatch = (args: string[]): Result<i32, string> => {
     process.exit(0)
   }
   finish(r, plain, plain)
-  if (r.id === VERIFY_ID) return Ok(verify.run(r))
-  if (r.id === DIFF_ID) return Ok(diff.run(r))
   if (r.id === PROVE_ID) return Ok(prove.run(r))
   if (r.id === SPEC_EXTRACT_ID) return Ok(extract.run(r))
   if (r.id === SPEC_CHECK_ID) return Ok(check.run(r))
@@ -108,41 +109,4 @@ const vectorDispatch = (args: string[]): Result<i32, string> => {
   if (r.id === SPEC_MUTATE_ID) return Ok(mutate.run(r))
   console.error(r.help(plain))
   return Ok(EXIT_USAGE)
-}
-
-/**
- * Proves a program meets its spec plan, as `vector verify --json` does, from
- * the two documents' text rather than their files.
- *
- * @param specText the spec plan, as JSON text
- * @param programText the program, as JSON text
- * @returns `Ok` with the outcome `vector verify --json` prints (its `status`
- *   is PROVEN, REFUTED, UNKNOWN, INVALID or ERROR), or `Err` when either text
- *   is not JSON
- */
-export const vectorVerifyJson = (specText: string, programText: string): Result<string, string> => {
-  const specDoc = newJsonDocument()
-  const specRoot = parseJson(specDoc, specText, "spec plan").orReturn()
-  const programDoc = newJsonDocument()
-  const programRoot = parseJson(programDoc, programText, "program").orReturn()
-  const outcome = verifySpecAndProgram(specDoc, specRoot, programDoc, programRoot, "verify")
-  return Ok(outJsonRender(verifyOutcomeJson(outcome)))
-}
-
-/**
- * Proves two versions of a program equivalent, or shows where they differ,
- * as `vector diff --json` does, from the two documents' text.
- *
- * @param oldText the program before, as JSON text
- * @param newText the program after, as JSON text
- * @returns `Ok` with the outcome `vector diff --json` prints (its `status` is
- *   EQUIVALENT, DIFFERENT, UNDECIDED, INVALID or ERROR), or `Err` when
- *   either text is not JSON
- */
-export const vectorDiffJson = (oldText: string, newText: string): Result<string, string> => {
-  const oldDoc = newJsonDocument()
-  const oldRoot = parseJson(oldDoc, oldText, "old program").orReturn()
-  const newDoc = newJsonDocument()
-  const newRoot = parseJson(newDoc, newText, "new program").orReturn()
-  return Ok(outJsonRender(diffOutcomeJson(diffPrograms(oldDoc, oldRoot, newDoc, newRoot))))
 }

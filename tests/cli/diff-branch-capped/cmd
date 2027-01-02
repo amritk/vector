@@ -1,1 +1,0 @@
-vector diff tests/cli/diff-branch-capped/old.json tests/cli/diff-branch-capped/new.json
