@@ -357,6 +357,21 @@
                     "title": "prove/conform",
                     "filepath": "docs/reference/modules/prove/conform.md"
                   },
+                  "/prove-ir-modelctx": {
+                    "type": "page",
+                    "title": "prove/ir/modelctx",
+                    "filepath": "docs/reference/modules/prove/ir/modelctx.md"
+                  },
+                  "/prove-ir-modellayout": {
+                    "type": "page",
+                    "title": "prove/ir/modellayout",
+                    "filepath": "docs/reference/modules/prove/ir/modellayout.md"
+                  },
+                  "/prove-ir-modelterm": {
+                    "type": "page",
+                    "title": "prove/ir/modelterm",
+                    "filepath": "docs/reference/modules/prove/ir/modelterm.md"
+                  },
                   "/prove-ir-text": {
                     "type": "page",
                     "title": "prove/ir/text",
