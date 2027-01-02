@@ -4,18 +4,21 @@
 //                                         is missing or over its cap
 //   node scripts/doc-caps.mjs --base REF  also exit 1 if a cap is higher than in
 //                                         REF's scripts/doc-caps.json, or an entry
-//                                         REF lists was removed
+//                                         REF lists was removed while its file
+//                                         lives on, here or under a new name
 //
 // Caps only ratchet down: adding an entry or lowering a cap is fine. A REF
-// entry may leave only when git reports its file renamed between REF and HEAD
-// to a path that REF did not cap and the current caps cap no higher. A REF
+// entry may leave only with its file: git reports the file deleted between REF
+// and HEAD, and it is not on disk; or git reports it renamed, to a path that
+// REF did not cap and the current caps cap no higher. A rename that also
+// rewrites over half the file is a deletion to git, and so here. A REF
 // without the file has no previous caps, so anything passes against it. Exit
 // 2 on a malformed caps file (here or at REF), a REF that names no commit, a
-// git failure while reading renames, or bad usage, which includes a REF that starts with "-". Paths are relative to
+// git failure while reading that diff, or bad usage, which includes a REF that starts with "-". Paths are relative to
 // the current directory, the repo's root.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 
 const capsFile = "scripts/doc-caps.json";
 const advice =
@@ -70,26 +73,36 @@ const capsAt = (ref) => {
   }
 };
 
-/** The files git reports renamed between REF and HEAD, old path to new; exit 2 when git fails. */
-const renamesSince = (ref) => {
+/**
+ * What git reports between REF and HEAD: `renames`, old path to new, and
+ * `deleted`, the paths that went with no rename; exit 2 when git fails.
+ */
+const movesSince = (ref) => {
   let out;
   try {
-    out = git("diff", "--name-status", "-z", "-M", ref, "HEAD", "--");
+    // -l0 lifts git's limit on rename detection: past it, git reports an edited
+    // rename as a deletion, which would let its cap go.
+    out = git("diff", "--name-status", "-z", "-M", "-l0", ref, "HEAD", "--");
   } catch {
-    fail(2, `cannot read the renames between the base ${ref} and HEAD`);
+    fail(
+      2,
+      `cannot read the renames and deletions between the base ${ref} and HEAD`,
+    );
   }
   // With -M and no -C, a rename (R100) names two paths; every other status one.
   const fields = out.split("\0");
   const renames = new Map();
+  const deleted = new Set();
   for (let i = 0; i < fields.length; ) {
     if (fields[i].startsWith("R")) {
       renames.set(fields[i + 1], fields[i + 2]);
       i += 3;
     } else {
+      if (fields[i] === "D") deleted.add(fields[i + 1]);
       i += 2;
     }
   }
-  return renames;
+  return { renames, deleted };
 };
 
 const args = process.argv.slice(2);
@@ -135,15 +148,17 @@ if (base !== null) {
   const baseText = capsAt(base);
   const baseCaps =
     baseText === "" ? {} : parseCaps(baseText, `${base}:${capsFile}`);
-  let renames = null;
+  let moves = null;
   for (const [file, was] of Object.entries(baseCaps)) {
     if (!Object.hasOwn(caps, file)) {
-      renames ??= renamesSince(base);
-      const to = renames.get(file);
+      moves ??= movesSince(base);
+      const to = moves.renames.get(file);
       if (to === undefined) {
-        problems.push(
-          `${file}: its cap of ${was} bytes at ${base} was removed; caps are never dropped, ${advice}`,
-        );
+        if (!moves.deleted.has(file) || existsSync(file)) {
+          problems.push(
+            `${file}: its cap of ${was} bytes at ${base} was removed, but the file was not deleted since; a cap goes only with its file, ${advice}`,
+          );
+        }
       } else if (Object.hasOwn(baseCaps, to)) {
         problems.push(
           `${file}: renamed to ${to}, which was already capped at ${base}, so its cap of ${was} bytes was removed; caps are never dropped, ${advice}`,

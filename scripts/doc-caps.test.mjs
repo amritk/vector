@@ -180,10 +180,11 @@ for (const [name, headCaps, status, lines] of BASE_CASES) {
 
 const renameFiles = { "a.md": x(5), "b.md": "y\ny\ny\ny\n" };
 const mv = (from, to) => (dir) => git(dir, "mv", from, to);
+const rm = (file) => (dir) => git(dir, "rm", "-q", file);
 
 // [name, base caps, the change committed on top, the head's caps, exit status,
-// the lines stderr must contain]
-const RENAME_CASES = [
+// the lines stderr must contain, and any it must not]
+const MOVE_CASES = [
   [
     "a rename that keeps its cap",
     baseCaps,
@@ -269,13 +270,34 @@ const RENAME_CASES = [
     1,
     ["b.md: renamed to c.md, which was already capped at", "was removed"],
   ],
+  ["a file deleted outright", baseCaps, rm("b.md"), { "a.md": 10 }, 0, []],
   [
-    "a file deleted outright",
+    "a deletion beside a rename that keeps its cap",
     baseCaps,
-    (dir) => git(dir, "rm", "-q", "b.md"),
+    (dir) => {
+      rm("a.md")(dir);
+      mv("b.md", "c.md")(dir);
+    },
+    { "c.md": 10 },
+    0,
+    [],
+  ],
+  [
+    "a deletion beside an entry removed while its file stays",
+    baseCaps,
+    rm("a.md"),
+    {},
+    1,
+    ["b.md: its cap of 10 bytes at"],
+    ["a.md:"],
+  ],
+  [
+    "a modified file whose entry was removed",
+    baseCaps,
+    (dir) => writeFileSync(path.join(dir, "b.md"), "y\n"),
     { "a.md": 10 },
     1,
-    ["b.md: its cap of 10 bytes at", "was removed", advice],
+    ["b.md: its cap of 10 bytes at"],
   ],
   [
     "an entry removed while its file stays",
@@ -295,7 +317,15 @@ const RENAME_CASES = [
   ],
 ];
 
-for (const [name, before, change, headCaps, status, lines] of RENAME_CASES) {
+for (const [
+  name,
+  before,
+  change,
+  headCaps,
+  status,
+  lines,
+  absent = [],
+] of MOVE_CASES) {
   test(`--base: ${name}`, (t) => {
     const dir = repo(t, renameFiles, before);
     const sha = commit(dir);
@@ -310,8 +340,59 @@ for (const [name, before, change, headCaps, status, lines] of RENAME_CASES) {
     for (const l of lines) assert.ok(r.stderr.includes(l), r.stderr);
     if (status === 0) assert.equal(r.stderr, "");
     else assert.ok(!r.stderr.includes("c.md:"), r.stderr);
+    for (const l of absent) assert.ok(!r.stderr.includes(l), r.stderr);
   });
 }
+
+// [name, the change committed with the removal of b.md's entry, whether b.md is
+// then written back to disk or taken off it, uncommitted]
+const UNCOMMITTED_CASES = [
+  ["deleted in git but still on disk", rm("b.md"), true],
+  ["deleted on disk but not in git", () => {}, false],
+  [
+    "modified in git and deleted only on disk",
+    (dir) => writeFileSync(path.join(dir, "b.md"), "y\n"),
+    false,
+  ],
+];
+
+for (const [name, change, onDisk] of UNCOMMITTED_CASES) {
+  test(`--base: a file ${name} keeps its cap`, (t) => {
+    const dir = repo(t, renameFiles, baseCaps);
+    const sha = commit(dir);
+    change(dir);
+    writeFileSync(
+      path.join(dir, "scripts/doc-caps.json"),
+      JSON.stringify({ "a.md": 10 }),
+    );
+    commit(dir);
+    if (onDisk) writeFileSync(path.join(dir, "b.md"), "y\n");
+    else rmSync(path.join(dir, "b.md"));
+    const r = run(dir, "--base", sha);
+    assert.equal(r.status, 1, r.stderr);
+    assert.ok(r.stderr.includes("b.md: its cap of 10 bytes at"), r.stderr);
+  });
+}
+
+test("--base: an edited rename past git's rename limit is still a rename", (t) => {
+  const dir = repo(
+    t,
+    { "a.md": "x\nx\nx\nx\n", "b.md": "y\ny\ny\ny\n" },
+    baseCaps,
+  );
+  const sha = commit(dir);
+  git(dir, "config", "diff.renameLimit", "1");
+  mv("a.md", "e.md")(dir);
+  mv("b.md", "f.md")(dir);
+  writeFileSync(path.join(dir, "e.md"), "x\nx\nx\nz\n");
+  writeFileSync(path.join(dir, "f.md"), "y\ny\ny\nz\n");
+  writeFileSync(path.join(dir, "scripts/doc-caps.json"), "{}");
+  commit(dir);
+  const r = run(dir, "--base", sha);
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes("a.md: renamed to e.md"), r.stderr);
+  assert.ok(r.stderr.includes("b.md: renamed to f.md"), r.stderr);
+});
 
 test("--base: a git failure while reading renames exits 2", (t) => {
   const dir = repo(t, renameFiles, baseCaps);

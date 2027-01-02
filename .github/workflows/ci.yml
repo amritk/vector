@@ -76,8 +76,9 @@ jobs:
 
       # A pull request is also checked against its base, and a push to main
       # against the commit main was at before it: a cap may be lowered or added,
-      # never raised or dropped. A push that creates the branch has no before.
-      - name: No doc cap was raised or dropped since the base
+      # never raised, and dropped only when its doc was deleted. A push that
+      # creates the branch has no before.
+      - name: No doc cap was raised, or dropped while its doc remains
         if: >-
           github.event_name == 'pull_request' ||
           (github.event_name == 'push' &&
