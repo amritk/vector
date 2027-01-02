@@ -20,7 +20,7 @@ The JSON Schema in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 114 source files of `src/`, from their doc comments.
+The 121 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -71,6 +71,13 @@ The 114 source files of `src/`, from their doc comments.
 | [`main`](modules/main.md) | the binary's entry point. |
 | [`prove/ask`](modules/prove/ask.md) | one z3 run for `vector prove`, taken whole or refused. |
 | [`prove/conform`](modules/prove/conform.md) | vector's model of a function, held to the compiled one. |
+| [`prove/ir/text`](modules/prove/ir/text.md) | reads LLVM's textual IR (`.ll`), as nish, clang and rustc print it, into an `IrModule`. |
+| [`prove/ir/textbody`](modules/prove/ir/textbody.md) | a function's body: its blocks, their instructions, and what the debug information says about its variables. |
+| [`prove/ir/textmeta`](modules/prove/ir/textmeta.md) | what a module's text says by number: its metadata nodes, which are read where they are asked for, and its attribute groups. |
+| [`prove/ir/textparse`](modules/prove/ir/textparse.md) | the types, the constants and the attributes of LLVM's textual IR, which a module's top level and a function's body share. |
+| [`prove/ir/textscan`](modules/prove/ir/textscan.md) | the words of LLVM's textual IR, one at a time. |
+| [`prove/ir/textvocab`](modules/prove/ir/textvocab.md) | every name of LLVM's IR that vector knows: instructions, flags, attributes, attachments and intrinsics. |
+| [`prove/ir/types`](modules/prove/ir/types.md) | LLVM IR as vector reads it, and the three records the stages around it share. |
 | [`prove/program`](modules/prove/program.md) | a checked Nish program, read from what the compiler prints: the tree of every module from `nish --emit-ast`, and the constants, signatures, locals and imports its checker recorded from `nish --emit-checked`. |
 | [`prove/prove`](modules/prove/prove.md) | `vector prove`: claims about Nish functions, proved for every input. |
 | [`prove/smt`](modules/prove/smt.md) | the meaning of a Nish function, as SMT-LIB2 over bit-vectors. |
