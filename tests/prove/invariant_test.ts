@@ -701,6 +701,20 @@ const testLimits = (t: Suite): void => {
   )
   starved.before.push("(declare-const bad Missing)")
   t.ok("limits: unless it had rejected a line", told(starved).startsWith("Err "))
+  // The entry value alone is too much for z3 here, so every guess is given up, each at a question's full time.
+  const costly = counter(false, `(ite ${prime} (_ bv5 32) (_ bv0 32))`, "(bvult v1 n)", UP)
+  costly.before = hard.before.slice(0)
+  costly.before.push("(set-option :memory_max_size 22)")
+  withMeasure(costly, "(bvsub n v1)", false)
+  t.ok(
+    "limits: giving up leaves time for the measure",
+    within(costly, 5000, 600000).startsWith("measure (bvsub n v1)\n"),
+  )
+  t.eqStr(
+    "limits: unless it took all there was",
+    within(costly, 5000, 20000),
+    fails("left", "after a turn", unknown("left is smaller after a turn of")),
+  )
   const memory = '(error "out of memory")'
   const sort = '(error "line 1 column 2: unknown sort")'
   gaveUpRow(t, "out of time", new ProcessResult(-1, "", "", true), "gave up")
@@ -764,7 +778,7 @@ const testRefused = (t: Suite): void => {
   const shaken = upTo()
   shaken.turn.push(`(declare-const open ${WORD})`)
   const leavesOpen = (name: string): string =>
-    fails(name, "after a turn", `${name} depends on a value left open after a turn of the loop at c.ts:2`)
+    fails(name, "", `${name} depends on a value that a turn of the loop at c.ts:2 leaves open`)
   t.eqStr(
     "refused: a measure of an open value",
     told(withMeasure(shaken, "(bvsub open v1)", false)),

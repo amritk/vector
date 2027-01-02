@@ -267,6 +267,9 @@ caller has run to find the entry values.
 The caller answers for two things z3 is not asked: the paths cover every turn,
 and what the lines assert is true.
 
+No term or line of the turn, and no entry value, may hold a quoted symbol
+(`|v|`): `invariantSolve` refuses the loop with an `Err`.
+
 ```ts
 class InvariantLoop
 ```
@@ -438,6 +441,7 @@ reason: string
 #### InvariantAnswer.step
 
 The step at which it failed: `on entry`, `after the first turn`, `after a turn` or `at the start of a turn`.
+Empty when it was refused before any, for depending on a value a turn leaves open.
 
 ```ts
 step: string

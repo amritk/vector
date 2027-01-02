@@ -112,6 +112,9 @@ export class InvariantStated {
  *
  * The caller answers for two things z3 is not asked: the paths cover every turn,
  * and what the lines assert is true.
+ *
+ * No term or line of the turn, and no entry value, may hold a quoted symbol
+ * (`|v|`): `invariantSolve` refuses the loop with an `Err`.
  */
 export class InvariantLoop {
   /** Where the loop is, as a message names it. */
@@ -157,7 +160,10 @@ export class InvariantAnswer {
   reason: string = ""
   /** The stated invariant or measure that failed; empty when the reason is another. */
   name: string = ""
-  /** The step at which it failed: `on entry`, `after the first turn`, `after a turn` or `at the start of a turn`. */
+  /**
+   * The step at which it failed: `on entry`, `after the first turn`, `after a turn` or `at the start of a turn`.
+   * Empty when it was refused before any, for depending on a value a turn leaves open.
+   */
   step: string = ""
   /** Where the failed invariant is written, or where the loop is when none was stated. */
   place: string = ""
@@ -705,9 +711,14 @@ const invariantFailed = (
   return answer
 }
 
-/** The answer for a stated invariant or measure that `invariantOpen` refuses. */
-const invariantLeftOpen = (loop: InvariantLoop, stated: InvariantStated): InvariantAnswer =>
-  invariantFailed(loop, stated, "after a turn", "sat", "depends on a value left open", "")
+/** The answer for a stated invariant or measure that `invariantOpen` refuses. No step has run, so it names none. */
+const invariantLeftOpen = (loop: InvariantLoop, stated: InvariantStated): InvariantAnswer => {
+  const answer = new InvariantAnswer()
+  answer.name = stated.name
+  answer.place = stated.place
+  answer.reason = `${stated.name} depends on a value that a turn of the loop at ${loop.place} leaves open`
+  return answer
+}
 
 /**
  * Finds what a loop keeps true and why it ends. Asks z3 for no more than 5
