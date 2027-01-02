@@ -18,8 +18,7 @@ on where words break:
 
 A module path segment may join words with `-` (`quic-packet`). A form that
 stays a path or a file keeps it; a segment that becomes an identifier turns
-it into `_`, Go's package qualifier drops it, and a Pascal form breaks a
-word at it (`QuicPacket`).
+it into `_`, and a Pascal form breaks a word at it (`QuicPacket`).
 
 A per-language override in the contract always wins over the rule.
 specs/vector-lang-names.md is this module's spec; vector tests itself with
@@ -40,7 +39,6 @@ Generated from [src/lang/names.ts](https://github.com/amritk/vector/blob/main/sr
 - [`langUnderscored`](#langunderscored)
 - [`langBasename`](#langbasename)
 - [`langPackageClass`](#langpackageclass)
-- [`langGoInitialisms`](#langgoinitialisms)
 - [`langName`](#langname)
 - [`langModule`](#langmodule)
 - [`langQualify`](#langqualify)
@@ -293,21 +291,6 @@ a module path, such as `nish/crypto/hkdf`
 <scalar-field name="returns" type="string">
 
 `nish.crypto.Hkdf`; `nish.net_io.QuicPacket` for `nish/net-io/quic-packet`
-
-</scalar-field>
-
-### langGoInitialisms
-
-golint's commonInitialisms, the list Go Code Review Comments § Initialisms
-points to.
-
-```ts
-function langGoInitialisms(): string[]
-```
-
-<scalar-field name="returns" type="string[]">
-
-ACL … XSS, in capitals
 
 </scalar-field>
 

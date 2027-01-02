@@ -20,7 +20,7 @@ The JSON Schema in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 125 source files of `src/`, from their doc comments.
+The 121 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -59,18 +59,14 @@ The 125 source files of `src/`, from their doc comments.
 | [`lang/cpp`](modules/lang/cpp.md) | the C++ table: how C++ writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/csharp`](modules/lang/csharp.md) | the C# table: how C# writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/dart`](modules/lang/dart.md) | the Dart table: how Dart writes each construct of the contract vocabulary, and what it drops. |
-| [`lang/go`](modules/lang/go.md) | the Go table: how Go writes each construct of the contract vocabulary, and what it drops. |
-| [`lang/java`](modules/lang/java.md) | the Java table: how Java writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/kotlin`](modules/lang/kotlin.md) | the Kotlin table: how Kotlin writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/names`](modules/lang/names.md) | how each language names a contract's functions, parameters and modules. |
 | [`lang/php`](modules/lang/php.md) | the PHP table: how PHP writes each construct of the contract vocabulary, and what it drops. |
-| [`lang/python`](modules/lang/python.md) | the Python table: how Python writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/ruby`](modules/lang/ruby.md) | the Ruby table: how Ruby writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/rust`](modules/lang/rust.md) | the Rust table: how Rust writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/swift`](modules/lang/swift.md) | the Swift table: how Swift writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/table`](modules/lang/table.md) | the shape of a language table: how each construct of the contract vocabulary (`spec/contract/vocab`) is written in one language, and what that language drops. |
-| [`lang/tables`](modules/lang/tables.md) | the fourteen language tables, one for each language of `vocabLanguages`, in its order. |
-| [`lang/typescript`](modules/lang/typescript.md) | the TypeScript table: how TypeScript writes each construct of the contract vocabulary, and what it drops. |
+| [`lang/tables`](modules/lang/tables.md) | the ten language tables, one for each language of `vocabLanguages`, in its order. |
 | [`lang/zig`](modules/lang/zig.md) | the Zig table: how Zig writes each construct of the contract vocabulary, and what it drops. |
 | [`main`](modules/main.md) | the binary's entry point. |
 | [`prove/ask`](modules/prove/ask.md) | one z3 run for `vector prove`, taken whole or refused. |
