@@ -272,7 +272,7 @@ const proveMix = (n: u64): u64 => {
   return z ^ (z >> 31)
 }
 
-/** A value of a type made from a number: of an integer, one of any size up to its width, and every other one negated. */
+/** A value of a type made from a number: of an integer, one of any size up to its width, and half of them negated. */
 const proveSpread = (type: string, n: u64): string => {
   const mixed = proveMix(n)
   const ends = proveRange(type)
@@ -284,9 +284,10 @@ const proveSpread = (type: string, n: u64): string => {
     return mixed % 2 === 0 ? "false" : "true"
   }
   const w = proveWidth(type)
-  const shift = `(bvurem (_ bv${proveMix(mixed) % 128} ${w}) (_ bv${w} ${w}))`
+  const more = proveMix(mixed)
+  const shift = `(bvurem (_ bv${more % 128} ${w}) (_ bv${w} ${w}))`
   const size = `(bvlshr (_ bv${mixed >> (64 - toU64(w))} ${w}) ${shift})`
-  return n % 2 === 0 ? size : `(bvneg ${size})`
+  return more >> 63 === 0 ? size : `(bvneg ${size})`
 }
 
 /** The `j`th literal input for parameter `i`, as an SMT term: the corner the first script pins it to, and then the spread. */
@@ -366,14 +367,15 @@ const provePanicSites = (panics: ProvePanic[]): string[] => {
 }
 
 /**
- * Whether z3 ran out of memory or time, as against refusing the script or not
- * running at all: then a smaller script may still be answered.
+ * Whether z3 ran out of memory or time, as against crashing, refusing the
+ * script or not running at all: then a smaller script may still be answered.
+ * A status of 137 is the system killing it for its memory.
  *
  * @param error what `proveAsk` failed with
  * @returns true when the script was too much for z3
  */
 export const proveSpent = (error: string): boolean =>
-  error.indexOf("out of memory") >= 0 || error.indexOf(" did not finish ") >= 0 || error.indexOf(" exited ") >= 0
+  error.indexOf("out of memory") >= 0 || error.indexOf(" did not finish ") >= 0 || error.indexOf(" exited 137 ") >= 0
 
 /** The sampling of one function: its model, the branches to reach, and the samples found. */
 class ProveSampling {

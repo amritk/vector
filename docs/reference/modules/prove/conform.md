@@ -209,8 +209,9 @@ the call
 
 ### proveSpent
 
-Whether z3 ran out of memory or time, as against refusing the script or not
-running at all: then a smaller script may still be answered.
+Whether z3 ran out of memory or time, as against crashing, refusing the
+script or not running at all: then a smaller script may still be answered.
+A status of 137 is the system killing it for its memory.
 
 ```ts
 function proveSpent(error: string): boolean

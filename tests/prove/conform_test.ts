@@ -42,12 +42,13 @@ const failures = (t: Suite): void => {
   const errors: string[] = [
     'z3 (z3) exited 101 before query 3: (error "out of memory")',
     "z3 (z3) exited 137 before query 3",
+    "z3 (z3) exited 139 before query 3",
     "z3 (z3) did not finish 3 queries within 9000 ms",
     "z3 rejected vector's script, a bug in vector: out of memory",
     "z3 rejected vector's script, a bug in vector: line 3 column 7: unknown constant x",
     "VECTOR_Z3 is /nowhere, which is not a file",
   ]
-  const spent: boolean[] = [true, true, true, true, false, false]
+  const spent: boolean[] = [true, true, false, true, true, false, false]
   for (let i = 0; i < errors.length && i < spent.length; i++) {
     t.ok(`${errors[i]}: ${spent[i] ? "too much for z3" : "a failure"}`, proveSpent(errors[i]) === spent[i])
   }
@@ -120,6 +121,14 @@ const beyondZ3 = (t: Suite): void => {
     }
   }
   t.ok("integers of all sizes", seen[0].length > 40 && seen[1].length > 40)
+  for (let i = 0; i < 2 && i < seen.length; i++) {
+    // As a u32, a small number negated is 42 and eight more digits.
+    let negated = 0
+    for (const arg of seen[i]) {
+      negated += arg.length === 10 && arg.startsWith("42") ? 1 : 0
+    }
+    t.ok(`half of them negated, for parameter ${i} (${negated})`, negated > 10 && negated < 35)
+  }
   const wholes: string[][] = [
     ["3", "4", "5", "6", "7", "8", "9"],
     ["Use.Flip", "Use.Keep", "new Array<Use>(1)[0]"],
