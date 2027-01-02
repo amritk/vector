@@ -4,6 +4,7 @@ import {
   byStep,
   clearAhead,
   clearOne,
+  clearSlot,
   copyBytes,
   freshEach,
   mixInto,
@@ -101,7 +102,14 @@ export const eachWayLeavesItsOwn = (xs: u8[], step: u8): boolean => {
 
 export const startsAgain = (n: u8): boolean => freshEach(n) === n
 
-export const eitherLength = (first: boolean): boolean => clearOne(first) === (first ? 204 : 420)
+export const eitherLength = (first: boolean): boolean => clearOne(first) === (first ? 420 : 204)
+
+/** The turns of a loop that only `return` leaves are counted by what it returns from. */
+export const findsTheSlot = (xs: u8[]): boolean => {
+  if (xs.length !== 4) return true
+  clearSlot(xs)
+  return xs[0] === 0 || xs[1] === 0 || xs[2] === 0 || xs[3] === 0
+}
 
 export const readsAsItGoes = (xs: u8[]): boolean => {
   if (xs.length === 0 || xs.length > 4) return true

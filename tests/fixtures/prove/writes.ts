@@ -107,13 +107,25 @@ export const freshEach = (n: u8): u8 => {
 export const clearOne = (first: boolean): i32 => {
   const a: u8[] = [1, 2]
   const b: u8[] = [1, 2, 3, 4]
-  const xs = first ? a : b
+  const xs = first ? b : a
   let n = 0
   for (let i = 0; i < xs.length; i++) {
     xs[i] = 0
     n++
   }
   return n * 100 + toI32(a[1]) * 10 + toI32(b[3])
+}
+
+/** Only a `return` ends the loop. */
+export const clearSlot = (xs: u8[]): void => {
+  let i = 0
+  while (true) {
+    if (i >= 3 || xs[i] === 9) {
+      xs[i] = 0
+      return
+    }
+    i++
+  }
 }
 
 /** The loop reads each byte when it gets to it, not before it starts. */
