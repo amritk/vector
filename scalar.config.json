@@ -377,6 +377,11 @@
                     "title": "prove/graph",
                     "filepath": "docs/reference/modules/prove/graph.md"
                   },
+                  "/prove-invariant": {
+                    "type": "page",
+                    "title": "prove/invariant",
+                    "filepath": "docs/reference/modules/prove/invariant.md"
+                  },
                   "/prove-ir-text": {
                     "type": "page",
                     "title": "prove/ir/text",
