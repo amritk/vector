@@ -67,9 +67,8 @@ every area the change touches, `npm run lint`, `npm run tested-exports`, and
 (and `npm run mutate-self` for its module),
 `npm run doc-caps` when an agent-facing doc changed, and
 `node scripts/gen-reference.mjs --check` when an export's doc comment changed.
-A doc over its cap is
-shortened in place; a cap is never raised, and goes only when its doc is
-deleted, not renamed (CI refuses the rest).
+Shorten a doc over its cap in place; a cap never rises, and goes only if its
+doc is deleted, not moved (CI misses only a move under half alike).
 **The full gate is CI** (`.github/workflows/ci.yml`, on each push).
 
 **Read a check's exit status, never its piped tail**: `npm run lint | tail`

@@ -380,6 +380,150 @@ for (const [name, change, onDisk] of UNCOMMITTED_CASES) {
 // Over the 400 bytes below which git never splits a rewrite into two halves.
 const long = (word) => `${word} ${word} ${word}\n`.repeat(60);
 
+// `n` different words that start with `word`, `perLine` to a line.
+const prose = (word, n = 480, perLine = 8) =>
+  Array.from({ length: n }, (_, i) => `${word}${i}`)
+    .map((w, i) => w + ((i + 1) % perLine === 0 ? "\n" : " "))
+    .join("");
+
+// What a move can do to every line of a doc and leave it the same doc: git,
+// which compares whole lines, finds nothing in common.
+const EVERY_LINE_EDITS = [
+  ["a space before every line", (s) => s.replace(/^/gm, " ")],
+  ["lines wrapped shorter", (s) => s.replace(/((?:\S+\s+){5})/g, "$1\n")],
+  ["lines wrapped longer", () => prose("doc", 480, 15)],
+  ["a word added to every line", (s) => s.replace(/$/gm, " more")],
+  ["a word changed in every line", (s) => s.replace(/^\S+/gm, "changed")],
+  ["every word put in bold", (s) => s.replace(/\S+/g, "**$&**")],
+  ["every line turned into a quoted bullet", (s) => s.replace(/^/gm, "> - ")],
+];
+
+// [where the doc goes, whether that file was there before]
+const DESTINATIONS = [
+  ["a new file", false],
+  ["a file the base already had", true],
+];
+
+for (const [edit, change] of EVERY_LINE_EDITS) {
+  for (const [where, existed] of DESTINATIONS) {
+    test(`--base: a move to ${where} with ${edit} keeps the cap`, (t) => {
+      const before = { "a.md": prose("doc"), "b.md": prose("other") };
+      if (existed) before["m.md"] = prose("stub");
+      const dir = repo(t, before, { "a.md": 9000, "b.md": 9000 });
+      const sha = commit(dir);
+      rm("a.md")(dir);
+      writeFileSync(path.join(dir, "m.md"), change(before["a.md"]));
+      writeCaps(dir, { "b.md": 9000 });
+      commit(dir);
+      const r = run(dir, "--base", sha);
+      assert.equal(r.status, 1, r.stderr);
+      assert.ok(
+        r.stderr.includes("a.md: renamed to m.md, which has no cap"),
+        r.stderr,
+      );
+      // The cap may go with the text.
+      writeCaps(dir, { "b.md": 9000, "m.md": 9000 });
+      commit(dir);
+      const kept = run(dir, "--base", sha);
+      assert.equal(kept.status, 0, kept.stderr);
+    });
+  }
+}
+
+// a.md is prose("doc", 100), so it has 100 pairs of neighbouring words: each
+// word with the one before it, and the first word alone.
+// [name, m.md at the base or null for none, m.md after, exit status]
+const ALIKE_CASES = [
+  ["half of the doc", null, prose("doc", 50), 1],
+  ["just under half of the doc", null, prose("doc", 49), 0],
+  ["the doc and as much again", null, prose("doc", 100) + prose("new", 100), 1],
+  [
+    "the doc and more than as much again",
+    null,
+    prose("doc", 100) + prose("new", 101),
+    0,
+  ],
+  [
+    "the doc's words in another order",
+    null,
+    prose("doc", 100).trim().split(/\s+/).reverse().join(" "),
+    0,
+  ],
+  [
+    "one pair of the doc's words over and over",
+    null,
+    "doc1 doc2 ".repeat(50),
+    0,
+  ],
+  ["unrelated text", null, prose("new", 100), 0],
+  [
+    "a lookalike, edited elsewhere",
+    prose("doc", 80),
+    `${prose("doc", 80)}\nmore\n`,
+    0,
+  ],
+  [
+    "a lookalike that took the rest of the doc",
+    prose("doc", 80),
+    prose("doc", 100, 7),
+    1,
+  ],
+  ["a file longer than git shows by default", null, prose("new", 200_000), 0],
+];
+
+for (const [name, before, after, status] of ALIKE_CASES) {
+  test(`--base: a deletion beside ${name} exits ${status}`, (t) => {
+    const docs = { "a.md": prose("doc", 100) };
+    if (before !== null) docs["m.md"] = before;
+    const dir = repo(t, docs, { "a.md": 9000 });
+    const sha = commit(dir);
+    rm("a.md")(dir);
+    writeFileSync(path.join(dir, "m.md"), after);
+    writeCaps(dir, {});
+    commit(dir);
+    const r = run(dir, "--base", sha);
+    assert.equal(r.status, status, r.stderr);
+    if (status === 0) assert.equal(r.stderr, "");
+    else assert.ok(r.stderr.includes("a.md: renamed to m.md"), r.stderr);
+  });
+}
+
+test("--base: a doc copied out while it stays is reported once, as not deleted", (t) => {
+  const dir = repo(t, { "a.md": prose("doc") }, { "a.md": 9000 });
+  const sha = commit(dir);
+  writeFileSync(path.join(dir, "n.md"), prose("doc"));
+  writeCaps(dir, {});
+  commit(dir);
+  const r = run(dir, "--base", sha);
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes("a.md: its cap of 9000 bytes at"), r.stderr);
+  assert.ok(!r.stderr.includes("renamed"), r.stderr);
+});
+
+test("--base: an empty doc deleted beside a new empty file drops its cap", (t) => {
+  const dir = repo(t, { "a.md": "" }, { "a.md": 9000 });
+  const sha = commit(dir);
+  rm("a.md")(dir);
+  writeFileSync(path.join(dir, "n.md"), "");
+  writeCaps(dir, {});
+  commit(dir);
+  const r = run(dir, "--base", sha);
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("--base: a moved doc is paired with the file most like it", (t) => {
+  const dir = repo(t, { "a.md": prose("doc", 100) }, { "a.md": 9000 });
+  const sha = commit(dir);
+  rm("a.md")(dir);
+  writeFileSync(path.join(dir, "l.md"), prose("doc", 60));
+  writeFileSync(path.join(dir, "m.md"), prose("doc", 90));
+  writeFileSync(path.join(dir, "n.md"), prose("doc", 70));
+  writeCaps(dir, { "m.md": 9000 });
+  commit(dir);
+  const r = run(dir, "--base", sha);
+  assert.equal(r.status, 0, r.stderr);
+});
+
 // [name, the docs at the base with a cap each, other files there, the change,
 // the docs whose entry the change removes, exit status, a line stderr must contain]
 const LONG_DOC_CASES = [
@@ -524,7 +668,7 @@ test("--base: an edited rename past git's rename limit is still a rename", (t) =
   assert.ok(r.stderr.includes("b.md: renamed to f.md"), r.stderr);
 });
 
-test("--base: a git failure while reading renames exits 2", (t) => {
+test("--base: a git failure while reading the changes exits 2", (t) => {
   const dir = repo(t, renameFiles, baseCaps);
   const sha = commit(dir);
   mv("b.md", "c.md")(dir);
@@ -538,7 +682,7 @@ test("--base: a git failure while reading renames exits 2", (t) => {
   rmSync(path.join(dir, ".git/objects", tree.slice(0, 2), tree.slice(2)));
   const r = run(dir, "--base", sha);
   assert.equal(r.status, 2, r.stderr);
-  assert.ok(r.stderr.includes("cannot read the renames"), r.stderr);
+  assert.ok(r.stderr.includes("cannot read the changes"), r.stderr);
 });
 
 test("--base: a base without the caps file has no previous caps", (t) => {

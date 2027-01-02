@@ -8,15 +8,17 @@
 //                                         lives on, here or under a new name
 //
 // Caps only ratchet down: adding an entry or lowering a cap is fine. A REF
-// entry may leave only with its file: git reports the file deleted between REF
-// and HEAD, and it is not on disk; or git reports it renamed, to a path that
+// entry may leave only with its file: HEAD and the disk no longer have it, and
+// its text did not move. Text that moved takes its cap along, to a path that
 // REF did not cap and the current caps cap no higher. A REF without the caps
 // file has no previous caps, so anything passes against it.
 //
-// Git, and so this script, takes these renames for deletions: one whose old and
-// new text are under half alike (rewritten, or more than doubled), one onto a
-// near-exact copy REF already had, and one onto a file REF already had when
-// both are under 400 bytes.
+// The text moved when a file added or changed since REF is at least half the
+// same text, and more so than it was at REF. What is measured is the pairs of
+// neighbouring words the two share, out of all those in the longer one; spaces,
+// line breaks and punctuation do not count. So a doc that is more than half
+// rewritten, more than doubled, or cut into pieces of under half each on its
+// way to a new path reads as deleted, and its cap may go.
 //
 // Exit 2 on a malformed caps file (here or at REF), a REF that names no commit,
 // a git failure while reading that diff, or bad usage, which includes a REF
@@ -58,6 +60,8 @@ const git = (...args) =>
   execFileSync("git", args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
+    // The default of 1 MiB is less than a spec's XML, which may be read here.
+    maxBuffer: Number.POSITIVE_INFINITY,
   });
 
 /** REF's copy of the caps file, "" when REF has none; exit 2 when REF names no commit. */
@@ -80,49 +84,76 @@ const capsAt = (ref) => {
 };
 
 /**
- * What git reports between REF and HEAD: `renames`, old path to where its text
- * went (which includes a copy's, whose old path is still there), and
- * `deleted`, the paths that went with no rename; exit 2 when git fails.
+ * What changed between REF and HEAD: `deleted`, the paths only REF has, `added`,
+ * those only HEAD has, and `changed`, those that differ; exit 2 when git fails.
  */
-const movesSince = (ref) => {
+const changesSince = (ref) => {
   let out;
   try {
-    // -l0 lifts git's limit on rename detection: past it, git reports an edited
-    // rename as a deletion, which would let its cap go. -B finds a rename
-    // onto a file REF already had; 0.01% is how little that file may differ from
-    // the doc, where git's default of 50% would miss a near copy.
-    out = git(
-      "diff",
-      "--name-status",
-      "-z",
-      "-B0.01%",
-      "-M",
-      "-l0",
-      ref,
-      "HEAD",
-      "--",
-    );
+    out = git("diff", "--name-status", "-z", "--no-renames", ref, "HEAD", "--");
   } catch {
-    fail(
-      2,
-      `cannot read the renames and deletions between the base ${ref} and HEAD`,
-    );
+    fail(2, `cannot read the changes between the base ${ref} and HEAD`);
   }
-  // A rename (R100) names two paths, and so does a copy (C100), which -B reports
-  // for a file whose text moved out while it stayed; every other status one.
-  const fields = out.split("\0");
-  const renames = new Map();
   const deleted = new Set();
-  for (let i = 0; i < fields.length; ) {
-    if (/^[RC]/.test(fields[i])) {
-      renames.set(fields[i + 1], fields[i + 2]);
-      i += 3;
-    } else {
-      if (fields[i] === "D") deleted.add(fields[i + 1]);
-      i += 2;
-    }
+  const added = new Set();
+  const changed = new Set();
+  const fields = out.split("\0");
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const into = { D: deleted, A: added }[fields[i]] ?? changed;
+    into.add(fields[i + 1]);
   }
-  return { renames, deleted };
+  return { deleted, added, changed };
+};
+
+const textAt = (ref, file) => {
+  try {
+    return git("show", `${ref}:${file}`);
+  } catch {
+    fail(2, `cannot read ${file} at ${ref}`);
+  }
+};
+
+/** How often each pair of neighbouring words is in `text`, and how many there are. */
+const wordPairs = (text) => {
+  const counts = new Map();
+  const words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
+  let previous = "";
+  for (const word of words) {
+    const pair = `${previous} ${word}`;
+    counts.set(pair, (counts.get(pair) ?? 0) + 1);
+    previous = word;
+  }
+  return { counts, total: words.length };
+};
+
+/** How much of the longer text's word pairs the two share, from 0 to 1. */
+const alike = (a, b) => {
+  let shared = 0;
+  for (const [pair, n] of a.counts) {
+    shared += Math.min(n, b.counts.get(pair) ?? 0);
+  }
+  return shared / Math.max(a.total, b.total, 1);
+};
+
+/** The path that `file`, deleted since REF, has its text at now, or undefined. */
+const movedTo = (ref, file, { added, changed }) => {
+  const doc = wordPairs(textAt(ref, file));
+  let best = 0;
+  let to;
+  for (const other of [...added, ...changed]) {
+    const now = alike(doc, wordPairs(textAt("HEAD", other)));
+    if (now < 0.5 || now <= best) continue;
+    // A file that was as much like the doc at REF took no text from it.
+    if (
+      changed.has(other) &&
+      now <= alike(doc, wordPairs(textAt(ref, other)))
+    ) {
+      continue;
+    }
+    best = now;
+    to = other;
+  }
+  return to;
 };
 
 const args = process.argv.slice(2);
@@ -168,18 +199,19 @@ if (base !== null) {
   const baseText = capsAt(base);
   const baseCaps =
     baseText === "" ? {} : parseCaps(baseText, `${base}:${capsFile}`);
-  let moves = null;
+  let changes = null;
   for (const [file, was] of Object.entries(baseCaps)) {
     if (!Object.hasOwn(caps, file)) {
-      moves ??= movesSince(base);
-      const to = moves.renames.get(file);
-      if (existsSync(file) || (to === undefined && !moves.deleted.has(file))) {
+      changes ??= changesSince(base);
+      if (existsSync(file) || !changes.deleted.has(file)) {
         problems.push(
           `${file}: its cap of ${was} bytes at ${base} was removed, but the file was not deleted since; a cap goes only with its file, ${advice}`,
         );
-      } else if (to === undefined) {
-        // Deleted, with its cap: nothing to report.
-      } else if (Object.hasOwn(baseCaps, to)) {
+        continue;
+      }
+      const to = movedTo(base, file, changes);
+      if (to === undefined) continue; // Deleted, with its cap.
+      if (Object.hasOwn(baseCaps, to)) {
         problems.push(
           `${file}: renamed to ${to}, which was already capped at ${base}, so its cap of ${was} bytes was removed; caps are never dropped, ${advice}`,
         );
