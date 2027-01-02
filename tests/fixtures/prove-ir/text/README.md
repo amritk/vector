@@ -15,4 +15,5 @@ Between them they have typed and opaque pointers, both ways to write debug
 information (`call void @llvm.dbg.*` and `#dbg_declare`), and a `switch` whose
 cases are out of order, with the default's block before, between or after them. `clang-O2/` has
 the debug records that only an optimised build writes: a parameter given
-another's name, and one a function inlined into itself left behind.
+another's name, one a function inlined into itself left behind, and a struct
+passed as two parameters with a record of only one.

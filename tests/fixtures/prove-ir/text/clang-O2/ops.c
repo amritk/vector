@@ -1,5 +1,6 @@
 // What optimising does to the debug information about parameters: each function
-// but the last has a record that puts one parameter's name on another.
+// but `plain` has a record that puts one parameter's name on another, or has
+// lost one that would show that the struct is two parameters.
 void sink(long);
 
 struct Four {
@@ -40,4 +41,34 @@ void packed(struct Two s, long p, long q) {
 int plain(int p, int q) {
   sink(p + q);
   return p - q;
+}
+
+// `s` is the first two of the IR's three parameters, and no record says that
+// the second is half of it: the only one there says that it is `p`.
+long half(struct Two s, long p) {
+  p = s.b;
+  s.b = 0;
+  sink(p);
+  sink(s.a + s.b);
+  return p;
+}
+
+// The same, with as many parameters in the IR as in the source: the empty
+// struct is none of them.
+struct None {};
+long nothing(struct Two s, long p, struct None e) {
+  p = s.b;
+  s.b = 0;
+  sink(p);
+  sink(s.a + s.b);
+  return p;
+}
+
+// A half of `s` is given `q`, so that `q` is recorded as part of `s` too.
+long given(struct Two s, long p, long q) {
+  sink(s.a + s.b);
+  s.b = q;
+  sink(p);
+  sink(s.b);
+  return q;
 }

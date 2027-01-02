@@ -42,6 +42,7 @@ import {
   IrInst,
   IrModule,
   IrOp,
+  IrParam,
   IrType,
   IrTypeKind,
   IrValue,
@@ -708,35 +709,98 @@ const irBodyClaims = (c: IrBodyRead): IrBodyClaim[] => {
   return claims
 }
 
+/** Whether a parameter is where the caller wants the result, which no source names. */
+const irBodyResult = (param: IrParam): boolean => param.attrs.some((attr) => attr.name === "sret")
+
 /**
- * Names the parameters. In optimised code a parameter may hold another's value,
- * as both do after `a` and `b` are swapped, so that a claim is believed only
- * where it also keeps the order of the source: each parameter is the next one
- * there, or a further part of the one before it. Where both fit, or neither
- * does, as when nothing is said of a parameter, the order is lost, and neither
- * that one nor any after it has a name.
+ * Whether a type of the source is always passed as at least one parameter: a
+ * number, an enumeration or a pointer, under any names and qualifiers. A struct
+ * may be passed as none, when it is empty.
  */
-const irBodyNames = (c: IrBodyRead): void => {
-  const claims = irBodyClaims(c)
+const irBodyPassed = (m: IrModule, type: i32): boolean => {
+  let node = type
+  let tag = irMetaField(m, node, "tag")
+  for (let depth = 0; depth < 64 && irBodyRenames(tag); depth++) {
+    node = irMetaNumber(m, node, "baseType")
+    tag = irMetaField(m, node, "tag")
+  }
+  const scalar = tag === "" || tag === "DW_TAG_pointer_type" || tag === "DW_TAG_enumeration_type"
+  return scalar && irMetaNumber(m, node, "size") > 0
+}
+
+/** Whether a tag is of a type that is passed as the one it is based on. */
+const irBodyRenames = (tag: string): boolean =>
+  tag === "DW_TAG_typedef" ||
+  tag === "DW_TAG_const_type" ||
+  tag === "DW_TAG_volatile_type" ||
+  tag === "DW_TAG_restrict_type" ||
+  tag === "DW_TAG_atomic_type"
+
+/**
+ * Whether each parameter is one of the source's, in the same place. It is when
+ * there are as many of both and no type of the source can be passed as none,
+ * since then none is passed as two either.
+ */
+const irBodyMatches = (m: IrModule, fn: IrFunction): boolean => {
+  const list = irMetaNumber(m, irMetaNumber(m, fn.subprogram, "type"), "types")
+  const types = irMetaTuple(m, list, fn.line)
+  if (types.isErr()) {
+    return false
+  }
+  const params = types.value.slice(1)
+  return (
+    params.length === fn.params.filter((param) => !irBodyResult(param)).length &&
+    params.every((type) => irBodyPassed(m, toI32(irScanCount(type.substring(1)))))
+  )
+}
+
+/** Names each parameter as the source's in its place, where a claim says so. */
+const irBodyPlaced = (fn: IrFunction, claims: IrBodyClaim[]): string[] => {
+  const names: string[] = []
+  let place = 0
+  for (let i = 0; i < fn.params.length; i++) {
+    let name = ""
+    if (!irBodyResult(fn.params[i])) {
+      place += 1
+      for (const claim of claims) {
+        if (claim.param === i && claim.home.debug.arg === place) {
+          name = claim.home.debug.name
+        }
+      }
+    }
+    names.push(name)
+  }
+  return names
+}
+
+/**
+ * Names the parameters of an unoptimised function in the order of the source:
+ * each is the next one there, or a further part of the one before it. Where
+ * both fit, or neither does, the order is lost, and neither that one nor any
+ * after it has a name. Only where a variable lives is asked, never what value
+ * it has, because a variable may be given another's value.
+ */
+const irBodyOrdered = (fn: IrFunction, claims: IrBodyClaim[]): string[] => {
   const names: string[] = []
   let last: u64 = 0
   let lost = false
-  for (let i = 0; i < c.fn.params.length; i++) {
-    if (lost || c.fn.params[i].attrs.some((attr) => attr.name === "sret")) {
+  for (let i = 0; i < fn.params.length; i++) {
+    if (lost || irBodyResult(fn.params[i])) {
       names.push("")
       continue
     }
     let next = ""
     let again = ""
     for (const claim of claims) {
-      const arg = toU64(claim.home.debug.arg)
-      if (claim.param !== i) {
+      const debug = claim.home.debug
+      const arg = toU64(debug.arg)
+      if (claim.param !== i || !debug.address) {
         continue
       }
       if (arg === last + 1) {
-        next = claim.home.debug.name
+        next = debug.name
       } else if (arg === last && claim.home.part) {
-        again = claim.home.debug.name
+        again = debug.name
       }
     }
     lost = (next === "") === (again === "")
@@ -745,7 +809,28 @@ const irBodyNames = (c: IrBodyRead): void => {
       last += 1
     }
   }
-  c.body.params = names
+  return names
+}
+
+/**
+ * Names the parameters. Optimising drops debug statements and puts one
+ * parameter's name on another that has its value, so what is left cannot show
+ * that a struct was passed as two parameters. An optimised function has names
+ * only where its type shows that each parameter is one of the source's, and
+ * none when it is local, because LLVM may remove and add a local function's
+ * parameters while its type stays what the source says.
+ */
+const irBodyNames = (c: IrBodyRead): void => {
+  const fn = c.fn
+  const claims = irBodyClaims(c)
+  const unit = irMetaNumber(c.m, fn.subprogram, "unit")
+  const optimised = irMetaField(c.m, unit, "isOptimized") !== "false"
+  const local = fn.linkage === "internal" || fn.linkage === "private"
+  if (irBodyMatches(c.m, fn) && !(optimised && local)) {
+    c.body.params = irBodyPlaced(fn, claims)
+  } else {
+    c.body.params = irBodyOrdered(fn, optimised ? [] : claims)
+  }
 }
 
 /**

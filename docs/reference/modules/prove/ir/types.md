@@ -1117,10 +1117,11 @@ debug: IrDebug[]
 #### IrBody.params
 
 For each of the function's parameters, the source parameter it is or is
-part of. It is empty from the first one that the debug information does not
-name, or names against the order of the source's parameters, as it can once
-optimised; only an `sret` one is empty by itself. A Rust slice `buf` is two parameters, its address and its
-length, both named `buf`.
+part of, or empty where the debug information does not prove which. An
+`sret` one has none. A Rust slice `buf` is two parameters, its address and
+its length, both named `buf`. An optimised function has names only when it
+is not `internal` or `private`, and each of its parameters is one number,
+enumeration or pointer of the source: one that takes a struct has none.
 
 ```ts
 params: string[]
