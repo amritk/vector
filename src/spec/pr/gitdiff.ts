@@ -20,7 +20,6 @@ import {
   LexToken,
   lexStatements,
   lexTokens,
-  lexTypescript,
 } from "./lex"
 
 /** How long one git call may take, in milliseconds. */
@@ -1060,19 +1059,8 @@ const gitdiffExportStmt = (
  * @param text the module's source
  * @returns the exports, in the order they are declared
  */
-export const gitdiffExports = (text: string): GitdiffExport[] => gitdiffExportsOf(text, lexTokens(text))
-
-/**
- * The exports of a TypeScript module that is not Nish: as gitdiffExports, with
- * its regular expressions and `#!` line read too (lexTypescript).
- *
- * @param text the module's source
- * @returns the exports, in the order they are declared
- */
-export const gitdiffExportsTypescript = (text: string): GitdiffExport[] => gitdiffExportsOf(text, lexTypescript(text))
-
-/** The exports of the module `text`, whose tokens are `lexed`. */
-const gitdiffExportsOf = (text: string, lexed: Result<LexToken[], string>): GitdiffExport[] => {
+export const gitdiffExports = (text: string): GitdiffExport[] => {
+  const lexed = lexTokens(text)
   const out: GitdiffExport[] = []
   if (lexed.isErr()) {
     out.push(new GitdiffExport("", gitdiffLexLine(lexed.error), text, `a module it cannot read: ${lexed.error}`))

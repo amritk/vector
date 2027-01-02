@@ -1,24 +1,14 @@
 /**
- * `spec/pr/langexports` — what a TypeScript, Python, Rust or Go module
- * exports, as gitdiffExports reads it from a Nish one. Each export's body is
- * the text of all its declarations: a Rust type's holds its `impl` blocks, a
- * Go type's its exported methods. What cannot be named (a re-export, a name
- * bound inside a block, a macro that declares `pub` items) is an export with
- * no name and a problem, so the gate refuses it; test code beside the module
- * is no export, nor part of one.
+ * `spec/pr/langexports` — what a Rust module exports, as gitdiffExports reads
+ * it from a Nish one. Each export's body is the text of all its declarations:
+ * a type's holds its `impl` blocks. What cannot be named (a re-export, a macro
+ * that declares `pub` items) is an export with no name and a problem, so the
+ * gate refuses it; test code beside the module is no export, nor part of one.
  */
 
-import { GitdiffExport, gitdiffExports, gitdiffExportsTypescript } from "./gitdiff"
+import { GitdiffExport, gitdiffExports } from "./gitdiff"
 import { langlexAt, langlexDec, langlexInc, langlexIs, langlexTokens } from "./langlex"
-import {
-  langscopeAny,
-  langscopeGoReceiver,
-  langscopePast,
-  langscopePythonTargets,
-  langscopeRustAttributes,
-  langscopeRustItem,
-  langscopeSplit,
-} from "./langscope"
+import { langscopeAny, langscopePast, langscopeRustAttributes, langscopeRustItem, langscopeSplit } from "./langscope"
 import { LEX_IDENT, LEX_STRING, LexToken } from "./lex"
 import { ScopeDecl } from "./scope"
 
@@ -85,246 +75,6 @@ const langexportsHolds = (toks: LexToken[], from: i32, to: i32, word: string): b
 
 /** Whether `d` declares `name`. */
 const langexportsNames = (d: ScopeDecl, name: string): boolean => d.names.indexOf(name) >= 0
-
-/** The column token `i` starts at, from 0. */
-const langexportsColumn = (s: LangexportsState, i: i32): i32 => {
-  const end = langlexAt(s.toks, i).start
-  let column: i32 = 0
-  let k = langlexDec(end)
-  while (k >= 0 && k < s.text.length && s.text.charCodeAt(k) !== 10) {
-    column = langlexInc(column)
-    k = langlexDec(k)
-  }
-  return column
-}
-
-/** Whether token `i` starts a logical line of a Python module. */
-const langexportsLine = (toks: LexToken[], i: i32): boolean => {
-  const t = langlexAt(toks, i)
-  return i === 0 || (t.newline && t.depth === 0)
-}
-
-/** The index after the simple Python statement from token `i`: at a new line or past a `;`. */
-const langexportsSimpleEnd = (toks: LexToken[], i: i32, to: i32): i32 => {
-  let k = langlexInc(i)
-  while (
-    k < to &&
-    !langexportsLine(toks, k) &&
-    !(langlexAt(toks, k).depth === 0 && langlexIs(toks, langlexDec(k), ";"))
-  ) {
-    k = langlexInc(k)
-  }
-  return k
-}
-
-/** Whether a Python name is public without an `__all__`: it starts with no `_`. */
-const langexportsPublic = (name: string): boolean => name.length > 0 && !name.startsWith("_")
-
-/**
- * The names the statements of a top-level Python block bind in the module,
- * outside the functions and classes it declares. A loop's own variable is
- * left out: it is no declaration.
- */
-const langexportsBlock = (s: LangexportsState, d: ScopeDecl): string[] => {
-  const names: string[] = []
-  let i = d.from
-  while (i < d.to) {
-    if (langscopeAny(s.toks, i, ["def", "class", "async", "@"])) {
-      const column = langexportsColumn(s, i)
-      let word = i
-      while (langlexIs(s.toks, word, "@")) {
-        word = langexportsSimpleEnd(s.toks, word, d.to)
-      }
-      word = langlexIs(s.toks, word, "async") ? langlexInc(word) : word
-      if (langscopeAny(s.toks, word, ["def", "class"])) {
-        names.push(langlexAt(s.toks, langlexInc(word)).text)
-        i = langlexInc(word)
-        while (i < d.to && !(langexportsLine(s.toks, i) && langexportsColumn(s, i) <= column)) {
-          i = langlexInc(i)
-        }
-        continue
-      }
-    }
-    const end = langexportsSimpleEnd(s.toks, i, d.to)
-    const heads = ["if", "elif", "else", "try", "except", "finally", "for", "while", "with", "async", "match", "case"]
-    let from = i
-    if (langscopeAny(s.toks, i, heads) && !langlexIs(s.toks, langlexInc(i), "=")) {
-      // What follows the header's `:` on its own line is a statement too.
-      while (from < end && !(langlexAt(s.toks, from).depth === 0 && langlexIs(s.toks, from, ":"))) {
-        from = langlexInc(from)
-      }
-      from = langlexInc(from)
-    }
-    if (from < end) {
-      for (const name of langscopePythonTargets(s.toks, from, end)) {
-        names.push(name)
-      }
-    }
-    i = end
-  }
-  return names
-}
-
-/** The text of a plain Python string literal's value, or null for one that is prefixed or escapes. */
-const langexportsLiteral = (t: LexToken): string | null => {
-  const n = t.text.length
-  if (t.kind !== LEX_STRING || n < 3 || t.text.indexOf("\\") >= 0 || t.text.startsWith('"""')) {
-    return null
-  }
-  const quote = t.text.substring(0, 1)
-  return (quote === '"' || quote === "'") && t.text.endsWith(quote) ? t.text.substring(1, n - 1) : null
-}
-
-/** The names a Python module's one literal `__all__` lists, or null when it has none or is built any other way. */
-const langexportsAll = (s: LangexportsState): string[] | null => {
-  let uses: i32 = 0
-  for (const t of s.toks) {
-    if (t.kind === LEX_IDENT && t.text === "__all__") {
-      uses = langlexInc(uses)
-    }
-  }
-  if (uses !== 1) {
-    return null
-  }
-  for (const d of s.decls) {
-    if (!langexportsNames(d, "__all__")) {
-      continue
-    }
-    let i = d.from
-    while (i < d.to && !(langlexAt(s.toks, i).depth === 0 && langlexIs(s.toks, i, "="))) {
-      i = langlexInc(i)
-    }
-    const open = langlexInc(i)
-    const close = langlexDec(langscopePast(s.toks, open))
-    if (!langscopeAny(s.toks, open, ["[", "("]) || langlexInc(close) !== d.to) {
-      return null
-    }
-    const names: string[] = []
-    let wanted = true
-    for (let k = langlexInc(open); k < close; k++) {
-      if (langlexIs(s.toks, k, ",")) {
-        wanted = true
-        continue
-      }
-      const name = langexportsLiteral(langlexAt(s.toks, k))
-      if (name === null || !wanted) {
-        return null
-      }
-      wanted = false
-      names.push(name)
-    }
-    return names
-  }
-  return null
-}
-
-/** The text of every import and block of a Python module that mentions `name`: what a change to it would edit. */
-const langexportsMentions = (s: LangexportsState, name: string): string => {
-  const n = toI32(s.toks.length)
-  let body = ""
-  let i: i32 = 0
-  while (i < n) {
-    let end = langexportsSimpleEnd(s.toks, i, n)
-    for (const d of s.decls) {
-      if (d.from === i) {
-        end = d.to
-      }
-    }
-    if (end > i && langexportsHolds(s.toks, i, end, name)) {
-      body = `${body}${langexportsText(s, i, end)}\n`
-    }
-    i = end > i ? end : langlexInc(i)
-  }
-  return body
-}
-
-/** The re-exports among a Python module's imports: `from a import *`, and `X as X`, which marks one. */
-const langexportsImports = (s: LangexportsState): void => {
-  const n = toI32(s.toks.length)
-  let i: i32 = 0
-  while (i < n) {
-    const end = langexportsSimpleEnd(s.toks, i, n)
-    // Only a module's own import re-exports a name, never one inside a function.
-    if (langscopeAny(s.toks, i, ["from", "import"]) && langexportsColumn(s, i) === 0) {
-      let again = langlexIs(s.toks, langlexDec(end), "*")
-      for (let k = i; k < end; k++) {
-        const name = langlexAt(s.toks, langlexDec(k))
-        again =
-          again ||
-          (langlexIs(s.toks, k, "as") && name.kind === LEX_IDENT && name.text === langlexAt(s.toks, langlexInc(k)).text)
-      }
-      if (again) {
-        langexportsUnnamed(s, i, langexportsText(s, i, end), "a re-export from another module it cannot resolve")
-      }
-    }
-    i = end > i ? end : langlexInc(i)
-  }
-}
-
-/** Reads a Python module: the names its `__all__` lists, or else its top-level names that start with no `_`. */
-const langexportsPython = (s: LangexportsState): void => {
-  const all = langexportsAll(s)
-  if (all !== null) {
-    for (const d of s.decls) {
-      for (const name of d.names) {
-        if (all.indexOf(name) >= 0) {
-          langexportsAdd(s, name, d.from, langexportsText(s, d.from, d.to))
-        }
-      }
-    }
-    for (const d of s.decls) {
-      if (!langexportsNames(d, "__all__")) {
-        continue
-      }
-      for (const name of all) {
-        let declared = false
-        for (const e of s.out) {
-          declared = declared || e.name === name
-        }
-        if (!declared) {
-          const body = `"${name}" in __all__`
-          langexportsUnnamed(
-            s,
-            d.from,
-            `${body}\n${langexportsMentions(s, name)}`,
-            `__all__ lists ${name}, which no top-level statement of the module declares`,
-          )
-        }
-      }
-    }
-    return
-  }
-  for (const d of s.decls) {
-    if (d.excluded) {
-      continue
-    }
-    for (const name of d.names) {
-      if (langexportsPublic(name)) {
-        langexportsAdd(s, name, d.from, langexportsText(s, d.from, d.to))
-      }
-    }
-    if (d.names.length === 0 && langscopeAny(s.toks, d.from, ["if", "try", "for", "while", "with", "async", "match"])) {
-      const names: string[] = []
-      for (const name of langexportsBlock(s, d)) {
-        if (langexportsPublic(name) && names.indexOf(name) < 0) {
-          names.push(name)
-        }
-      }
-      if (names.length > 0) {
-        langexportsUnnamed(s, d.from, langexportsText(s, d.from, d.to), `a block that declares ${names.join(", ")}`)
-      }
-    }
-  }
-  langexportsImports(s)
-  const uses = langexportsMentions(s, "__all__")
-  if (uses.length > 0) {
-    let at: i32 = 0
-    while (at < s.toks.length && !langlexIs(s.toks, at, "__all__")) {
-      at = langlexInc(at)
-    }
-    langexportsUnnamed(s, at, uses, "an __all__ that is not one literal list of names")
-  }
-}
 
 /** The index of a Rust item's own keyword, past `unsafe`, `async`, `extern "C"` and the `const` of a `const fn`. */
 const langexportsRustWord = (toks: LexToken[], i: i32): i32 => {
@@ -504,45 +254,10 @@ const langexportsRust = (s: LangexportsState): void => {
   }
 }
 
-/** Whether Go exports `name`: it starts with a capital; one past ASCII counts, since only Unicode's tables say. */
-const langexportsCapital = (name: string): boolean => {
-  const c = name.length > 0 ? name.charCodeAt(0) : 0
-  return (c >= 0x41 && c <= 0x5a) || c >= 0x80
-}
-
-/** Reads a Go module: its capitalized names, each type with its exported methods. */
-const langexportsGo = (s: LangexportsState): void => {
-  for (const d of s.decls) {
-    const body = langexportsText(s, d.from, d.to)
-    const receiver = langlexIs(s.toks, d.from, "func") ? langscopeGoReceiver(s.toks, d.from) : ""
-    if (receiver === "") {
-      for (const name of d.names) {
-        if (langexportsCapital(name)) {
-          langexportsAdd(s, name, d.from, body)
-        }
-      }
-      continue
-    }
-    const method = d.names.length > 1 ? d.names[1] : ""
-    if (!langexportsCapital(receiver) || !langexportsCapital(method)) {
-      continue
-    }
-    let local = false
-    for (const t of s.decls) {
-      local = local || (!langlexIs(s.toks, t.from, "func") && langexportsNames(t, receiver))
-    }
-    if (local) {
-      langexportsAdd(s, receiver, d.from, body)
-    } else {
-      langexportsUnnamed(s, d.from, body, `a method of ${receiver}, which another file declares`)
-    }
-  }
-}
-
 /**
  * Every export of a module, in the order it first declares each.
  *
- * @param lang "nish", "typescript", "python", "rust" or "go"
+ * @param lang "nish" or "rust"
  * @param text the module, or "" for one that does not exist
  * @returns the exports; for a module that cannot be read, one with no name whose body is the whole text
  */
@@ -550,24 +265,15 @@ export const langexportsOf = (lang: string, text: string): GitdiffExport[] => {
   if (lang === "nish") {
     return gitdiffExports(text)
   }
-  if (lang === "typescript") {
-    return gitdiffExportsTypescript(text)
-  }
-  const lexed = langlexTokens(lang, text)
+  const lexed = langlexTokens(text)
   if (lexed.isErr()) {
     return [new GitdiffExport("", 1, text, `a module it cannot read: ${lexed.error}`)]
   }
-  const decls = langscopeSplit(lang, lexed.value, text)
+  const decls = langscopeSplit(lexed.value)
   if (decls.isErr()) {
     return [new GitdiffExport("", 1, text, `a module it cannot read: ${decls.error}`)]
   }
   const s = new LangexportsState(text, lexed.value, decls.value)
-  if (lang === "python") {
-    langexportsPython(s)
-  } else if (lang === "rust") {
-    langexportsRust(s)
-  } else {
-    langexportsGo(s)
-  }
+  langexportsRust(s)
   return s.out
 }

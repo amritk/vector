@@ -55,92 +55,6 @@ const langexportsTestRows = (t: Suite, lang: string, rows: LangexportsRow[]): vo
   }
 }
 
-const langexportsTestPython = (t: Suite): void => {
-  const rows: LangexportsRow[] = [
-    new LangexportsRow("no module", "", ""),
-    new LangexportsRow(
-      "public names, no import",
-      "import os\nfrom a import b\nX, _y = 1, 2\nN: int = 3\ndef f():\n    z = 1\ndef _g(): pass\nclass C: pass\nasync def h(): pass\n",
-      "X N f C h",
-    ),
-    new LangexportsRow("a decorated function", "@cache\ndef f(): pass\n", "f"),
-    new LangexportsRow("a name called match", "match = 1\n", "match"),
-    new LangexportsRow("a name in a string or a comment", 's = """\ndef f(): pass\n"""\n# def g(): pass\n', "s"),
-    new LangexportsRow("overloads are one export", "def f(a): pass\ndef f(b): pass\n", "f"),
-    new LangexportsRow("the main block", 'def f(): pass\nif __name__ == "__main__":\n    x = f()\n', "f"),
-    new LangexportsRow(
-      "names in a block",
-      "try:\n    from a import f\nexcept ImportError:\n    def f():\n        inner = 1\n    _g = 1\n    T = 2\n",
-      "!1 a block that declares f, T",
-    ),
-    new LangexportsRow("a name after an inline header", "if a: X = 1\n", "!1 a block that declares X"),
-    new LangexportsRow("after a header with a slice", "if a[1:2]: X = 1\n", "!1 a block that declares X"),
-    new LangexportsRow("a block that binds nothing public", "for i in r:\n    _T[i] = 1\n", ""),
-    new LangexportsRow(
-      "a decorated class in a block",
-      "if a:\n    @b\n    class C:\n        x = 1\n",
-      "!1 a block that declares C",
-    ),
-    new LangexportsRow("a star import", "\nfrom a import *\n", "!2 a re-export from another module it cannot resolve"),
-    new LangexportsRow(
-      "a marked re-export",
-      "from a import b as b\n",
-      "!1 a re-export from another module it cannot resolve",
-    ),
-    new LangexportsRow("a renamed import", "from a import b as c\n", ""),
-    new LangexportsRow("a function's own import", "def f():\n    from a import b as b\n", "f"),
-    new LangexportsRow(
-      "__all__ picks",
-      '__all__ = ["f", "_g",]\ndef f(): pass\ndef _g(): pass\ndef h(): pass\n',
-      "f _g",
-    ),
-    new LangexportsRow("a typed __all__ tuple", "__all__: tuple = ('f', )\ndef f(): pass\ndef h(): pass\n", "f"),
-    new LangexportsRow(
-      "__all__ lists an import",
-      'from a import b\n__all__ = ["b"]\n',
-      "!2 __all__ lists b, which no top-level statement of the module declares",
-    ),
-    new LangexportsRow(
-      "a computed __all__",
-      '__all__ = ["f"] + a.__all__\ndef f(): pass\n',
-      "f !1 an __all__ that is not one literal list of names",
-    ),
-    new LangexportsRow(
-      "an extended __all__",
-      '__all__ = ["f"]\n__all__ += ["g"]\ndef f(): pass\ndef g(): pass\n',
-      "f g !1 an __all__ that is not one literal list of names",
-    ),
-    new LangexportsRow(
-      "joined strings in __all__",
-      '__all__ = ["f" "g"]\ndef f(): pass\n',
-      "f !1 an __all__ that is not one literal list of names",
-    ),
-    new LangexportsRow(
-      "text it cannot lex",
-      's = "a\n',
-      "!1 a module it cannot read: line 1: a string that never closes",
-    ),
-  ]
-  langexportsTestRows(t, "python", rows)
-  const re = 'from a import b\n__all__ = ["b"]\n'
-  t.eqStr("python: a listed import kept", langexportsTestDiff("python", re, `${re}_x = 1\n`), "")
-  t.eqStr(
-    "python: a listed import from elsewhere",
-    langexportsTestDiff("python", re, 'from c import b\n__all__ = ["b"]\n'),
-    'unnamed "b" in __all__',
-  )
-  t.eqStr(
-    "python: comments and other names do not change an export",
-    langexportsTestDiff("python", "def f():\n    return 1\n", "# new\n_a = 1\ndef f():\n    return 1\n"),
-    "",
-  )
-  t.eqStr(
-    "python: a second declaration of a name changes it",
-    langexportsTestDiff("python", "def f(): pass\n", "def f(): pass\nf = g\n"),
-    "changed f",
-  )
-}
-
 const langexportsTestRust = (t: Suite): void => {
   const re = "a re-export from another module it cannot resolve"
   const rows: LangexportsRow[] = [
@@ -208,83 +122,15 @@ const langexportsTestRust = (t: Suite): void => {
   )
 }
 
-const langexportsTestGo = (t: Suite): void => {
-  const rows: LangexportsRow[] = [
-    new LangexportsRow(
-      "capitalized names",
-      'package p\n\nimport "fmt"\n\nfunc A() {}\nfunc b() {}\nvar C, d = 1, 2\ntype E struct{ F int }\nconst (\n\tG = 1\n\th = 2\n)\ntype i int\n',
-      "A C E G",
-    ),
-    new LangexportsRow("generic function", "package p\nfunc A[T any](x T) {}\n", "A"),
-    new LangexportsRow(
-      "methods",
-      "package p\ntype A struct{}\ntype b struct{}\nfunc (a *A) M() {}\nfunc (a A) n() {}\nfunc (x b) O() {}\n",
-      "A",
-    ),
-    new LangexportsRow(
-      "a method of another file's type",
-      "package p\nfunc (a *A[T]) M() {}\nfunc (a *A[T]) n() {}\n",
-      "!2 a method of A, which another file declares",
-    ),
-    new LangexportsRow("a capital past ASCII", "package p\nfunc É() {}\n", "É"),
-    new LangexportsRow(
-      "in a raw string or a comment",
-      "package p\nvar a = `\nfunc A() {}\n`\n/*\nfunc B() {}\n*/\n",
-      "",
-    ),
-    new LangexportsRow("the ends of the alphabet", "package p\nvar A, Z, _a, a, z = 1, 2, 3, 4, 5\n", "A Z"),
-  ]
-  langexportsTestRows(t, "go", rows)
-  const kept = "package p\ntype A struct{}\nconst (\n\tB = 1\n\tC = 2\n)\n"
-  t.eqStr("go: a new method", langexportsTestDiff("go", kept, `${kept}func (a A) M() {}\n`), "changed A")
-  t.eqStr("go: a new private method", langexportsTestDiff("go", kept, `${kept}func (a A) m() {}\n`), "")
-  t.eqStr(
-    "go: one constant of a group",
-    langexportsTestDiff("go", kept, "package p\ntype A struct{}\nconst (\n\tB = 1\n\tC = 3\n)\n"),
-    "changed C",
-  )
-  const iota = "package p\nconst (\n\tA = iota\n\tB\n)\n"
-  t.eqStr(
-    "go: a constant put before others that count",
-    langexportsTestDiff("go", iota, "package p\nconst (\n\tz = iota\n\tA\n\tB\n)\n"),
-    "changed A; changed B",
-  )
-}
-
-const langexportsTestTypescript = (t: Suite): void => {
-  const rows: LangexportsRow[] = [
-    new LangexportsRow(
-      "declarations",
-      "export const a = (x: number): number => x\nexport async function b() {}\nexport interface C { x: number }\nexport enum D { E }\nexport type F = string\nexport abstract class G {}\nexport declare const h: number\nexport const enum I { J }\nconst k = /export const l = 1/\n",
-      "a b C D F G h I",
-    ),
-    new LangexportsRow(
-      "statements with no semicolon",
-      "#!/usr/bin/env node\ninterface A {\n  x: number\n}\nexport function b<T>(x: T): T {\n  return x\n}\nconst c = 1\nexport default c\nexport class D { static e = 1 }\n",
-      "b default D",
-    ),
-    new LangexportsRow(
-      "a destructured export",
-      "export const { a } = b\n",
-      "!1 an export it cannot name: export const { a } = b",
-    ),
-    new LangexportsRow("a star export", 'export * from "./a"\n', '!1 an export it cannot name: export * from "./a"'),
-    new LangexportsRow("a list", "const a = 1\nexport { a as b }\n", "b"),
-    new LangexportsRow("in a template or a comment", "const a = `\nexport const b = 1\n`\n// export const c = 1\n", ""),
-  ]
-  langexportsTestRows(t, "typescript", rows)
+const langexportsTestNish = (t: Suite): void => {
   const re = "export const a = /b/g\n"
-  t.eqStr("typescript: a regular expression", langexportsTestNames("typescript", re), "a")
-  t.eqStr("typescript: changed", langexportsTestDiff("typescript", re, "export const a = /c/g\n"), "changed a")
   t.ok("nish has no regular expression", langexportsTestNames("nish", re).startsWith("!1 a module it cannot read"))
   t.eqStr("nish: as before", langexportsTestNames("nish", "export const a = 1\n"), "a")
 }
 
 export const main = (): i32 => {
   const t = new Suite("langexports")
-  langexportsTestPython(t)
   langexportsTestRust(t)
-  langexportsTestGo(t)
-  langexportsTestTypescript(t)
+  langexportsTestNish(t)
   return t.done()
 }

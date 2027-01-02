@@ -18,8 +18,8 @@
  * a nonzero exit kills it, while running past its time is counted apart
  * (MUTATE_TIMED_OUT), as neither a kill nor a survival. Every slot runs the
  * unmutated baseline first, so a broken slot cannot pass off as a kill. A
- * module in another language is always one a package places, and its two steps
- * are mutatelang's. The test is given, not made here: generating it is `spec emit`'s.
+ * module in Rust is always one a package places, and its build is
+ * mutatelang's. The test is given, not made here: generating it is `spec emit`'s.
  */
 
 import { splitLines, trim } from "nish/text"
@@ -57,15 +57,9 @@ import {
   mutateJudge,
   mutateOutsideNote,
   mutatePick,
-  mutateSitesIn,
+  mutateSites,
 } from "./mutate"
-import {
-  MutatelangSlot,
-  mutatelangBuildArgv,
-  mutatelangParsesOnly,
-  mutatelangRefused,
-  mutatelangTestArgv,
-} from "./mutatelang"
+import { mutatelangBuildArgv, mutatelangRefused } from "./mutatelang"
 import { PrReport } from "./report"
 
 /** The longest making a slot (copying a checkout or an install) may take, in milliseconds. */
@@ -89,7 +83,7 @@ export class MutateRun {
   jobs: i32
   /** The most milliseconds a build or run may take; 0 or less for three times the baseline's, at least MUTATERUN_MIN_TIMEOUT_MS. */
   timeoutMs: i32
-  /** The language of the module and its test; any but nish needs no nish install, and a package to place the module. */
+  /** The language of the module and its test; rust needs no nish install, and a package to place the module. */
   lang: string = "nish"
   /** Where the modules of your own project live. */
   packages: EmitPackages = new EmitPackages()
@@ -188,48 +182,18 @@ const mutaterunTree = (run: MutateRun, dir: string): string => (run.top === "" ?
 const mutaterunTest = (run: MutateRun, dir: string): string =>
   run.top === "" ? run.test : joinPath(mutaterunTree(run, dir), run.testIn)
 
-/** A slot's paths as another language's steps take them: every package inside the repository, from the slot's copy. */
-const mutaterunLangSlot = (run: MutateRun, dir: string): MutatelangSlot => {
-  const tree = mutaterunTree(run, dir)
-  const placed: string[] = []
-  const names = run.packages.names
-  const dirs = run.packages.dirs
-  for (let i = 0; i < names.length && i < dirs.length; i++) {
-    const name = names[i]
-    const real = realpathOrNull(dirs[i]) ?? ""
-    const rel = real === run.top ? "" : mutaterunInside(run.top, real)
-    if (rel !== null) {
-      placed.push(`${name}=${rel === "" ? tree : joinPath(tree, rel)}`)
-    }
-  }
-  return new MutatelangSlot(
-    dir,
-    joinPath(tree, run.file),
-    joinPath(dir, "original"),
-    mutaterunTest(run, dir),
-    placed.join("\n"),
-  )
-}
-
 /** The build's argv in a slot. */
 const mutaterunBuildArgv = (run: MutateRun, dir: string): string[] =>
   mutaterunLogged(
     joinPath(dir, "mutant.log"),
     run.lang === "nish"
       ? runNishLinkArgv(mutaterunCompiler(run, dir), mutaterunTest(run, dir), joinPath(dir, "mutant.bin"))
-      : mutatelangBuildArgv(run.lang, mutaterunLangSlot(run, dir)),
+      : mutatelangBuildArgv(dir, mutaterunTest(run, dir)),
   )
 
 /** The argv that runs the built test in a slot: a failure kills the mutant whatever its smallest input, so nothing is shrunk. */
-const mutaterunTestArgv = (run: MutateRun, dir: string): string[] => {
-  const argv: string[] = ["env", "VECTOR_NO_SHRINK=1"]
-  const test =
-    run.lang === "nish" ? [joinPath(dir, "mutant.bin")] : mutatelangTestArgv(run.lang, mutaterunLangSlot(run, dir))
-  for (const a of test) {
-    argv.push(a)
-  }
-  return mutaterunLogged(joinPath(dir, "mutant.log"), argv)
-}
+const mutaterunTestArgv = (run: MutateRun, dir: string): string[] =>
+  mutaterunLogged(joinPath(dir, "mutant.log"), ["env", "VECTOR_NO_SHRINK=1", joinPath(dir, "mutant.bin")])
 
 /** Copies the nish checkout but its .git into `dest`. */
 const mutaterunCopy = (root: string, dest: string): Result<boolean, string> => {
@@ -312,13 +276,6 @@ const mutaterunTreeIn = (run: MutateRun, dest: string, text: string): Result<boo
   mkdirAll(tree, 0o700).orReturn()
   mutaterunTar(["tar", "-C", tree, "-xf", joinPath(dirname(dest), "tree.tar")], `cannot copy ${run.top}`).orReturn()
   runWriteInside(tree, [run.file], [text], `the copy of ${run.top}`, "the module").orReturn()
-  if (run.lang !== "nish") {
-    const original = joinPath(dest, "original")
-    const n = createFileSync(original, text, 0o600)
-    if (n.isErr()) {
-      return Err(`cannot write ${original} (errno ${n.error})`)
-    }
-  }
   for (const p of run.needs) {
     if (realpathSync(joinPath(tree, p)).isErr()) {
       return Err(`${run.top} is copied without ${p}, which the test needs: git ignores it`)
@@ -452,15 +409,6 @@ const MUTATERUN_CANARY: string = "\n)vector mutate canary(\n"
 const mutaterunCanary = (run: MutateRun, dir: string, text: string, limitMs: i32): Result<boolean, string> => {
   const module = joinPath(mutaterunTree(run, dir), run.file)
   mutaterunWrite(module, `${text}${MUTATERUN_CANARY}`)
-  if (run.lang !== "nish" && mutatelangParsesOnly(run.lang)) {
-    // The build reads only the module: whether the test imports this copy of it shows when the test runs.
-    const ran = runProcess(mutaterunTestArgv(run, dir), "", limitMs)
-    if (ran.isOk() && ran.value.status === 0 && !ran.value.timedOut) {
-      return Err(
-        `the test passes even with ${run.file} made unparseable in the copy of ${run.top}, so it does not import that copy's module`,
-      )
-    }
-  }
   unlinkQuietly(joinPath(dir, "mutant.bin"))
   const build = runProcess(mutaterunBuildArgv(run, dir), "", limitMs)
   mutaterunWrite(module, text)
@@ -680,12 +628,12 @@ const mutaterunOwnPath = (run: MutateRun, dir: string, path: string): boolean =>
  * line is an error diagnostic, and every unindented line that mentions an
  * error is one located in the mutated module or the test, or a tally of
  * them. Colour escapes are stripped first. Anything else, a crash, a kill
- * or a full disk, is not the mutant's doing. Another language's build is
+ * or a full disk, is not the mutant's doing. A Rust build is
  * judged by mutatelangRefused.
  */
 const mutaterunRefused = (run: MutateRun, dir: string, status: i32, log: string): boolean => {
   if (run.lang !== "nish") {
-    return mutatelangRefused(run.lang, status, mutaterunPlain(log))
+    return mutatelangRefused(status, mutaterunPlain(log))
   }
   let located = false
   for (const line of splitLines(mutaterunPlain(log))) {
@@ -1149,7 +1097,7 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
   let compiler = ""
   let runnable = true
   if (run.lang !== "nish") {
-    // The language's own toolchain builds the test: a missing one shows on the baseline.
+    // rustc builds the test: a missing one shows on the baseline.
   } else if (run.nish === "") {
     const seed = runSeedOf(run.nishRoot)
     if (diagErrorText(seed) !== null) {
@@ -1192,9 +1140,7 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
       roots.push(x.make.name)
     }
     const sites = diagWrapError(
-      run.lang === "nish" || run.lang === "typescript"
-        ? mutateSitesIn(run.lang, text, firstChanged, roots)
-        : langsitesOf(run.lang, text, firstChanged, roots),
+      run.lang === "nish" ? mutateSites(text, firstChanged, roots) : langsitesOf(text, firstChanged, roots),
       `${root}/${file} cannot be mutated: `,
       "",
     )
@@ -1213,7 +1159,7 @@ export const mutateCheck = (contractPath: string, base: string, run: MutateRun, 
   }
   const mutants = mutatePick(all, max)
   const dropped = toI32(all.length) - toI32(mutants.length)
-  // A nish/ contract's allowances are held to its nish module, which is not the one another language's run mutates.
+  // A nish/ contract's allowances are held to its nish module, which is not the one a Rust run mutates.
   const std = shapeNishModuleFile(c.target.module) ?? ""
   const elsewhere = run.lang === "nish" ? "" : std
   const allow = (c.allowSurvivors ?? []).filter((a): boolean => elsewhere === "" || a.file !== elsewhere)
