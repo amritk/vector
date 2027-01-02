@@ -367,10 +367,25 @@
                     "title": "prove/ir/modellayout",
                     "filepath": "docs/reference/modules/prove/ir/modellayout.md"
                   },
+                  "/prove-ir-modelmemory": {
+                    "type": "page",
+                    "title": "prove/ir/modelmemory",
+                    "filepath": "docs/reference/modules/prove/ir/modelmemory.md"
+                  },
+                  "/prove-ir-modeltag": {
+                    "type": "page",
+                    "title": "prove/ir/modeltag",
+                    "filepath": "docs/reference/modules/prove/ir/modeltag.md"
+                  },
                   "/prove-ir-modelterm": {
                     "type": "page",
                     "title": "prove/ir/modelterm",
                     "filepath": "docs/reference/modules/prove/ir/modelterm.md"
+                  },
+                  "/prove-ir-modelvalue": {
+                    "type": "page",
+                    "title": "prove/ir/modelvalue",
+                    "filepath": "docs/reference/modules/prove/ir/modelvalue.md"
                   },
                   "/prove-ir-text": {
                     "type": "page",

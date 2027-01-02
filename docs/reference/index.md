@@ -20,7 +20,7 @@ The JSON Schema in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 124 source files of `src/`, from their doc comments.
+The 127 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -73,7 +73,10 @@ The 124 source files of `src/`, from their doc comments.
 | [`prove/conform`](modules/prove/conform.md) | vector's model of a function, held to the compiled one. |
 | [`prove/ir/modelctx`](modules/prove/ir/modelctx.md) | what one evaluation of an IR function keeps: the SMT definitions made so far, the memory as it is now, and every panic, fault and overrun met on the way. |
 | [`prove/ir/modellayout`](modules/prove/ir/modellayout.md) | how many bytes a type takes, how it is aligned, and where a struct's fields are, by the rules of a 64-bit little-endian target. |
+| [`prove/ir/modelmemory`](modules/prove/ir/modelmemory.md) | the byte memory. |
+| [`prove/ir/modeltag`](modules/prove/ir/modeltag.md) | what calls promise about memory and about the pointers they are passed, checked at each access: `readonly`, `writeonly`, `noalias`, `nocapture`, and the `memory` a function may touch. |
 | [`prove/ir/modelterm`](modules/prove/ir/modelterm.md) | bit vectors as SMT terms, worked out here whenever every operand is a constant, so that a loop that counts to a constant ends without asking z3. |
+| [`prove/ir/modelvalue`](modules/prove/ir/modelvalue.md) | the values of a function: making them, and taking one of two where paths meet. |
 | [`prove/ir/text`](modules/prove/ir/text.md) | reads LLVM's textual IR (`.ll`), as nish, clang and rustc print it, into an `IrModule`. |
 | [`prove/ir/textbody`](modules/prove/ir/textbody.md) | a function's body: its blocks, their instructions, and what the debug information says about its variables. |
 | [`prove/ir/textmeta`](modules/prove/ir/textmeta.md) | what a module's text says by number: its metadata nodes, which are read where they are asked for, and its attribute groups. |

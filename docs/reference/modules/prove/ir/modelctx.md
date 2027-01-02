@@ -400,8 +400,8 @@ val: IrModelVal
 
 ### IrModelContent
 
-What an object holds at one moment. It is never changed in place, so that
-two paths can share one.
+What an object holds at one moment. What it says never changes, so that two
+paths can share one.
 
 ```ts
 class IrModelContent
@@ -473,6 +473,14 @@ The Bool that its life has ended, or not yet begun.
 
 ```ts
 dead: string
+```
+
+#### IrModelContent.flat
+
+The same content with no cells, once something has asked for it.
+
+```ts
+flat: IrModelContent | null
 ```
 
 #### IrModelContent.owner
@@ -599,6 +607,14 @@ An array parameter's element width in bits, when its values are narrowed.
 elemBits: i32
 ```
 
+#### IrModelObject.fixed
+
+What it holds, for one that nothing can write.
+
+```ts
+fixed: IrModelContent | null
+```
+
 #### IrModelObject.max
 
 The greatest value of each element, when narrowed.
@@ -649,7 +665,7 @@ size: IrModelBits
 
 #### IrModelObject.slot
 
-Where in the memory its content is.
+Where in the memory its content is, unless nothing can write it.
 
 ```ts
 slot: i32
@@ -739,7 +755,7 @@ the call that makes it
 
 #### IrModelTag.frame
 
-The call that made it.
+The call that made it, or -1 once that has ended.
 
 ```ts
 frame: i32
@@ -914,6 +930,14 @@ new IrModelCtx(modules: IrModule[]): IrModelCtx
 the modules a call may reach into
 
 </scalar-field>
+
+#### IrModelCtx.alone
+
+The promises of `noalias` made by calls that are running.
+
+```ts
+alone: i32[]
+```
 
 #### IrModelCtx.defs
 

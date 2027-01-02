@@ -136,8 +136,8 @@ export class IrModelCell {
 }
 
 /**
- * What an object holds at one moment. It is never changed in place, so that
- * two paths can share one.
+ * What an object holds at one moment. What it says never changes, so that two
+ * paths can share one.
  */
 export class IrModelContent {
   /** The object it belongs to, so that a slot used again is not mistaken. */
@@ -150,6 +150,8 @@ export class IrModelContent {
   cells: IrModelCell[]
   /** The Bool that its life has ended, or not yet begun. */
   dead: string
+  /** The same content with no cells, once something has asked for it. */
+  flat: IrModelContent | null
 
   /**
    * Makes the content of an object.
@@ -166,6 +168,7 @@ export class IrModelContent {
     this.unset = unset
     this.cells = cells
     this.dead = dead
+    this.flat = null
   }
 }
 
@@ -191,8 +194,10 @@ export class IrModelObject {
   size: IrModelBits
   /** The alignment its address is known to have. */
   align: u64
-  /** Where in the memory its content is. */
+  /** Where in the memory its content is, unless nothing can write it. */
   slot: i32
+  /** What it holds, for one that nothing can write. */
+  fixed: IrModelContent | null
   /** Its address, or empty until something asks for it. */
   address: string
   /** An array parameter's element width in bits, when its values are narrowed. */
@@ -219,6 +224,7 @@ export class IrModelObject {
     this.size = size
     this.align = align
     this.slot = slot
+    this.fixed = null
     this.address = ""
     this.elemBits = 0
     this.min = ""
@@ -255,7 +261,7 @@ export class IrModelUse {
 export class IrModelTag {
   /** The promise the pointer was under before, or -1. */
   parent: i32
-  /** The call that made it. */
+  /** The call that made it, or -1 once that has ended. */
   frame: i32
   /** Whether nothing else reaches what it points to while the call runs. */
   noalias: boolean
@@ -349,6 +355,8 @@ export class IrModelCtx {
   globals: Map<string, i32>
   /** Every promise made about a pointer. */
   tags: IrModelTag[]
+  /** The promises of `noalias` made by calls that are running. */
+  alone: i32[]
   /** The calls that are running, outermost first. */
   scopes: IrModelScope[]
   /** How many calls have begun. */
@@ -381,6 +389,7 @@ export class IrModelCtx {
     this.objects = []
     this.globals = new Map<string, i32>()
     this.tags = []
+    this.alone = []
     this.scopes = []
     this.frames = 0
     this.live = "true"
