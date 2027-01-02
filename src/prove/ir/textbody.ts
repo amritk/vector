@@ -823,12 +823,13 @@ const irBodyOrdered = (fn: IrFunction, claims: IrBodyClaim[]): string[] => {
  * parameters while its type stays what the source says.
  *
  * Passes picked by hand can do that to unoptimised output too, and its unit
- * still says it is not optimised. LLVM makes such a function `fastcc`, which is
- * refused: accepting `fastcc` needs another way to tell here.
+ * still says it is not optimised. The pass that removes parameters marks the
+ * function's type `DW_CC_nocall`, and a function so marked has no names.
  */
 const irBodyNames = (c: IrBodyRead): void => {
   const fn = c.fn
-  const claims = irBodyClaims(c)
+  const type = irMetaNumber(c.m, fn.subprogram, "type")
+  const claims: IrBodyClaim[] = irMetaField(c.m, type, "cc") === "DW_CC_nocall" ? [] : irBodyClaims(c)
   const unit = irMetaNumber(c.m, fn.subprogram, "unit")
   const optimised = irMetaField(c.m, unit, "isOptimized") !== "false"
   const local = fn.linkage === "internal" || fn.linkage === "private"

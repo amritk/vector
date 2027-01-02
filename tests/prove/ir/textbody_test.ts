@@ -52,9 +52,9 @@ const TAIL: string = `
 const SCALARS: string = "!20, !20, !20, !20, !20, !20"
 
 /** What follows a body: the function's types, its compile unit, and the rest. */
-const bodyTail = (types: string, unit: string): string =>
+const bodyTail = (types: string, unit: string, cc: string = ""): string =>
   `${TAIL}!1 = distinct !DISubprogram(name: "f", type: !18, unit: ${unit})
-!18 = !DISubroutineType(types: !19)
+!18 = !DISubroutineType(${cc}types: !19)
 !19 = !{null, ${types}}
 `
 
@@ -821,12 +821,12 @@ const bodySources = (): string[][] => [
   ["a struct", "", "!30, !20, !20, !20, !20, !20", "!16", "first|||||"],
 ]
 
-const bodyNamed = (linkage: string, types: string, unit: string): string => {
+const bodyNamed = (linkage: string, types: string, unit: string, cc: string = ""): string => {
   const at = HEAD.indexOf("void @f")
   const head = `${HEAD.substring(0, at)}${linkage}${HEAD.substring(at)}`
   const saved = "  %m = alloca i32\n  store i32 %a, ptr %m\n  #dbg_declare(ptr %m, !6, !DIExpression(), !9)\n"
   const lines = `${saved}  #dbg_value(i32 %b, !7, !DIExpression(), !9)\n  ret void`
-  return bodyFrom(`${head}${lines}${bodyTail(types, unit)}`)
+  return bodyFrom(`${head}${lines}${bodyTail(types, unit, cc)}`)
     .expect("the body")
     .params.join("|")
 }
@@ -890,6 +890,10 @@ export const main = (): i32 => {
   for (const row of bodySources()) {
     t.eqStr(row[0], bodyNamed(row[1], row[2], row[3]), row[4])
   }
+  const cut = "cc: DW_CC_nocall, "
+  t.eqStr("numbers, where LLVM removed a parameter", bodyNamed("internal ", SCALARS, "!16", cut), "|||||")
+  t.eqStr("a struct, where LLVM removed a parameter", bodyNamed("internal ", `!30, ${SCALARS}`, "!16", cut), "|||||")
+  t.eqStr("another convention", bodyNamed("internal ", SCALARS, "!16", "cc: DW_CC_normal, "), "first|second||||")
   t.eqStr("the entry after no parameter", bodyEntry(""), "0")
   t.eqStr("the entry after numbered ones", bodyEntry("i32 %0, i32 %1, ptr %2"), "3")
   t.eqStr("the entry after named ones", bodyEntry("i32 %a, i32 %0"), "1")
