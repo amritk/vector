@@ -1613,7 +1613,7 @@ const renderIndex = (tree, formats, modules, exits) => {
             "File formats",
             "phosphor/regular/brackets-curly",
             "#file-formats",
-            `The ${formats.length} JSON Schemas in \`schemas/\`.`,
+            `The ${formats.length === 1 ? "JSON Schema" : `${formats.length} JSON Schemas`} in \`schemas/\`.`,
           ),
           card(
             "Modules",

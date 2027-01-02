@@ -1,1 +1,0 @@
-vector diff tests/cli/diff-unsampled/old.json tests/cli/diff-unsampled/new.json

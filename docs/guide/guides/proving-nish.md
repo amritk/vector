@@ -3,9 +3,7 @@
 `vector prove` proves claims about functions that are already written in
 [Nish](https://github.com/amritk/nish), for every input, from their source. It
 is for the small integer and byte functions where one wrong corner is a bug: a decoder
-of a truncated counter, a size bound, a length check. [`vector
-verify`](proving.md) is the other way round: it proves a program written for
-vector, then emits the code.
+of a truncated counter, a size bound, a length check.
 
 ## Write the claims
 
@@ -100,7 +98,7 @@ the compiled program answered as vector's model did on 93 inputs (quicPacketNumb
 | `PROVEN` | the claim holds for every input |
 | `BOUNDED` | it holds for every `u8[]` up to the [length shown](#byte-arrays), and nothing is known of longer ones: not a proof of the claim |
 | `REFUTED` | it is false or panics on the input shown, which the compiled program confirmed |
-| `TRIVIAL` | it holds whatever the functions it calls answer, and whether or not those that return nothing panic, so it says nothing about them: its precondition lets no input through, the types alone make it true, or it is true by itself |
+| `TRIVIAL` | it calls no imported function, so there is nothing it is about; or it holds whatever the functions it calls answer, and whether or not those that return nothing panic, so it says nothing about them: its precondition lets no input through, the types alone make it true, or it is true by itself |
 | `UNSUPPORTED` | the claim or a function it calls uses a form vector has no model of, [named with its place](#what-it-can-read) |
 | `UNKNOWN` | z3 did not decide it in time, or a [loop](#loops) can take more turns than vector unrolls |
 

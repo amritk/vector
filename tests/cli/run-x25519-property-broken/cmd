@@ -1,0 +1,1 @@
+vector spec run tests/fixtures/x25519-property/contracts/x25519-property.json --package fixture=tests/fixtures/rfc-broken/property --nish-root .nish

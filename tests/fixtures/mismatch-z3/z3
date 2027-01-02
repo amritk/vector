@@ -1,5 +1,5 @@
 #!/bin/sh
-# A z3 that lies, for tests/verify/mismatch_test.ts: it runs the real z3
+# A z3 that lies, for tests/prove/forged_test.ts: it runs the real z3
 # ($VECTOR_REAL_Z3) and rewrites what it prints with $VECTOR_FORGE, a sed
 # script, so a model can name an input z3 would never give. z3's own exit
 # status is kept.
