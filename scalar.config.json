@@ -362,15 +362,30 @@
                     "title": "prove/ir/modelctx",
                     "filepath": "docs/reference/modules/prove/ir/modelctx.md"
                   },
+                  "/prove-ir-modelgep": {
+                    "type": "page",
+                    "title": "prove/ir/modelgep",
+                    "filepath": "docs/reference/modules/prove/ir/modelgep.md"
+                  },
                   "/prove-ir-modellayout": {
                     "type": "page",
                     "title": "prove/ir/modellayout",
                     "filepath": "docs/reference/modules/prove/ir/modellayout.md"
                   },
+                  "/prove-ir-modelmath": {
+                    "type": "page",
+                    "title": "prove/ir/modelmath",
+                    "filepath": "docs/reference/modules/prove/ir/modelmath.md"
+                  },
                   "/prove-ir-modelmemory": {
                     "type": "page",
                     "title": "prove/ir/modelmemory",
                     "filepath": "docs/reference/modules/prove/ir/modelmemory.md"
+                  },
+                  "/prove-ir-modelop": {
+                    "type": "page",
+                    "title": "prove/ir/modelop",
+                    "filepath": "docs/reference/modules/prove/ir/modelop.md"
                   },
                   "/prove-ir-modeltag": {
                     "type": "page",
