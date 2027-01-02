@@ -199,7 +199,7 @@ export const classesImport = (c: Contract, f: FnSig, lang: string, names: string
 }
 
 /**
- * What about a contract's classes one of the languages beside Nish cannot
+ * What about a contract's classes a language other than Nish cannot
  * express: a make, class or projection whose name the language or the test
  * keeps for itself, one name for two different things, and an iterated vector
  * over a class.

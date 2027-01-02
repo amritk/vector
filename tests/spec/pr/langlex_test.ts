@@ -57,6 +57,8 @@ const langlexTestRust = (t: Suite): void => {
       "~1 .. 2 1 . max ( 2 ) 1.5e-3 2usize - 1 t . 0 . 1 0 ..= 9",
     ),
     new LanglexTestRow("0x1e-5 1e5f32 1_f64", "~0x1e - 5 1e5f32 1_f64"),
+    new LanglexTestRow("1_000.5 1e+3 2E+4", "~1_000.5 1e+3 2E+4"),
+    new LanglexTestRow("\uFEFFa < b", "~a < b"),
     new LanglexTestRow("#!/usr/bin/env x < y\na", "~a"),
     new LanglexTestRow("#![no_std]\na", "~# ! [ no_std ] ~a"),
     new LanglexTestRow("a>>=b=>c::d->e", "~a >>= b => c :: d -> e"),

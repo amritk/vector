@@ -59,11 +59,11 @@ names: string[]
 
 Reads the `--package` flags, each `<name>=<dir>`. A name is a module path's
 leading parts (`vector`, `acme/util`), and no name may be given twice. For
-a Nish test `nish` is nish's own and cannot be mapped; a test in another
-language maps it like any package, to that language's port of nish's
-modules. A dir may not start with `-`, which a tool given it would read
-as an option (`find -delete`), and neither part may hold a control
-character, which would break the line a regenerate command is shown on.
+a Nish test `nish` is nish's own and cannot be mapped; a Rust test maps it
+like any package, to the Rust port of nish's modules. A dir may not start
+with `-`, which a tool given it would read as an option, and neither part
+may hold a control character, which would break the line a regenerate
+command is shown on.
 
 ```ts
 function emitParsePackages(
@@ -152,7 +152,7 @@ the module paths
 Fills in how the test imports each of the contract's modules that a
 package places: the relative path from `fromDir` to its file, without
 its extension. A module no package places is left for the emitter: Nish
-refuses it, and other languages import it by its module path.
+refuses it, and Rust imports it by its module path.
 
 ```ts
 function emitResolveModules(

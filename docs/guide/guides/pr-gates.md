@@ -525,6 +525,7 @@ file `<dir>/<path>.rs`, so `--package` is required, and `--nish-root` and
 [own toolchain](testing.md#other-languages) runs the test.
 
 ```sh
+git checkout -q -- .
 sed -i 's/format!("{:02x}", b)/format!("{:x}{:x}", b >> 4, b \& 15)/' tests/fixtures/rust/vector/core/hex.rs
 ./dist/vector spec mutate contracts/vector-core-hex.json --lang rust --package vector=tests/fixtures/rust/vector --base HEAD --jobs 4
 ```

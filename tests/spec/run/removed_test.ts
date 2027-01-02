@@ -22,6 +22,20 @@ const removedRun = (vector: string, command: string, lang: string): Result<Proce
   return runProcess(argv, "", 100000)
 }
 
+/** The exit status and how the output starts once `spec <command>` took a language vector has: what it asks for next. */
+const removedPast = (command: string, lang: string): string => {
+  const gate = command === "exports" || command === "mutate"
+  if (lang === "nish") {
+    return gate
+      ? `2 | vector: spec ${command}: --nish-root <dir> is required`
+      : "1 | vector: contracts/vector-core-hex.json: vector/core/hex is not a nish/ module"
+  }
+  if (gate) {
+    return `2 | vector: spec ${command}: contracts/vector-core-hex.json: no --package <name>=<dir> says where the rust module`
+  }
+  return command === "emit" ? "0 | wrote dist/removed-rust.txt" : "1 | ERROR: vector-core-hex (exit 1)"
+}
+
 /** Checks one command: each removed language, then its neighbours. */
 const removedCommand = (t: Suite, vector: string, command: string): Result<boolean, string> => {
   for (const lang of ["python", "go", "java", "typescript"]) {
@@ -40,7 +54,9 @@ const removedCommand = (t: Suite, vector: string, command: string): Result<boole
   }
   for (const lang of ["nish", "rust"]) {
     const r = removedRun(vector, command, lang).orReturn()
-    t.ok(`spec ${command} takes ${lang}`, r.stderr.indexOf(`--lang ${lang}:`) < 0 && r.stderr.indexOf("support") < 0)
+    const want = removedPast(command, lang)
+    const got = `${r.status} | ${r.stdout}${r.stderr}`
+    t.ok(`spec ${command} takes ${lang}: ${want}: ${got}`, got.startsWith(want))
   }
   return Ok(true)
 }

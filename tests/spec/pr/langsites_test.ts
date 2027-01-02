@@ -214,6 +214,13 @@ const langsitesTestRust = (t: Suite): void => {
       "int:+1: return 1; ¦ int:-1: return -1;",
     ),
     new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    return Ok(());\n    a\n}", 2, ""),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    return Ok(Default::default());\n    a\n}", 2, ""),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    x = 007;\n    a\n}", 2, "delete-statement: "),
+    new LangsitesTestRow(
+      "fn f(a: i32, b: i32) -> i32 {\n    x = 7;\n    a\n}",
+      2,
+      "int:+1: x = 8; ¦ int:-1: x = 6; ¦ delete-statement: ",
+    ),
     new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    return;\n    a\n}", 2, "delete-statement: "),
     new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    break;\n    a\n}", 2, "delete-statement: "),
     new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    x = X { a: b };\n    a\n}", 2, "delete-statement: "),

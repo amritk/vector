@@ -2,12 +2,12 @@
  * `spec/emit/shrink` — how an emitted test makes a failing sample smaller.
  *
  * The search lives in the test, not in `vector spec run`, so a test run by
- * cargo shrinks too, and nothing is rebuilt per candidate. It is one algorithm in two languages: every variable is a list
- * of numbers, 0 the simplest (a byte is itself, a character its place in
- * `shrinkAlphabet`, an integer its distance from `shrinkTo`), and a pass
- * drops runs of numbers, zeroes runs, then halves each number, keeping what
- * still fails for the same reason, until a pass keeps nothing or
- * `_SHRINK_TRIES` inputs were tried.
+ * cargo shrinks too, and nothing is rebuilt per candidate. It is one
+ * algorithm in Nish and in Rust: every variable is a list of numbers, 0 the
+ * simplest (a byte is itself, a character its place in `shrinkAlphabet`, an
+ * integer its distance from `shrinkTo`), and a pass drops runs of numbers,
+ * zeroes runs, then halves each number, keeping what still fails for the same
+ * reason, until a pass keeps nothing or `_SHRINK_TRIES` inputs were tried.
  */
 
 import { checkSamplesOf, SampleTable } from "../check"
