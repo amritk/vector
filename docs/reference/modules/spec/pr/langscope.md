@@ -2,11 +2,10 @@
 
 # spec/pr/langscope
 
-`spec/pr/langscope` — a Python, Rust or Go module split into the top-level
-declarations scopeMark marks. Where a construct's names cannot be read, the
-split errs toward mutating more: code that names nothing always counts as
-reached. Test code beside the module's own (Rust's `#[cfg(test)]`,
-Python's `if __name__ == "__main__":`) is split out as excluded.
+`spec/pr/langscope` — a Rust module split into the top-level declarations
+scopeMark marks. Where a construct's names cannot be read, the split errs
+toward mutating more: code that names nothing always counts as reached.
+Test code beside the module's own (`#[cfg(test)]`) is split out as excluded.
 
 Generated from [src/spec/pr/langscope.ts](https://github.com/amritk/vector/blob/main/src/spec/pr/langscope.ts).
 
@@ -14,9 +13,6 @@ Generated from [src/spec/pr/langscope.ts](https://github.com/amritk/vector/blob/
 
 - [`langscopeAny`](#langscopeany)
 - [`langscopePast`](#langscopepast)
-- [`langscopePythonTargets`](#langscopepythontargets)
-- [`langscopeGoEnds`](#langscopegoends)
-- [`langscopeGoReceiver`](#langscopegoreceiver)
 - [`langscopeRustAttributes`](#langscoperustattributes)
 - [`langscopeRustItem`](#langscoperustitem)
 - [`langscopeSplit`](#langscopesplit)
@@ -82,91 +78,6 @@ the index after its closer
 
 </scalar-field>
 
-### langscopePythonTargets
-
-The names an assignment binds.
-
-```ts
-function langscopePythonTargets(toks: LexToken[], from: i32, to: i32): string[]
-```
-
-<scalar-field name="toks" type="LexToken[]" required>
-
-a Python module's tokens
-
-</scalar-field>
-
-<scalar-field name="from" type="i32" required>
-
-the statement's first token
-
-</scalar-field>
-
-<scalar-field name="to" type="i32" required>
-
-the index after its last
-
-</scalar-field>
-
-<scalar-field name="returns" type="string[]">
-
-the names, or none when a target is not a plain name or nothing is assigned
-
-</scalar-field>
-
-### langscopeGoEnds
-
-Whether a line break after token `i` ends a Go statement, as the lexer's
-automatic semicolon does.
-
-```ts
-function langscopeGoEnds(toks: LexToken[], i: i32): boolean
-```
-
-<scalar-field name="toks" type="LexToken[]" required>
-
-a Go module's tokens
-
-</scalar-field>
-
-<scalar-field name="i" type="i32" required>
-
-the last token of a line
-
-</scalar-field>
-
-<scalar-field name="returns" type="boolean">
-
-whether a statement ends there
-
-</scalar-field>
-
-### langscopeGoReceiver
-
-The type a Go method belongs to: `T` in `func (r *T[K]) Name()`.
-
-```ts
-function langscopeGoReceiver(toks: LexToken[], i: i32): string
-```
-
-<scalar-field name="toks" type="LexToken[]" required>
-
-a Go module's tokens
-
-</scalar-field>
-
-<scalar-field name="i" type="i32" required>
-
-its `func`
-
-</scalar-field>
-
-<scalar-field name="returns" type="string">
-
-the type's name, or "" when `func` declares no method
-
-</scalar-field>
-
 ### langscopeRustAttributes
 
 The index after the attributes from token `i`: `#[...]`, `#![...]`.
@@ -221,31 +132,15 @@ the index
 
 ### langscopeSplit
 
-Splits a module into its top-level declarations.
+Splits a module into its items, then marks the test code at any depth.
 
 ```ts
-function langscopeSplit(
-  lang: string,
-  toks: LexToken[],
-  text: string,
-): Result<ScopeDecl[], string>
+function langscopeSplit(toks: LexToken[]): Result<ScopeDecl[], string>
 ```
-
-<scalar-field name="lang" type="string" required>
-
-"python", "rust" or "go"
-
-</scalar-field>
 
 <scalar-field name="toks" type="LexToken[]" required>
 
 its tokens (langlexTokens)
-
-</scalar-field>
-
-<scalar-field name="text" type="string" required>
-
-the module
 
 </scalar-field>
 
@@ -261,18 +156,8 @@ the declarations, none yet reached and the test code excluded, or
 The module's scope, as scopeReach gives it for Nish.
 
 ```ts
-function langscopeReach(
-  lang: string,
-  text: string,
-  roots: string[],
-): ScopeModule
+function langscopeReach(text: string, roots: string[]): ScopeModule
 ```
-
-<scalar-field name="lang" type="string" required>
-
-"python", "rust" or "go"
-
-</scalar-field>
 
 <scalar-field name="text" type="string" required>
 

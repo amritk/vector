@@ -7,9 +7,8 @@ own project live, so a test can import a module outside nish/.
 
 A contract names a module `<name>/<path>`; mapping the package `<name>` to
 `<dir>` makes that the file `<dir>/<path>.ts`, which the test imports by its
-relative path from the directory the test is written in. A test in another
-language reads `<dir>/<path>` with that language's extension (`.py`); a
-Java one reads the class the module is, `<dir>/<parent>/<Class>.java`.
+relative path from the directory the test is written in. A Rust test reads
+`<dir>/<path>.rs`.
 
 Generated from [src/spec/emit/packages.ts](https://github.com/amritk/vector/blob/main/src/spec/emit/packages.ts).
 
@@ -19,7 +18,6 @@ Generated from [src/spec/emit/packages.ts](https://github.com/amritk/vector/blob
 - [`emitParsePackages`](#emitparsepackages)
 - [`emitModuleFile`](#emitmodulefile)
 - [`emitContractModules`](#emitcontractmodules)
-- [`emitJavaModuleFile`](#emitjavamodulefile)
 - [`emitResolveModules`](#emitresolvemodules)
 - [`emitPackageFlags`](#emitpackageflags)
 
@@ -65,7 +63,7 @@ a Nish test `nish` is nish's own and cannot be mapped; a test in another
 language maps it like any package, to that language's port of nish's
 modules. A dir may not start with `-`, which a tool given it would read
 as an option (`find -delete`), and neither part may hold a control
-character, which would split the list a Go run reads one line at a time.
+character, which would break the line a regenerate command is shown on.
 
 ```ts
 function emitParsePackages(
@@ -146,44 +144,6 @@ the contract
 <scalar-field name="returns" type="string[]">
 
 the module paths
-
-</scalar-field>
-
-### emitJavaModuleFile
-
-The file a module's Java class lives in: named for the class, in the
-directory of the module's own, as a Java source tree has it
-(`<dir>/crypto/Hkdf.java` for `nish/crypto/hkdf` with `nish=<dir>`).
-
-```ts
-function emitJavaModuleFile(
-  m: EmitPackages,
-  c: Contract,
-  module: string,
-): string | null
-```
-
-<scalar-field name="m" type="EmitPackages" required>
-
-the map
-
-</scalar-field>
-
-<scalar-field name="c" type="Contract" required>
-
-the contract, whose java override may name another class
-
-</scalar-field>
-
-<scalar-field name="module" type="string" required>
-
-one of its modules
-
-</scalar-field>
-
-<scalar-field name="returns" type="string | null">
-
-its file, or null when no package maps it or its path is malformed
 
 </scalar-field>
 

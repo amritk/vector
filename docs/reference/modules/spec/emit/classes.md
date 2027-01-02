@@ -21,10 +21,8 @@ Generated from [src/spec/emit/classes.ts](https://github.com/amritk/vector/blob/
 - [`classesProjectArgs`](#classesprojectargs)
 - [`classesNull`](#classesnull)
 - [`classesFnName`](#classesfnname)
-- [`classesGoNew`](#classesgonew)
 - [`classesNames`](#classesnames)
 - [`classesImport`](#classesimport)
-- [`classesUsed`](#classesused)
 - [`classesRefusals`](#classesrefusals)
 
 ## Declarations
@@ -66,7 +64,7 @@ whether it is a method
 
 #### ClassName.contract
 
-The contract's name: a class, a make or a projection, or `new C` for a constructor function.
+The contract's name: a class, a make or a projection.
 
 ```ts
 contract: string
@@ -260,32 +258,11 @@ the language's name
 
 </scalar-field>
 
-### classesGoNew
-
-The Go function that stands for a class's constructor.
-
-```ts
-function classesGoNew(className: string): string
-```
-
-<scalar-field name="className" type="string" required>
-
-the class
-
-</scalar-field>
-
-<scalar-field name="returns" type="string">
-
-`NewHmacKey` for `HmacKey`
-
-</scalar-field>
-
 ### classesNames
 
 What a class vector of `f` names beside `f` itself in a language: each
 object's make or class, and a projection's function or method. Rust also
-names the class of every object and of the result, whose type it writes; a
-Go constructor is a function.
+names the class of every object and of the result, whose type it writes.
 
 ```ts
 function classesNames(c: Contract, f: FnSig, lang: string): ClassName[]
@@ -353,26 +330,6 @@ the list, which already holds the functions' own names
 
 </scalar-field>
 
-### classesUsed
-
-Whether some clause calls a function that takes an object or returns one.
-
-```ts
-function classesUsed(c: Contract): boolean
-```
-
-<scalar-field name="c" type="Contract" required>
-
-the contract
-
-</scalar-field>
-
-<scalar-field name="returns" type="boolean">
-
-true when the test needs what builds and checks objects
-
-</scalar-field>
-
 ### classesRefusals
 
 What about a contract's classes one of the languages beside Nish cannot
@@ -385,7 +342,6 @@ function classesRefusals(
   c: Contract,
   lang: string,
   language: string,
-  scoped: boolean,
   use: (name: string, method: boolean) => string | null,
 ): string[]
 ```
@@ -405,12 +361,6 @@ the language id
 <scalar-field name="language" type="string" required>
 
 the language's name, as a message spells it (`Rust`)
-
-</scalar-field>
-
-<scalar-field name="scoped" type="boolean" required>
-
-whether each module's names are its own, as Go's are
 
 </scalar-field>
 
