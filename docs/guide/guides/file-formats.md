@@ -1,31 +1,17 @@
 # File formats
 
-vector reads and writes a handful of files. The JSON ones each have a JSON
-Schema in [`schemas/`](https://github.com/amritk/vector/tree/main/schemas),
-and the reference pages generated from those schemas are normative: this page
-says what each file is for and where it lives, and links the reference for
-every property.
+vector reads and writes a handful of files. This page says what each file is
+for and where it lives. The contract has a JSON Schema in
+[`schemas/`](https://github.com/amritk/vector/tree/main/schemas), and the
+reference page generated from it is normative for every property.
 
 | File | Written by | Read by | Reference |
 | --- | --- | --- | --- |
-| spec plan (`*.json`) | you, or a model through the `vector` skill | `verify` | [spec-plan.json](../../reference/formats/spec-plan.md) |
-| program (`*.json`) | you, or a model through the `vector` skill | `verify`, `diff` | [program.json](../../reference/formats/program.md) |
 | spec (`specs/<name>.md`, `specs/<name>.xml`) | you; `scripts/build-spec.sh` renders the XML | `spec extract` | [Writing a spec](writing-a-spec.md) |
 | contract (`contracts/<name>.json`) | `spec extract` | every `spec` command | [rfc-contract.json](../../reference/formats/rfc-contract.md) |
 | survivors (`contracts/<name>.survivors.json`) | you | `spec extract`, which merges it into the contract | [`allowSurvivors`](../../reference/formats/rfc-contract.md#root-allowsurvivors) |
 | generated test (`test/spec/<name>.ts`) | `spec emit` | nish, `spec stale` | [Testing an implementation](testing.md) |
 | RFC (`rfcs/rfc<N>.xml` or `.txt`) | the RFC Editor | `spec extract`, `spec check` and every command that checks a contract | [Sources](spec-to-contract.md#sources) |
-
-## Spec plans and programs
-
-A **spec plan** states what a function must do: its parameters and their
-units, the preconditions it may assume, and the postconditions (axioms) that
-must hold. A **program** is the function, written in vector's small
-expression language. `verify` proves the program meets the plan; `diff`
-proves two programs equivalent. [Your first
-proof](../getting-started/first-proof.md) shows a pair, and [Proving a
-function](proving.md) shows the verdicts and `verify --json`, whose output is
-JSON too.
 
 ## Contracts
 

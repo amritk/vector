@@ -65,11 +65,6 @@
             "title": "Guides",
             "icon": "phosphor/regular/compass",
             "children": {
-              "/proving": {
-                "type": "page",
-                "title": "Proving a function",
-                "filepath": "docs/guide/guides/proving.md"
-              },
               "/proving-nish": {
                 "type": "page",
                 "title": "Proving Nish functions",
@@ -125,16 +120,6 @@
                     "title": "Overview",
                     "filepath": "docs/reference/command-line.md"
                   },
-                  "/verify": {
-                    "type": "page",
-                    "title": "vector verify",
-                    "filepath": "docs/reference/command-line/verify.md"
-                  },
-                  "/diff": {
-                    "type": "page",
-                    "title": "vector diff",
-                    "filepath": "docs/reference/command-line/diff.md"
-                  },
                   "/prove": {
                     "type": "page",
                     "title": "vector prove",
@@ -186,20 +171,10 @@
                 "type": "group",
                 "title": "File formats",
                 "children": {
-                  "/program": {
-                    "type": "page",
-                    "title": "program.json",
-                    "filepath": "docs/reference/formats/program.md"
-                  },
                   "/rfc-contract": {
                     "type": "page",
                     "title": "rfc-contract.json",
                     "filepath": "docs/reference/formats/rfc-contract.md"
-                  },
-                  "/spec-plan": {
-                    "type": "page",
-                    "title": "spec-plan.json",
-                    "filepath": "docs/reference/formats/spec-plan.md"
                   }
                 }
               },
@@ -207,11 +182,6 @@
                 "type": "group",
                 "title": "Modules",
                 "children": {
-                  "/cli-diff": {
-                    "type": "page",
-                    "title": "cli/diff",
-                    "filepath": "docs/reference/modules/cli/diff.md"
-                  },
                   "/cli-prove": {
                     "type": "page",
                     "title": "cli/prove",
@@ -257,11 +227,6 @@
                     "title": "cli/spec-stale",
                     "filepath": "docs/reference/modules/cli/spec-stale.md"
                   },
-                  "/cli-verify": {
-                    "type": "page",
-                    "title": "cli/verify",
-                    "filepath": "docs/reference/modules/cli/verify.md"
-                  },
                   "/core-diag": {
                     "type": "page",
                     "title": "core/diag",
@@ -281,6 +246,11 @@
                     "type": "page",
                     "title": "core/json",
                     "filepath": "docs/reference/modules/core/json.md"
+                  },
+                  "/core-outjson": {
+                    "type": "page",
+                    "title": "core/outjson",
+                    "filepath": "docs/reference/modules/core/outjson.md"
                   },
                   "/core-process": {
                     "type": "page",
@@ -826,76 +796,6 @@
                     "type": "page",
                     "title": "spec/xml/text",
                     "filepath": "docs/reference/modules/spec/xml/text.md"
-                  },
-                  "/verify-emit-dashboard": {
-                    "type": "page",
-                    "title": "verify/emit/dashboard",
-                    "filepath": "docs/reference/modules/verify/emit/dashboard.md"
-                  },
-                  "/verify-emit-float64": {
-                    "type": "page",
-                    "title": "verify/emit/float64",
-                    "filepath": "docs/reference/modules/verify/emit/float64.md"
-                  },
-                  "/verify-emit-outjson": {
-                    "type": "page",
-                    "title": "verify/emit/outjson",
-                    "filepath": "docs/reference/modules/verify/emit/outjson.md"
-                  },
-                  "/verify-emit-typescript": {
-                    "type": "page",
-                    "title": "verify/emit/typescript",
-                    "filepath": "docs/reference/modules/verify/emit/typescript.md"
-                  },
-                  "/verify-equiv-diff": {
-                    "type": "page",
-                    "title": "verify/equiv/diff",
-                    "filepath": "docs/reference/modules/verify/equiv/diff.md"
-                  },
-                  "/verify-lang-ast": {
-                    "type": "page",
-                    "title": "verify/lang/ast",
-                    "filepath": "docs/reference/modules/verify/lang/ast.md"
-                  },
-                  "/verify-lang-check": {
-                    "type": "page",
-                    "title": "verify/lang/check",
-                    "filepath": "docs/reference/modules/verify/lang/check.md"
-                  },
-                  "/verify-lang-pretty": {
-                    "type": "page",
-                    "title": "verify/lang/pretty",
-                    "filepath": "docs/reference/modules/verify/lang/pretty.md"
-                  },
-                  "/verify-lang-read": {
-                    "type": "page",
-                    "title": "verify/lang/read",
-                    "filepath": "docs/reference/modules/verify/lang/read.md"
-                  },
-                  "/verify-lang-style": {
-                    "type": "page",
-                    "title": "verify/lang/style",
-                    "filepath": "docs/reference/modules/verify/lang/style.md"
-                  },
-                  "/verify-smt-script": {
-                    "type": "page",
-                    "title": "verify/smt/script",
-                    "filepath": "docs/reference/modules/verify/smt/script.md"
-                  },
-                  "/verify-solve-replay": {
-                    "type": "page",
-                    "title": "verify/solve/replay",
-                    "filepath": "docs/reference/modules/verify/solve/replay.md"
-                  },
-                  "/verify-solve-report": {
-                    "type": "page",
-                    "title": "verify/solve/report",
-                    "filepath": "docs/reference/modules/verify/solve/report.md"
-                  },
-                  "/verify-verify": {
-                    "type": "page",
-                    "title": "verify/verify",
-                    "filepath": "docs/reference/modules/verify/verify.md"
                   }
                 }
               }

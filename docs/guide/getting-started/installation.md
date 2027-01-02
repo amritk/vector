@@ -69,8 +69,6 @@ vector 0.9.0  Prove small programs correct, and hold implementations to their sp
 usage: vector <command> [flags]
 
 Commands
-  verify         Prove a program meets its spec plan
-  diff           Prove two programs equivalent, or show where they differ
   prove          Prove claims about Nish functions for every input
   spec           Turn a spec into a contract and a test, and gate changes on it
 
@@ -111,23 +109,17 @@ The package reads files, runs z3, writes files and reaches the network (`vector 
 }
 ```
 
-It exports the command line, `vectorRun(args)`, which runs `vector <args>` and returns its exit code, and the two proofs as functions of JSON text, `vectorVerifyJson(specText, programText)` and `vectorDiffJson(oldText, newText)`. Each returns the JSON `--json` prints, or an `Err` when a text is not JSON:
+It exports the command line, `vectorRun(args)`, which runs `vector <args>`, prints what the command prints and returns its exit code:
 
 <!-- illustrative -->
 ```ts
-import { vectorVerifyJson } from "@amritk/vector"
+import { vectorRun } from "@amritk/vector"
 
-export const main = (): i32 => {
-  const spec = readFileSync("currency-spec.json").unwrapOr("")
-  const program = readFileSync("currency.json").unwrapOr("")
-  const outcome = vectorVerifyJson(spec, program)
-  console.log(outcome.isOk() ? outcome.value : outcome.error)
-  return 0
-}
+export const main = (): i32 => vectorRun(["prove", "claims.ts"])
 ```
 
 Proofs run z3 as the binary does: the one `VECTOR_Z3` names, or else `z3` on your `PATH`. The [module reference](../../reference/modules/index.md) documents each export.
 
 ## Next
 
-[Your first proof](first-proof.md) runs `vector verify` on a program.
+[Your first proof](first-proof.md) runs `vector prove` on a function from nish's own `std/`.

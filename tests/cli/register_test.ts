@@ -5,7 +5,6 @@
 
 import { Cli, PARSE_HELP, ROOT } from "nish/cli-args"
 import { Suite } from "nish/testing"
-import { DIFF_ID, registerDiff } from "../../src/cli/diff"
 import { PROVE_ID, registerProve } from "../../src/cli/prove"
 import { registerSpecCheck, SPEC_CHECK_ID } from "../../src/cli/spec-check"
 import { registerSpecEmit, SPEC_EMIT_ID } from "../../src/cli/spec-emit"
@@ -15,7 +14,6 @@ import { registerSpecFrozen, SPEC_FROZEN_ID } from "../../src/cli/spec-frozen"
 import { registerSpecMutate, SPEC_MUTATE_ID } from "../../src/cli/spec-mutate"
 import { registerSpecRun, SPEC_RUN_ID } from "../../src/cli/spec-run"
 import { registerSpecStale, SPEC_STALE_ID } from "../../src/cli/spec-stale"
-import { registerVerify, VERIFY_ID } from "../../src/cli/verify"
 
 const registerRoutes = (t: Suite, cli: Cli, path: string[], id: i32): void => {
   const argv: string[] = ["vector"]
@@ -30,8 +28,6 @@ const registerRoutes = (t: Suite, cli: Cli, path: string[], id: i32): void => {
 export const main = (): i32 => {
   const t = new Suite("cli/register")
   const cli = new Cli("vector", "0.0.0", "test")
-  t.ok("registerVerify declares", registerVerify(cli, ROOT).isOk())
-  t.ok("registerDiff declares", registerDiff(cli, ROOT).isOk())
   t.ok("registerProve declares", registerProve(cli, ROOT).isOk())
   const spec = cli.tryGroup(ROOT, "spec", "spec").expect("spec")
   t.ok("registerSpecExtract declares", registerSpecExtract(cli, spec).isOk())
@@ -42,11 +38,9 @@ export const main = (): i32 => {
   t.ok("registerSpecStale declares", registerSpecStale(cli, spec).isOk())
   t.ok("registerSpecExports declares", registerSpecExports(cli, spec).isOk())
   t.ok("registerSpecMutate declares", registerSpecMutate(cli, spec).isOk())
-  t.ok("a command declared twice is an Err, not a panic", registerVerify(cli, ROOT).isErr())
+  t.ok("a command declared twice is an Err, not a panic", registerProve(cli, ROOT).isErr())
   t.ok("a spec command declared twice is an Err, not a panic", registerSpecStale(cli, spec).isErr())
 
-  registerRoutes(t, cli, ["verify"], VERIFY_ID)
-  registerRoutes(t, cli, ["diff"], DIFF_ID)
   registerRoutes(t, cli, ["prove"], PROVE_ID)
   registerRoutes(t, cli, ["spec", "extract"], SPEC_EXTRACT_ID)
   registerRoutes(t, cli, ["spec", "check"], SPEC_CHECK_ID)
@@ -58,8 +52,6 @@ export const main = (): i32 => {
   registerRoutes(t, cli, ["spec", "mutate"], SPEC_MUTATE_ID)
 
   const ids: i32[] = [
-    VERIFY_ID,
-    DIFF_ID,
     PROVE_ID,
     SPEC_EXTRACT_ID,
     SPEC_CHECK_ID,
