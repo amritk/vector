@@ -290,6 +290,18 @@ const proveSpread = (type: string, n: u64): string => {
   return more >> 63 === 0 ? size : `(bvneg ${size})`
 }
 
+/** The bytes of a `u8[]` of at most `most` made from a number. */
+const proveBytesSpread = (most: i32, n: u64): i32[] => {
+  const mixed = proveMix(n)
+  const sizes = toU64(most) + 1
+  const size = sizes !== 0 ? toI32(mixed % sizes) : 0
+  const bytes: i32[] = []
+  for (let k: i32 = 0; k < size; k++) {
+    bytes.push(toI32(proveMix(mixed + toU64(k)) % 256))
+  }
+  return bytes
+}
+
 /** The `j`th literal input for parameter `i`, as an SMT term: the corner the first script pins it to, and then the spread. */
 const proveLiteralOf = (c: ProveCtx, type: string, i: i32, j: i32, corner: u32): string => {
   const isCorner = j < PROVE_CORNERS
@@ -302,15 +314,7 @@ const proveLiteralOf = (c: ProveCtx, type: string, i: i32, j: i32, corner: u32):
     return isCorner ? proveCorner(type, corner) : proveSpread(type, n)
   }
   const most = c.program.maxLength
-  let bytes = proveBytesCorner(most, corner)
-  if (!isCorner) {
-    bytes = []
-    const sizes = toU64(most) + 1
-    const size = sizes !== 0 ? toI32(proveMix(n) % sizes) : 0
-    for (let k: i32 = 0; k < size; k++) {
-      bytes.push(toI32(proveMix(proveMix(n) + toU64(k)) % 256))
-    }
-  }
+  const bytes = isCorner ? proveBytesCorner(most, corner) : proveBytesSpread(most, n)
   let at = "((as const (Array (_ BitVec 32) (_ BitVec 8))) #x00)"
   for (let k = 0; k < bytes.length; k++) {
     at = `(store ${at} (_ bv${k} 32) (_ bv${bytes[k]} 8))`
@@ -447,11 +451,22 @@ const proveCornerTurns = (j: i32, count: i32): u32[] => {
   return turns
 }
 
+/** What z3 answers to one sampling script of `count` queries: nothing when that is too much for it. */
+const proveSampleAsk = (script: string, count: i32): Result<QueryAnswer[], string> => {
+  const run = proveAsk(`${PROVE_LIMITS}${script}\n`, count)
+  if (run.isErr()) {
+    const none: QueryAnswer[] = []
+    return proveSpent(run.error) ? Ok(none) : Err(run.error)
+  }
+  return Ok(run.value.answers)
+}
+
 /** Asks about every branch, and for the corners, in one script; a branch stays unsettled when that is too much for z3. */
 const proveSampleAtOnce = (s: ProveSampling): Result<boolean, string> => {
-  const asks: string[] = []
+  const values = s.values()
+  const queries: string[] = []
   for (const branch of s.branches) {
-    asks.push(branch)
+    queries.push(proveQuery(toI32(queries.length), branch, values))
   }
   for (let j: i32 = 0; j < PROVE_CORNERS; j++) {
     const pins: string[] = ["true"]
@@ -459,18 +474,10 @@ const proveSampleAtOnce = (s: ProveSampling): Result<boolean, string> => {
     for (let i = 0; i < s.args.length && i < s.fn.types.length && i < turns.length; i++) {
       pins.push(provePin(s.c, s.fn.types[i], s.args[i].term, turns[i]))
     }
-    asks.push(`(and ${pins.join(" ")})`)
+    queries.push(proveQuery(toI32(queries.length), `(and ${pins.join(" ")})`, values))
   }
-  const values = s.values()
-  const lines: string[] = []
-  for (let i = 0; i < asks.length; i++) {
-    lines.push(proveQuery(toI32(i), asks[i], values))
-  }
-  const run = proveAsk(`${PROVE_LIMITS}${s.c.lines.join("\n")}\n${lines.join("\n")}\n`, toI32(asks.length))
-  if (run.isErr()) {
-    return proveSpent(run.error) ? Ok(true) : Err(run.error)
-  }
-  const answers = run.value.answers
+  const script = `${s.c.lines.join("\n")}\n${queries.join("\n")}`
+  const answers = proveSampleAsk(script, toI32(queries.length)).orReturn()
   for (let i = 0; i < answers.length; i++) {
     const a = answers[i]
     if (a.result === "sat") {
@@ -492,41 +499,37 @@ const proveSampleLiterals = (s: ProveSampling): Result<boolean, string> => {
   const c = s.c
   const values = s.values()
   const reached: string[] = []
-  for (let i = 0; i < s.branches.length; i++) {
-    reached.push(`branch${i}`)
-    values.push(`branch${i}`)
+  const branches: string[] = []
+  for (const branch of s.branches) {
+    const name = `branch${reached.length}`
+    reached.push(name)
+    values.push(name)
+    branches.push(`(define-fun ${name} () Bool ${branch})`)
+  }
+  // Where the model declares each parameter, and how a definition in its place begins.
+  const declared: i32[] = []
+  const heads: string[] = []
+  for (const arg of s.args) {
+    const sort = proveSort(arg.type)
+    declared.push(toI32(c.lines.indexOf(`(declare-const ${arg.term} ${sort})`)))
+    heads.push(`(define-fun ${arg.term} () ${sort}`)
   }
   const script: string[] = []
   const count = PROVE_CORNERS + PROVE_SPREAD
   for (let j: i32 = 0; j < count; j++) {
-    const declared: string[] = []
-    const defined: string[] = []
+    const lines = c.lines.slice(0)
     const turns = proveCornerTurns(j, toI32(s.args.length))
-    for (let i = 0; i < s.args.length && i < s.fn.types.length && i < turns.length; i++) {
-      const type = s.fn.types[i]
-      const v = s.args[i].term
-      const corner = turns[i]
-      if (v.length > 0) {
-        const sort = proveSort(type)
-        declared.push(`(declare-const ${v} ${sort})`)
-        defined.push(`(define-fun ${v} () ${sort} ${proveLiteralOf(c, type, toI32(i), j, corner)})`)
+    for (let i = 0; i < s.fn.types.length && i < declared.length && i < heads.length && i < turns.length; i++) {
+      const at = declared[i]
+      const define = `${heads[i]} ${proveLiteralOf(c, s.fn.types[i], toI32(i), j, turns[i])})`
+      if (at >= 0 && at < lines.length) {
+        lines[at] = define
       }
     }
-    script.push("(push 1)")
-    for (const line of c.lines) {
-      const at = declared.indexOf(line)
-      script.push(at >= 0 && at < defined.length ? defined[at] : line)
-    }
-    for (let i = 0; i < s.branches.length && i < reached.length; i++) {
-      script.push(`(define-fun ${reached[i]} () Bool ${s.branches[i]})`)
-    }
+    script.push(`(push 1)\n${lines.join("\n")}\n${branches.join("\n")}`)
     script.push(`(echo "@@Q${j}")\n(check-sat)\n(get-value (${values.join(" ")}))\n(pop 1)`)
   }
-  const run = proveAsk(`${PROVE_LIMITS}${script.join("\n")}\n`, count)
-  if (run.isErr()) {
-    return proveSpent(run.error) ? Ok(true) : Err(run.error)
-  }
-  for (const a of run.value.answers) {
+  for (const a of proveSampleAsk(script.join("\n"), count).orReturn()) {
     if (a.result === "sat") {
       s.add(a).orReturn()
       for (let i = 0; i < reached.length; i++) {
@@ -547,11 +550,7 @@ const proveSampleLiterals = (s: ProveSampling): Result<boolean, string> => {
  */
 const proveSampleBranch = (s: ProveSampling, branch: string): Result<boolean, string> => {
   const query = `(assert ${branch})\n(echo "@@Q0")\n(check-sat)\n(get-value (${s.values().join(" ")}))`
-  const run = proveAsk(`${PROVE_LIMITS}${s.c.lines.join("\n")}\n${query}\n`, 1)
-  if (run.isErr()) {
-    return proveSpent(run.error) ? Ok(false) : Err(run.error)
-  }
-  for (const a of run.value.answers) {
+  for (const a of proveSampleAsk(`${s.c.lines.join("\n")}\n${query}`, 1).orReturn()) {
     if (a.result === "sat") {
       return s.add(a)
     }
