@@ -130,7 +130,11 @@ export class InvariantLoop {
   test: string
   /** Every way through a turn. */
   paths: InvariantPath[] = []
-  /** The invariants someone stated. */
+  /**
+   * The invariants someone stated. What the caller knows of a changed variable
+   * besides, such as the range of its type, goes here too: it is proved like the
+   * rest, never assumed.
+   */
   invariants: InvariantStated[] = []
   /** The measure someone stated, or `null` to guess one. */
   measure: InvariantStated | null = null
@@ -161,7 +165,7 @@ export class InvariantAnswer {
   facts: string[] = []
   /** What holds besides once the test has failed: that it failed, and equalities between variables. */
   after: string[] = []
-  /** What every turn makes smaller; empty when no path goes on. */
+  /** What every turn makes smaller, stated or guessed; empty when none was stated and no path goes on. */
   measure: string = ""
 }
 
@@ -238,9 +242,16 @@ const invariantWalk = (ctx: InvariantCtx, term: Sexp, out: InvariantReach): void
   }
 }
 
-/** Every form in a text the caller wrote, as one list: `parseSexp` by itself stops after the first. */
+/**
+ * Every form in a text the caller wrote, as one list: `parseSexp` by itself
+ * stops after the first. A quoted symbol is refused: to z3 `|v|` is `v`, and a
+ * walk that looks a name up would miss it.
+ */
 const invariantForms = (text: string): Result<Sexp, string> => {
   const read = parseSexp(`(${text})`)
+  if (text.indexOf("|") >= 0) {
+    return Err(`a loop's term has a quoted symbol: ${text}`)
+  }
   return read === null ? Err(`a loop's term does not parse: ${text}`) : Ok(read)
 }
 
@@ -263,7 +274,7 @@ const invariantRead = (loop: InvariantLoop, queryMs: i32, loopMs: i32): Result<I
     ctx.lines.push(line)
   }
   for (const v of loop.vars) {
-    ctx.vars.set(v.term, true)
+    ctx.vars.set(invariantParse(v.term).orReturn().atom, true)
     ctx.lines.push(`(declare-const ${v.term} ${v.sort})`)
   }
   for (const path of loop.paths) {
@@ -380,8 +391,8 @@ const invariantAsk = (ctx: InvariantCtx, lines: string[], groups: string[][]): R
       if (!invariantGaveUp(run.error)) {
         return Err(run.error)
       }
-      ctx.leftMs = invariantLess(ctx.leftMs, (script.length - 1) * each)
       for (let i = 1; i < script.length; i++) {
+        ctx.leftMs = invariantLess(ctx.leftMs, each)
         answers.push("unknown")
       }
       continue
@@ -402,15 +413,12 @@ const invariantAsk = (ctx: InvariantCtx, lines: string[], groups: string[][]): R
 }
 
 /**
- * Refuses a stated invariant or measure that depends on a value a turn leaves
- * open: after the next turn it would be about another value of the same name.
+ * Whether a term depends on a value a turn leaves open. A stated invariant or
+ * measure may not: after the next turn it would be about another value of the
+ * same name.
  */
-const invariantClosed = (ctx: InvariantCtx, stated: InvariantStated): Result<boolean, string> => {
-  const reach = invariantReach(ctx, stated.term).orReturn()
-  return reach.fresh
-    ? Err(`${stated.name} depends on a value that a turn of the loop at ${ctx.loop.place} leaves open`)
-    : Ok(true)
-}
+const invariantOpen = (ctx: InvariantCtx, term: string): Result<boolean, string> =>
+  Ok(invariantReach(ctx, term).orReturn().fresh)
 
 /** What `term` stands for, when it is a name the turn defines. */
 const invariantBody = (ctx: InvariantCtx, term: Sexp): Sexp => {
@@ -508,6 +516,12 @@ const invariantGuesses = (ctx: InvariantCtx, compares: InvariantCompare[]): Resu
     invariantPush(out, `(bv${s}le ${c.left} ${c.right})`)
     invariantPush(out, `(bv${s}ge ${c.left} ${c.right})`)
   }
+  // A line may declare the name that the guess binds, and an entry value read it.
+  const lines = ctx.lines.join("\n")
+  let earlier = "earlier"
+  while (lines.indexOf(earlier) >= 0) {
+    earlier = `${earlier}_`
+  }
   for (const path of ctx.loop.paths) {
     const reach = invariantReach(ctx, path.cond).orReturn()
     if (path.leaves === "" || reach.fresh || reach.vars.length !== 1) {
@@ -516,16 +530,16 @@ const invariantGuesses = (ctx: InvariantCtx, compares: InvariantCompare[]): Resu
     const counter = reach.vars.join("")
     const values: string[] = []
     for (const v of ctx.loop.vars) {
-      values.push(v.term === counter ? "earlier" : v.term)
+      values.push(v.term === counter ? earlier : v.term)
     }
     const left = invariantAt(ctx, path.cond, values).orReturn()
     for (const v of ctx.loop.vars) {
       if (v.term === counter && invariantIsNumber(v.sort)) {
         const s = v.signed ? "s" : "u"
-        const up = `(bv${s}le ${v.entry} earlier) (bv${s}lt earlier ${v.term})`
-        const down = `(bv${s}lt ${v.term} earlier) (bv${s}le earlier ${v.entry})`
-        invariantPush(out, `(forall ((earlier ${v.sort})) (=> (and ${up}) (not ${left})))`)
-        invariantPush(out, `(forall ((earlier ${v.sort})) (=> (and ${down}) (not ${left})))`)
+        const up = `(bv${s}le ${v.entry} ${earlier}) (bv${s}lt ${earlier} ${v.term})`
+        const down = `(bv${s}lt ${v.term} ${earlier}) (bv${s}le ${earlier} ${v.entry})`
+        invariantPush(out, `(forall ((${earlier} ${v.sort})) (=> (and ${up}) (not ${left})))`)
+        invariantPush(out, `(forall ((${earlier} ${v.sort})) (=> (and ${down}) (not ${left})))`)
       }
     }
   }
@@ -691,6 +705,10 @@ const invariantFailed = (
   return answer
 }
 
+/** The answer for a stated invariant or measure that `invariantOpen` refuses. */
+const invariantLeftOpen = (loop: InvariantLoop, stated: InvariantStated): InvariantAnswer =>
+  invariantFailed(loop, stated, "after a turn", "sat", "depends on a value left open", "")
+
 /**
  * Finds what a loop keeps true and why it ends. Asks z3 for no more than 5
  * seconds a question and 60 seconds a loop.
@@ -720,7 +738,9 @@ export const invariantSolveWithin = (
   const stated: string[] = []
   const owners: InvariantStated[] = []
   for (const inv of loop.invariants) {
-    invariantClosed(ctx, inv).orReturn()
+    if (invariantOpen(ctx, inv.term).orReturn()) {
+      return Ok(invariantLeftOpen(loop, inv))
+    }
     const parts: string[] = []
     invariantConjuncts(ctx, invariantParse(inv.term).orReturn(), new Map<string, boolean>(), parts)
     for (const part of parts) {
@@ -745,12 +765,21 @@ export const invariantSolveWithin = (
   while (!settled) {
     facts = invariantJoined(stated, guesses)
     const kept = invariantKept(ctx, facts).orReturn()
-    const left = invariantProved(guesses, kept.slice(stated.length))
+    const ours: string[] = []
+    const others: string[] = []
+    for (let i = 0; i < kept.length; i++) {
+      if (i < stated.length) {
+        ours.push(kept[i])
+      } else {
+        others.push(kept[i])
+      }
+    }
+    const left = invariantProved(guesses, others)
     settled = left.length === guesses.length
     // With fewer facts a counterexample stays one. An `unknown` may be owed to a guess that is now dropped.
-    const broken = invariantWorst(kept.slice(0, stated.length))
-    if (broken >= 0 && broken < owners.length && broken < kept.length && (settled || kept[broken] === "sat")) {
-      return Ok(invariantFailed(loop, owners[broken], "after a turn", kept[broken], "does not hold", "holds"))
+    const broken = invariantWorst(ours)
+    if (broken >= 0 && broken < owners.length && broken < ours.length && (settled || ours[broken] === "sat")) {
+      return Ok(invariantFailed(loop, owners[broken], "after a turn", ours[broken], "does not hold", "holds"))
     }
     guesses = left
   }
@@ -758,7 +787,9 @@ export const invariantSolveWithin = (
   const answer = new InvariantAnswer()
   const measure = loop.measure
   if (measure !== null) {
-    invariantClosed(ctx, measure).orReturn()
+    if (invariantOpen(ctx, measure.term).orReturn()) {
+      return Ok(invariantLeftOpen(loop, measure))
+    }
     const queries = [
       invariantBelow(measure.term, measure.signed),
       invariantStays(ctx, measure.term, measure.signed).orReturn(),

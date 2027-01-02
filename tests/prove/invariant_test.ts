@@ -298,6 +298,24 @@ const testSeveral = (t: Suite): void => {
   meet.turn = ["(define-fun low () Bool (bvult v1 v2))", "(define-fun go () Bool (and low true))"]
   t.ok("several: the equality holds when only it ends the loop", told(meet).endsWith("after (not go) (= v1 v2)"))
 
+  // Counts with the second variable alone, and leaves by the last path, or when a flag is set.
+  const last = new InvariantLoop("c.ts:2", "(or (not (= v2 n)) false)")
+  last.before = ["(declare-const xs (Array (_ BitVec 32) (_ BitVec 32)))", `(declare-const n ${WORD})`]
+  last.vars.push(new InvariantVar("seen", "v1", "Bool", false, "false"))
+  last.vars.push(new InvariantVar("i", "v2", WORD, false, "(_ bv0 32)"))
+  last.vars.push(new InvariantVar("odd", "v3", "Bool", false, "false"))
+  last.paths = [
+    new InvariantPath("v1", [], "return"),
+    new InvariantPath("(and (not v1) (not (= (select xs v2) n)))", ["v1", "(bvadd v2 (_ bv1 32))", "(not v3)"], ""),
+    new InvariantPath("(and (not v1) (= (select xs v2) n))", [], "return"),
+  ]
+  const lastTold = told(last)
+  t.ok("several: the distance to what the second variable must reach", lastTold.startsWith("measure (bvsub n v2)\n"))
+  t.ok("several: the last exit was not taken earlier", lastTold.indexOf("(bvult earlier v2)") < 0)
+  last.paths[2] = new InvariantPath("(= (select xs v2) n)", [], "return")
+  t.ok("several: and is known when it turns on the counter", told(last).indexOf("(bvult earlier v2)") > 0)
+  t.ok("several: flags are not compared as numbers", lastTold.endsWith("\nafter (not (or (not (= v2 n)) false))"))
+
   const many = new InvariantLoop("c.ts:2", "(bvult v0 (_ bv9 32))")
   const next: string[] = ["(bvadd v0 (_ bv1 32))"]
   many.vars.push(new InvariantVar("i", "v0", WORD, false, "(_ bv0 32)"))
@@ -328,6 +346,18 @@ const testLeaves = (t: Suite): void => {
   withInvariant(search, passed)
   t.ok("leaves: and so does the stated invariant", told(search).startsWith("measure "))
 
+  // What it starts from has the name that the guess would bind.
+  const named = counter(false, "earlier_", "(bvugt v1 (_ bv0 32))", DOWN)
+  named.before = search.before.slice(0)
+  named.before.push(`(declare-const earlier_ ${WORD})`)
+  named.paths = search.paths
+  t.ok(
+    "leaves: the name a guess binds is not one the loop uses",
+    told(named).indexOf(
+      "(forall ((earlier__ (_ BitVec 32))) (=> (and (bvult v1 earlier__) (bvule earlier__ earlier_))",
+    ) > 0,
+  )
+
   // Signed, it starts below zero, where an unsigned range would be another one.
   const below = counter(true, "(_ bv4294967291 32)", "(bvslt v1 (_ bv5 32))", UP)
   below.before.push("(declare-const xs (Array (_ BitVec 32) (_ BitVec 32)))")
@@ -350,6 +380,9 @@ const testLeaves = (t: Suite): void => {
   const chased = counter(false, "(_ bv0 32)", "(not (= v1 r))", UP)
   chased.turn.push(`(declare-const r ${WORD})`)
   loopRow(t, "leaves: a test against an open value gives no measure", chased, NO_MEASURE)
+  // The distance to `r` shrinks in a turn, but the next turn has another `r`.
+  chased.test = "(bvult v1 r)"
+  loopRow(t, "leaves: nor does the distance to one", chased, NO_MEASURE)
 
   // A turn asserts that `r` is below n, but at the exit no turn has run: n can be 0.
   const unrun = upTo()
@@ -375,6 +408,10 @@ const testLeaves = (t: Suite): void => {
     "leaves: what the turn asserts of an open value is used",
     told(withMeasure(opensTo("(assert (= step (_ bv1 32)))"), "(bvsub n v1)", false)).startsWith("measure "),
   )
+  // Neither assert is enough by itself.
+  const two = opensTo("(assert (bvuge step (_ bv1 32)))")
+  two.turn.push("(assert (bvule step (_ bv1 32)))")
+  t.ok("leaves: and so is all it asserts", told(withMeasure(two, "(bvsub n v1)", false)).startsWith("measure "))
   t.eqStr(
     "leaves: an open value can be any",
     told(withMeasure(opensTo("(assert true)"), "(bvsub n v1)", false)),
@@ -424,6 +461,13 @@ const testStated = (t: Suite): void => {
     withInvariant(upTo(), "(ite (= v1 (_ bv0 32)) true (bvule v1 n))"),
     "measure (bvsub n v1)\nfacts (ite (= v1 (_ bv0 32)) true (bvule v1 n)) (bvuge v1 (_ bv0 32)) (bvule v1 n)\nafter (not (bvult v1 n))",
   )
+  // No conjunction either, though it ends in `false`: at 0 its first two parts do not both have to hold.
+  loopRow(
+    t,
+    "stated: an implication to false is not split",
+    withInvariant(upTo(), "(=> (bvule v1 n) (bvuge v1 (_ bv0 32)) false)"),
+    fails("inv", "on entry", entry),
+  )
   const typed = upTo()
   typed.turn.push("(declare-datatypes ((Pair 0)) (((pair (one Bool)))))")
   t.ok("stated: a turn may declare a type", told(typed).startsWith("measure (bvsub n v1)\n"))
@@ -472,6 +516,28 @@ const testStated = (t: Suite): void => {
 
   const smaller = "left is not always smaller after a turn of the loop at c.ts:2"
   const below = "left can be below zero at the start of a turn of the loop at c.ts:2"
+  // The second path changes nothing, and only the second.
+  const stuck = upTo()
+  stuck.paths = [
+    new InvariantPath("(bvult v1 (_ bv9 32))", [UP], ""),
+    new InvariantPath("(bvuge v1 (_ bv9 32))", ["v1"], ""),
+  ]
+  loopRow(t, "stated: no measure is found when the second path stays", stuck, NO_MEASURE)
+  loopRow(
+    t,
+    "stated: a measure that the second path keeps",
+    withMeasure(stuck, "(bvsub n v1)", false),
+    fails("left", "after a turn", smaller),
+  )
+  // Each turn leaves j anywhere in its type's range, and only the range keeps i from wrapping.
+  const ranged = counter(false, "(_ bv0 32)", "(bvult v1 v2)", "(bvadd v1 (_ bv2 32))")
+  ranged.vars.push(new InvariantVar("j", "v2", WORD, false, "(_ bv9 32)"))
+  ranged.turn = [`(declare-const any ${WORD})`]
+  ranged.paths = [new InvariantPath("true", ["(bvadd v1 (_ bv2 32))", "(bvand any (_ bv255 32))"], "")]
+  withMeasure(ranged, "(bvsub (_ bv300 32) v1)", false)
+  loopRow(t, "stated: a measure that needs a type's range", ranged, fails("left", "after a turn", smaller))
+  withInvariant(ranged, "(bvule v2 (_ bv255 32))")
+  t.ok("stated: and has it once the range is stated", told(ranged).startsWith("measure (bvsub (_ bv300 32) v1)\n"))
   const until = counter(false, "(_ bv0 32)", "(bvule v1 n)", UP)
   loopRow(
     t,
@@ -586,6 +652,20 @@ const testLimits = (t: Suite): void => {
     within(spent, 300, 500),
     fails("left", "after a turn", unknown("left is smaller after a turn of")),
   )
+  // Nothing but two guesses, both hard on entry, and time for the first of them alone.
+  const gone = new InvariantLoop(
+    "c.ts:2",
+    `(bvult (ite go (_ bv1 32) (_ bv0 32)) (ite ${prime} (ite (= n (_ bv0 32)) (_ bv0 32) (_ bv9 32)) (_ bv1 32)))`,
+  )
+  gone.before = hard.before
+  gone.vars.push(new InvariantVar("go", "go", "Bool", false, "true"))
+  gone.paths.push(new InvariantPath("true", ["false"], ""))
+  withMeasure(gone, "n", false)
+  t.eqStr(
+    "limits: a question that takes all the time leaves none",
+    within(gone, 300, 300),
+    fails("left", "after a turn", unknown("left is smaller after a turn of")),
+  )
   // One half of each claim is as hard, and the other is false.
   const halves = upTo()
   halves.before = hard.before
@@ -684,13 +764,21 @@ const testRefused = (t: Suite): void => {
   const shaken = upTo()
   shaken.turn.push(`(declare-const open ${WORD})`)
   const leavesOpen = (name: string): string =>
-    `Err ${name} depends on a value that a turn of the loop at c.ts:2 leaves open`
+    fails(name, "after a turn", `${name} depends on a value left open after a turn of the loop at c.ts:2`)
   t.eqStr(
     "refused: a measure of an open value",
     told(withMeasure(shaken, "(bvsub open v1)", false)),
     leavesOpen("left"),
   )
   t.eqStr("refused: an invariant of an open value", told(withInvariant(shaken, "(bvule v1 open)")), leavesOpen("inv"))
+  // To z3 `|v1|` is `v1`. Missed, the assert would leave the loop without a turn to ask about.
+  const quoted = "(assert (= |v1| (bvadd |v1| (_ bv1 32))))"
+  const isQuoted = (text: string): string => `Err a loop's term has a quoted symbol: ${text}`
+  lineRow(t, quoted, isQuoted(quoted))
+  t.eqStr("refused: a quoted symbol in an invariant", told(withInvariant(upTo(), "(= |v1| n)")), isQuoted("(= |v1| n)"))
+  const renamed = upTo()
+  renamed.vars = [new InvariantVar("i", "|v1|", WORD, false, "(_ bv0 32)")]
+  t.eqStr("refused: a quoted constant for a variable", told(renamed), isQuoted("|v1|"))
   const unread = withInvariant(upTo(), "(bvule v1 missing)")
   t.ok("refused: a name z3 does not know", told(unread).startsWith("Err z3 rejected vector's script"))
 }

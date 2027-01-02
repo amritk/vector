@@ -309,7 +309,9 @@ entered: string
 
 #### InvariantLoop.invariants
 
-The invariants someone stated.
+The invariants someone stated. What the caller knows of a changed variable
+besides, such as the range of its type, goes here too: it is proved like the
+rest, never assumed.
 
 ```ts
 invariants: InvariantStated[]
@@ -403,7 +405,7 @@ facts: string[]
 
 #### InvariantAnswer.measure
 
-What every turn makes smaller; empty when no path goes on.
+What every turn makes smaller, stated or guessed; empty when none was stated and no path goes on.
 
 ```ts
 measure: string
