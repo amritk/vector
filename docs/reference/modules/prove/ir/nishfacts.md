@@ -285,6 +285,9 @@ parameter of its IR at the same place with the same name and a type that fits.
 The range of an array of enums is that of its elements, with the values
 between two members in it: `members` is only for a parameter that is an enum.
 
+`mayBe` is about the parameters alone. An array can also be the one a
+module-level constant holds, which no fact here says.
+
 ```ts
 function irNishFacts(
   program: ProveProgram,

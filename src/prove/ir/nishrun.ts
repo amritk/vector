@@ -13,7 +13,7 @@
 
 import { writeFileSync } from "nish:fs"
 import { split, trimEnd } from "nish/text"
-import { basename, dirname, joinPath, makeTempDir, realpathOrNull, relativePath } from "../../core/fs"
+import { joinPath, makeTempDir, realpathOrNull, relativePath } from "../../core/fs"
 import { hexRandom } from "../../core/hex"
 import { ProcessResult, runProcess } from "../../core/process"
 import { emitQuote } from "../../spec/emit/lit"
@@ -66,15 +66,26 @@ class IrNishDriver {
     if (module < 0 || module >= modules.length) {
       return Err(`${this.fn.name} is in no module of the program`)
     }
-    const path = modules[module].path
+    const from = modules[module]
+    const path = from.path
     const stem = path.endsWith(".ts") ? path.substring(0, path.length - 3) : path
-    if (stem.startsWith("std/")) {
-      return Ok(`nish/${stem.substring(4)}`)
+    const start = from.fn("main")
+    if (start?.exported ?? false) {
+      return Err(
+        `UNSUPPORTED module ${path}: it is a program of its own, with a main or top-level statements, so no other can import it`,
+      )
     }
-    const real = realpathOrNull(path)
-    return real === null
-      ? Err(`cannot resolve ${path}`)
-      : Ok(relativePath(this.dir, joinPath(dirname(real), basename(stem))))
+    if (stem.startsWith("std/")) {
+      return realpathOrNull(path) === null
+        ? Ok(`nish/${stem.substring(4)}`)
+        : Err(`UNSUPPORTED module ${path}: it could be nish's own or the file of that path`)
+    }
+    // A link in the path stays in it: the compiler takes an import's `..` off as
+    // text, so a module imported from its link's target has other neighbours.
+    const here = realpathOrNull(".")
+    return here === null
+      ? Err(`cannot resolve ${path}: the working folder is gone`)
+      : Ok(relativePath(this.dir, joinPath(here, stem)))
   }
 
   /** The number of an enum in the program, which is imported and given its printer the first time. */
@@ -92,7 +103,12 @@ class IrNishDriver {
     this.imports.push(`import { ${e.name} as Enum${n} } from ${emitQuote(from)}`)
     const lines: string[] = [`const showEnum${n} = (k: Enum${n}): string => {`]
     for (let i = 0; i < e.members.length && i < e.values.length; i++) {
-      lines.push(`  if (k === Enum${n}.${e.members[i]}) return "${e.values[i]}"`)
+      const value = e.values[i]
+      const member = e.members[i]
+      // The compiler refuses a second comparison with a value it has ruled out.
+      if (toI64(e.values.indexOf(value)) === toI64(i)) {
+        lines.push(`  if (k === Enum${n}.${member}) return "${value}"`)
+      }
     }
     lines.push(`  return k === ${irNishZero(n)} ? "0" : "no member"`)
     lines.push("}")
@@ -321,7 +337,7 @@ const irNishAnswer = (d: IrNishDriver, ran: ProcessResult): Result<IrAnswer, str
   }
   const returned = parts.length > 1
   const said = trimEnd(ran.stderr)
-  if (said === IR_NISH_NO_MEMORY) {
+  if (`\n${said}`.endsWith(`\n${IR_NISH_NO_MEMORY}`)) {
     return Err("there was not enough memory")
   }
   if (!returned && ran.status === 1 && said.length > 0) {
@@ -363,6 +379,10 @@ const irNishBuildAndRun = (nish: string, d: IrNishDriver, inputs: IrInput[]): Re
  * message is all the program wrote to standard error. A function that stops
  * the program some other way, or runs out of time or memory, is an `Err`, and
  * so is an argument its parameter's type cannot have.
+ *
+ * Only the exit status and standard error tell those apart, so a function
+ * that calls `process.exit` can pass for another: with 1 after it wrote to
+ * standard error for a panic, and with 128 and a signal's number for a fault.
  *
  * @param nish the compiler
  * @param program the program, from the compiler's checker

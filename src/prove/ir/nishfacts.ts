@@ -250,6 +250,9 @@ const irNishPassed = (type: IrType, want: IrNishType): boolean => {
  * The range of an array of enums is that of its elements, with the values
  * between two members in it: `members` is only for a parameter that is an enum.
  *
+ * `mayBe` is about the parameters alone. An array can also be the one a
+ * module-level constant holds, which no fact here says.
+ *
  * @param program the program, from the compiler's checker
  * @param fn the function in it
  * @param ir the same function in the IR
@@ -268,8 +271,11 @@ export const irNishFacts = (
   }
   const types = irNishTypes(program, fn).orReturn()
   const names = body.params
-  if (ir.params.length !== types.length || names.length !== types.length) {
+  if (ir.params.length !== types.length) {
     return Err(`${fn.name} has ${types.length} parameters in the source and ${ir.params.length} in the IR`)
+  }
+  if (names.length !== types.length) {
+    return Err(`the IR names ${names.length} of the ${types.length} parameters of ${fn.name}`)
   }
   const facts: IrFact[] = []
   for (let i = 0; i < types.length && i < fn.params.length && i < ir.params.length && i < names.length; i++) {

@@ -69,6 +69,18 @@ export const main = (): i32 => {
     "a program nish refuses is refused with its message",
     refused.isErr() && isIn(refused.error, "nowhere") && isIn(refused.error, "nish refuses tests/"),
   )
+  const fake: string[][] = [
+    ["nothing", "nish fake wrote no IR for nothing"],
+    ["other", "nish fake wrote no IR for other"],
+    ["folder", "cannot read a.ll, the IR of folder"],
+    ["gone", "cannot list "],
+    ["bad", " (the IR nish fake wrote for bad)"],
+  ]
+  for (const r of fake) {
+    const got = irNishObtain("tests/fixtures/prove-ir/nish/fake.sh", r[0])
+    const why = got.isErr() ? got.error : "no refusal"
+    t.ok(`IR the compiler did not write as asked is refused: ${r[0]}: ${why}`, isIn(why, r[1]))
+  }
   t.ok("a file that is not there is refused", irNishObtain(NISH, "tests/fixtures/prove-ir/nish/none.ts").isErr())
   return t.done()
 }

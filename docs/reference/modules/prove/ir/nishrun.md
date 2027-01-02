@@ -32,6 +32,10 @@ message is all the program wrote to standard error. A function that stops
 the program some other way, or runs out of time or memory, is an `Err`, and
 so is an argument its parameter's type cannot have.
 
+Only the exit status and standard error tell those apart, so a function
+that calls `process.exit` can pass for another: with 1 after it wrote to
+standard error for a panic, and with 128 and a signal's number for a fault.
+
 ```ts
 function irNishRun(
   nish: string,

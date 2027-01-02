@@ -8,6 +8,12 @@ export enum Kind {
   High = 9,
 }
 
+export enum Dup {
+  One = 1,
+  Again = 1,
+  Two = 2,
+}
+
 enum Hidden {
   Only,
 }
@@ -101,3 +107,4 @@ export const stray = (n: i32): i32 => {
   console.log("\nanswer\n\n")
   return n
 }
+export const dup = (d: Dup, ds: Dup[]): Dup => (ds.length > 0 ? ds[0] : d)

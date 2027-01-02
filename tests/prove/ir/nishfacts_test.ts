@@ -238,12 +238,7 @@ export const main = (): i32 => {
     "parameter 2 of swapIn is at in the source and v in the IR",
   )
   body.body.params = ["buf", "at"]
-  row(
-    t,
-    "a name too few is refused",
-    factsOf(program, swapIn, body),
-    "swapIn has 3 parameters in the source and 3 in the IR",
-  )
+  row(t, "a name too few is refused", factsOf(program, swapIn, body), "the IR names 2 of the 3 parameters of swapIn")
   body.body.params = names
   const first = body.ir.params[0]
   const second = body.ir.params[1]
