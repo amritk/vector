@@ -141,7 +141,7 @@ const indexRemoved = (t: Suite): void => {
 
 export const main = (): i32 => {
   const t = new Suite("package/index")
-  t.eqStr("version", VECTOR_VERSION, "0.9.0") // x-release-please-version
+  t.eqStr("version", VECTOR_VERSION, "0.10.0") // x-release-please-version
 
   t.eqI32("run: an unreadable file is exit 2", vectorRun(["spec", "check", "tests/fixtures/missing.json"]), 2)
   t.eqI32("run: a check that passes is exit 0", vectorRun(["spec", "check", "contracts/example-hex.json"]), 0)

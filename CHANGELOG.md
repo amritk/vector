@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.10.0](https://github.com/amritk/vector/compare/v0.9.0...v0.10.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **spec:** a contract whose `target.modules` or `names` has a `python`, `go`, `java` or `typescript` key no longer loads. Delete the key.
+* **spec:** `--lang typescript`, `python`, `go` and `java` are refused by `spec emit`, `run`, `exports` and `mutate`.
+* the commands `vector verify` and `vector diff` and the package functions `vectorVerifyJson` and `vectorDiffJson` are removed. Use `vector prove` to prove nish code.
+
+### Features
+
+* **prove:** add the invariant module ([#322](https://github.com/amritk/vector/issues/322)) ([f0cb85e](https://github.com/amritk/vector/commit/f0cb85ea488d1215d52273e9d06395317b2286fa))
+* **prove:** get IR, facts and answers from nish ([#331](https://github.com/amritk/vector/issues/331)) ([cad21c3](https://github.com/amritk/vector/commit/cad21c39e869ca431327d97bdc54de67a54023c1))
+* **prove:** list every blocker, match modules by path, and take a census ([#311](https://github.com/amritk/vector/issues/311)) ([010ecee](https://github.com/amritk/vector/commit/010ecee85a65036d41adcf8b2e6da248603f80b6))
+* **prove:** read guards, switch, enums and u8[] tables ([#313](https://github.com/amritk/vector/issues/313)) ([2bde8c0](https://github.com/amritk/vector/commit/2bde8c0a659e07d11948d419b96652f15dbe1442))
+* **prove:** read IR text ([#323](https://github.com/amritk/vector/issues/323)) ([a138ee3](https://github.com/amritk/vector/commit/a138ee3c21b54c37ab9080972495bb43a2f2c0f7))
+* **prove:** sample a function z3 cannot unroll ([#326](https://github.com/amritk/vector/issues/326)) ([cacd45b](https://github.com/amritk/vector/commit/cacd45bee1897ff010ef96fc6e4f2600c2043174))
+* remove vector verify and vector diff ([#321](https://github.com/amritk/vector/issues/321)) ([67966e9](https://github.com/amritk/vector/commit/67966e96972cac79e3f20e2293107eb5469b0a07))
+* **spec:** remove the dropped languages from names and contracts ([#329](https://github.com/amritk/vector/issues/329)) ([c6cc079](https://github.com/amritk/vector/commit/c6cc0795b2a00226997b09709433bcc8ed204b33))
+* **spec:** remove the TypeScript, Python, Go and Java targets ([#325](https://github.com/amritk/vector/issues/325)) ([3d7be7a](https://github.com/amritk/vector/commit/3d7be7a9be361299c1b213dd6aefc834d43482bc))
+
 ## [0.9.0](https://github.com/amritk/vector/compare/v0.8.1...v0.9.0) (2026-12-26)
 
 
