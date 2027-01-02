@@ -1,0 +1,13 @@
+PROVEN  varintRoundTrip
+PROVEN  headerRoundTrip
+REFUTED  headerWrongByteRoundTrip
+  headerWrongByteRoundTrip(out = [0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], at = 1, length = 256): it is false
+REFUTED  headerShortCheckStaysInside
+  headerShortCheckStaysInside(out = [0, 0, 0, 0, 0, 0, 0, 0], at = 5, length = 0): an index outside the array at tests/fixtures/prove/wire.ts:30:3, which panics
+REFUTED  varintWrongPrefixRoundTrip
+  varintWrongPrefixRoundTrip(out = [16, 0], at = 0, v = 128): it is false
+REFUTED  varintNoCheckStaysInside
+  varintNoCheckStaysInside(out = [0, 0, 0, 0, 0], at = 516, v = 0): an index outside the array at tests/fixtures/prove/wire.ts:48:3, which panics
+
+2 of 6 claims proven for every input
+the compiled program answered as vector's model did on 199 inputs (quicVarintPut, quicVarintRead, headerPut, headerLength)
