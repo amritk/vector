@@ -100,7 +100,7 @@ the compiled program answered as vector's model did on 93 inputs (quicPacketNumb
 | `REFUTED` | it is false or panics on the input shown, which the compiled program confirmed |
 | `TRIVIAL` | it calls no imported function, so there is nothing it is about; or it holds whatever the functions it calls answer, and whether or not those that return nothing panic, so it says nothing about them: its precondition lets no input through, the types alone make it true, or it is true by itself |
 | `UNSUPPORTED` | the claim or a function it calls uses a form vector has no model of, [named with its place](#what-it-can-read) |
-| `UNKNOWN` | z3 did not decide it in time, or a [loop](#loops) can take more turns than vector unrolls |
+| `UNKNOWN` | z3 did not decide it in time, or a [loop](#loops) can take more turns than vector unrolls and nothing vector finds it keeps true proves the claim |
 
 Only `PROVEN` for every claim exits 0. Any other verdict exits 1, `BOUNDED`
 included.
@@ -110,6 +110,9 @@ included.
 vector reads the program from the compiler's own dumps of it, and models each
 operator as nish defines it: signed overflow, division by zero, `MIN / -1` and
 a value outside the `integer<Lo, Hi>` it enters panic, unsigned arithmetic wraps, a shift count is masked to the width. A
+claim proved by what its [loops](#loops) keep true rests on z3 having shown, of
+each loop, that those facts hold before its first turn, that a turn keeps them,
+and that the loop ends. A
 mistake in that model would prove the wrong thing. So vector also compiles
 each function and claim and runs it on an input for each branch, an input for
 each panic, and the corners of its parameters' ranges. When z3 cannot
@@ -211,9 +214,26 @@ REFUTED  upToTheLength
 ```
 
 vector tries every array of up to 16 bytes, or up to `--max-length <n>` (1 to
-1024). It then asks z3 whether any longer array breaks the claim. If z3 shows
-that none does, the claim is `PROVEN`. If not, as for most loops over an array,
-it is `BOUNDED`:
+1024). It then asks z3 whether any longer array breaks the claim, and, when the claim
+has a loop, tries to prove it by [what the loop keeps true](#loops). If either
+shows that none does, the claim is `PROVEN`, whatever the length. This one is
+about the `httpFieldValueValid` in nish's own `std/`: a field value it accepts
+holds no NUL, LF or CR. The file is
+[`field-claims.ts`](https://github.com/amritk/vector/blob/main/tests/fixtures/prove/field-claims.ts):
+
+```sh
+./dist/vector prove tests/fixtures/prove/field-claims.ts --nish .nish/bin/nish
+```
+
+```text
+PROVEN  acceptsNoLineEnd
+
+1 of 1 claim proven for every input
+the compiled program answered as vector's model did on 55 inputs (httpFieldValueValid)
+```
+
+If neither does, it is `BOUNDED`. This claim is true, but only by a fact vector
+does not guess, that the count is the number of bytes read so far:
 
 <!-- exit 1 -->
 ```sh
@@ -222,7 +242,7 @@ it is `BOUNDED`:
 
 ```text
 BOUNDED  countsThemAll
-  proven only for arrays of length 0..16; a longer one may still break it
+  proven only for arrays of length 0..16; a longer one may still break it; the invariants vector guessed for its loops do not prove it
 
 0 of 1 claim proven for every input
 1 more proven only for arrays of length 0..16, which does not pass
@@ -239,7 +259,8 @@ export const shortSumIsSmall = (xs: readonly u8[]): boolean => xs.length > 16 ||
 
 `--max-length` must reach the length the claim allows, or near it: past it z3
 has to decide the rest by itself. A [loop](#loops) that can take more than 256
-turns within the length is `UNKNOWN`, not cut short.
+turns within the length, and that its invariants do not settle, is `UNKNOWN`,
+not cut short.
 
 Every write to an array is `UNSUPPORTED`: `xs[i] = v`, `xs.push(v)`, and an
 array made to be filled in. So is `===` on two arrays, which asks whether they
@@ -250,16 +271,29 @@ models can tell.
 
 vector unrolls a loop up to 256 turns, then has z3 show that no input needs
 another. So a loop whose bound is fixed, or follows from the type or the
-claim's precondition, is proven for every input. One that can go on is
-`UNKNOWN`, with the loop named:
+claim's precondition, is proven for every input.
+
+A loop that can go on is tried a second way, with no limit on its turns or on
+the length of an array. vector guesses invariants, facts that hold before every
+turn: that a counter stays between where it starts and the bound it is tested
+against, and that no earlier turn left the loop. It keeps the ones z3 shows
+hold at the start and are kept by any turn. It also has to find a measure, a
+number that every turn brings nearer to its end, or the loop might never end.
+If what is left proves the claim, it is `PROVEN`. If not, the verdict is the
+one unrolling gave, with the reason added:
 
 ```text
 UNKNOWN  triangleIsMore
-  the loop at tests/fixtures/prove/loops.ts:80:3 can take more than 256 turns, the most vector unrolls
+  the loop at tests/fixtures/prove/loops.ts:80:3 can take more than 256 turns, the most vector unrolls; the invariants vector guessed for its loops do not prove it
 ```
 
+`no measure found for the loop at …` means that vector could not show that it
+ends. A loop inside another is read this way only when it has a fixed number
+of turns.
+
 Bound the input in the claim, such as `n > 100 || …`, to prove it that far.
-A counterexample within the turns unrolled is still `REFUTED`.
+A counterexample within the turns unrolled is still `REFUTED`. One past them
+is never shown: a claim that is false only there is `UNKNOWN` or `BOUNDED`.
 
 ### Branches
 

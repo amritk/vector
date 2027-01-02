@@ -17,7 +17,7 @@ output: `vector spec check … | tail` exits with `tail`'s status, 0.
 
 | Command | 0 | 1 | 2 |
 | --- | --- | --- | --- |
-| `prove` | every claim `PROVEN`, and the compiled program agrees with vector's model | a claim is `BOUNDED` (proven only for arrays up to a length), `REFUTED`, `UNKNOWN`, `TRIVIAL` or `UNSUPPORTED` | bad usage, a file nish refuses or that exports no claim, no nish, a z3 failure, `MISMATCH` (the compiled program and the model differ, in an answer or in whether it panics: a bug in vector) |
+| `prove` | every claim `PROVEN`, and the compiled program agrees with vector's model | a claim is `BOUNDED` (proven only for arrays up to a length), `REFUTED`, `UNKNOWN`, `TRIVIAL` or `UNSUPPORTED` | bad usage, a file nish refuses or that exports no claim, no nish, a z3 failure (running out of memory is not one: that claim is `UNKNOWN`), `MISMATCH` (the compiled program and the model differ, in an answer or in whether it panics: a bug in vector) |
 | `spec extract` | written, or up to date with `--check` | refusals, or a difference with `--check` | bad usage, an unreadable file, a missing RFC, a z3 failure |
 | `spec check` | `CONTRACT_VALID` | `INVALID` | bad usage, an unreadable file, a missing RFC, a z3 failure |
 | `spec emit` | written | the contract does not check | bad usage, an unwritable `-o`, a z3 failure |

@@ -21,8 +21,8 @@ vector does two things, neither with a model:
    not a refusal. Never present code a run did not prove. See
    [The verdicts](guide/guides/proving-nish.md#the-verdicts).
 3. **`UNKNOWN` from `prove` often means the arithmetic is non-linear.**
-   Multiply variables only by literals. A loop vector cannot unroll is
-   `UNKNOWN` too, and named.
+   Multiply variables only by literals. A loop vector can neither unroll
+   nor guess invariants for is `UNKNOWN` too, and named.
 4. **A `TRIVIAL` claim says nothing about the code.** It calls no
    imported function (import the one under test), its precondition lets no
    input through, or it holds whatever the functions answer. Restate it as a
