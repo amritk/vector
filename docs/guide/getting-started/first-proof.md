@@ -56,7 +56,7 @@ REFUTED  staysInRange
 the compiled program answered as vector's model did on 1 input
 ```
 
-`largest` there is 2^62 - 1, the last packet number there is, and the pseudocode answers one past it.
+`largest` there is 2^62 - 1, the last packet number there is, and the pseudocode answers two past it.
 
 ## Next
 

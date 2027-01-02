@@ -61,14 +61,14 @@ Before writing Nish, read `.nish/docs/AI.md`.
 
 ## Definition of done
 
-Locally, before pushing: `npm run build`, `node tests/run.mjs <filter>` for
+Before pushing: `npm run build`, `node tests/run.mjs <filter>` for
 every area the change touches, `npm run lint`, `npm run tested-exports`, and
 `npm run dogfood` when the emitter, a `specs/vector-*` spec or its module changed
 (and `npm run mutate-self` for its module),
 `npm run doc-caps` when an agent-facing doc changed, and
 `node scripts/gen-reference.mjs --check` when an export's doc comment changed.
-Shorten a doc over its cap in place; a cap never rises, and goes only if its
-doc is deleted, not moved (CI misses only a move under half alike).
+Shorten a doc over its cap in place; caps never rise, and go only if the
+doc is deleted, not moved (CI misses a move under half alike or to an old copy).
 **The full gate is CI** (`.github/workflows/ci.yml`, on each push).
 
 **Read a check's exit status, never its piped tail**: `npm run lint | tail`

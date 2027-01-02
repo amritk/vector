@@ -16,6 +16,9 @@ FAIL  [P-PUT-BE32] putBe32 writes a u32 big-endian (R-WRITE)
 FAIL  [P-PUT-LE64] putLe64 writes an i64 little-endian, in two's complement (R-WRITE)
       sample 1 of 28 (n = 9223372036854775806): the assertion is false
       shrunk (tries: 64): n = 1
+FAIL  [P-PUT-BE64] putBe64 writes an i64 big-endian, in two's complement (R-WRITE)
+      sample 1 of 29 (n = -5408267955477630568): the assertion is false
+      shrunk (tries: 65): n = -2
 FAIL  [P-READ-ARG-16] two-byte reads passed to a u16 parameter (R-READ)
       sample 1 of 29 (n = 39663): the assertion is false
       shrunk (tries: 1): n = 0

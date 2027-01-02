@@ -8,7 +8,6 @@ import {
   jsonStringMember,
   newJsonDocument,
   parseJson,
-  readJsonFile,
   writeJsonFile,
 } from "../../src/core/json"
 
@@ -54,9 +53,6 @@ export const main = (): i32 => {
   out.set(o, "k", out.newString("v"))
   t.ok("writeJsonFile", writeJsonFile(out, o, path).isOk())
   t.eqStr("written text", readFileSync(path).unwrapOr(""), '{"k":"v"}\n')
-  const again = readJsonFile(doc, path)
-  t.eqStr("readJsonFile", jsonStringMember(doc, again.unwrapOr(0), "k").unwrapOr(""), "v")
-  t.ok("readJsonFile missing", readJsonFile(doc, joinPath(dir, "none.json")).isErr())
   spawnSync(["rm", "-rf", dir])
   return t.done()
 }

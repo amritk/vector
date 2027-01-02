@@ -1,6 +1,6 @@
 /**
- * `core/json` — reading and writing JSON through `nish/json-value`: parse a
- * file into a document, read typed members with a clear error when one is
+ * `core/json` — reading and writing JSON through `nish/json-value`: parse
+ * text into a document, read typed members with a clear error when one is
  * missing or of the wrong kind, and write a document back with a final newline.
  */
 
@@ -15,7 +15,6 @@ import {
   JsonValue,
 } from "nish/json-value"
 import { diagErrorText } from "./diag"
-import { readTextOrNull } from "./fs"
 
 /**
  * Makes an empty document with the default limits.
@@ -38,21 +37,6 @@ export const parseJson = (doc: JsonDocument, text: string, source: string): Resu
     return Err(`${source}: invalid JSON at byte ${doc.errorAt} (code ${root})`)
   }
   return Ok(root)
-}
-
-/**
- * Reads a file and parses it as JSON into `doc`.
- *
- * @param doc the document to parse into
- * @param path the file to read
- * @returns `Ok` with the root value, or `Err` when the file cannot be read or is not JSON
- */
-export const readJsonFile = (doc: JsonDocument, path: string): Result<JsonValue, string> => {
-  const text = readTextOrNull(path)
-  if (text === null) {
-    return Err(`${path}: cannot read file`)
-  }
-  return parseJson(doc, text, path)
 }
 
 /**

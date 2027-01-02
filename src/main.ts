@@ -22,6 +22,6 @@ const mainArgs = (): string[] => {
 /**
  * Runs vector with the process's arguments.
  *
- * @returns the exit code: 0 pass, 1 refused, 2 usage, I/O or tool failure, or a replay `MISMATCH`
+ * @returns the exit code: 0 pass, 1 refused, 2 usage, I/O or tool failure, or a `MISMATCH`
  */
 export const main = (): i32 => vectorRun(mainArgs())

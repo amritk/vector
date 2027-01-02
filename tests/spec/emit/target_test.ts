@@ -52,7 +52,7 @@ const targetRemoved = (t: Suite): void => {
   for (const lang of ["python", "go", "java", "typescript"]) {
     const want = `--lang ${lang}: vector no longer supports ${lang}; it was removed (vector emits: nish, rust)`
     t.eqStr(`${lang} was removed`, vocabRemoved(lang) ?? "", want)
-    t.eqStr(`${lang} is refused whatever the harness`, targetRefusal(lang, "pytest"), want)
+    t.eqStr(`${lang} is refused whatever the harness`, targetRefusal(lang, "nextest"), want)
   }
   for (const lang of ["nish", "rust", "zig", "cobol", "Python", ""]) {
     t.ok(`"${lang}" was not removed`, vocabRemoved(lang) === null)

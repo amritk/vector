@@ -1,1 +1,1 @@
-vector: spec run: --harness junit: rust tests run standalone or cargo
+vector: spec run: --harness nextest: rust tests run standalone or cargo

@@ -5,9 +5,8 @@ import { XmlDocument, xmlDocParse } from "../../../src/spec/xml/doc"
 import { XML_MAX_DEPTH, XmlNode, xmlAttr, xmlElements, xmlParse } from "../../../src/spec/xml/reader"
 import { XmlNormative } from "../../../src/spec/xml/text"
 
-// The pinned cases of the TypeScript reader's test/xmlv3.test.ts, ported to
-// the Nish reader: the refusals xml_reader_test.ts and xml_doc_test.ts do not
-// already hold, numbering, xref formats, BCP 14 sentences, line numbers, and
+// The XML reader's pinned cases: the refusals xml_reader_test.ts and
+// xml_doc_test.ts do not already hold, numbering, xref formats, BCP 14 sentences, line numbers, and
 // inputs a quadratic step would make slow.
 
 /** `s` `n` times. */
@@ -801,7 +800,7 @@ const xmlCasesTestLinear = (t: Suite): void => {
   xmlCasesTestFast(t, "a table with many cells", start)
 }
 
-/** The pinned cases of the TypeScript reader, on the Nish one. */
+/** The XML reader's pinned cases. */
 export const main = (): i32 => {
   const t = new Suite("spec/extract xml cases")
   xmlCasesTestNumbering(t)

@@ -54,7 +54,7 @@ const vectorIsRemoved = (command: string): boolean => command === "verify" || co
  * error end the process, as they do for the binary.
  *
  * @param args the words after the program's name, such as `["prove", "claims.ts"]`
- * @returns the exit code: 0 pass, 1 refused, 2 usage, I/O or tool failure, or a replay `MISMATCH`
+ * @returns the exit code: 0 pass, 1 refused, 2 usage, I/O or tool failure, or a `MISMATCH`
  */
 export const vectorRun = (args: string[]): i32 => {
   if (args.length > 0 && vectorIsRemoved(args[0])) {

@@ -213,11 +213,11 @@ when they are not the defaults. A harness the language has not is bad usage:
 
 <!-- exit 2 -->
 ```sh
-./dist/vector spec run contracts/vector-core-hex.json --lang rust --harness junit
+./dist/vector spec run contracts/vector-core-hex.json --lang rust --harness nextest
 ```
 
 ```text
-vector: spec run: --harness junit: rust tests run standalone or cargo
+vector: spec run: --harness nextest: rust tests run standalone or cargo
 ```
 
 ### Shapes in each language

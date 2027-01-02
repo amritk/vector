@@ -2,8 +2,8 @@
 
 # core/json
 
-`core/json` — reading and writing JSON through `nish/json-value`: parse a
-file into a document, read typed members with a clear error when one is
+`core/json` — reading and writing JSON through `nish/json-value`: parse
+text into a document, read typed members with a clear error when one is
 missing or of the wrong kind, and write a document back with a final newline.
 
 Generated from [src/core/json.ts](https://github.com/amritk/vector/blob/main/src/core/json.ts).
@@ -12,7 +12,6 @@ Generated from [src/core/json.ts](https://github.com/amritk/vector/blob/main/src
 
 - [`newJsonDocument`](#newjsondocument)
 - [`parseJson`](#parsejson)
-- [`readJsonFile`](#readjsonfile)
 - [`writeJsonFile`](#writejsonfile)
 - [`jsonMember`](#jsonmember)
 - [`jsonStringMember`](#jsonstringmember)
@@ -68,35 +67,6 @@ where the text came from, for the error message
 <scalar-field name="returns" type="Result&lt;JsonValue, string&gt;">
 
 `Ok` with the root value, or `Err` naming the byte offset of the problem
-
-</scalar-field>
-
-### readJsonFile
-
-Reads a file and parses it as JSON into `doc`.
-
-```ts
-function readJsonFile(
-  doc: JsonDocument,
-  path: string,
-): Result<JsonValue, string>
-```
-
-<scalar-field name="doc" type="JsonDocument" required>
-
-the document to parse into
-
-</scalar-field>
-
-<scalar-field name="path" type="string" required>
-
-the file to read
-
-</scalar-field>
-
-<scalar-field name="returns" type="Result&lt;JsonValue, string&gt;">
-
-`Ok` with the root value, or `Err` when the file cannot be read or is not JSON
 
 </scalar-field>
 

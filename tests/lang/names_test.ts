@@ -1,5 +1,5 @@
 import { Suite } from "nish/testing"
-import { newJsonDocument, readJsonFile } from "../../src/core/json"
+import { newJsonDocument, parseJson } from "../../src/core/json"
 import {
   LangCase,
   langBasename,
@@ -59,7 +59,7 @@ const namesRebuilt = (id: string): string => {
 /** The fixture's entry for contract `id`, as JSON text. */
 const namesExpected = (id: string): string => {
   const doc = newJsonDocument()
-  const root = readJsonFile(doc, FIXTURE).expect("fixture")
+  const root = parseJson(doc, readFileSync(FIXTURE).unwrapOr(""), FIXTURE).expect("fixture")
   return doc.stringify(doc.get(doc.get(root, "contracts"), id))
 }
 
@@ -99,7 +99,7 @@ export const main = (): i32 => {
   t.eqStr("and the module", langModule("cobol", "nish/hex"), "nish/hex")
 
   const doc = newJsonDocument()
-  const root = readJsonFile(doc, FIXTURE).expect("fixture")
+  const root = parseJson(doc, readFileSync(FIXTURE).unwrapOr(""), FIXTURE).expect("fixture")
   const rules = doc.get(root, "rules")
   for (let i = 0; i < doc.length(rules); i++) {
     const lang = doc.keyAt(rules, i)

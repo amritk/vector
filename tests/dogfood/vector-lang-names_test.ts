@@ -6,7 +6,7 @@
 // parentheses; every requirement's text is quoted above its checks.
 // Property samples were chosen by the solver (boundaries) and a seeded PRNG.
 //
-// vector-contract-sha256: 998c800deeeff754205a516e5c26a9a41de8361fc45dca17bfdd1f374336c093
+// vector-contract-sha256: f3b13a7c928aec1d5493ea99839286465d1296832f012dff28712431edcb0efd
 
 import { Suite } from "nish/testing";
 import { langModule, langName, langQualify } from "../../src/lang/names";

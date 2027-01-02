@@ -1,6 +1,6 @@
 import { JSON_VALUE_NONE, JsonDocument, JsonValue } from "nish/json-value"
 import { Suite } from "nish/testing"
-import { newJsonDocument, readJsonFile } from "../../../src/core/json"
+import { newJsonDocument, parseJson } from "../../../src/core/json"
 import { charsIsWordList } from "../../../src/spec/contract/chars"
 import { typesWordsKey, typesWordsKind } from "../../../src/spec/contract/types"
 import {
@@ -71,7 +71,7 @@ const vocabTestSameSet = (a: string[], b: string[]): boolean =>
 export const main = (): i32 => {
   const t = new Suite("spec/contract vocab")
   const doc = newJsonDocument()
-  const read = readJsonFile(doc, "schemas/rfc-contract.json")
+  const read = parseJson(doc, readFileSync("schemas/rfc-contract.json").unwrapOr(""), "schemas/rfc-contract.json")
   if (read.isErr()) {
     t.fail("schema reads", read.error)
     return t.done()

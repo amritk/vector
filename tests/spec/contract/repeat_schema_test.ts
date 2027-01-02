@@ -1,6 +1,6 @@
 import { JSON_VALUE_ARRAY, JSON_VALUE_OBJECT } from "nish/json-value"
 import { Suite } from "nish/testing"
-import { jsonIntMember, jsonMember, newJsonDocument, readJsonFile } from "../../../src/core/json"
+import { jsonIntMember, jsonMember, newJsonDocument, parseJson } from "../../../src/core/json"
 import { LITERALS_MAX_REPEAT } from "../../../src/spec/contract/literals"
 
 /**
@@ -9,7 +9,11 @@ import { LITERALS_MAX_REPEAT } from "../../../src/spec/contract/literals"
  */
 const repeatSchemaBounds = (): Result<i64[], string> => {
   const doc = newJsonDocument()
-  const root = readJsonFile(doc, "schemas/rfc-contract.json").orReturn()
+  const root = parseJson(
+    doc,
+    readFileSync("schemas/rfc-contract.json").unwrapOr(""),
+    "schemas/rfc-contract.json",
+  ).orReturn()
   const defs = jsonMember(doc, root, "$defs", JSON_VALUE_OBJECT).orReturn()
   const literal = jsonMember(doc, defs, "literal", JSON_VALUE_OBJECT).orReturn()
   const any = jsonMember(doc, literal, "anyOf", JSON_VALUE_ARRAY).orReturn()

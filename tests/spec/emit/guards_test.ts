@@ -247,7 +247,7 @@ const guardsTarget = (t: Suite): void => {
   t.ok("nish is read by name", emitTargetParse("nish", null).isOk())
   const named = emitTargetParse("rust", "cargo")
   t.eqStr("a named harness", named.isOk() ? emitTargetFlags(named.value) : named.error, " --lang rust --harness cargo")
-  t.ok("a harness of another language", emitTargetParse("rust", "pytest").isErr())
+  t.ok("a harness rust has not", emitTargetParse("rust", "nextest").isErr())
   for (const lang of ["python", "go", "java", "typescript"]) {
     const gone = emitTargetParse(lang, null)
     t.eqStr(

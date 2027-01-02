@@ -7,6 +7,7 @@ import {
   appendFileSync,
   mkdirSync,
   mkdtempSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -524,6 +525,17 @@ test("--base: a moved doc is paired with the file most like it", (t) => {
   assert.equal(r.status, 0, r.stderr);
 });
 
+/** Add a submodule, not checked out, at `file`, pinned to a commit of 40 times `digit`. */
+const addSubmodule = (dir, file, digit) => {
+  mkdirSync(path.join(dir, file));
+  const entry = `160000,${digit.repeat(40)},${file}`;
+  git(dir, "update-index", "--add", "--cacheinfo", entry);
+};
+
+/** The path in `dir` of a file whose name holds a byte that is not UTF-8. */
+const notUtf8 = (dir) =>
+  Buffer.concat([Buffer.from(`${dir}/n`), Buffer.of(0xff), Buffer.from(".md")]);
+
 // [name, the docs at the base with a cap each, other files there, the change,
 // the docs whose entry the change removes, exit status, a line stderr must contain]
 const LONG_DOC_CASES = [
@@ -624,6 +636,92 @@ const LONG_DOC_CASES = [
     ["a.md"],
     1,
     "a.md: its cap of 9000 bytes at",
+  ],
+  [
+    "a deletion beside an added submodule",
+    ["a.md"],
+    {},
+    (dir) => {
+      addSubmodule(dir, "sub", "1");
+      rm("a.md")(dir);
+    },
+    ["a.md"],
+    0,
+    "",
+  ],
+  [
+    "a deletion beside a file replaced by a submodule",
+    ["a.md"],
+    { sub: long("a.md") },
+    (dir) => {
+      git(dir, "rm", "-q", "sub");
+      addSubmodule(dir, "sub", "1");
+      rm("a.md")(dir);
+    },
+    ["a.md"],
+    0,
+    "",
+  ],
+  [
+    "a deletion beside an added file whose name is not UTF-8",
+    ["a.md"],
+    {},
+    (dir) => {
+      writeFileSync(notUtf8(dir), long("other"));
+      rm("a.md")(dir);
+    },
+    ["a.md"],
+    0,
+    "",
+  ],
+  [
+    "a rename to a name that is not UTF-8",
+    ["a.md"],
+    {},
+    (dir) => {
+      renameSync(path.join(dir, "a.md"), notUtf8(dir));
+    },
+    ["a.md"],
+    1,
+    "a.md: renamed to n\ufffd.md, which has no cap",
+  ],
+  [
+    "a deletion beside two added copies, which names the first",
+    ["a.md"],
+    {},
+    (dir) => {
+      writeFileSync(path.join(dir, "c.md"), long("a.md"));
+      writeFileSync(path.join(dir, "b.md"), long("a.md"));
+      rm("a.md")(dir);
+    },
+    ["a.md"],
+    1,
+    "a.md: renamed to b.md, which has no cap",
+  ],
+  [
+    "a deletion beside an added and a changed copy, which names the added",
+    ["a.md"],
+    { "b.md": "stub\n" },
+    (dir) => {
+      writeFileSync(path.join(dir, "b.md"), long("a.md"));
+      writeFileSync(path.join(dir, "c.md"), long("a.md"));
+      rm("a.md")(dir);
+    },
+    ["a.md"],
+    1,
+    "a.md: renamed to c.md, which has no cap",
+  ],
+  [
+    "a deletion beside a copy the base already had",
+    ["a.md"],
+    { "b.md": long("a.md") },
+    (dir) => {
+      appendFileSync(path.join(dir, "b.md"), "more\n");
+      rm("a.md")(dir);
+    },
+    ["a.md"],
+    0,
+    "",
   ],
 ];
 

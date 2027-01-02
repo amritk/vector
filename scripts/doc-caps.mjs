@@ -18,7 +18,9 @@
 // neighbouring words the two share, out of all those in the longer one; spaces,
 // line breaks and punctuation do not count. So a doc that is more than half
 // rewritten, more than doubled, or cut into pieces of under half each on its
-// way to a new path reads as deleted, and its cap may go.
+// way to a new path reads as deleted, and its cap may go. So does one whose
+// identical copy was there before the change: the copy took no text from it. A
+// submodule has no text to compare.
 //
 // Exit 2 on a malformed caps file (here or at REF), a REF that names no commit,
 // a git failure while reading that diff, or bad usage, which includes a REF
@@ -84,32 +86,43 @@ const capsAt = (ref) => {
 };
 
 /**
- * What changed between REF and HEAD: `deleted`, the paths only REF has, `added`,
- * those only HEAD has, and `changed`, those that differ; exit 2 when git fails.
+ * What changed between REF and HEAD: each path with its text on either side, as
+ * `{ mode, blob }`, and git's status letter; exit 2 when git fails. A file is
+ * read by its blob, as a path that is not UTF-8 does not survive decoding.
  */
 const changesSince = (ref) => {
   let out;
   try {
-    out = git("diff", "--name-status", "-z", "--no-renames", ref, "HEAD", "--");
+    out = git(
+      ...["diff", "--raw", "--no-abbrev", "-z", "--no-renames"],
+      ...[ref, "HEAD", "--"],
+    );
   } catch {
     fail(2, `cannot read the changes between the base ${ref} and HEAD`);
   }
-  const deleted = new Set();
-  const added = new Set();
-  const changed = new Set();
+  const changes = [];
   const fields = out.split("\0");
   for (let i = 0; i + 1 < fields.length; i += 2) {
-    const into = { D: deleted, A: added }[fields[i]] ?? changed;
-    into.add(fields[i + 1]);
+    const [oldMode, mode, oldBlob, blob, status] = fields[i]
+      .slice(1)
+      .split(" ");
+    changes.push({
+      file: fields[i + 1],
+      status,
+      before: { mode: oldMode, blob: oldBlob },
+      after: { mode, blob },
+    });
   }
-  return { deleted, added, changed };
+  return changes;
 };
 
-const textAt = (ref, file) => {
+/** The text of one side of a change to `file`; a submodule (mode 160000) has none. */
+const textOf = (file, { mode, blob }) => {
+  if (mode === "160000") return "";
   try {
-    return git("show", `${ref}:${file}`);
+    return git("cat-file", "blob", blob);
   } catch {
-    fail(2, `cannot read ${file} at ${ref}`);
+    fail(2, `cannot read ${file} (${blob})`);
   }
 };
 
@@ -135,23 +148,25 @@ const alike = (a, b) => {
   return shared / Math.max(a.total, b.total, 1);
 };
 
-/** The path that `file`, deleted since REF, has its text at now, or undefined. */
-const movedTo = (ref, file, { added, changed }) => {
-  const doc = wordPairs(textAt(ref, file));
+/** The path that the file `gone` deleted has its text at now, or undefined. */
+const movedTo = (gone, changes) => {
+  const doc = wordPairs(textOf(gone.file, gone.before));
   let best = 0;
   let to;
-  for (const other of [...added, ...changed]) {
-    const now = alike(doc, wordPairs(textAt("HEAD", other)));
+  // Of files equally like the doc, the first wins, an added one before a changed.
+  const candidates = [
+    ...changes.filter((c) => c.status === "A"),
+    ...changes.filter((c) => c.status !== "A" && c.status !== "D"),
+  ];
+  for (const { file, status, before, after } of candidates) {
+    const now = alike(doc, wordPairs(textOf(file, after)));
     if (now < 0.5 || now <= best) continue;
     // A file that was as much like the doc at REF took no text from it.
-    if (
-      changed.has(other) &&
-      now <= alike(doc, wordPairs(textAt(ref, other)))
-    ) {
+    if (status !== "A" && now <= alike(doc, wordPairs(textOf(file, before)))) {
       continue;
     }
     best = now;
-    to = other;
+    to = file;
   }
   return to;
 };
@@ -203,13 +218,14 @@ if (base !== null) {
   for (const [file, was] of Object.entries(baseCaps)) {
     if (!Object.hasOwn(caps, file)) {
       changes ??= changesSince(base);
-      if (existsSync(file) || !changes.deleted.has(file)) {
+      const gone = changes.find((c) => c.file === file && c.status === "D");
+      if (existsSync(file) || gone === undefined) {
         problems.push(
           `${file}: its cap of ${was} bytes at ${base} was removed, but the file was not deleted since; a cap goes only with its file, ${advice}`,
         );
         continue;
       }
-      const to = movedTo(base, file, changes);
+      const to = movedTo(gone, changes);
       if (to === undefined) continue; // Deleted, with its cap.
       if (Object.hasOwn(baseCaps, to)) {
         problems.push(
