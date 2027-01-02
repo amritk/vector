@@ -192,7 +192,7 @@ const mutaterunBuildArgv = (run: MutateRun, dir: string): string[] =>
   )
 
 /** The argv that runs the built test in a slot: a failure kills the mutant whatever its smallest input, so nothing is shrunk. */
-const mutaterunTestArgv = (run: MutateRun, dir: string): string[] =>
+const mutaterunTestArgv = (dir: string): string[] =>
   mutaterunLogged(joinPath(dir, "mutant.log"), ["env", "VECTOR_NO_SHRINK=1", joinPath(dir, "mutant.bin")])
 
 /** Copies the nish checkout but its .git into `dest`. */
@@ -367,7 +367,7 @@ const mutaterunBaseline = (run: MutateRun, dir: string, limitMs: i32): Result<Mu
   if (realpathSync(joinPath(dir, "mutant.bin")).isErr()) {
     return Err(`the unmutated module's build exits 0 but writes no binary: ${mutaterunLogTail(dir)}`)
   }
-  const test = runProcess(mutaterunTestArgv(run, dir), "", limitMs).orReturn()
+  const test = runProcess(mutaterunTestArgv(dir), "", limitMs).orReturn()
   if (test.timedOut) {
     return Ok(new MutaterunBaseline(0, `it ran past ${limitMs} ms`))
   }
@@ -675,7 +675,7 @@ const mutaterunExited = (
     )
   }
   if (slot.building && status === 0) {
-    const started = mutaterunStart(slot, mutaterunTestArgv(run, slot.dir), false, limitMs)
+    const started = mutaterunStart(slot, mutaterunTestArgv(slot.dir), false, limitMs)
     if (started.isErr()) {
       mutaterunSettle(slot, mutants, MUTATE_STILLBORN)
       return new MutaterunStep(1, started.error)

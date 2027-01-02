@@ -8,7 +8,7 @@
 
 import { GitdiffExport, gitdiffExports } from "./gitdiff"
 import { langlexAt, langlexDec, langlexInc, langlexIs, langlexTokens } from "./langlex"
-import { langscopeAny, langscopePast, langscopeRustAttributes, langscopeRustItem, langscopeSplit } from "./langscope"
+import { langscopeAny, langscopeRustAttributes, langscopeRustItem, langscopeSplit } from "./langscope"
 import { LEX_IDENT, LEX_STRING, LexToken } from "./lex"
 import { ScopeDecl } from "./scope"
 

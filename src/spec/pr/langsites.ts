@@ -352,11 +352,12 @@ const langsitesRustDefault = (s: LangsitesState, from: i32, to: i32): string => 
   return result && langscopePast(s.toks, open) === to ? "Ok(Default::default())" : "Default::default()"
 }
 
-/** Adds the mutant with the one-line expression `[from, to)` replaced, for the statement at token `i`. */
-const langsitesReturn = (s: LangsitesState, i: i32, op: string, from: i32, to: i32, by: string): void => {
+/** Adds the mutant that returns the default in place of the one-line expression `[from, to)`, for the statement at token `i`. */
+const langsitesReturn = (s: LangsitesState, i: i32, from: i32, to: i32): void => {
+  const by = langsitesRustDefault(s, from, to)
   const text = langsitesText(s, from, to)
   if (text !== "" && text !== by && !langsitesZero(text)) {
-    langsitesPut(s, i, op, "", langlexAt(s.toks, from).start, langlexAt(s.toks, langlexDec(to)).end, by)
+    langsitesPut(s, i, "return-default", "", langlexAt(s.toks, from).start, langlexAt(s.toks, langlexDec(to)).end, by)
   }
 }
 
@@ -375,11 +376,11 @@ const langsitesRustLine = (s: LangsitesState, i: i32, to: i32): void => {
   const tail = !ended && langlexIs(toks, to, "}") && langlexAt(toks, to).depth < depth
   if (langlexIs(toks, i, "return") && next < last && (ended || tail)) {
     const end = ended ? last : to
-    langsitesReturn(s, i, "return-default", next, end, langsitesRustDefault(s, next, end))
+    langsitesReturn(s, i, next, end)
   } else if (ended && !langscopeAny(toks, i, ["if", "match"])) {
     langsitesPut(s, i, "delete-statement", "", langlexAt(toks, i).start, langlexAt(toks, last).end, "")
   } else if (tail && !langlexIs(toks, i, "return") && !langlexIs(toks, i, "unreachable")) {
-    langsitesReturn(s, i, "return-default", i, to, langsitesRustDefault(s, i, to))
+    langsitesReturn(s, i, i, to)
   }
 }
 
