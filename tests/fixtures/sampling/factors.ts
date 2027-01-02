@@ -26,3 +26,11 @@ export const spins = (n: u32, a: u32, b: u32): u32 => {
   }
   return multiply(a, b) ? 0 : turns
 }
+
+/** A branch no input reaches, which z3 says at once. */
+export const settled = (n: u32): u32 => {
+  if ((n & 1) > 1) {
+    return 7
+  }
+  return n
+}

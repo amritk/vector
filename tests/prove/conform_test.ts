@@ -91,12 +91,18 @@ const beyondZ3 = (t: Suite): void => {
   primes.maxLength = 4
   const factors = primes.bySymbol("factors")
   const spins = primes.bySymbol("spins")
+  const settled = primes.bySymbol("settled")
   const cubes = proveLoad(NISH, "tests/fixtures/sampling/cubes-claims.ts").expect("the cubes")
   const rootBut = cubes.bySymbol("rootBut")
-  if (factors === null || spins === null || rootBut === null) {
-    t.fail("factors, spins and rootBut", "not found")
+  if (factors === null || spins === null || settled === null || rootBut === null) {
+    t.fail("factors, spins, settled and rootBut", "not found")
     return
   }
+
+  const easy: ProveSample[] = []
+  t.ok("a branch z3 says none reaches is settled", proveSamples(primes, settled, easy).isOk())
+  // Each side of the `if` is a branch, and so is each `return`.
+  t.eqI32("so the two others and the 16 corners are all the samples", toI32(easy.length), 18)
 
   const tried: ProveSample[] = []
   const refused = proveSamples(primes, factors, tried)
@@ -107,6 +113,14 @@ const beyondZ3 = (t: Suite): void => {
   )
   // The corners are in both scripts; the 50 inputs after them are the spread.
   t.ok("after all 66 literal inputs", tried.length >= 66)
+  let corner = false
+  for (let k = toI32(tried.length) - 66; k < toI32(tried.length) - 50; k++) {
+    const first = toI32(tried.length) - 50
+    if (k >= 0 && k < tried.length && first >= 0 && first < tried.length) {
+      corner = corner || tried[k].args[0] === tried[first].args[0]
+    }
+  }
+  t.ok("the spread starts where the corners end", !corner)
   const seen: string[][] = [[], [], [], [], [], []]
   for (let k = toI32(tried.length) - 50; k < tried.length; k++) {
     if (k < 0) {
