@@ -8,7 +8,7 @@ import { emitWriteFile } from "../../../src/spec/emit/file"
 import { emitTargetWindowArgs } from "../../../src/spec/emit/target"
 import { runFormat } from "../../../src/spec/run/command"
 import { RunOutcome, runTestFile } from "../../../src/spec/run/run"
-import { ShapeBug, shapeLangs, shapeLive } from "./shapes"
+import { ShapeBug, shapeLive } from "./shapes"
 
 /**
  * A contract over windows: one function sums a window's bytes, one adds two
@@ -113,10 +113,6 @@ const windowBug = (title: string, from: string, to: string, want: string): Shape
 const WINDOW_PAST: string =
   "V-SUM: expected 6, got 96\nV-SUM-EMPTY: expected 0, got 90\nV-TWO: expected 106, got 286\nV-SUM-REV: expected 9, got 99\nP-SPLIT: sample 1 of 2 (len(a) = 0, len(b) = 0): the assertion is false"
 
-/** What a sum of a window's whole guarded buffer fails as. */
-const WINDOW_WHOLE: string =
-  "V-SUM: expected 6, got 771\nV-SUM-EMPTY: expected 0, got 765\nV-TWO: expected 106, got 1636\nV-SUM-REV: expected 9, got 774\nP-SPLIT: sample 1 of 2 (len(a) = 0, len(b) = 0): the assertion is false"
-
 /** What dropping the second window fails as. */
 const WINDOW_SECOND: string =
   "V-TWO: expected 106, got 103\nP-SPLIT: sample 2 of 2 (len(a) = 2, len(b) = 1): the assertion is false"
@@ -124,57 +120,17 @@ const WINDOW_SECOND: string =
 /** What a reversal that keeps the order fails as. */
 const WINDOW_ORDER: string = 'V-REV: expected "030201", got "010203"\nV-REV-3: expected "030201", got "010203"'
 
-/**
- * The bugs of `lang`'s module in `fixtures/window/`: the first looks outside
- * the view the way that language lets a function do it.
- */
-const windowEmitBugs = (lang: string): ShapeBug[] => {
-  if (lang === "python") {
-    return [
-      windowBug("the view's whole buffer", "return sum(d)", "return sum(d.obj)", WINDOW_WHOLE),
-      windowBug("the second window dropped", " + window_sum(b)", "", WINDOW_SECOND),
-      windowBug("the order kept", "reversed(d)", "d", WINDOW_ORDER),
-    ]
-  }
-  if (lang === "rust") {
-    return [
-      windowBug(
-        "a byte past the slice",
-        "d.iter().map(",
-        "unsafe { std::slice::from_raw_parts(d.as_ptr(), d.len() + 1) }.iter().map(",
-        WINDOW_PAST,
-      ),
-      windowBug("the second window dropped", " + window_sum(b)", "", WINDOW_SECOND),
-      windowBug("the order kept", ".rev()", "", WINDOW_ORDER),
-    ]
-  }
-  if (lang === "go") {
-    return [
-      windowBug("a byte of the slice's capacity", "range d {", "range d[:len(d)+1] {", WINDOW_PAST),
-      windowBug("the second window dropped", " + WindowSum(b)", "", WINDOW_SECOND),
-      windowBug("the order kept", "d[i])", "d[len(d)-1-i])", WINDOW_ORDER),
-    ]
-  }
-  if (lang === "java") {
-    return [
-      windowBug("a byte past the length", "off + len; i++", "off + len + 1; i++", WINDOW_PAST),
-      windowBug("the whole buffer", "int i = off; i < off + len;", "int i = 0; i < d.length;", WINDOW_WHOLE),
-      windowBug(
-        "the offset ignored",
-        "d[i] & 0xff",
-        "d[i - off] & 0xff",
-        "V-SUM: expected 6, got 495\nV-TWO: expected 106, got 595\nV-SUM-REV: expected 9, got 330",
-      ),
-      windowBug("the second window dropped", " + windowSum(b, bOff, bLen)", "", WINDOW_SECOND),
-      windowBug("the order kept", "d[off + len - 1 - i]", "d[off + i]", WINDOW_ORDER),
-    ]
-  }
-  return [
-    windowBug("the view's whole buffer", "d.reduce(", "new Uint8Array(d.buffer).reduce(", WINDOW_WHOLE),
-    windowBug("the second window dropped", " + windowSum(b)", "", WINDOW_SECOND),
-    windowBug("the order kept", "d.slice().reverse()", "d.slice()", WINDOW_ORDER),
-  ]
-}
+/** The bugs of `fixtures/window/window.rs`: the first looks outside the view the way Rust lets a function do it. */
+const windowEmitBugs = (): ShapeBug[] => [
+  windowBug(
+    "a byte past the slice",
+    "d.iter().map(",
+    "unsafe { std::slice::from_raw_parts(d.as_ptr(), d.len() + 1) }.iter().map(",
+    WINDOW_PAST,
+  ),
+  windowBug("the second window dropped", " + window_sum(b)", "", WINDOW_SECOND),
+  windowBug("the order kept", ".rev()", "", WINDOW_ORDER),
+]
 
 /** Which arguments go through `_window`. */
 const windowEmitArgs = (t: Suite): void => {
@@ -268,8 +224,6 @@ export const main = (): i32 => {
   const table = new SampleTable()
   checkAddSample(table, new Sample("P-SPLIT", [windowHex(""), windowHex("")], "no bytes"))
   checkAddSample(table, new Sample("P-SPLIT", [windowHex("0102"), windowHex("03")], "both"))
-  for (const lang of shapeLangs()) {
-    shapeLive(t, "window", lang, table, windowEmitBugs(lang))
-  }
+  shapeLive(t, "window", table, windowEmitBugs())
   return t.done()
 }

@@ -8,7 +8,6 @@
  * its emitter's.
  */
 
-import { textAsciiUpper } from "../../core/text"
 import { langNameIn } from "../../lang/names"
 import {
   ClauseKind,
@@ -25,7 +24,7 @@ import {
  * language calls it.
  */
 export class ClassName {
-  /** The contract's name: a class, a make or a projection, or `new C` for a constructor function. */
+  /** The contract's name: a class, a make or a projection. */
   contract: string
   /** The name in the language, without a method's dot. */
   name: string
@@ -152,19 +151,9 @@ export const classesFnName = (c: Contract, f: FnSig, lang: string, name: string)
 }
 
 /**
- * The Go function that stands for a class's constructor.
- *
- * @param className the class
- * @returns `NewHmacKey` for `HmacKey`
- */
-export const classesGoNew = (className: string): string =>
-  `New${textAsciiUpper(className.substring(0, 1))}${className.substring(1, className.length)}`
-
-/**
  * What a class vector of `f` names beside `f` itself in a language: each
  * object's make or class, and a projection's function or method. Rust also
- * names the class of every object and of the result, whose type it writes; a
- * Go constructor is a function.
+ * names the class of every object and of the result, whose type it writes.
  *
  * @param c the contract
  * @param f the function
@@ -175,9 +164,7 @@ export const classesNames = (c: Contract, f: FnSig, lang: string): ClassName[] =
   const out: ClassName[] = []
   for (const o of f.objects ?? []) {
     const isNew = o.make === "new"
-    if (isNew && lang === "go") {
-      out.push(new ClassName(`new ${o.className}`, classesGoNew(o.className), false))
-    } else if (isNew || lang === "rust") {
+    if (isNew || lang === "rust") {
       out.push(new ClassName(o.className, o.className, false))
     }
     if (!isNew) {
@@ -212,23 +199,6 @@ export const classesImport = (c: Contract, f: FnSig, lang: string, names: string
 }
 
 /**
- * Whether some clause calls a function that takes an object or returns one.
- *
- * @param c the contract
- * @returns true when the test needs what builds and checks objects
- */
-export const classesUsed = (c: Contract): boolean => {
-  for (const k of c.clauses) {
-    for (const f of c.functions) {
-      if (f.name === k.call && classesIn(f)) {
-        return true
-      }
-    }
-  }
-  return false
-}
-
-/**
  * What about a contract's classes one of the languages beside Nish cannot
  * express: a make, class or projection whose name the language or the test
  * keeps for itself, one name for two different things, and an iterated vector
@@ -237,7 +207,6 @@ export const classesUsed = (c: Contract): boolean => {
  * @param c the contract
  * @param lang the language id
  * @param language the language's name, as a message spells it (`Rust`)
- * @param scoped whether each module's names are its own, as Go's are
  * @param use why a name cannot be used (`is a keyword`), or null; true asks about a method
  * @returns one message per refusal
  */
@@ -245,7 +214,6 @@ export const classesRefusals = (
   c: Contract,
   lang: string,
   language: string,
-  scoped: boolean,
   use: (name: string, method: boolean) => string | null,
 ): string[] => {
   const out: string[] = []
@@ -254,7 +222,7 @@ export const classesRefusals = (
   const owners: string[] = []
   for (const f of c.functions) {
     const module = f.module ?? c.target.module
-    names.push(`${scoped ? module : ""} ${langNameIn(lang, f.name, true, f.names)}`)
+    names.push(langNameIn(lang, f.name, true, f.names))
     owners.push(`${module} ${f.name}`)
   }
   const said: string[] = []
@@ -273,13 +241,12 @@ export const classesRefusals = (
       if (n.method) {
         continue
       }
-      const key = `${scoped ? module : ""} ${n.name}`
       for (let i = 0; i < names.length && i < owners.length; i++) {
-        if (names[i] === key && owners[i] !== owner) {
+        if (names[i] === n.name && owners[i] !== owner) {
           out.push(`${f.name}: ${n.contract}'s ${language} name ${n.name} is also what ${owners[i]} is called`)
         }
       }
-      names.push(key)
+      names.push(n.name)
       owners.push(owner)
     }
   }
