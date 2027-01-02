@@ -297,16 +297,6 @@
                     "title": "lang/dart",
                     "filepath": "docs/reference/modules/lang/dart.md"
                   },
-                  "/lang-go": {
-                    "type": "page",
-                    "title": "lang/go",
-                    "filepath": "docs/reference/modules/lang/go.md"
-                  },
-                  "/lang-java": {
-                    "type": "page",
-                    "title": "lang/java",
-                    "filepath": "docs/reference/modules/lang/java.md"
-                  },
                   "/lang-kotlin": {
                     "type": "page",
                     "title": "lang/kotlin",
@@ -321,11 +311,6 @@
                     "type": "page",
                     "title": "lang/php",
                     "filepath": "docs/reference/modules/lang/php.md"
-                  },
-                  "/lang-python": {
-                    "type": "page",
-                    "title": "lang/python",
-                    "filepath": "docs/reference/modules/lang/python.md"
                   },
                   "/lang-ruby": {
                     "type": "page",
@@ -351,11 +336,6 @@
                     "type": "page",
                     "title": "lang/tables",
                     "filepath": "docs/reference/modules/lang/tables.md"
-                  },
-                  "/lang-typescript": {
-                    "type": "page",
-                    "title": "lang/typescript",
-                    "filepath": "docs/reference/modules/lang/typescript.md"
                   },
                   "/lang-zig": {
                     "type": "page",

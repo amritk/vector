@@ -1,0 +1,37 @@
+{
+  "contract": "override-removed",
+  "source": { "title": "T", "rfc": 4648 },
+  "target": {
+    "module": "nish/hex",
+    "modules": { "rust": "hex", "go": "example.com/hex" }
+  },
+  "requirements": [
+    { "id": "R1", "section": "3.1", "level": "MUST", "quote": "Q" }
+  ],
+  "functions": [
+    {
+      "name": "enc",
+      "names": { "kotlin": "encode", "python": "enc_hex" },
+      "params": [
+        {
+          "name": "b",
+          "type": "bytes",
+          "names": { "java": "input", "typescript": "input" }
+        }
+      ],
+      "returns": "string"
+    }
+  ],
+  "clauses": [
+    {
+      "kind": "vector",
+      "id": "V1",
+      "title": "t",
+      "covers": ["R1"],
+      "source": { "cite": { "section": "10" } },
+      "call": "enc",
+      "args": [{ "hex": "00" }],
+      "expect": { "str": "00" }
+    }
+  ]
+}

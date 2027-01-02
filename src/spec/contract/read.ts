@@ -50,7 +50,15 @@ import {
   VectorSource,
   VectorSourceKind,
 } from "./types"
-import { vocabHas, vocabIsDecimal, vocabIsIntType, vocabIsJsonSafe, vocabLanguages, vocabLiteralKinds } from "./vocab"
+import {
+  vocabHas,
+  vocabIsDecimal,
+  vocabIsIntType,
+  vocabIsJsonSafe,
+  vocabLanguages,
+  vocabLiteralKinds,
+  vocabRemovedReason,
+} from "./vocab"
 
 /** What an intValue may be, as the error says it. */
 const READ_INT_WANT: string = "an integer within ±(2^53−1), or a decimal string for one beyond it (RFC 7493 §2.2)"
@@ -206,7 +214,8 @@ const readOverrides = (r: ContractReader, o: JsonValue, key: string, at: string)
     return null
   }
   const where = `${at}.${key}`
-  if (!readObject(r, v, where, vocabLanguages())) {
+  if (!readIsKind(r, v, JSON_VALUE_OBJECT)) {
+    readFail(r, where, "an object")
     return null
   }
   const out: NameOverride[] = []
@@ -214,9 +223,14 @@ const readOverrides = (r: ContractReader, o: JsonValue, key: string, at: string)
   for (let i = 0; i < n; i++) {
     const lang = r.doc.keyAt(v, i)
     const x = r.doc.at(v, i)
-    if (!readIsKind(r, x, JSON_VALUE_STRING)) {
+    const removed = vocabRemovedReason(lang)
+    if (removed !== null) {
+      readFail(r, `${where}.${lang}`, removed)
+    } else if (!vocabHas(vocabLanguages(), lang)) {
+      readFail(r, where, `unknown field "${lang}"`)
+    } else if (!readIsKind(r, x, JSON_VALUE_STRING)) {
       readFail(r, `${where}.${lang}`, "a string")
-    } else if (vocabHas(vocabLanguages(), lang)) {
+    } else {
       out.push(new NameOverride(lang, r.doc.string(x)))
     }
   }

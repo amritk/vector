@@ -109,18 +109,25 @@ export const vocabLanguages = (): string[] => [
   "rust",
   "ruby",
   "zig",
-  "go",
   "cpp",
   "csharp",
   "c",
-  "java",
   "kotlin",
-  "python",
-  "typescript",
   "php",
   "swift",
   "dart",
 ]
+
+/**
+ * Why a language vector used to support is refused, wherever it is named.
+ *
+ * @param lang a language id
+ * @returns the reason, without where the language is named, or null for any other language
+ */
+export const vocabRemovedReason = (lang: string): string | null =>
+  vocabHas(["python", "go", "java", "typescript"], lang)
+    ? `vector no longer supports ${lang}; it was removed (vector emits: nish, rust)`
+    : null
 
 /**
  * The refusal of a language vector used to support, for every `--lang` that
@@ -129,10 +136,10 @@ export const vocabLanguages = (): string[] => [
  * @param lang a language id, as `--lang` names it
  * @returns why it is refused, or null for any other language
  */
-export const vocabRemoved = (lang: string): string | null =>
-  ["python", "go", "java", "typescript"].indexOf(lang) >= 0
-    ? `--lang ${lang}: vector no longer supports ${lang}; it was removed (vector emits: nish, rust)`
-    : null
+export const vocabRemoved = (lang: string): string | null => {
+  const reason = vocabRemovedReason(lang)
+  return reason === null ? null : `--lang ${lang}: ${reason}`
+}
 
 /**
  * The operators of the expression grammar.

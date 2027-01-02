@@ -2,7 +2,7 @@
 
 # lang/tables
 
-`lang/tables` — the fourteen language tables, one for each language of
+`lang/tables` — the ten language tables, one for each language of
 `vocabLanguages`, in its order.
 
 Generated from [src/lang/tables.ts](https://github.com/amritk/vector/blob/main/src/lang/tables.ts).

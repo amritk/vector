@@ -70,7 +70,7 @@ stay with the word before it, and every letter <bcp14>MUST</bcp14> be kept.</t>
 // P-WORDS-KEEP-LETTERS covers R-WORDS — a name of letters loses none of them
 forall (n: string /* 1..24 alpha */) => {
   const lower = n.toLowerCase();
-  return langName("java", n, true).toLowerCase() === lower && langName("go", n, true).toLowerCase() === lower && langName("csharp", n, true).toLowerCase() === lower && langName("swift", n, false).toLowerCase() === lower;
+  return langName("zig", n, true).toLowerCase() === lower && langName("kotlin", n, true).toLowerCase() === lower && langName("csharp", n, true).toLowerCase() === lower && langName("swift", n, false).toLowerCase() === lower;
 }
 ]]></sourcecode>
     </section>
@@ -78,41 +78,39 @@ forall (n: string /* 1..24 alpha */) => {
       <name>Names</name>
       <section anchor="snake">
         <name>snake_case</name>
-        <t anchor="R-SNAKE">For rust, ruby, cpp, c and python, and for zig's parameters, langName <bcp14>MUST</bcp14>
-return the words in lowercase, joined by underscores.</t>
+        <t anchor="R-SNAKE">For rust, ruby, cpp and c, and for zig's parameters, langName <bcp14>MUST</bcp14> return
+the words in lowercase, joined by underscores.</t>
         <sourcecode type="ts-property"><![CDATA[
 // P-SNAKE-LOWER covers R-SNAKE — a snake_case name has no capital
 forall (n: string /* 1..24 "abcXYZ_09" */) => {
-  const s = langName("python", n, true);
+  const s = langName("rust", n, true);
   return s === s.toLowerCase();
 }
 ]]></sourcecode>
         <sourcecode type="ts-property"><![CDATA[
 // P-SNAKE-AGREE covers R-SNAKE — every snake_case language names a function and a parameter alike
 forall (n: string /* 1..24 "abcXYZ_09" */) => {
-  const s = langName("python", n, true);
+  const s = langName("rust", n, true);
   return langName("rust", n, false) === s && langName("ruby", n, true) === s && langName("cpp", n, false) === s && langName("c", n, true) === s && langName("zig", n, false) === s;
 }
 ]]></sourcecode>
       </section>
       <section anchor="camel">
         <name>camelCase</name>
-        <t anchor="R-CAMEL">For java and typescript, and for zig's functions, langName <bcp14>MUST</bcp14> return the
-first word in lowercase and each later word with its first letter in
-capitals and the rest in lowercase.</t>
+        <t anchor="R-CAMEL">For zig's functions, langName <bcp14>MUST</bcp14> return the first word in lowercase and
+each later word with its first letter in capitals and the rest in lowercase.</t>
         <sourcecode type="ts-property"><![CDATA[
 // P-CAMEL-FIRST covers R-CAMEL — a camelCase name starts in lowercase
 forall (n: string /* 1..24 alpha */) => {
-  const j = langName("java", n, true);
-  const c = j.charAt(0);
-  return c === c.toLowerCase() && langName("typescript", n, false) === j && langName("zig", n, true) === j;
+  const c = langName("zig", n, true).charAt(0);
+  return c === c.toLowerCase();
 }
 ]]></sourcecode>
       </section>
       <section anchor="short-caps">
         <name>Short capitals</name>
-        <t anchor="R-SHORT-CAPS">For kotlin and dart, langName <bcp14>MUST</bcp14> write names as java does, except that a
-later word of exactly two capitals <bcp14>MUST</bcp14> stay in capitals.</t>
+        <t anchor="R-SHORT-CAPS">For kotlin and dart, langName <bcp14>MUST</bcp14> write names as it writes zig's functions,
+except that a later word of exactly two capitals <bcp14>MUST</bcp14> stay in capitals.</t>
         <sourcecode type="ts-property"><![CDATA[
 // P-SHORT-CAPS-AGREE covers R-SHORT-CAPS — Kotlin and Dart name a function and a parameter alike
 forall (n: string /* 1..24 "abcXYZ_09" */) => langName("kotlin", n, true) === langName("dart", n, false)
@@ -140,21 +138,6 @@ forall (n: string /* 1..24 alpha */) => {
 }
 ]]></sourcecode>
       </section>
-      <section anchor="go">
-        <name>Go</name>
-        <t anchor="R-GO">For go, langName <bcp14>MUST</bcp14> write a function's first word with its first letter in
-capitals, so that it is exported, and a parameter's first word in lowercase;
-any other word that is an acronym or one of golint's initialisms <bcp14>MUST</bcp14> be
-written in capitals.</t>
-        <sourcecode type="ts-property"><![CDATA[
-// P-GO-EXPORTED covers R-GO — a Go function is exported
-forall (n: string /* 1..24 alpha */) => {
-  const g = langName("go", n, true);
-  const c = g.charAt(0);
-  return c === c.toUpperCase();
-}
-]]></sourcecode>
-      </section>
       <section anchor="unknown">
         <name>Other languages</name>
         <t anchor="R-UNKNOWN">For a language vector does not know, langName and langModule <bcp14>MUST</bcp14> return the
@@ -172,8 +155,8 @@ forall (n: string /* 1..24 "abcXYZ_09/" */) => langName("cobol", n, true) === n 
         <t anchor="R-MODULE">langModule <bcp14>MUST</bcp14> write a contract's module path (segments joined by <tt>/</tt>) the
 way its language names a module: a crate path for rust and cpp, a constant
 path for ruby, a source file for zig, a header for c, a namespace for csharp
-and php, a package and class for java and kotlin, a dotted module for
-python, a module name for swift and a package library for dart.</t>
+and php, a package and class for kotlin, a module name for swift and a
+package library for dart.</t>
         <sourcecode type="ts-property"><![CDATA[
 // P-MODULE-FILES covers R-MODULE — Zig and C name a module by its file
 forall (m: string /* 1..24 "abc_/" */) => langModule("zig", m) === m + ".zig" && langModule("c", m) === m + ".h"
@@ -185,7 +168,7 @@ forall (m: string /* 1..24 "abc_/" */) => langModule("zig", m) === m + ".zig" &&
 module.</t>
         <sourcecode type="ts-property"><![CDATA[
 // P-QUALIFY-DOT covers R-QUALIFY — the dotted languages put a dot between the module and the name
-forall (m: string /* 1..16 "abcAB." */, n: string /* 1..16 alpha */) => langQualify("java", m, n) === m + "." + n && langQualify("python", m, n) === m + "." + n && langQualify("rust", m, n) === m + "::" + n
+forall (m: string /* 1..16 "abcAB." */, n: string /* 1..16 alpha */) => langQualify("kotlin", m, n) === m + "." + n && langQualify("csharp", m, n) === m + "." + n && langQualify("rust", m, n) === m + "::" + n
 ]]></sourcecode>
         <sourcecode type="ts-property"><![CDATA[
 // P-QUALIFY-PHP covers R-QUALIFY — PHP calls a static method from the global namespace
@@ -216,12 +199,12 @@ implementation pass.</t>
           <tr>
             <td align="left">V1</td>
             <td align="left">
-              <tt>langName("python", "parseHTTPRequest", true)</tt></td>
+              <tt>langName("ruby", "parseHTTPRequest", true)</tt></td>
             <td align="left">
               <tt>"parse_http_request"</tt></td>
             <td align="left">R-WORDS, R-SNAKE</td>
             <td align="left">
-              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["rules"]["python"]["parseHTTPRequest"]["function"])'</tt></td>
+              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["rules"]["ruby"]["parseHTTPRequest"]["function"])'</tt></td>
             <td align="left">a run of capitals ends before the capital that starts the next word</td>
           </tr>
           <tr>
@@ -271,24 +254,24 @@ implementation pass.</t>
           <tr>
             <td align="left">V6</td>
             <td align="left">
-              <tt>langName("java", "parseHTTPRequest", true)</tt></td>
+              <tt>langName("zig", "parseHTTPRequest", true)</tt></td>
             <td align="left">
               <tt>"parseHttpRequest"</tt></td>
             <td align="left">R-CAMEL</td>
             <td align="left">
-              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["rules"]["java"]["parseHTTPRequest"]["function"])'</tt></td>
-            <td align="left">Java writes an acronym as a word</td>
+              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["rules"]["zig"]["parseHTTPRequest"]["function"])'</tt></td>
+            <td align="left">Zig writes an acronym as a word</td>
           </tr>
           <tr>
             <td align="left">V7</td>
             <td align="left">
-              <tt>langName("typescript", "x25519_publicKey", false)</tt></td>
+              <tt>langName("zig", "x25519_publicKey", true)</tt></td>
             <td align="left">
               <tt>"x25519PublicKey"</tt></td>
             <td align="left">R-WORDS, R-CAMEL</td>
             <td align="left">
-              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["rules"]["typescript"]["x25519_publicKey"]["param"])'</tt></td>
-            <td align="left">TypeScript joins the words an underscore split</td>
+              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["rules"]["zig"]["x25519_publicKey"]["function"])'</tt></td>
+            <td align="left">a Zig function joins the words an underscore split</td>
           </tr>
           <tr>
             <td align="left">V8</td>
@@ -333,39 +316,6 @@ implementation pass.</t>
             <td align="left">
               <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["rules"]["csharp"]["parseHTTPRequest"]["param"])'</tt></td>
             <td align="left">a C# parameter is camelCase</td>
-          </tr>
-          <tr>
-            <td align="left">V12</td>
-            <td align="left">
-              <tt>langName("go", "userId", true)</tt></td>
-            <td align="left">
-              <tt>"UserID"</tt></td>
-            <td align="left">R-GO</td>
-            <td align="left">
-              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["rules"]["go"]["userId"]["function"])'</tt></td>
-            <td align="left">Go exports a function and writes golint's ID initialism in capitals</td>
-          </tr>
-          <tr>
-            <td align="left">V13</td>
-            <td align="left">
-              <tt>langName("go", "utf8Decode", false)</tt></td>
-            <td align="left">
-              <tt>"utf8Decode"</tt></td>
-            <td align="left">R-GO</td>
-            <td align="left">
-              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["rules"]["go"]["utf8Decode"]["param"])'</tt></td>
-            <td align="left">a Go parameter is unexported, its first word in lowercase</td>
-          </tr>
-          <tr>
-            <td align="left">V14</td>
-            <td align="left">
-              <tt>langName("go", "parseHTTPRequest", true)</tt></td>
-            <td align="left">
-              <tt>"ParseHTTPRequest"</tt></td>
-            <td align="left">R-GO</td>
-            <td align="left">
-              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["rules"]["go"]["parseHTTPRequest"]["function"])'</tt></td>
-            <td align="left">Go keeps an acronym in capitals</td>
           </tr>
           <tr>
             <td align="left">V15</td>
@@ -425,24 +375,24 @@ implementation pass.</t>
           <tr>
             <td align="left">V20</td>
             <td align="left">
-              <tt>langModule("java", "nish/crypto/hkdf")</tt></td>
+              <tt>langModule("kotlin", "nish/crypto/hkdf")</tt></td>
             <td align="left">
               <tt>"nish.crypto.Hkdf"</tt></td>
             <td align="left">R-MODULE</td>
             <td align="left">
-              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["contracts"]["rfc5869-hkdf-sha256"]["java"]["module"])'</tt></td>
-            <td align="left">a Java package and class</td>
+              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["contracts"]["rfc5869-hkdf-sha256"]["kotlin"]["module"])'</tt></td>
+            <td align="left">a Kotlin package and class</td>
           </tr>
           <tr>
             <td align="left">V21</td>
             <td align="left">
-              <tt>langModule("python", "nish/crypto/hkdf")</tt></td>
+              <tt>langModule("cpp", "nish/crypto/hkdf")</tt></td>
             <td align="left">
-              <tt>"nish.crypto.hkdf"</tt></td>
+              <tt>"nish::crypto::hkdf"</tt></td>
             <td align="left">R-MODULE</td>
             <td align="left">
-              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["contracts"]["rfc5869-hkdf-sha256"]["python"]["module"])'</tt></td>
-            <td align="left">a Python dotted module</td>
+              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["contracts"]["rfc5869-hkdf-sha256"]["cpp"]["module"])'</tt></td>
+            <td align="left">a C++ namespace path</td>
           </tr>
           <tr>
             <td align="left">V22</td>
@@ -502,13 +452,13 @@ implementation pass.</t>
           <tr>
             <td align="left">V27</td>
             <td align="left">
-              <tt>langQualify("go", "nish/crypto/hkdf", "HkdfExtractSha256")</tt></td>
+              <tt>langQualify("zig", "nish/crypto/hkdf.zig", "hkdfExtractSha256")</tt></td>
             <td align="left">
-              <tt>"hkdf.HkdfExtractSha256"</tt></td>
+              <tt>"hkdf.hkdfExtractSha256"</tt></td>
             <td align="left">R-QUALIFY</td>
             <td align="left">
-              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["contracts"]["rfc5869-hkdf-sha256"]["go"]["functions"]["hkdfExtractSha256"]["qualified"])'</tt></td>
-            <td align="left">Go qualifies by the package's last segment</td>
+              <tt>python3 -c 'import json; print(json.load(open("../tests/fixtures/languages/expected.json"))["contracts"]["rfc5869-hkdf-sha256"]["zig"]["functions"]["hkdfExtractSha256"]["qualified"])'</tt></td>
+            <td align="left">Zig qualifies by the source file's name</td>
           </tr>
           <tr>
             <td align="left">V28</td>
@@ -557,95 +507,89 @@ implementation pass.</t>
     </references>
   </back>
   <!-- ##markdown-source:
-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
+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
+AA==
 
 -->
 
