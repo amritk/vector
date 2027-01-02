@@ -631,6 +631,14 @@ The least value of each element, when narrowed.
 min: string
 ```
 
+#### IrModelObject.mixed
+
+Whether it is accessed as more than one `!tbaa` type.
+
+```ts
+mixed: boolean
+```
+
 #### IrModelObject.name
 
 What the IR calls it, for a message.
@@ -669,6 +677,22 @@ Where in the memory its content is, unless nothing can write it.
 
 ```ts
 slot: i32
+```
+
+#### IrModelObject.stored
+
+Whether an access that gives a `!tbaa` type writes it.
+
+```ts
+stored: boolean
+```
+
+#### IrModelObject.typed
+
+The `!tbaa` type it is accessed as, or empty until one is given.
+
+```ts
+typed: string
 ```
 
 ### IrModelUse

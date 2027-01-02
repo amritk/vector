@@ -208,6 +208,12 @@ export class IrModelObject {
   max: string
   /** Whether its elements are signed. */
   signed: boolean
+  /** The `!tbaa` type it is accessed as, or empty until one is given. */
+  typed: string
+  /** Whether it is accessed as more than one `!tbaa` type. */
+  mixed: boolean
+  /** Whether an access that gives a `!tbaa` type writes it. */
+  stored: boolean
 
   /**
    * Makes an object.
@@ -230,6 +236,9 @@ export class IrModelObject {
     this.min = ""
     this.max = ""
     this.signed = false
+    this.typed = ""
+    this.mixed = false
+    this.stored = false
   }
 }
 

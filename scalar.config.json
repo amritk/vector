@@ -387,6 +387,11 @@
                     "title": "prove/ir/modelop",
                     "filepath": "docs/reference/modules/prove/ir/modelop.md"
                   },
+                  "/prove-ir-modelpromise": {
+                    "type": "page",
+                    "title": "prove/ir/modelpromise",
+                    "filepath": "docs/reference/modules/prove/ir/modelpromise.md"
+                  },
                   "/prove-ir-modeltag": {
                     "type": "page",
                     "title": "prove/ir/modeltag",

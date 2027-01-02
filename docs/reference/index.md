@@ -20,7 +20,7 @@ The JSON Schema in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 130 source files of `src/`, from their doc comments.
+The 131 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -77,6 +77,7 @@ The 130 source files of `src/`, from their doc comments.
 | [`prove/ir/modelmath`](modules/prove/ir/modelmath.md) | What LLVM's intrinsics on integers compute. |
 | [`prove/ir/modelmemory`](modules/prove/ir/modelmemory.md) | the byte memory. |
 | [`prove/ir/modelop`](modules/prove/ir/modelop.md) | What an instruction on integers computes, and each way it can be undefined. |
+| [`prove/ir/modelpromise`](modules/prove/ir/modelpromise.md) | what the IR promises about a value, a pointer, a call or an access: `nonnull`, `range`, `readonly`, `memory`, `!tbaa` and the rest. |
 | [`prove/ir/modeltag`](modules/prove/ir/modeltag.md) | what calls promise about memory and about the pointers they are passed, checked at each access: `readonly`, `writeonly`, `noalias`, `nocapture`, and the `memory` a function may touch. |
 | [`prove/ir/modelterm`](modules/prove/ir/modelterm.md) | bit vectors as SMT terms, worked out here whenever every operand is a constant, so that a loop that counts to a constant ends without asking z3. |
 | [`prove/ir/modelvalue`](modules/prove/ir/modelvalue.md) | the values of a function: making them, and taking one of two where paths meet. |
