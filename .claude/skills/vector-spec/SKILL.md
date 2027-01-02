@@ -112,7 +112,7 @@ a word array or `string`, and to `Secret<u8[]>` as a result only; a
 property passes `u8[]` to a `Secret<u8[]>` parameter. Give
 word-array cases as vectors: a property over or calling word arrays is
 refused. `u8[] /* window */` is one bytes parameter for Nish's
-`(buf, off, len)` (and Java's; else a view), tested at a nonzero offset.
+`(buf, off, len)` (a view in Rust), tested at a nonzero offset.
 `u8[] /* out CAP */` is an `(out, at) -> end` write, the result `u8[]`
 (`| null` when `end` is null or < 0). CAP, the
 bytes after `at`, is numbers, `+`, `*`, `()` and `<u8[] param>.length`.
