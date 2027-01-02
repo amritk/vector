@@ -278,21 +278,20 @@ report starts with the module's file (`std/g.ts: export g2 is added, …`).
 
 ### Check a module in another language
 
-`--lang <id>` checks a module written in `typescript`, `python`, `go` or `rust`
-(`nish` is the default). As for
+`--lang rust` checks a module written in Rust (`nish` is the default). As for
 [mutate](#mutate-a-module-in-another-language), the module `<name>/<path>` is
-the file `<dir>/<path>` with the language's extension, so `--package` is
+the file `<dir>/<path>.rs`, so `--package` is
 required and `--nish-root` is refused. Any other language is refused by name
 (exit 2).
 
 <!-- exit 1 -->
 ```sh
-printf '\n\ndef twice(n):\n    return n * 2\n' >> tests/fixtures/python/vector/core/hex.py
-./dist/vector spec exports contracts/vector-core-hex.json --lang python --package vector=tests/fixtures/python/vector --base HEAD
+printf '\npub fn twice(n: u32) -> u32 {\n    n * 2\n}\n' >> tests/fixtures/rust/vector/core/hex.rs
+./dist/vector spec exports contracts/vector-core-hex.json --lang rust --package vector=tests/fixtures/rust/vector --base HEAD
 ```
 
 ```text
-spec exports of tests/fixtures/python/vector/core/hex.py against HEAD: FAILED
+spec exports of tests/fixtures/rust/vector/core/hex.rs against HEAD: FAILED
 
   added twice
 
@@ -301,21 +300,13 @@ problems:
 ```
 
 A function counts as tested, or as out of scope, under the name the contract
-gives it (`toHex`) or that name as the language spells it (`to_hex`, `ToHex`).
-What a module exports is read from its text:
-
-- `typescript`: what it declares with `export`.
-- `python`: the names a literal `__all__` lists, or without one the top-level
-  names that start with no `_`. An import is no export, except
-  `from a import *` and `import a as a`.
-- `go`: the top-level names that start with a capital. A type changes when one
-  of its exported methods does.
-- `rust`: the `pub` items, but not `pub(crate)` ones. A type changes when one of
-  its `impl` blocks does. Unit tests (`#[cfg(test)]`) are ignored.
+gives it (`toHex`) or that name as the language spells it (`to_hex`).
+What a module exports is read from its text: the `pub` items, but not
+`pub(crate)` ones. A type changes when one of its `impl` blocks does. Unit tests
+(`#[cfg(test)]`) are ignored.
 
 An export it cannot name is refused, not passed over: a re-export from another
-module, a method whose type another file declares, or an `__all__` built any
-other way.
+module, or a method whose type another file declares.
 
 ## mutate
 
@@ -527,40 +518,29 @@ vector: spec mutate: contracts/vector-core-hex.json: target.module vector/core/h
 
 ### Mutate a module in another language
 
-`--lang <id>` mutates a module written in another language, with the test
-`spec emit --lang <id>` writes for it. The languages are `nish` (the default),
-`typescript`, `python`, `go` and `rust`. The module `<name>/<path>` is the file
-`<dir>/<path>` with the language's extension (`.ts`, `.py`, `.go` or `.rs`), so
-`--package` is required, and `--nish-root` and `--nish` are refused: the
-language's [own toolchain](testing.md#other-languages) runs the test.
+`--lang rust` mutates a module written in Rust (`nish` is the default), with the
+test `spec emit --lang rust` writes for it. The module `<name>/<path>` is the
+file `<dir>/<path>.rs`, so `--package` is required, and `--nish-root` and
+`--nish` are refused: the language's
+[own toolchain](testing.md#other-languages) runs the test.
 
 ```sh
-sed -i 's/b.toString(16).padStart(2, "0")/(b < 16 ? "0" : "") + b.toString(16)/' tests/fixtures/typescript/vector/core/hex.ts
-./dist/vector spec mutate contracts/vector-core-hex.json --lang typescript --package vector=tests/fixtures/typescript/vector --base HEAD --jobs 4
+sed -i 's/format!("{:02x}", b)/format!("{:x}{:x}", b >> 4, b \& 15)/' tests/fixtures/rust/vector/core/hex.rs
+./dist/vector spec mutate contracts/vector-core-hex.json --lang rust --package vector=tests/fixtures/rust/vector --base HEAD --jobs 4
 ```
 
 ```text
-spec mutate tests/fixtures/typescript/vector/core/hex.ts against HEAD: OK
+spec mutate tests/fixtures/rust/vector/core/hex.rs against HEAD: OK
 
-  killed tests/fixtures/typescript/vector/core/hex.ts:10:15 relational: out += (b <= 16 ? "0" : "") + b.toString(16)
-  killed tests/fixtures/typescript/vector/core/hex.ts:10:17 int: out += (b < 17 ? "0" : "") + b.toString(16)
+  killed tests/fixtures/rust/vector/core/hex.rs:9:47 bitwise: data.iter().map(|b| format!("{:x}{:x}", b << 4, b & 15)).collect()
+  killed tests/fixtures/rust/vector/core/hex.rs:9:50 int: data.iter().map(|b| format!("{:x}{:x}", b >> 5, b & 15)).collect()
 …
 ```
 
-The report, the exit codes and `allowSurvivors` are the same as for Nish. What
-counts as a mutant that does not build differs, since a mutant is only
-stillborn when the language itself refuses it:
-
-- `typescript`: node strips the types without checking them, so a mutant with a
-  type error runs, and the test decides. One node cannot parse is stillborn, and
-  so is one that changes only a type.
-- `python`: the module is only compiled, never type-checked. A mutant python
-  cannot compile is stillborn, and so is one that changes only an annotation.
-- `go`: `go build` builds the test with the mutant. A mutant with a type error is
-  stillborn, and so is one that leaves a variable or an import unused.
-- `rust`: `rustc` builds the test with the mutant, with overflow checks on. A
-  mutant with a type or a borrow error is stillborn. Unit tests in the module
-  (`#[cfg(test)]`, `#[test]`) are never mutated.
+The report, the exit codes and `allowSurvivors` are the same as for Nish.
+`rustc` builds the test with the mutant, with overflow checks on, so a mutant
+with a type or a borrow error is stillborn. Unit tests in the module
+(`#[cfg(test)]`, `#[test]`) are never mutated.
 
 Any other language is refused by name (exit 2).
 
