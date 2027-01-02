@@ -1,5 +1,5 @@
 /**
- * `lang/tables` — the fourteen language tables, one for each language of
+ * `lang/tables` — the ten language tables, one for each language of
  * `vocabLanguages`, in its order.
  */
 
@@ -7,16 +7,12 @@ import { langTableC } from "./c"
 import { langTableCpp } from "./cpp"
 import { langTableCsharp } from "./csharp"
 import { langTableDart } from "./dart"
-import { langTableGo } from "./go"
-import { langTableJava } from "./java"
 import { langTableKotlin } from "./kotlin"
 import { langTablePhp } from "./php"
-import { langTablePython } from "./python"
 import { langTableRuby } from "./ruby"
 import { langTableRust } from "./rust"
 import { langTableSwift } from "./swift"
 import { LangTable } from "./table"
-import { langTableTypescript } from "./typescript"
 import { langTableZig } from "./zig"
 
 /**
@@ -28,14 +24,10 @@ export const langTables = (): LangTable[] => [
   langTableRust(),
   langTableRuby(),
   langTableZig(),
-  langTableGo(),
   langTableCpp(),
   langTableCsharp(),
   langTableC(),
-  langTableJava(),
   langTableKotlin(),
-  langTablePython(),
-  langTableTypescript(),
   langTablePhp(),
   langTableSwift(),
   langTableDart(),

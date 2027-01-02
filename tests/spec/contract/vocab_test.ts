@@ -33,6 +33,7 @@ import {
   vocabOutcomeOf,
   vocabReadOps,
   vocabReadType,
+  vocabRemovedReason,
   vocabSigTypes,
   vocabValueType,
   vocabWordDigits,
@@ -100,6 +101,18 @@ export const main = (): i32 => {
     }
   }
   t.eqStr("op is OPS", ops.join(" "), vocabOps().join(" "))
+
+  for (const lang of ["python", "go", "java", "typescript"]) {
+    t.eqStr(
+      `${lang} was removed`,
+      vocabRemovedReason(lang) ?? "<none>",
+      `vector no longer supports ${lang}; it was removed (vector emits: nish, rust)`,
+    )
+    t.ok(`${lang} is not a language`, !vocabHas(vocabLanguages(), lang))
+  }
+  for (const lang of ["nish", "rust", "kotlin", "zig", "c", "cobol", "Go", "golang", ""]) {
+    t.ok(`"${lang}" was not removed`, vocabRemovedReason(lang) === null)
+  }
 
   // The helpers.
   t.ok(

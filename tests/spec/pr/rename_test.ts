@@ -450,6 +450,54 @@ const renameTestDirect = (t: Suite): Result<boolean, string> => {
   return Ok(true)
 }
 
+/** Frozen's problems for a change that took `from` to `to` in the contract and, when `impl`, edited the module too. */
+const renameTestOverride = (from: string, to: string, impl: boolean): Result<string, string> => {
+  const dir = prTestRepo("vector-rename-").orReturn()
+  const xml = renameTestXml("encHex")
+  const plain = renameTestContract(xml, "encHex", "decHex", "bytes")
+  const module = `"target": {"module": "nish/hex"`
+  const contract = replaceAll(plain, module, `${module}${from}`)
+  prTestWrite(dir, "specs/s.xml", xml).orReturn()
+  prTestWrite(dir, "contracts/c.json", contract).orReturn()
+  prTestWrite(dir, "test/spec/c_test.ts", renameTestGenerated(contract, "encHex", "decHex")).orReturn()
+  prTestWrite(dir, "src/x.ts", renameTestModule("encHex", "decHex", "helperHex")).orReturn()
+  prTestCommit(dir, "base").orReturn()
+  prTestGit(dir, ["checkout", "-q", "-b", "work"]).orReturn()
+  const contract2 = replaceAll(plain, module, `${module}${to}`)
+  prTestWrite(dir, "contracts/c.json", contract2).orReturn()
+  prTestWrite(dir, "test/spec/c_test.ts", renameTestGenerated(contract2, "encHex", "decHex")).orReturn()
+  if (impl) {
+    prTestWrite(dir, "src/x.ts", renameTestModule("encHex", "decHex", "otherHex")).orReturn()
+  }
+  const r = frozenCheck(dir, "main", [])
+  prTestRemove(dir)
+  return Ok(r.isErr() ? `error: ${r.error}` : r.value.problems.join(" | "))
+}
+
+/**
+ * A removed language's override is refused in the contract the change leaves,
+ * not in the one at the fork point, or no PR could delete it.
+ */
+const renameTestRemoved = (t: Suite): Result<boolean, string> => {
+  const go = `, "modules": {"go": "example.com/hex"}`
+  t.eqStr(
+    "a change that deletes a removed language's override passes",
+    renameTestOverride(go, "", false).orReturn(),
+    "",
+  )
+  t.eqStr(
+    "one that keeps it is refused",
+    renameTestOverride(go, `, "modules": {"go": "example.com/hex2"}`, false).orReturn(),
+    "contracts/c.json: not a contract: contract.target.modules.go: vector no longer supports go; it was removed (vector emits: nish, rust)",
+  )
+  t.eqStr(
+    "one that deletes it and edits the module is on both sides",
+    renameTestOverride(go, "", true).orReturn(),
+    "the change touches the spec side (contracts/c.json, test/spec/c_test.ts) and the implementation (src/x.ts): change them in separate PRs | not a rename alone: contracts/c.json: no rename: it is not a contract at the fork point",
+  )
+  return Ok(true)
+}
+
 /** Runs the rename tests. */
 export const main = (): i32 => {
   const t = new Suite("spec/pr/rename")
@@ -462,6 +510,10 @@ export const main = (): i32 => {
   const direct = renameTestDirect(t)
   if (direct.isErr()) {
     t.fail("the direct calls", direct.error)
+  }
+  const removed = renameTestRemoved(t)
+  if (removed.isErr()) {
+    t.fail("a removed language's override", removed.error)
   }
   return t.done()
 }
