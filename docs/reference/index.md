@@ -20,7 +20,7 @@ The JSON Schema in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 132 source files of `src/`, from their doc comments.
+The 134 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -74,6 +74,8 @@ The 132 source files of `src/`, from their doc comments.
 | [`prove/ir/modelcfg`](modules/prove/ir/modelcfg.md) | The shape of one function's body: which block may follow which, which blocks form a loop, and which values a block needs from the ones before it. |
 | [`prove/ir/modelctx`](modules/prove/ir/modelctx.md) | what one evaluation of an IR function keeps: the SMT definitions made so far, the memory as it is now, and every panic, fault and overrun met on the way. |
 | [`prove/ir/modelgep`](modules/prove/ir/modelgep.md) | What a `getelementptr` computes, and the promise `inbounds` makes about it. |
+| [`prove/ir/modelglobal`](modules/prove/ir/modelglobal.md) | the globals of every module, and the values an instruction writes out: numbers, `null`, `undef`, symbols and the constant expressions over them. |
+| [`prove/ir/modelinput`](modules/prove/ir/modelinput.md) | What the source language guarantees about a call, as the arguments of the function's IR. |
 | [`prove/ir/modellayout`](modules/prove/ir/modellayout.md) | how many bytes a type takes, how it is aligned, and where a struct's fields are, by the rules of a 64-bit little-endian target. |
 | [`prove/ir/modelmath`](modules/prove/ir/modelmath.md) | What LLVM's intrinsics on integers compute. |
 | [`prove/ir/modelmemory`](modules/prove/ir/modelmemory.md) | the byte memory. |

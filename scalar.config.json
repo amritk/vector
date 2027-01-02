@@ -372,6 +372,16 @@
                     "title": "prove/ir/modelgep",
                     "filepath": "docs/reference/modules/prove/ir/modelgep.md"
                   },
+                  "/prove-ir-modelglobal": {
+                    "type": "page",
+                    "title": "prove/ir/modelglobal",
+                    "filepath": "docs/reference/modules/prove/ir/modelglobal.md"
+                  },
+                  "/prove-ir-modelinput": {
+                    "type": "page",
+                    "title": "prove/ir/modelinput",
+                    "filepath": "docs/reference/modules/prove/ir/modelinput.md"
+                  },
                   "/prove-ir-modellayout": {
                     "type": "page",
                     "title": "prove/ir/modellayout",
