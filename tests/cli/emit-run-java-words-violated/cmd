@@ -1,1 +1,0 @@
-vector spec run tests/fixtures/chacha20/contracts/rfc8439-quarter-round.json --lang java --package fixture=tests/fixtures/java/broken/fixture

@@ -4,8 +4,8 @@
  * Every export the change adds to or changes in a contract's target module
  * is one a contract targeting that module tests or lists out of scope
  * (`spec/pr/exports`). Several contracts may be given: a module two of them
- * target is judged on what they cover together. With `--lang`, the modules
- * are Python, Rust, Go or TypeScript ones that `--package` places.
+ * target is judged on what they cover together. With `--lang rust`,
+ * the modules are ones that `--package` places.
  */
 
 import { Cli, CliArgument, CliFlag, ParseResult } from "nish/cli-args"
@@ -97,9 +97,7 @@ export class SpecExportsCommand {
     }
     if (given.length > 0) {
       return report(
-        usageError(
-          "spec exports: --package places a module of --lang typescript, python, go or rust; a nish/ module is found by --nish-root",
-        ),
+        usageError("spec exports: --package places a module of --lang rust; a nish/ module is found by --nish-root"),
       )
     }
     if (root === null) {
@@ -123,7 +121,7 @@ export const registerSpecExports = (cli: Cli, parent: i32): Result<SpecExportsCo
     .orReturn()
   const baseFlag = cli.tryFlag(handle, "--base <ref>", "the commit the change is against").orReturn()
   const langFlag = cli
-    .tryFlag(handle, "--lang <id>", "the language of the module: nish, typescript, python, go or rust (default: nish)")
+    .tryFlag(handle, "--lang <id>", "the language of the module: nish or rust (default: nish)")
     .orReturn()
   const nishRootFlag = cli
     .tryFlag(handle, "--nish-root <dir>", "a nish checkout: finds the module and the compiler")

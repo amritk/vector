@@ -1,1 +1,0 @@
-vector spec run tests/fixtures/computed-args/contracts/mini-sign.json --lang python --package mini=tests/fixtures/computed-args/broken/python/mini

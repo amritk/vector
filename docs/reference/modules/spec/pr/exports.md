@@ -133,7 +133,7 @@ function exportsDiffIn(
 
 <scalar-field name="lang" type="string" required>
 
-"nish", "typescript", "python", "rust" or "go"
+"nish" or "rust"
 
 </scalar-field>
 
@@ -335,8 +335,8 @@ the report, or `Err` when no contract is given, a contract cannot
 
 ### exportsCheckIn
 
-Checks the exports a change makes to every Python, Rust, Go or TypeScript
-module the contracts target, each in the repository its `--package` places
+Checks the exports a change makes to every Rust module
+the contracts target, each in the repository its `--package` places
 it in, against that repository's fork point from `base`.
 
 ```ts
@@ -356,7 +356,7 @@ the contract files, at least one
 
 <scalar-field name="lang" type="string" required>
 
-"typescript", "python", "rust" or "go"
+"rust"
 
 </scalar-field>
 

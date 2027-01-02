@@ -943,7 +943,7 @@ the contract the test was emitted from
 
 <scalar-field name="argv" type="string[]" required>
 
-the command: `nish run <file>`, `python3 <file>`, ...
+the command: `nish run <file>`, or `sh -c` with a script that compiles and runs one
 
 </scalar-field>
 

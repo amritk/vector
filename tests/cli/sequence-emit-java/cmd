@@ -1,1 +1,0 @@
-vector spec emit tests/fixtures/transcript/contracts/rfc8448-transcript.json --lang java -o dist/sequence-emit-java-javalden

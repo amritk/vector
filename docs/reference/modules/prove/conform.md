@@ -8,7 +8,10 @@ A proof is about the model in `prove/smt`, and a mistake there would prove
 the wrong thing. So every function a claim calls, and the claim itself, is
 also compiled and run: on an input z3 picks for each branch, on one for
 each panic, and on the corners of its parameters' ranges. The model's
-answer and the binary's must be the same on every one.
+answer and the binary's must be the same on every one. When the function is
+too much for z3 in one script, the model is evaluated on fixed inputs, and
+z3 is asked alone about each branch none of them reaches. A corner or a
+branch that stays undecided is refused, never left out.
 
 Generated from [src/prove/conform.ts](https://github.com/amritk/vector/blob/main/src/prove/conform.ts).
 
@@ -19,6 +22,7 @@ Generated from [src/prove/conform.ts](https://github.com/amritk/vector/blob/main
 - [`proveReads`](#provereads)
 - [`proveShowRead`](#proveshowread)
 - [`proveCallText`](#provecalltext)
+- [`proveSpent`](#provespent)
 - [`proveSamples`](#provesamples)
 - [`proveConform`](#proveconform)
 
@@ -204,10 +208,35 @@ the call
 
 </scalar-field>
 
+### proveSpent
+
+Whether z3 ran out of memory or time, as against crashing, refusing the
+script or not running at all: then a smaller script may still be answered.
+A status of 137 is the system killing it for its memory.
+
+```ts
+function proveSpent(error: string): boolean
+```
+
+<scalar-field name="error" type="string" required>
+
+what `proveAsk` failed with
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+true when the script was too much for z3
+
+</scalar-field>
+
 ### proveSamples
 
 Picks the inputs a function is run on: one per branch and per panic that
-can be reached, and the corners of its parameters' ranges.
+can be reached, and the corners of its parameters' ranges. When z3 cannot
+settle every branch and corner in one script, the corners and a fixed spread
+of other values are evaluated in the model, and z3 is asked alone about each
+branch that none of them reaches.
 
 ```ts
 function proveSamples(
@@ -238,7 +267,8 @@ the list the samples are added to
 <scalar-field name="returns" type="Result&lt;boolean, string&gt;">
 
 `Ok(true)`, or `Err` when the function has no model, has too many
-  branches, or z3 cannot say whether a branch is reachable
+  branches, or z3 cannot say whether a branch is reachable or what the
+  answer is at a corner
 
 </scalar-field>
 
