@@ -3,7 +3,7 @@
 # spec/run/command
 
 `spec/run/command` — `vector spec run`: emit a contract's test, run it (with
-a nish install, or the language's own interpreter), and report the verdict
+a nish install, or `rustc`), and report the verdict
 per requirement.
 
 Generated from [src/spec/run/command.ts](https://github.com/amritk/vector/blob/main/src/spec/run/command.ts).
@@ -12,12 +12,7 @@ Generated from [src/spec/run/command.ts](https://github.com/amritk/vector/blob/m
 
 - [`RunRequest`](#runrequest)
 - [`runFindRoot`](#runfindroot)
-- [`runPython`](#runpython)
 - [`runRustc`](#runrustc)
-- [`runNode`](#runnode)
-- [`runGo`](#rungo)
-- [`runJavac`](#runjavac)
-- [`runJava`](#runjava)
 - [`runWith`](#runwith)
 - [`runFormat`](#runformat)
 - [`runCommand`](#runcommand)
@@ -139,20 +134,6 @@ the directory, or why there is none
 
 </scalar-field>
 
-### runPython
-
-The interpreter a Python test runs with: `VECTOR_PYTHON`, else `python3`.
-
-```ts
-function runPython(): string
-```
-
-<scalar-field name="returns" type="string">
-
-the command
-
-</scalar-field>
-
 ### runRustc
 
 The compiler a Rust test builds with: `VECTOR_RUSTC`, else `rustc`.
@@ -167,70 +148,9 @@ the command
 
 </scalar-field>
 
-### runNode
-
-The runtime a TypeScript test runs with, by its built-in type stripping:
-`VECTOR_NODE`, else `node`.
-
-```ts
-function runNode(): string
-```
-
-<scalar-field name="returns" type="string">
-
-the command
-
-</scalar-field>
-
-### runGo
-
-The toolchain a Go test builds with: `VECTOR_GO`, else `go`.
-
-```ts
-function runGo(): string
-```
-
-<scalar-field name="returns" type="string">
-
-the command
-
-</scalar-field>
-
-### runJavac
-
-The compiler a Java test builds with: `VECTOR_JAVAC`, else `javac`.
-
-```ts
-function runJavac(): string
-```
-
-<scalar-field name="returns" type="string">
-
-the command
-
-</scalar-field>
-
-### runJava
-
-The runtime a Java test runs on: `VECTOR_JAVA`, else `java`.
-
-```ts
-function runJava(): string
-```
-
-<scalar-field name="returns" type="string">
-
-the command
-
-</scalar-field>
-
 ### runWith
 
-The test at `file` run in its language: Python by `runPython`, writing no
-bytecode beside the modules it loads; Rust compiled by `runRustc`; Go
-built by `runGo` in a module of its own with the packages; Java compiled
-by `runJavac` with the packages and run by `runJava`; TypeScript by
-`runNode`, its type stripping's warning silenced; Nish by
+The test at `file` run in its language: Rust compiled by `runRustc`; Nish by
 `--nish` as it is, else in a scratch copy of the nish root.
 
 ```ts

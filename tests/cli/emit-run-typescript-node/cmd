@@ -1,1 +1,0 @@
-vector spec run contracts/rfc5869-hkdf-sha256.json --lang typescript --harness node --package nish=tests/fixtures/typescript/nish

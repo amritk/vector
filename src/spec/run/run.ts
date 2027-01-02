@@ -878,7 +878,7 @@ const runUnshrunk = (clauses: RunClause[]): RunClause | null => {
  * shrinking, and that second run is the result.
  *
  * @param c the contract the test was emitted from
- * @param argv the command: `nish run <file>`, `python3 <file>`, ...
+ * @param argv the command: `nish run <file>`, or `sh -c` with a script that compiles and runs one
  * @param timeoutMs the most milliseconds the build and run may take
  * @returns the result, or `Err` when the command could not be started
  */

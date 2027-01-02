@@ -1,5 +1,5 @@
 /**
- * `spec mutate --lang`: in each language a module is mutated in a copy of its
+ * `spec mutate --lang`: in nish and Rust a module is mutated in a copy of its
  * repository and the language's own toolchain runs the emitted test on every
  * mutant. Each row runs dist/vector and asserts its exit status, report and
  * message.
@@ -93,115 +93,6 @@ class MutatelangTestCase {
   }
 }
 
-const MUTATELANG_TEST_TYPESCRIPT: string = `/** Not code: 1 + 2 < 3. */
-/* Nor
-   return 4 + 5 */
-
-/** Not reached. */
-export const spare = (x: number): number => x + 7
-
-const splits = (s: string): number => s.split(/[/"'\`] < 1/).length
-
-export function twiceUp(x: number): number {
-  const one: number | 1 = splits("4 < 5") // 5 + 5
-  return x > 5 ? x : x * 2 + one
-}
-`
-
-/** Its mutants: the string, the regular expression and the comments have none, and one only to a type is stillborn. */
-const MUTATELANG_TEST_TYPESCRIPT_REPORT: string = `  stillborn src/deep/m.ts:11:21 bitwise: const one: number & 1 = splits("4 < 5") // 5 + 5
-  stillborn src/deep/m.ts:11:23 int: const one: number | 2 = splits("4 < 5") // 5 + 5
-  stillborn src/deep/m.ts:11:23 int: const one: number | 0 = splits("4 < 5") // 5 + 5
-  killed src/deep/m.ts:12:12 relational: return x >= 5 ? x : x * 2 + one
-  killed src/deep/m.ts:12:14 int: return x > 6 ? x : x * 2 + one
-  killed src/deep/m.ts:12:14 int: return x > 4 ? x : x * 2 + one
-  killed src/deep/m.ts:12:16 ternary-false: return (x > 5) && false ? x : x * 2 + one
-  killed src/deep/m.ts:12:16 ternary-true: return (x > 5) || true ? x : x * 2 + one
-  killed src/deep/m.ts:12:24 arithmetic: return x > 5 ? x : x / 2 + one
-  killed src/deep/m.ts:12:26 int: return x > 5 ? x : x * 3 + one
-  killed src/deep/m.ts:12:26 int: return x > 5 ? x : x * 1 + one
-  killed src/deep/m.ts:12:28 arithmetic: return x > 5 ? x : x * 2 - one
-  killed src/deep/m.ts:12:3 return-null: return null
-`
-
-const MUTATELANG_TEST_PYTHON: string = `"""Not code: 1 + 2 < 3.
-return 4 + 5"""
-
-
-# Not reached: 1 < 2
-def spare(x): return x + 7
-
-
-def splits(s: str) -> int:
-    return len(s.split(r"\\" < 1"))
-
-
-def twice_up(x: "int | None") -> int:
-    one: int | 1 = splits(f"4 < {x}" "6 + 7")  # 5 + 5
-    if x > 5:
-        return x
-    return x * 2 + one
-`
-
-/** Its mutants: the docstring, the strings and the comments have none, and one only to an annotation is stillborn. */
-const MUTATELANG_TEST_PYTHON_REPORT: string = `  killed src/deep/m.py:10:5 return-null: return None
-  stillborn src/deep/m.py:14:14 bitwise: one: int & 1 = splits(f"4 < {x}" "6 + 7")  # 5 + 5
-  stillborn src/deep/m.py:14:16 int: one: int | 2 = splits(f"4 < {x}" "6 + 7")  # 5 + 5
-  stillborn src/deep/m.py:14:16 int: one: int | 0 = splits(f"4 < {x}" "6 + 7")  # 5 + 5
-  killed src/deep/m.py:14:5 delete-statement: pass  # 5 + 5
-  killed src/deep/m.py:15:5 if-false: if False:
-  killed src/deep/m.py:15:10 relational: if x >= 5:
-  killed src/deep/m.py:15:12 int: if x > 6:
-  killed src/deep/m.py:15:12 int: if x > 4:
-  killed src/deep/m.py:16:9 return-null: return None
-  killed src/deep/m.py:17:14 arithmetic: return x // 2 + one
-  killed src/deep/m.py:17:16 int: return x * 3 + one
-  killed src/deep/m.py:17:16 int: return x * 1 + one
-  killed src/deep/m.py:17:18 arithmetic: return x * 2 - one
-  killed src/deep/m.py:17:5 return-null: return None
-`
-
-const MUTATELANG_TEST_GO: string = `// Package m is not code: 1 + 2 < 3.
-package m
-
-/* Nor
-return 4 + 5 */
-
-// Spare is not reached.
-func Spare(x int32) int32 { return x + 7 }
-
-func splits(s string, sep rune) int32 {
-	return int32(len(s)) - int32(sep)
-}
-
-// TwiceUp is x above 5.
-func TwiceUp(x int32) int32 {
-	one := splits(\`4 < 5 \\\`, '\\'') + 33 // 5 + 5
-	if x > 5 {
-		return x
-	}
-	return x*2 + one
-}
-`
-
-/** Its mutants: the raw string, the rune and the comments have none, and one that leaves a variable unused is stillborn. */
-const MUTATELANG_TEST_GO_REPORT: string = `  killed src/deep/m.go:11:23 arithmetic: return int32(len(s)) + int32(sep)
-  killed src/deep/m.go:11:2 return-default: return 0
-  killed src/deep/m.go:16:33 arithmetic: one := splits(\`4 < 5 \\\`, '\\'') - 33 // 5 + 5
-  killed src/deep/m.go:16:35 int: one := splits(\`4 < 5 \\\`, '\\'') + 34 // 5 + 5
-  killed src/deep/m.go:16:35 int: one := splits(\`4 < 5 \\\`, '\\'') + 32 // 5 + 5
-  killed src/deep/m.go:17:2 if-false: if (x > 5) && false {
-  killed src/deep/m.go:17:7 relational: if x >= 5 {
-  killed src/deep/m.go:17:9 int: if x > 6 {
-  killed src/deep/m.go:17:9 int: if x > 4 {
-  killed src/deep/m.go:18:3 return-default: return 0
-  killed src/deep/m.go:20:10 arithmetic: return x/2 + one
-  killed src/deep/m.go:20:11 int: return x*3 + one
-  killed src/deep/m.go:20:11 int: return x*1 + one
-  killed src/deep/m.go:20:13 arithmetic: return x*2 - one
-  stillborn src/deep/m.go:20:2 return-default: return 0
-`
-
 const MUTATELANG_TEST_RUST: string = `//! Not code: 1 + 2 < 3.
 /* Nor /* nested */
 return 4 + 5 */
@@ -244,51 +135,6 @@ const MUTATELANG_TEST_RUST_REPORT: string = `  killed src/deep/m.rs:9:5 return-d
 
 /** Every language's case. */
 const mutatelangTestCases = (): MutatelangTestCase[] => [
-  new MutatelangTestCase(
-    "typescript",
-    ".ts",
-    MUTATELANG_TEST_TYPESCRIPT,
-    "* 2",
-    "* 3",
-    MUTATELANG_TEST_TYPESCRIPT_REPORT,
-    "1 changed line outside the tested functions was not mutated: spare",
-    [
-      new MutatelangTestSurvivor("12:12", "relational", "", "return x >= 5 ? x : x * 2 + one"),
-      new MutatelangTestSurvivor("12:14", "int", ":-1", "return x > 4 ? x : x * 2 + one"),
-    ],
-    12,
-    "export {}\n",
-  ),
-  new MutatelangTestCase(
-    "python",
-    ".py",
-    MUTATELANG_TEST_PYTHON,
-    "* 2",
-    "* 3",
-    MUTATELANG_TEST_PYTHON_REPORT,
-    "1 changed line outside the tested functions was not mutated: spare",
-    [
-      new MutatelangTestSurvivor("15:10", "relational", "", "if x >= 5:"),
-      new MutatelangTestSurvivor("15:12", "int", ":-1", "if x > 4:"),
-    ],
-    15,
-    "pass\n",
-  ),
-  new MutatelangTestCase(
-    "go",
-    ".go",
-    MUTATELANG_TEST_GO,
-    "x*2",
-    "x*3",
-    MUTATELANG_TEST_GO_REPORT,
-    "1 changed line outside the tested functions was not mutated: Spare",
-    [
-      new MutatelangTestSurvivor("17:7", "relational", "", "if x >= 5 {"),
-      new MutatelangTestSurvivor("17:9", "int", ":-1", "if x > 4 {"),
-    ],
-    17,
-    "package main\n\nfunc main() {}\n",
-  ),
   new MutatelangTestCase(
     "rust",
     ".rs",
@@ -389,12 +235,10 @@ const mutatelangTestCase = (
     mutatelangTestRun(vector, c.lang, d, o, ["<o>/allowed.json"]),
     `0 | ${head}: OK\n\n${report}\n${note}${allowed} | `,
   )
-  // A language with no build of its own only parses the module, so its canary is the test's run.
-  const does = c.lang === "typescript" || c.lang === "python" ? "passes" : "builds"
   t.eqStr(
     `${c.lang}: a test that never loads the module proves nothing`,
     mutatelangTestRun(vector, c.lang, d, o, ["<o>/c.json", "--test", `<d>/stray${c.ext}`]),
-    `2 |  | vector: spec mutate: the test ${does} even with ${file} made unparseable in the copy of <d>, so it does not import that copy's module\n`,
+    `2 |  | vector: spec mutate: the test builds even with ${file} made unparseable in the copy of <d>, so it does not import that copy's module\n`,
   )
   prTestWrite(d, file, mutatelangTestSwap(c.module, c.twice, c.thrice)).orReturn()
   const broken = mutatelangTestRun(vector, c.lang, d, o, ["<o>/c.json"])
@@ -428,17 +272,17 @@ class MutatelangTestRefusal {
 /** The refusals of the flags, each naming what is wrong. */
 const mutatelangTestRefusals = (t: Suite, vector: string): Result<boolean, string> => {
   const placed =
-    "2 |  | vector: spec mutate: --nish-root and --nish are for nish: with --lang typescript, --package places the module and its own toolchain runs the test\n"
+    "2 |  | vector: spec mutate: --nish-root and --nish are for nish: with --lang rust, --package places the module and its own toolchain runs the test\n"
   const rows: MutatelangTestRefusal[] = [
     new MutatelangTestRefusal(
-      ["--lang", "java"],
-      `2 |  | vector: spec mutate: --lang java is not supported: use ${mutatelangSupported().join(", ")}\n`,
+      ["--lang", "zig"],
+      `2 |  | vector: spec mutate: --lang zig is not supported: use ${mutatelangSupported().join(", ")}\n`,
     ),
-    new MutatelangTestRefusal(["--lang", "typescript", "--nish-root", "."], placed),
-    new MutatelangTestRefusal(["--lang", "typescript", "--nish", "nish"], placed),
+    new MutatelangTestRefusal(["--lang", "rust", "--nish-root", "."], placed),
+    new MutatelangTestRefusal(["--lang", "rust", "--nish", "nish"], placed),
     new MutatelangTestRefusal(
-      ["--lang", "typescript"],
-      "2 |  | vector: spec mutate: contracts/vector-core-hex.json: no --package <name>=<dir> says where the typescript module vector/core/hex lives\n",
+      ["--lang", "rust"],
+      "2 |  | vector: spec mutate: contracts/vector-core-hex.json: no --package <name>=<dir> says where the rust module vector/core/hex lives\n",
     ),
   ]
   for (const row of rows) {

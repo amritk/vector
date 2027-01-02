@@ -3,14 +3,10 @@ import { checkAddSample, Sample, SampleTable } from "../../../src/spec/check"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
 import { Clause, Contract, Literal, LitKind, Truncate } from "../../../src/spec/contract/types"
 import { EmitOptions, emitProgram } from "../../../src/spec/emit/emit"
-import { emitGoProgram } from "../../../src/spec/emit/go"
-import { emitJavaProgram } from "../../../src/spec/emit/java"
 import { emitHexLong, emitHexPieces, emitHexText } from "../../../src/spec/emit/lit"
 import { emitParsePackages, emitResolveModules } from "../../../src/spec/emit/packages"
-import { emitPyProgram } from "../../../src/spec/emit/python"
 import { emitRsProgram } from "../../../src/spec/emit/rust"
 import { emitTargetExt, emitTargetHarnesses } from "../../../src/spec/emit/target"
-import { emitTsProgram } from "../../../src/spec/emit/typescript"
 
 const LONG_FORMS: string = "tests/spec/emit/fixtures/forms.json"
 
@@ -92,22 +88,12 @@ const longEmit = (lang: string): string => {
     return p.isOk() ? p.value : `refused: ${p.isErr() ? p.error.join("; ") : ""}`
   }
   const ext = emitTargetExt(lang)
-  const dir = lang === "typescript" ? "tests/spec/emit/fixtures/typescript" : "tests/spec/emit/fixtures"
-  const packages = emitParsePackages([`nish=${dir}`], lang).expect("parse")
+  const packages = emitParsePackages(["nish=tests/spec/emit/fixtures"], lang).expect("parse")
   if (emitResolveModules(packages, c, ".", opts, ext).isErr()) {
     return "refused: modules"
   }
   const harness = emitTargetHarnesses(lang)[0]
-  const p =
-    lang === "go"
-      ? emitGoProgram(c, longSamples(), opts, harness)
-      : lang === "python"
-        ? emitPyProgram(c, longSamples(), opts, harness)
-        : lang === "rust"
-          ? emitRsProgram(c, longSamples(), opts, harness)
-          : lang === "java"
-            ? emitJavaProgram(c, longSamples(), opts, harness)
-            : emitTsProgram(c, longSamples(), opts, harness)
+  const p = emitRsProgram(c, longSamples(), opts, harness)
   return p.isOk() ? p.value : `refused: ${p.isErr() ? p.error.join("; ") : ""}`
 }
 
@@ -137,24 +123,6 @@ const longWants = (): LongWant[] => [
     'hexOf(xorB(unhex("0f"), unhex("f0"))), hexOf(repeatHex("66", 4097)));',
     'hexPrefix(xorB(unhex("0f"), unhex("f0")), 4097), hexOf(repeatHex("67", 4097)));',
   ]),
-  new LongWant("typescript", [
-    'nonEmptyB(_h("61".repeat(4097)))',
-    ', "61".repeat(4097))',
-    '_h("00" + "6162".repeat(3000))',
-    '"63".repeat(5000) + "7a01")',
-    '"64".repeat(4097),',
-    '_hex_of(_b(xorB(_h("0f"), _h("f0")))), "66".repeat(4097))',
-    '_hex_prefix(_b(xorB(_h("0f"), _h("f0"))), 4097), "67".repeat(4097))',
-  ]),
-  new LongWant("python", [
-    'non_empty_b((bytes.fromhex("61") * 4097))',
-    ', ("61" * 4097))',
-    'bytes.fromhex("00" + ("6162" * 3000))',
-    '("63" * 5000) + "7a01")',
-    '("64" * 4097),',
-    '_hex_of(_b(xor_b(bytes.fromhex("0f"), bytes.fromhex("f0")))), ("66" * 4097))',
-    '_hex_prefix(_b(xor_b(bytes.fromhex("0f"), bytes.fromhex("f0"))), 4097), ("67" * 4097))',
-  ]),
   new LongWant("rust", [
     'non_empty_b(&_h(&"61".repeat(4097)))',
     ', &"61".repeat(4097))',
@@ -163,24 +131,6 @@ const longWants = (): LongWant[] => [
     '&"64".repeat(4097),',
     '&_hex_of(&_b(xor_b(&_h("0f"), &_h("f0")))), &"66".repeat(4097))',
     '&_hex_prefix(&_b(xor_b(&_h("0f"), &_h("f0"))), 4097), &"67".repeat(4097))',
-  ]),
-  new LongWant("go", [
-    'NonEmptyB(_h(strings.Repeat("61", 4097)))',
-    ', strings.Repeat("61", 4097))',
-    '_h("00" + strings.Repeat("6162", 3000))',
-    'strings.Repeat("63", 5000) + "7a01")',
-    'strings.Repeat("64", 4097),',
-    '_hexOf(_m0.XorB(_h("0f"), _h("f0"))), strings.Repeat("66", 4097))',
-    '_hexPrefix(_m0.XorB(_h("0f"), _h("f0")), 4097), strings.Repeat("67", 4097))',
-  ]),
-  new LongWant("java", [
-    'nish.Forms.nonEmptyB(_h("61".repeat(4097)))',
-    '))), "61".repeat(4097))',
-    '_h(_cat("00", "6162".repeat(3000)))',
-    '_cat("63".repeat(5000), "7a01")',
-    '"64".repeat(4097),',
-    '"66".repeat(4097)',
-    '4097), "67".repeat(4097))',
   ]),
 ]
 

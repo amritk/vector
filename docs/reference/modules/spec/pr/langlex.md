@@ -2,12 +2,11 @@
 
 # spec/pr/langlex
 
-`spec/pr/langlex` — a Python, Rust or Go module's tokens, as far as the
-mutate and exports gates need them. Comments, strings of every form (raw,
-triple-quoted, byte, format) and Rust's lifetimes are read whole, so nothing in one is
-ever code; the fields of a Python f-string are code, and lexed as it. It
-fails closed: an unclosed string, comment or bracket, or a closer that
-does not match, is an error naming the line.
+`spec/pr/langlex` — a Rust module's tokens, as far as the mutate and
+exports gates need them. Comments, strings of every form (raw, byte, C) and
+lifetimes are read whole, so nothing in one is ever code. It fails closed:
+an unclosed string, comment or bracket, or a closer that does not match, is
+an error naming the line.
 
 Generated from [src/spec/pr/langlex.ts](https://github.com/amritk/vector/blob/main/src/spec/pr/langlex.ts).
 
@@ -124,14 +123,8 @@ whether it is
 Lexes a module.
 
 ```ts
-function langlexTokens(lang: string, text: string): Result<LexToken[], string>
+function langlexTokens(text: string): Result<LexToken[], string>
 ```
-
-<scalar-field name="lang" type="string" required>
-
-"python", "rust" or "go"
-
-</scalar-field>
 
 <scalar-field name="text" type="string" required>
 
@@ -142,7 +135,6 @@ the module
 <scalar-field name="returns" type="Result&lt;LexToken[], string&gt;">
 
 its tokens, comments left out: `newline` marks the first on a
-  line, which in Python is a logical line; or `Err` naming the line it
-  cannot read
+  line; or `Err` naming the line it cannot read
 
 </scalar-field>

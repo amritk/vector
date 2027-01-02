@@ -123,6 +123,18 @@ export const vocabLanguages = (): string[] => [
 ]
 
 /**
+ * The refusal of a language vector used to support, for every `--lang` that
+ * took one.
+ *
+ * @param lang a language id, as `--lang` names it
+ * @returns why it is refused, or null for any other language
+ */
+export const vocabRemoved = (lang: string): string | null =>
+  ["python", "go", "java", "typescript"].indexOf(lang) >= 0
+    ? `--lang ${lang}: vector no longer supports ${lang}; it was removed (vector emits: nish, rust)`
+    : null
+
+/**
  * The operators of the expression grammar.
  *
  * @returns the schema's op enum, in its order

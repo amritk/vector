@@ -32,7 +32,6 @@ Generated from [src/spec/pr/mutate.ts](https://github.com/amritk/vector/blob/mai
 - [`mutateLine`](#mutateline)
 - [`MutateSites`](#mutatesites)
 - [`mutateSites`](#mutatesites)
-- [`mutateSitesIn`](#mutatesitesin)
 - [`mutateSitesOver`](#mutatesitesover)
 - [`mutateOutsideNote`](#mutateoutsidenote)
 - [`mutatePick`](#mutatepick)
@@ -431,49 +430,6 @@ the contract's function names
 
 the mutants and the changed lines left out, or `Err` naming the
   line the lexer cannot read
-
-</scalar-field>
-
-### mutateSitesIn
-
-As mutateSites, for a module in Nish or TypeScript, which share a grammar.
-
-```ts
-function mutateSitesIn(
-  lang: string,
-  text: string,
-  changed: GitdiffFile,
-  roots: string[],
-): Result<MutateSites, string>
-```
-
-<scalar-field name="lang" type="string" required>
-
-"nish" or "typescript"
-
-</scalar-field>
-
-<scalar-field name="text" type="string" required>
-
-the module now
-
-</scalar-field>
-
-<scalar-field name="changed" type="GitdiffFile" required>
-
-the module's changes since the base (gitdiffChanged)
-
-</scalar-field>
-
-<scalar-field name="roots" type="string[]" required>
-
-the contract's function names, as the module spells them
-
-</scalar-field>
-
-<scalar-field name="returns" type="Result&lt;MutateSites, string&gt;">
-
-as mutateSites
 
 </scalar-field>
 

@@ -15,9 +15,9 @@
 import { splitLines, trim } from "nish/text"
 import { AllowedSurvivor } from "../contract/types"
 import { GitdiffFile, gitdiffTouches } from "./gitdiff"
-import { LEX_STRING, LEX_TEMPLATE, lexTokens, lexTypescript } from "./lex"
+import { LEX_STRING, LEX_TEMPLATE, lexTokens } from "./lex"
 import { PrReport } from "./report"
-import { ScopeModule, scopeIn, scopeOwners, scopeReachIn } from "./scope"
+import { ScopeModule, scopeIn, scopeOwners, scopeReach } from "./scope"
 
 /** Not run yet. */
 export const MUTATE_PENDING: i32 = -1
@@ -500,11 +500,8 @@ const mutateMarkComments = (text: string, kinds: i32[], from: i32, to: i32): voi
  *   it, 0 for a space between tokens; or `Err` naming the line the lexer
  *   cannot read
  */
-export const mutateCode = (text: string): Result<i32[][], string> => mutateCodeIn("nish", text)
-
-/** As mutateCode, for a module in Nish or TypeScript. */
-const mutateCodeIn = (lang: string, text: string): Result<i32[][], string> => {
-  const tokens = (lang === "typescript" ? lexTypescript(text) : lexTokens(text)).orReturn()
+export const mutateCode = (text: string): Result<i32[][], string> => {
+  const tokens = lexTokens(text).orReturn()
   const kinds: i32[] = []
   // One more than the text, for the line break after its last line.
   kinds.push(MUTATE_BLANK)
@@ -753,26 +750,9 @@ export class MutateSites {
  * @returns the mutants and the changed lines left out, or `Err` naming the
  *   line the lexer cannot read
  */
-export const mutateSites = (text: string, changed: GitdiffFile, roots: string[]): Result<MutateSites, string> =>
-  mutateSitesIn("nish", text, changed, roots)
-
-/**
- * As mutateSites, for a module in Nish or TypeScript, which share a grammar.
- *
- * @param lang "nish" or "typescript"
- * @param text the module now
- * @param changed the module's changes since the base (gitdiffChanged)
- * @param roots the contract's function names, as the module spells them
- * @returns as mutateSites
- */
-export const mutateSitesIn = (
-  lang: string,
-  text: string,
-  changed: GitdiffFile,
-  roots: string[],
-): Result<MutateSites, string> => {
+export const mutateSites = (text: string, changed: GitdiffFile, roots: string[]): Result<MutateSites, string> => {
   const lines = splitLines(text)
-  const kinds = mutateCodeIn(lang, text).orReturn()
+  const kinds = mutateCode(text).orReturn()
   if (kinds.length !== lines.length) {
     return Err(`the lexer read ${kinds.length} lines where there are ${lines.length}`)
   }
@@ -787,7 +767,7 @@ export const mutateSitesIn = (
     mutants.push(touched ? mutateLine(lineText, n, lineKinds) : [])
     decides.push(touched && mutateDecides(lineText, lineKinds))
   }
-  return Ok(mutateSitesOver(lines, mutants, decides, changed, scopeReachIn(lang, text, roots)))
+  return Ok(mutateSitesOver(lines, mutants, decides, changed, scopeReach(text, roots)))
 }
 
 /**
