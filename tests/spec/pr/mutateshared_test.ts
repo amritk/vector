@@ -81,6 +81,7 @@ const mutatesharedSteps = (t: Suite): void => {
     new MutatesharedBuild(1, "m.rs:3x:5: error: x", false),
     new MutatesharedBuild(1, "m.rs:: error: x", false),
     new MutatesharedBuild(1, "m.rs:3 error", false),
+    new MutatesharedBuild(1, "m.rs:3: error", true),
     new MutatesharedBuild(1, ": error: x", false),
     new MutatesharedBuild(1, "m.rs:3:5: warning: y\nm.rs:4:1: error: x\nm.rs:5:1: note: z", true),
     new MutatesharedBuild(1, "m.rs:1:1: error: x\nerror: linking with `cc` failed", false),

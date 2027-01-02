@@ -96,6 +96,22 @@ const langlexTestRust = (t: Suite): void => {
     new LanglexTestRow("/", "~/"),
     new LanglexTestRow("/* a\n*/ b", "~b"),
     new LanglexTestRow('"\\', "line 1: a string that never closes"),
+    new LanglexTestRow('cr"a" cr#"b"c"#', '~scr"a" scr#"b"c"#'),
+    new LanglexTestRow("0.5 01", "~0.5 01"),
+    new LanglexTestRow("0e-1 0E+1", "~0e-1 0E+1"),
+    new LanglexTestRow("0_1.5", "~0_1.5"),
+    new LanglexTestRow("1.5.0", "~1.5 . 0"),
+    new LanglexTestRow("1f-1 2_-1", "~1f - 1 2_ - 1"),
+    new LanglexTestRow("0xe-1 0xE+1", "~0xe - 1 0xE + 1"),
+    new LanglexTestRow("0x1.0 1u8.0", "~0x1 . 0 1u8 . 0"),
+    new LanglexTestRow('a"b" for"c"', '~a s"b" for s"c"'),
+    new LanglexTestRow('b"a\\"b"', '~sb"a\\"b"'),
+    new LanglexTestRow('b#"a"#', '~b # s"a" #'),
+    new LanglexTestRow("r 1", "~r 1"),
+    new LanglexTestRow("a/b", "~a / b"),
+    new LanglexTestRow("a*b", "~a * b"),
+    new LanglexTestRow("1/2*3", "~1 / 2 * 3"),
+    new LanglexTestRow("a // b", "~a"),
   ])
 }
 

@@ -120,6 +120,7 @@ const langscopeTestRust = (t: Suite): void => {
     new LangscopeTestRow("fn a() {};\nfn f() {}", "a 1-1; + 1-1; +f 2-2"),
     new LangscopeTestRow("enum f { #[test] a, b }", "! 1-1; +f 1-1"),
     new LangscopeTestRow("#[a]\n#[test]\nfn t() {}\nfn f() {}", "!t 2-3; +f 4-4"),
+    new LangscopeTestRow("trait a = X;\nfn f() {}", "a,X 1-1; +f 2-2"),
   ])
 }
 

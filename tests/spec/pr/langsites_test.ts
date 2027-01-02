@@ -5,7 +5,7 @@
  */
 
 import { Suite } from "nish/testing"
-import { splitLines, trim } from "nish/text"
+import { split, splitLines, trim } from "nish/text"
 import { GitdiffFile } from "../../../src/spec/pr/gitdiff"
 import { langsitesOf } from "../../../src/spec/pr/langsites"
 
@@ -527,11 +527,76 @@ const langsitesTestRust = (t: Suite): void => {
       "int:+1: const A: i32 = 2; ¦ int:-1: const A: i32 = 0;",
     ),
     new LangsitesTestRow("fn f() {\n    x = a;\n    #[cfg(test)]\n    g(1);\n}", 4, "outside"),
+    new LangsitesTestRow(
+      "fn f(a: i32, b: i32) -> i32 {\n    if a { g(); }\n    *b = 1;\n    a\n}",
+      3,
+      "int:+1: *b = 2; ¦ int:-1: *b = 0; ¦ delete-statement: ",
+    ),
+    new LangsitesTestRow(
+      "fn f(a: i32, b: i32) -> i32 {\n    x = A { a } - b;\n    a\n}",
+      2,
+      "arithmetic: x = A { a } + b; ¦ delete-statement: ",
+    ),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    x = a&b;\n    a\n}", 2, "delete-statement: "),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    x = a &b;\n    a\n}", 2, "delete-statement: "),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    x = a<<b;\n    a\n}", 2, "delete-statement: "),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    x = a>>b;\n    a\n}", 2, "delete-statement: "),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    x = a <b;\n    a\n}", 2, "delete-statement: "),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    let x: Vec<<A as B>::C> = a;\n    a\n}", 2, ""),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    let x: &'a &'b A = a;\n    a\n}", 2, ""),
+    new LangsitesTestRow(
+      "fn f(a: i32, b: i32) -> i32 {\n    x = a as Vec<Vec<u8>> + b;\n    a\n}",
+      2,
+      "delete-statement: ",
+    ),
+    new LangsitesTestRow(
+      "fn f(a: i32, b: i32) -> i32 {\n    x = a+b;\n    a\n}",
+      2,
+      "arithmetic: x = a-b; ¦ delete-statement: ",
+    ),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    x = a< b;\n    a\n}", 2, "delete-statement: "),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    if { g(); }\n    a\n}", 2, ""),
+    new LangsitesTestRow(
+      "fn f(a: i32, b: i32) -> i32 {\n    if false || a { g(); }\n    a\n}",
+      2,
+      "if-false: if false { g(); } ¦ logical: if false && a { g(); }",
+    ),
+    new LangsitesTestRow('fn f() -> R {\n    "a\n b"\n}', 2, ""),
+    new LangsitesTestRow('fn f() -> R {\n    return "a\n b"\n}', 2, ""),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    return false;\n    a\n}", 2, ""),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    return None;\n    a\n}", 2, ""),
+    new LangsitesTestRow('fn f(a: i32, b: i32) -> i32 {\n    return "";\n    a\n}', 2, ""),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    return ();\n    a\n}", 2, ""),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    return String::new();\n    a\n}", 2, ""),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    return Vec::new();\n    a\n}", 2, ""),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    return Default::default();\n    a\n}", 2, ""),
+    new LangsitesTestRow(
+      "fn f(a: i32, b: i32) -> i32 {\n    return Ok(0);\n    a\n}",
+      2,
+      "int:+1: return Ok(1); ¦ int:-1: return Ok(-1);",
+    ),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    return Ok(false);\n    a\n}", 2, ""),
+    new LangsitesTestRow("fn f(a: i32, b: i32) -> i32 {\n    return Ok(None);\n    a\n}", 2, ""),
   ])
+}
+
+/** No operator after a word an operand follows has a left side. */
+const langsitesTestWords = (t: Suite): void => {
+  const words = "return break in if while match else move mut ref let as dyn impl where unsafe loop for const box"
+  for (const word of split(words, " ")) {
+    const shown = langsitesTestShow(`fn f() {\n    g!(${word} -a, b);\n}`, 2)
+    t.ok(`unary after ${word}: ${shown}`, shown.indexOf("arithmetic") < 0)
+  }
+  t.eqStr(
+    "binary after a name",
+    langsitesTestShow("fn f() {\n    g!(x -a, b);\n}", 2),
+    "arithmetic: g!(x +a, b); ¦ delete-statement: ",
+  )
 }
 
 export const main = (): i32 => {
   const t = new Suite("spec/pr langsites")
   langsitesTestRust(t)
+  langsitesTestWords(t)
   return t.done()
 }

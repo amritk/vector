@@ -143,6 +143,10 @@ const langexportsTestRust = (t: Suite): void => {
       "a z A Z _0",
     ),
     new LangexportsRow("in a string or a comment", 'const A: &str = "\npub fn a() {}\n";\n/* pub fn b() {} */\n', ""),
+    new LangexportsRow("a modifier after the ABI", 'pub extern "C" unsafe fn a() {}\n', "a"),
+    new LangexportsRow("a const unsafe fn", "pub const unsafe fn a() {}\n", "a"),
+    new LangexportsRow("every modifier", 'pub const async unsafe extern "C" fn a() {}\n', "a"),
+    new LangexportsRow("a const extern fn", 'pub const extern "C" fn a() {}\n', "a"),
   ]
   langexportsTestRows(t, "rust", rows)
   const kept = "pub struct A<T>(T);\npub trait B {}\n"

@@ -208,7 +208,6 @@ const langlexNumber = (s: LanglexState): void => {
     langlexPush(s, LEX_NUMBER, start, line)
     return
   }
-  const based = langlexChar(text, start) === 48 && langlexStart(langlexChar(text, langlexInc(start)))
   let dot = false
   // The first letter past the digits ends the mantissa: an exponent, a suffix or a unit.
   let letters = false
@@ -216,12 +215,12 @@ const langlexNumber = (s: LanglexState): void => {
     const c = langlexChar(text, s.pos)
     const next = langlexChar(text, langlexInc(s.pos))
     if (c === 46) {
-      if (dot || letters || based || next === 46 || langlexStart(next)) {
+      if (dot || letters || next === 46 || langlexStart(next)) {
         break
       }
       dot = true
     } else if (langlexWord(c)) {
-      const exponent = !based && !letters && (c === 101 || c === 69)
+      const exponent = !letters && (c === 101 || c === 69)
       letters = letters || (langlexStart(c) && c !== 95)
       if (exponent && (next === 43 || next === 45)) {
         s.pos = langlexInc(s.pos)
