@@ -656,8 +656,8 @@ either end. A language derives its own module name from the path, and
 Likewise `names` on a function or a parameter overrides its name per language
 (`{"rust": "expand"}`). The language keys are those
 [`vocab.ts`][vocab] lists. A contract with a key for a language vector no
-longer emits is refused (exit 2 from `spec exports` and `spec mutate`, 1 from
-the rest), so delete the key:
+longer emits is refused (exit 1, or 2 from `spec exports` and `spec mutate`;
+`spec stale` compares only the hash and does not look), so delete the key:
 
 ```text
 contract.target.modules.go: vector no longer supports go; it was removed (vector emits: nish, rust)

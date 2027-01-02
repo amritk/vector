@@ -18,9 +18,9 @@
 // neighbouring words the two share, out of all those in the longer one; spaces,
 // line breaks and punctuation do not count. So a doc that is more than half
 // rewritten, more than doubled, or cut into pieces of under half each on its
-// way to a new path reads as deleted, and its cap may go. So does one whose
-// identical copy was there before the change: the copy took no text from it. A
-// submodule has no text to compare.
+// way to a new path reads as deleted, and its cap may go. An identical copy
+// that was there before the change took no text from the doc, so it is not where
+// the doc moved. A submodule has no text to compare.
 //
 // Exit 2 on a malformed caps file (here or at REF), a REF that names no commit,
 // a git failure while reading that diff, or bad usage, which includes a REF
