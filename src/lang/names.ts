@@ -15,8 +15,7 @@
  *
  * A module path segment may join words with `-` (`quic-packet`). A form that
  * stays a path or a file keeps it; a segment that becomes an identifier turns
- * it into `_`, Go's package qualifier drops it, and a Pascal form breaks a
- * word at it (`QuicPacket`).
+ * it into `_`, and a Pascal form breaks a word at it (`QuicPacket`).
  *
  * A per-language override in the contract always wins over the rule.
  * specs/vector-lang-names.md is this module's spec; vector tests itself with
@@ -272,71 +271,6 @@ export const langPackageClass = (module: string): string => {
 }
 
 /**
- * golint's commonInitialisms, the list Go Code Review Comments § Initialisms
- * points to.
- *
- * @returns ACL … XSS, in capitals
- */
-export const langGoInitialisms = (): string[] => [
-  "ACL",
-  "API",
-  "ASCII",
-  "CPU",
-  "CSS",
-  "DNS",
-  "EOF",
-  "GUID",
-  "HTML",
-  "HTTP",
-  "HTTPS",
-  "ID",
-  "IP",
-  "JSON",
-  "LHS",
-  "QPS",
-  "RAM",
-  "RHS",
-  "RPC",
-  "SLA",
-  "SMTP",
-  "SQL",
-  "SSH",
-  "TCP",
-  "TLS",
-  "TTL",
-  "UDP",
-  "UI",
-  "UID",
-  "UUID",
-  "URI",
-  "URL",
-  "UTF8",
-  "VM",
-  "XML",
-  "XMPP",
-  "XSRF",
-  "XSS",
-]
-
-/** Go's MixedCaps with initialisms in capitals; `exported` capitalizes the first word too. */
-const langGoName = (contractName: string, exported: boolean): string => {
-  const initialisms = langGoInitialisms()
-  const ws = langWords(contractName)
-  let out = ""
-  for (let i = 0; i < ws.length; i++) {
-    const w = ws[i]
-    if (i === 0 && !exported) {
-      out = out + textAsciiLower(w)
-    } else if (langIsAcronym(w) || initialisms.indexOf(textAsciiUpper(w)) >= 0) {
-      out = out + textAsciiUpper(w)
-    } else {
-      out = out + langCapitalize(w)
-    }
-  }
-  return out
-}
-
-/**
  * The name a language gives a contract's function or parameter by its rule.
  * The rules, with the standards they follow, are each table's `nameRule`.
  *
@@ -346,20 +280,14 @@ const langGoName = (contractName: string, exported: boolean): string => {
  * @returns the name in that language; the contract's own for a language vector does not know
  */
 export const langName = (lang: string, contractName: string, isFunction: boolean): string => {
-  if (lang === "rust" || lang === "ruby" || lang === "cpp" || lang === "c" || lang === "python") {
+  if (lang === "rust" || lang === "ruby" || lang === "cpp" || lang === "c") {
     return langSnake(contractName)
   }
   if (lang === "zig") {
     return isFunction ? langCamel(contractName, LangCase.Word) : langSnake(contractName)
   }
-  if (lang === "go") {
-    return langGoName(contractName, isFunction)
-  }
   if (lang === "csharp") {
     return isFunction ? langPascal(contractName, LangCase.ShortCaps) : langCamel(contractName, LangCase.ShortCaps)
-  }
-  if (lang === "java" || lang === "typescript") {
-    return langCamel(contractName, LangCase.Word)
   }
   if (lang === "kotlin" || lang === "dart") {
     return langCamel(contractName, LangCase.ShortCaps)
@@ -403,11 +331,8 @@ export const langModule = (lang: string, module: string): string => {
   if (lang === "csharp") {
     return langPascalPath(module, ".")
   }
-  if (lang === "java" || lang === "kotlin") {
+  if (lang === "kotlin") {
     return langPackageClass(module)
-  }
-  if (lang === "python") {
-    return split(langUnderscored(module), "/").join(".")
   }
   if (lang === "php") {
     return langPascalPath(module, "\\")
@@ -445,10 +370,7 @@ export const langQualify = (lang: string, module: string, name: string): string 
     const stem = module.endsWith(".h") ? module.substring(0, module.length - 2) : module
     return `${split(langUnderscored(stem), "/").join("_")}_${name}`
   }
-  if (lang === "go") {
-    return `${split(langUnderscored(langBasename(module)), "_").join("")}.${name}`
-  }
-  if (lang === "zig" || lang === "typescript" || lang === "dart") {
+  if (lang === "zig" || lang === "dart") {
     return `${langUnderscored(langBasename(module))}.${name}`
   }
   return `${module}.${name}`

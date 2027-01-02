@@ -655,7 +655,14 @@ either end. A language derives its own module name from the path, and
 `target.modules` overrides it per language (`{"rust": "example::hkdf"}`).
 Likewise `names` on a function or a parameter overrides its name per language
 (`{"rust": "expand"}`). The language keys are those
-[`vocab.ts`][vocab] lists. The profile has no spelling for an override *yet*;
+[`vocab.ts`][vocab] lists. A contract with a key for a language vector removed
+(`python`, `go`, `java`, `typescript`) is refused (exit 1), so delete the key:
+
+```text
+contract.target.modules.go: vector no longer supports go; it was removed (vector emits: nish, rust)
+```
+
+The profile has no spelling for an override *yet*;
 the schema carries them.
 
 ## Properties

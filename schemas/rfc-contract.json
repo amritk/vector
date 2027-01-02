@@ -188,10 +188,6 @@
           "type": "string",
           "minLength": 1
         },
-        "go": {
-          "type": "string",
-          "minLength": 1
-        },
         "cpp": {
           "type": "string",
           "minLength": 1
@@ -204,19 +200,7 @@
           "type": "string",
           "minLength": 1
         },
-        "java": {
-          "type": "string",
-          "minLength": 1
-        },
         "kotlin": {
-          "type": "string",
-          "minLength": 1
-        },
-        "python": {
-          "type": "string",
-          "minLength": 1
-        },
-        "typescript": {
           "type": "string",
           "minLength": 1
         },
@@ -251,10 +235,6 @@
           "type": "string",
           "minLength": 1
         },
-        "go": {
-          "type": "string",
-          "minLength": 1
-        },
         "cpp": {
           "type": "string",
           "minLength": 1
@@ -267,19 +247,7 @@
           "type": "string",
           "minLength": 1
         },
-        "java": {
-          "type": "string",
-          "minLength": 1
-        },
         "kotlin": {
-          "type": "string",
-          "minLength": 1
-        },
-        "python": {
-          "type": "string",
-          "minLength": 1
-        },
-        "typescript": {
           "type": "string",
           "minLength": 1
         },

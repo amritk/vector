@@ -5,7 +5,6 @@ import {
   langBasename,
   langCamel,
   langCapitalize,
-  langGoInitialisms,
   langIsAcronym,
   langModule,
   langModuleIn,
@@ -95,8 +94,6 @@ export const main = (): i32 => {
   t.eqStr("basename", langBasename("package:nish/crypto/hkdf.dart"), "hkdf")
   t.eqStr("basename keeps a non-extension", langBasename("a/b.C"), "b.C")
   t.eqStr("package class", langPackageClass("nish/crypto/hkdf"), "nish.crypto.Hkdf")
-  t.ok("ID is a Go initialism", langGoInitialisms().indexOf("ID") >= 0)
-  t.ok("HKDF is not", langGoInitialisms().indexOf("HKDF") < 0)
   t.eqStr("a one-segment Dart module is its package's library", langModule("dart", "nish"), "package:nish/nish.dart")
   t.eqStr("an unknown language keeps the name", langName("cobol", "hkdfExpand", true), "hkdfExpand")
   t.eqStr("and the module", langModule("cobol", "nish/hex"), "nish/hex")
@@ -120,12 +117,12 @@ export const main = (): i32 => {
     t.eqStr(`every function of ${id}, named in every language`, namesRebuilt(id), namesExpected(id))
   }
 
-  const mine = [new NameOverride("go", "Expand")]
+  const mine = [new NameOverride("swift", "Expand")]
   for (const lang of vocabLanguages()) {
-    const want = lang === "go" ? "Expand" : langName(lang, "hkdfExpandSha256", true)
-    t.eqStr(`${lang}: an override for go`, langNameIn(lang, "hkdfExpandSha256", true, mine), want)
-    const wantModule = lang === "go" ? "Expand" : langModule(lang, "nish/crypto/hkdf")
-    t.eqStr(`${lang}: a module override for go`, langModuleIn(lang, "nish/crypto/hkdf", mine), wantModule)
+    const want = lang === "swift" ? "Expand" : langName(lang, "hkdfExpandSha256", true)
+    t.eqStr(`${lang}: an override for swift`, langNameIn(lang, "hkdfExpandSha256", true, mine), want)
+    const wantModule = lang === "swift" ? "Expand" : langModule(lang, "nish/crypto/hkdf")
+    t.eqStr(`${lang}: a module override for swift`, langModuleIn(lang, "nish/crypto/hkdf", mine), wantModule)
     t.eqStr(`${lang}: no overrides`, langNameIn(lang, "x", false, null), langName(lang, "x", false))
   }
   return t.done()

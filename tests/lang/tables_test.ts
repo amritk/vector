@@ -3,17 +3,13 @@ import { langTableC } from "../../src/lang/c"
 import { langTableCpp } from "../../src/lang/cpp"
 import { langTableCsharp } from "../../src/lang/csharp"
 import { langTableDart } from "../../src/lang/dart"
-import { langTableGo } from "../../src/lang/go"
-import { langTableJava } from "../../src/lang/java"
 import { langTableKotlin } from "../../src/lang/kotlin"
 import { langTablePhp } from "../../src/lang/php"
-import { langTablePython } from "../../src/lang/python"
 import { langTableRuby } from "../../src/lang/ruby"
 import { langTableRust } from "../../src/lang/rust"
 import { langTableSwift } from "../../src/lang/swift"
 import { LangMapping, LangTable, langLookup, langSpell, langUnsupported } from "../../src/lang/table"
 import { langFind, langTables } from "../../src/lang/tables"
-import { langTableTypescript } from "../../src/lang/typescript"
 import { langTableZig } from "../../src/lang/zig"
 import { vocabBaseTypes, vocabLanguages, vocabLiteralKinds } from "../../src/spec/contract/vocab"
 
@@ -111,14 +107,10 @@ export const main = (): i32 => {
     langTableRust(),
     langTableRuby(),
     langTableZig(),
-    langTableGo(),
     langTableCpp(),
     langTableCsharp(),
     langTableC(),
-    langTableJava(),
     langTableKotlin(),
-    langTablePython(),
-    langTableTypescript(),
     langTablePhp(),
     langTableSwift(),
     langTableDart(),

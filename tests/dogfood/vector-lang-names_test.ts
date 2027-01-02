@@ -6,7 +6,7 @@
 // parentheses; every requirement's text is quoted above its checks.
 // Property samples were chosen by the solver (boundaries) and a seeded PRNG.
 //
-// vector-contract-sha256: 5cd869188d077daf083f434c04bfde47d65470ad22162ae289c192b9811a3ee6
+// vector-contract-sha256: 998c800deeeff754205a516e5c26a9a41de8361fc45dca17bfdd1f374336c093
 
 import { Suite } from "nish/testing";
 import { langModule, langName, langQualify } from "../../src/lang/names";
@@ -261,10 +261,10 @@ const shrinkQuote = (v: string): string => {
  *   digits MUST stay with the word before it, and every letter MUST be kept.
  *
  * R-SNAKE — vector-lang-names §4.1, MUST:
- *   For rust, ruby, cpp, c and python, and for zig's parameters, langName
- *   MUST return the words in lowercase, joined by underscores.
+ *   For rust, ruby, cpp and c, and for zig's parameters, langName MUST
+ *   return the words in lowercase, joined by underscores.
  */
-const clause_V1 = (t: Suite): boolean => t.eqStr("[V1] a run of capitals ends before the capital that starts the next word (R-WORDS, R-SNAKE)", langName("python", "parseHTTPRequest", true), "parse_http_request");
+const clause_V1 = (t: Suite): boolean => t.eqStr("[V1] a run of capitals ends before the capital that starts the next word (R-WORDS, R-SNAKE)", langName("ruby", "parseHTTPRequest", true), "parse_http_request");
 
 /**
  * an underscore splits, and digits stay with their word
@@ -276,8 +276,8 @@ const clause_V1 = (t: Suite): boolean => t.eqStr("[V1] a run of capitals ends be
  *   digits MUST stay with the word before it, and every letter MUST be kept.
  *
  * R-SNAKE — vector-lang-names §4.1, MUST:
- *   For rust, ruby, cpp, c and python, and for zig's parameters, langName
- *   MUST return the words in lowercase, joined by underscores.
+ *   For rust, ruby, cpp and c, and for zig's parameters, langName MUST
+ *   return the words in lowercase, joined by underscores.
  */
 const clause_V2 = (t: Suite): boolean => t.eqStr("[V2] an underscore splits, and digits stay with their word (R-WORDS, R-SNAKE)", langName("rust", "x25519_publicKey", false), "x25519_public_key");
 
@@ -291,8 +291,8 @@ const clause_V2 = (t: Suite): boolean => t.eqStr("[V2] an underscore splits, and
  *   digits MUST stay with the word before it, and every letter MUST be kept.
  *
  * R-SNAKE — vector-lang-names §4.1, MUST:
- *   For rust, ruby, cpp, c and python, and for zig's parameters, langName
- *   MUST return the words in lowercase, joined by underscores.
+ *   For rust, ruby, cpp and c, and for zig's parameters, langName MUST
+ *   return the words in lowercase, joined by underscores.
  */
 const clause_V3 = (t: Suite): boolean => t.eqStr("[V3] a digit does not start a word (R-WORDS, R-SNAKE)", langName("c", "utf8Decode", true), "utf8_decode");
 
@@ -306,9 +306,9 @@ const clause_V3 = (t: Suite): boolean => t.eqStr("[V3] a digit does not start a 
  *   digits MUST stay with the word before it, and every letter MUST be kept.
  *
  * R-CAMEL — vector-lang-names §4.2, MUST:
- *   For java and typescript, and for zig's functions, langName MUST return
- *   the first word in lowercase and each later word with its first letter in
- *   capitals and the rest in lowercase.
+ *   For zig's functions, langName MUST return the first word in lowercase
+ *   and each later word with its first letter in capitals and the rest in
+ *   lowercase.
  */
 const clause_V4 = (t: Suite): boolean => t.eqStr("[V4] Zig functions are camelCase, every later word capitalized (R-WORDS, R-CAMEL)", langName("zig", "readIOStream", true), "readIoStream");
 
@@ -316,23 +316,23 @@ const clause_V4 = (t: Suite): boolean => t.eqStr("[V4] Zig functions are camelCa
  * Zig parameters are snake_case
  *
  * R-SNAKE — vector-lang-names §4.1, MUST:
- *   For rust, ruby, cpp, c and python, and for zig's parameters, langName
- *   MUST return the words in lowercase, joined by underscores.
+ *   For rust, ruby, cpp and c, and for zig's parameters, langName MUST
+ *   return the words in lowercase, joined by underscores.
  */
 const clause_V5 = (t: Suite): boolean => t.eqStr("[V5] Zig parameters are snake_case (R-SNAKE)", langName("zig", "readIOStream", false), "read_io_stream");
 
 /**
- * Java writes an acronym as a word
+ * Zig writes an acronym as a word
  *
  * R-CAMEL — vector-lang-names §4.2, MUST:
- *   For java and typescript, and for zig's functions, langName MUST return
- *   the first word in lowercase and each later word with its first letter in
- *   capitals and the rest in lowercase.
+ *   For zig's functions, langName MUST return the first word in lowercase
+ *   and each later word with its first letter in capitals and the rest in
+ *   lowercase.
  */
-const clause_V6 = (t: Suite): boolean => t.eqStr("[V6] Java writes an acronym as a word (R-CAMEL)", langName("java", "parseHTTPRequest", true), "parseHttpRequest");
+const clause_V6 = (t: Suite): boolean => t.eqStr("[V6] Zig writes an acronym as a word (R-CAMEL)", langName("zig", "parseHTTPRequest", true), "parseHttpRequest");
 
 /**
- * TypeScript joins the words an underscore split
+ * a Zig function joins the words an underscore split
  *
  * R-WORDS — vector-lang-names §3, MUST:
  *   A name MUST be split into words at each underscore, at each step from a
@@ -341,18 +341,19 @@ const clause_V6 = (t: Suite): boolean => t.eqStr("[V6] Java writes an acronym as
  *   digits MUST stay with the word before it, and every letter MUST be kept.
  *
  * R-CAMEL — vector-lang-names §4.2, MUST:
- *   For java and typescript, and for zig's functions, langName MUST return
- *   the first word in lowercase and each later word with its first letter in
- *   capitals and the rest in lowercase.
+ *   For zig's functions, langName MUST return the first word in lowercase
+ *   and each later word with its first letter in capitals and the rest in
+ *   lowercase.
  */
-const clause_V7 = (t: Suite): boolean => t.eqStr("[V7] TypeScript joins the words an underscore split (R-WORDS, R-CAMEL)", langName("typescript", "x25519_publicKey", false), "x25519PublicKey");
+const clause_V7 = (t: Suite): boolean => t.eqStr("[V7] a Zig function joins the words an underscore split (R-WORDS, R-CAMEL)", langName("zig", "x25519_publicKey", true), "x25519PublicKey");
 
 /**
  * Kotlin keeps a two-letter acronym in capitals
  *
  * R-SHORT-CAPS — vector-lang-names §4.3, MUST:
- *   For kotlin and dart, langName MUST write names as java does, except that
- *   a later word of exactly two capitals MUST stay in capitals.
+ *   For kotlin and dart, langName MUST write names as it writes zig's
+ *   functions, except that a later word of exactly two capitals MUST stay in
+ *   capitals.
  */
 const clause_V8 = (t: Suite): boolean => t.eqStr("[V8] Kotlin keeps a two-letter acronym in capitals (R-SHORT-CAPS)", langName("kotlin", "readIOStream", true), "readIOStream");
 
@@ -360,8 +361,9 @@ const clause_V8 = (t: Suite): boolean => t.eqStr("[V8] Kotlin keeps a two-letter
  * Dart capitalizes a longer acronym as a word
  *
  * R-SHORT-CAPS — vector-lang-names §4.3, MUST:
- *   For kotlin and dart, langName MUST write names as java does, except that
- *   a later word of exactly two capitals MUST stay in capitals.
+ *   For kotlin and dart, langName MUST write names as it writes zig's
+ *   functions, except that a later word of exactly two capitals MUST stay in
+ *   capitals.
  */
 const clause_V9 = (t: Suite): boolean => t.eqStr("[V9] Dart capitalizes a longer acronym as a word (R-SHORT-CAPS)", langName("dart", "parseHTTPRequest", false), "parseHttpRequest");
 
@@ -374,8 +376,9 @@ const clause_V9 = (t: Suite): boolean => t.eqStr("[V9] Dart capitalizes a longer
  *   capitals.
  *
  * R-SHORT-CAPS — vector-lang-names §4.3, MUST:
- *   For kotlin and dart, langName MUST write names as java does, except that
- *   a later word of exactly two capitals MUST stay in capitals.
+ *   For kotlin and dart, langName MUST write names as it writes zig's
+ *   functions, except that a later word of exactly two capitals MUST stay in
+ *   capitals.
  */
 const clause_V10 = (t: Suite): boolean => t.eqStr("[V10] a C# method is PascalCase and keeps a two-letter acronym (R-CSHARP, R-SHORT-CAPS)", langName("csharp", "readIOStream", true), "ReadIOStream");
 
@@ -388,43 +391,11 @@ const clause_V10 = (t: Suite): boolean => t.eqStr("[V10] a C# method is PascalCa
  *   capitals.
  *
  * R-SHORT-CAPS — vector-lang-names §4.3, MUST:
- *   For kotlin and dart, langName MUST write names as java does, except that
- *   a later word of exactly two capitals MUST stay in capitals.
+ *   For kotlin and dart, langName MUST write names as it writes zig's
+ *   functions, except that a later word of exactly two capitals MUST stay in
+ *   capitals.
  */
 const clause_V11 = (t: Suite): boolean => t.eqStr("[V11] a C# parameter is camelCase (R-CSHARP, R-SHORT-CAPS)", langName("csharp", "parseHTTPRequest", false), "parseHttpRequest");
-
-/**
- * Go exports a function and writes golint's ID initialism in capitals
- *
- * R-GO — vector-lang-names §4.6, MUST:
- *   For go, langName MUST write a function's first word with its first
- *   letter in capitals, so that it is exported, and a parameter's first word
- *   in lowercase; any other word that is an acronym or one of golint's
- *   initialisms MUST be written in capitals.
- */
-const clause_V12 = (t: Suite): boolean => t.eqStr("[V12] Go exports a function and writes golint's ID initialism in capitals (R-GO)", langName("go", "userId", true), "UserID");
-
-/**
- * a Go parameter is unexported, its first word in lowercase
- *
- * R-GO — vector-lang-names §4.6, MUST:
- *   For go, langName MUST write a function's first word with its first
- *   letter in capitals, so that it is exported, and a parameter's first word
- *   in lowercase; any other word that is an acronym or one of golint's
- *   initialisms MUST be written in capitals.
- */
-const clause_V13 = (t: Suite): boolean => t.eqStr("[V13] a Go parameter is unexported, its first word in lowercase (R-GO)", langName("go", "utf8Decode", false), "utf8Decode");
-
-/**
- * Go keeps an acronym in capitals
- *
- * R-GO — vector-lang-names §4.6, MUST:
- *   For go, langName MUST write a function's first word with its first
- *   letter in capitals, so that it is exported, and a parameter's first word
- *   in lowercase; any other word that is an acronym or one of golint's
- *   initialisms MUST be written in capitals.
- */
-const clause_V14 = (t: Suite): boolean => t.eqStr("[V14] Go keeps an acronym in capitals (R-GO)", langName("go", "parseHTTPRequest", true), "ParseHTTPRequest");
 
 /**
  * Swift keeps every word's letters as written
@@ -453,9 +424,8 @@ const clause_V16 = (t: Suite): boolean => t.eqStr("[V16] PHP keeps every word's 
  *   langModule MUST write a contract's module path (segments joined by /)
  *   the way its language names a module: a crate path for rust and cpp, a
  *   constant path for ruby, a source file for zig, a header for c, a
- *   namespace for csharp and php, a package and class for java and kotlin, a
- *   dotted module for python, a module name for swift and a package library
- *   for dart.
+ *   namespace for csharp and php, a package and class for kotlin, a module
+ *   name for swift and a package library for dart.
  */
 const clause_V17 = (t: Suite): boolean => t.eqStr("[V17] a Rust crate path (R-MODULE)", langModule("rust", "nish/crypto/hkdf"), "nish::crypto::hkdf");
 
@@ -466,9 +436,8 @@ const clause_V17 = (t: Suite): boolean => t.eqStr("[V17] a Rust crate path (R-MO
  *   langModule MUST write a contract's module path (segments joined by /)
  *   the way its language names a module: a crate path for rust and cpp, a
  *   constant path for ruby, a source file for zig, a header for c, a
- *   namespace for csharp and php, a package and class for java and kotlin, a
- *   dotted module for python, a module name for swift and a package library
- *   for dart.
+ *   namespace for csharp and php, a package and class for kotlin, a module
+ *   name for swift and a package library for dart.
  */
 const clause_V18 = (t: Suite): boolean => t.eqStr("[V18] a Ruby constant path (R-MODULE)", langModule("ruby", "nish/crypto/hkdf"), "Nish::Crypto::Hkdf");
 
@@ -479,37 +448,34 @@ const clause_V18 = (t: Suite): boolean => t.eqStr("[V18] a Ruby constant path (R
  *   langModule MUST write a contract's module path (segments joined by /)
  *   the way its language names a module: a crate path for rust and cpp, a
  *   constant path for ruby, a source file for zig, a header for c, a
- *   namespace for csharp and php, a package and class for java and kotlin, a
- *   dotted module for python, a module name for swift and a package library
- *   for dart.
+ *   namespace for csharp and php, a package and class for kotlin, a module
+ *   name for swift and a package library for dart.
  */
 const clause_V19 = (t: Suite): boolean => t.eqStr("[V19] a C# namespace (R-MODULE)", langModule("csharp", "nish/crypto/hkdf"), "Nish.Crypto.Hkdf");
 
 /**
- * a Java package and class
+ * a Kotlin package and class
  *
  * R-MODULE — vector-lang-names §5.1, MUST:
  *   langModule MUST write a contract's module path (segments joined by /)
  *   the way its language names a module: a crate path for rust and cpp, a
  *   constant path for ruby, a source file for zig, a header for c, a
- *   namespace for csharp and php, a package and class for java and kotlin, a
- *   dotted module for python, a module name for swift and a package library
- *   for dart.
+ *   namespace for csharp and php, a package and class for kotlin, a module
+ *   name for swift and a package library for dart.
  */
-const clause_V20 = (t: Suite): boolean => t.eqStr("[V20] a Java package and class (R-MODULE)", langModule("java", "nish/crypto/hkdf"), "nish.crypto.Hkdf");
+const clause_V20 = (t: Suite): boolean => t.eqStr("[V20] a Kotlin package and class (R-MODULE)", langModule("kotlin", "nish/crypto/hkdf"), "nish.crypto.Hkdf");
 
 /**
- * a Python dotted module
+ * a C++ namespace path
  *
  * R-MODULE — vector-lang-names §5.1, MUST:
  *   langModule MUST write a contract's module path (segments joined by /)
  *   the way its language names a module: a crate path for rust and cpp, a
  *   constant path for ruby, a source file for zig, a header for c, a
- *   namespace for csharp and php, a package and class for java and kotlin, a
- *   dotted module for python, a module name for swift and a package library
- *   for dart.
+ *   namespace for csharp and php, a package and class for kotlin, a module
+ *   name for swift and a package library for dart.
  */
-const clause_V21 = (t: Suite): boolean => t.eqStr("[V21] a Python dotted module (R-MODULE)", langModule("python", "nish/crypto/hkdf"), "nish.crypto.hkdf");
+const clause_V21 = (t: Suite): boolean => t.eqStr("[V21] a C++ namespace path (R-MODULE)", langModule("cpp", "nish/crypto/hkdf"), "nish::crypto::hkdf");
 
 /**
  * a PHP namespace
@@ -518,9 +484,8 @@ const clause_V21 = (t: Suite): boolean => t.eqStr("[V21] a Python dotted module 
  *   langModule MUST write a contract's module path (segments joined by /)
  *   the way its language names a module: a crate path for rust and cpp, a
  *   constant path for ruby, a source file for zig, a header for c, a
- *   namespace for csharp and php, a package and class for java and kotlin, a
- *   dotted module for python, a module name for swift and a package library
- *   for dart.
+ *   namespace for csharp and php, a package and class for kotlin, a module
+ *   name for swift and a package library for dart.
  */
 const clause_V22 = (t: Suite): boolean => t.eqStr("[V22] a PHP namespace (R-MODULE)", langModule("php", "nish/crypto/hkdf"), "Nish\\Crypto\\Hkdf");
 
@@ -531,9 +496,8 @@ const clause_V22 = (t: Suite): boolean => t.eqStr("[V22] a PHP namespace (R-MODU
  *   langModule MUST write a contract's module path (segments joined by /)
  *   the way its language names a module: a crate path for rust and cpp, a
  *   constant path for ruby, a source file for zig, a header for c, a
- *   namespace for csharp and php, a package and class for java and kotlin, a
- *   dotted module for python, a module name for swift and a package library
- *   for dart.
+ *   namespace for csharp and php, a package and class for kotlin, a module
+ *   name for swift and a package library for dart.
  */
 const clause_V23 = (t: Suite): boolean => t.eqStr("[V23] a Swift module name (R-MODULE)", langModule("swift", "nish/crypto/hkdf"), "NishCryptoHkdf");
 
@@ -544,9 +508,8 @@ const clause_V23 = (t: Suite): boolean => t.eqStr("[V23] a Swift module name (R-
  *   langModule MUST write a contract's module path (segments joined by /)
  *   the way its language names a module: a crate path for rust and cpp, a
  *   constant path for ruby, a source file for zig, a header for c, a
- *   namespace for csharp and php, a package and class for java and kotlin, a
- *   dotted module for python, a module name for swift and a package library
- *   for dart.
+ *   namespace for csharp and php, a package and class for kotlin, a module
+ *   name for swift and a package library for dart.
  */
 const clause_V24 = (t: Suite): boolean => t.eqStr("[V24] a Dart package library (R-MODULE)", langModule("dart", "nish/crypto/hkdf"), "package:nish/crypto/hkdf.dart");
 
@@ -569,13 +532,13 @@ const clause_V25 = (t: Suite): boolean => t.eqStr("[V25] Rust qualifies with :: 
 const clause_V26 = (t: Suite): boolean => t.eqStr("[V26] C prefixes the header path (R-QUALIFY)", langQualify("c", "nish/crypto/hkdf.h", "hkdf_extract_sha256"), "nish_crypto_hkdf_hkdf_extract_sha256");
 
 /**
- * Go qualifies by the package's last segment
+ * Zig qualifies by the source file's name
  *
  * R-QUALIFY — vector-lang-names §5.2, MUST:
  *   langQualify MUST write a name as its language calls it from outside its
  *   module.
  */
-const clause_V27 = (t: Suite): boolean => t.eqStr("[V27] Go qualifies by the package's last segment (R-QUALIFY)", langQualify("go", "nish/crypto/hkdf", "HkdfExtractSha256"), "hkdf.HkdfExtractSha256");
+const clause_V27 = (t: Suite): boolean => t.eqStr("[V27] Zig qualifies by the source file's name (R-QUALIFY)", langQualify("zig", "nish/crypto/hkdf.zig", "hkdfExtractSha256"), "hkdf.hkdfExtractSha256");
 
 /**
  * Dart qualifies by the library's file name
@@ -597,7 +560,7 @@ const clause_V28 = (t: Suite): boolean => t.eqStr("[V28] Dart qualifies by the l
  */
 const fails_P_WORDS_KEEP_LETTERS = (v_n: string): string => {
   const v_lower: string = shiftCase(v_n, false);
-  const holds: boolean = (strEq(shiftCase(langName("java", v_n, true), false), v_lower) && strEq(shiftCase(langName("go", v_n, true), false), v_lower) && strEq(shiftCase(langName("csharp", v_n, true), false), v_lower) && strEq(shiftCase(langName("swift", v_n, false), false), v_lower));
+  const holds: boolean = (strEq(shiftCase(langName("zig", v_n, true), false), v_lower) && strEq(shiftCase(langName("kotlin", v_n, true), false), v_lower) && strEq(shiftCase(langName("csharp", v_n, true), false), v_lower) && strEq(shiftCase(langName("swift", v_n, false), false), v_lower));
   return holds ? "" : "the assertion is false";
 };
 
@@ -666,11 +629,11 @@ const clause_P_WORDS_KEEP_LETTERS = (t: Suite): boolean => {
  * a snake_case name has no capital
  *
  * R-SNAKE — vector-lang-names §4.1, MUST:
- *   For rust, ruby, cpp, c and python, and for zig's parameters, langName
- *   MUST return the words in lowercase, joined by underscores.
+ *   For rust, ruby, cpp and c, and for zig's parameters, langName MUST
+ *   return the words in lowercase, joined by underscores.
  */
 const fails_P_SNAKE_LOWER = (v_n: string): string => {
-  const v_s: string = langName("python", v_n, true);
+  const v_s: string = langName("rust", v_n, true);
   const holds: boolean = strEq(v_s, shiftCase(v_s, false));
   return holds ? "" : "the assertion is false";
 };
@@ -740,11 +703,11 @@ const clause_P_SNAKE_LOWER = (t: Suite): boolean => {
  * every snake_case language names a function and a parameter alike
  *
  * R-SNAKE — vector-lang-names §4.1, MUST:
- *   For rust, ruby, cpp, c and python, and for zig's parameters, langName
- *   MUST return the words in lowercase, joined by underscores.
+ *   For rust, ruby, cpp and c, and for zig's parameters, langName MUST
+ *   return the words in lowercase, joined by underscores.
  */
 const fails_P_SNAKE_AGREE = (v_n: string): string => {
-  const v_s: string = langName("python", v_n, true);
+  const v_s: string = langName("rust", v_n, true);
   const holds: boolean = (strEq(langName("rust", v_n, false), v_s) && strEq(langName("ruby", v_n, true), v_s) && strEq(langName("cpp", v_n, false), v_s) && strEq(langName("c", v_n, true), v_s) && strEq(langName("zig", v_n, false), v_s));
   return holds ? "" : "the assertion is false";
 };
@@ -814,14 +777,13 @@ const clause_P_SNAKE_AGREE = (t: Suite): boolean => {
  * a camelCase name starts in lowercase
  *
  * R-CAMEL — vector-lang-names §4.2, MUST:
- *   For java and typescript, and for zig's functions, langName MUST return
- *   the first word in lowercase and each later word with its first letter in
- *   capitals and the rest in lowercase.
+ *   For zig's functions, langName MUST return the first word in lowercase
+ *   and each later word with its first letter in capitals and the rest in
+ *   lowercase.
  */
 const fails_P_CAMEL_FIRST = (v_n: string): string => {
-  const v_j: string = langName("java", v_n, true);
-  const v_c: string = charAtStr(v_j, 0);
-  const holds: boolean = (strEq(v_c, shiftCase(v_c, false)) && strEq(langName("typescript", v_n, false), v_j) && strEq(langName("zig", v_n, true), v_j));
+  const v_c: string = charAtStr(langName("zig", v_n, true), 0);
+  const holds: boolean = strEq(v_c, shiftCase(v_c, false));
   return holds ? "" : "the assertion is false";
 };
 
@@ -890,8 +852,9 @@ const clause_P_CAMEL_FIRST = (t: Suite): boolean => {
  * Kotlin and Dart name a function and a parameter alike
  *
  * R-SHORT-CAPS — vector-lang-names §4.3, MUST:
- *   For kotlin and dart, langName MUST write names as java does, except that
- *   a later word of exactly two capitals MUST stay in capitals.
+ *   For kotlin and dart, langName MUST write names as it writes zig's
+ *   functions, except that a later word of exactly two capitals MUST stay in
+ *   capitals.
  */
 const fails_P_SHORT_CAPS_AGREE = (v_n: string): string => {
   const holds: boolean = strEq(langName("kotlin", v_n, true), langName("dart", v_n, false));
@@ -1110,86 +1073,9 @@ const clause_P_CSHARP = (t: Suite): boolean => {
 };
 
 /**
- * a Go function is exported
- *
- * R-GO — vector-lang-names §4.6, MUST:
- *   For go, langName MUST write a function's first word with its first
- *   letter in capitals, so that it is exported, and a parameter's first word
- *   in lowercase; any other word that is an acronym or one of golint's
- *   initialisms MUST be written in capitals.
- */
-const fails_P_GO_EXPORTED = (v_n: string): string => {
-  const v_g: string = langName("go", v_n, true);
-  const v_c: string = charAtStr(v_g, 0);
-  const holds: boolean = strEq(v_c, shiftCase(v_c, true));
-  return holds ? "" : "the assertion is false";
-};
-
-const again_P_GO_EXPORTED = (s: Shrink, xs: u64[][]): boolean => {
-  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 0));
-  return fails_P_GO_EXPORTED(v_n) === s.why;
-};
-
-const shrink_P_GO_EXPORTED = (r_n: string, why: string): string => {
-  const s: Shrink = new Shrink(again_P_GO_EXPORTED, why);
-  s.add(shrinkRanks("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", r_n), 1, false);
-  shrinkRun(s);
-  const xs: u64[][] = s.xs;
-  const v_n: string = shrinkText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", shrinkAt(xs, 0));
-  return `${s.said()}n = ${shrinkQuote(v_n)}`;
-};
-
-const clause_P_GO_EXPORTED = (t: Suite): boolean => {
-  const table_n: string[] = [
-    "cFLkOnaMylUAh",
-    "O",
-    "vD",
-    "wwEtFEwziFprSJRicQVNHVa",
-    "bTkgKTKPFrTfxQcZxZrJKICq",
-    "gVZROQ",
-    "M",
-    "rnPOzZjLuDynhzOA",
-    "TvywWsRteVvgU",
-    "JHTAHnBnFQcHlrpg",
-    "kYMbFMjLXZwDfggFTAcE",
-    "SgkxPpFnOyehViklWw",
-    "jhpuqxrvv",
-    "mXhmTavpwrgbRVahRuLRVM",
-    "goxLZgwUHcbgDDjW",
-    "tlfEWLH",
-    "OKCdEIrjxdhFppFjdUfCfZNT",
-    "xaQD",
-    "PJufrb",
-    "EAdtfElCSxg",
-    "WIbKtOmhkJ",
-    "djzqNu",
-    "cIf",
-    "QqMrddovKpqJrnm",
-    "hb",
-    "bYwmDeHstpTGxoyF",
-    "pRlyzXjHWuUxZNjeHofp",
-    "cHq",
-    "cpUnVDTF",
-  ];
-  for (let i: i32 = 0; i < 29 && i < table_n.length; i += 1) {
-    const r_n: string = table_n[i];
-    const v_n: string = r_n;
-    const why: string = fails_P_GO_EXPORTED(v_n);
-    if (why.length > 0) {
-      t.fail("[P-GO-EXPORTED] a Go function is exported (R-GO)", `sample ${i + 1} of 29 (len(n) = ${toI32(v_n.length)}): ${why}`);
-      if (shrinkOn()) {
-        console.log(`      ${shrink_P_GO_EXPORTED(r_n, why)}`);
-      }
-      return false;
-    }
-  }
-  return t.pass("[P-GO-EXPORTED] a Go function is exported (R-GO) — 29 samples");
-};
-
-/**
  * an unknown language changes nothing
  *
- * R-UNKNOWN — vector-lang-names §4.7, MUST:
+ * R-UNKNOWN — vector-lang-names §4.6, MUST:
  *   For a language vector does not know, langName and langModule MUST return
  *   the name and the module unchanged.
  */
@@ -1266,9 +1152,8 @@ const clause_P_UNKNOWN = (t: Suite): boolean => {
  *   langModule MUST write a contract's module path (segments joined by /)
  *   the way its language names a module: a crate path for rust and cpp, a
  *   constant path for ruby, a source file for zig, a header for c, a
- *   namespace for csharp and php, a package and class for java and kotlin, a
- *   dotted module for python, a module name for swift and a package library
- *   for dart.
+ *   namespace for csharp and php, a package and class for kotlin, a module
+ *   name for swift and a package library for dart.
  */
 const fails_P_MODULE_FILES = (v_m: string): string => {
   const holds: boolean = (strEq(langModule("zig", v_m), `${v_m}${".zig"}`) && strEq(langModule("c", v_m), `${v_m}${".h"}`));
@@ -1344,7 +1229,7 @@ const clause_P_MODULE_FILES = (t: Suite): boolean => {
  *   module.
  */
 const fails_P_QUALIFY_DOT = (v_m: string, v_n: string): string => {
-  const holds: boolean = (strEq(langQualify("java", v_m, v_n), `${`${v_m}${"."}`}${v_n}`) && strEq(langQualify("python", v_m, v_n), `${`${v_m}${"."}`}${v_n}`) && strEq(langQualify("rust", v_m, v_n), `${`${v_m}${"::"}`}${v_n}`));
+  const holds: boolean = (strEq(langQualify("kotlin", v_m, v_n), `${`${v_m}${"."}`}${v_n}`) && strEq(langQualify("csharp", v_m, v_n), `${`${v_m}${"."}`}${v_n}`) && strEq(langQualify("rust", v_m, v_n), `${`${v_m}${"::"}`}${v_n}`));
   return holds ? "" : "the assertion is false";
 };
 
@@ -1584,9 +1469,6 @@ export const main = (): i32 => {
   ran = `${ran}${clause_V9(t) ? "1" : "0"}`;
   ran = `${ran}${clause_V10(t) ? "1" : "0"}`;
   ran = `${ran}${clause_V11(t) ? "1" : "0"}`;
-  ran = `${ran}${clause_V12(t) ? "1" : "0"}`;
-  ran = `${ran}${clause_V13(t) ? "1" : "0"}`;
-  ran = `${ran}${clause_V14(t) ? "1" : "0"}`;
   ran = `${ran}${clause_V15(t) ? "1" : "0"}`;
   ran = `${ran}${clause_V16(t) ? "1" : "0"}`;
   ran = `${ran}${clause_V17(t) ? "1" : "0"}`;
@@ -1608,7 +1490,6 @@ export const main = (): i32 => {
   ran = `${ran}${clause_P_SHORT_CAPS_AGREE(t) ? "1" : "0"}`;
   ran = `${ran}${clause_P_AS_WRITTEN_AGREE(t) ? "1" : "0"}`;
   ran = `${ran}${clause_P_CSHARP(t) ? "1" : "0"}`;
-  ran = `${ran}${clause_P_GO_EXPORTED(t) ? "1" : "0"}`;
   ran = `${ran}${clause_P_UNKNOWN(t) ? "1" : "0"}`;
   ran = `${ran}${clause_P_MODULE_FILES(t) ? "1" : "0"}`;
   ran = `${ran}${clause_P_QUALIFY_DOT(t) ? "1" : "0"}`;
