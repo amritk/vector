@@ -1,6 +1,6 @@
 {
   "name": "@amritk/vector",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "vector — a deterministic judge: prove claims about Nish functions with Z3, and check Nish and Rust implementations against contracts extracted from specs and RFCs. Written in Nish; it never calls a model.",
   "license": "MIT",
   "repository": {
