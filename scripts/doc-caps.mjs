@@ -10,9 +10,11 @@
 // Caps only ratchet down: adding an entry or lowering a cap is fine. A REF
 // entry may leave only with its file: git reports the file deleted between REF
 // and HEAD, and it is not on disk; or git reports it renamed, to a path that
-// REF did not cap and the current caps cap no higher. A rename that also
-// rewrites over half the file is a deletion to git, and so here. A REF
-// without the file has no previous caps, so anything passes against it. Exit
+// REF did not cap and the current caps cap no higher. A rename whose old
+// and new text are under half alike (rewritten, or more than doubled) is a
+// deletion to git, and so here; so is one onto a near-exact copy REF already had, or
+// onto a file there when both are under 400 bytes. A REF without the file has
+// no previous caps, so anything passes against it. Exit
 // 2 on a malformed caps file (here or at REF), a REF that names no commit, a
 // git failure while reading that diff, or bad usage, which includes a REF that starts with "-". Paths are relative to
 // the current directory, the repo's root.
@@ -74,27 +76,40 @@ const capsAt = (ref) => {
 };
 
 /**
- * What git reports between REF and HEAD: `renames`, old path to new, and
+ * What git reports between REF and HEAD: `renames`, old path to where its text
+ * went (which includes a copy's, whose old path is still there), and
  * `deleted`, the paths that went with no rename; exit 2 when git fails.
  */
 const movesSince = (ref) => {
   let out;
   try {
     // -l0 lifts git's limit on rename detection: past it, git reports an edited
-    // rename as a deletion, which would let its cap go.
-    out = git("diff", "--name-status", "-z", "-M", "-l0", ref, "HEAD", "--");
+    // rename as a deletion, which would let its cap go. -B does the same for a
+    // rename onto a file REF already had, and 0.01% for one much like the doc.
+    out = git(
+      "diff",
+      "--name-status",
+      "-z",
+      "-B0.01%",
+      "-M",
+      "-l0",
+      ref,
+      "HEAD",
+      "--",
+    );
   } catch {
     fail(
       2,
       `cannot read the renames and deletions between the base ${ref} and HEAD`,
     );
   }
-  // With -M and no -C, a rename (R100) names two paths; every other status one.
+  // A rename (R100) names two paths, and so does a copy (C100), which -B reports
+  // for a file whose text moved out while it stayed; every other status one.
   const fields = out.split("\0");
   const renames = new Map();
   const deleted = new Set();
   for (let i = 0; i < fields.length; ) {
-    if (fields[i].startsWith("R")) {
+    if (/^[RC]/.test(fields[i])) {
       renames.set(fields[i + 1], fields[i + 2]);
       i += 3;
     } else {
@@ -153,12 +168,13 @@ if (base !== null) {
     if (!Object.hasOwn(caps, file)) {
       moves ??= movesSince(base);
       const to = moves.renames.get(file);
-      if (to === undefined) {
-        if (!moves.deleted.has(file) || existsSync(file)) {
-          problems.push(
-            `${file}: its cap of ${was} bytes at ${base} was removed, but the file was not deleted since; a cap goes only with its file, ${advice}`,
-          );
-        }
+      if (existsSync(file) || (to === undefined && !moves.deleted.has(file))) {
+        problems.push(
+          `${file}: its cap of ${was} bytes at ${base} was removed, but the file was not deleted since; a cap goes only with its file, ${advice}`,
+        );
+      } else if (to === undefined) {
+        // Deleted, with its cap.
+        continue;
       } else if (Object.hasOwn(baseCaps, to)) {
         problems.push(
           `${file}: renamed to ${to}, which was already capped at ${base}, so its cap of ${was} bytes was removed; caps are never dropped, ${advice}`,

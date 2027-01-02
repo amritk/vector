@@ -3,7 +3,13 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -180,6 +186,7 @@ for (const [name, headCaps, status, lines] of BASE_CASES) {
 
 const renameFiles = { "a.md": x(5), "b.md": "y\ny\ny\ny\n" };
 const mv = (from, to) => (dir) => git(dir, "mv", from, to);
+const mvOver = (from, to) => (dir) => git(dir, "mv", "-f", from, to);
 const rm = (file) => (dir) => git(dir, "rm", "-q", file);
 
 // [name, base caps, the change committed on top, the head's caps, exit status,
@@ -372,6 +379,137 @@ for (const [name, change, onDisk] of UNCOMMITTED_CASES) {
     assert.equal(r.status, 1, r.stderr);
     assert.ok(r.stderr.includes("b.md: its cap of 10 bytes at"), r.stderr);
   });
+}
+
+// Over the 400 bytes below which git never splits a rewrite into two halves.
+const long = (word) => `${word} ${word} ${word}\n`.repeat(60);
+
+// [name, the docs at the base with a cap each, other files there, the change,
+// the docs whose entry the change removes, exit status, a line stderr must contain]
+const PARSE_CASES = [
+  [
+    "a rename onto a file the base already had",
+    ["a.md"],
+    { "s.md": "stub\n" },
+    mvOver("a.md", "s.md"),
+    ["a.md"],
+    1,
+    "a.md: renamed to s.md, which has no cap",
+  ],
+  [
+    "a rename onto a capped file the base already had",
+    ["a.md", "b.md"],
+    {},
+    mvOver("a.md", "b.md"),
+    ["a.md"],
+    1,
+    "a.md: renamed to b.md, which was already capped at",
+  ],
+  [
+    "a rename onto a longer version of itself",
+    ["a.md"],
+    { "s.md": `${long("a.md")}more\n` },
+    mvOver("a.md", "s.md"),
+    ["a.md"],
+    1,
+    "a.md: renamed to s.md, which has no cap",
+  ],
+  [
+    "a rename onto a shorter version of itself",
+    ["a.md"],
+    { "s.md": long("a.md").slice(0, -80) },
+    mvOver("a.md", "s.md"),
+    ["a.md"],
+    1,
+    "a.md: renamed to s.md, which has no cap",
+  ],
+  [
+    "a deletion beside an edit to a file that shares some of its text",
+    ["a.md"],
+    { "s.md": long("a.md").slice(0, 400) + long("s.md") },
+    (dir) => {
+      const shared = long("a.md").slice(0, 400);
+      writeFileSync(path.join(dir, "s.md"), `${shared}${long("s.md")}more\n`);
+      rm("a.md")(dir);
+    },
+    ["a.md"],
+    0,
+    "",
+  ],
+  [
+    "two docs that swapped places",
+    ["a.md", "b.md"],
+    {},
+    (dir) => {
+      mv("a.md", "t.md")(dir);
+      mv("b.md", "a.md")(dir);
+      mv("t.md", "b.md")(dir);
+    },
+    ["a.md"],
+    1,
+    "a.md: its cap of 9000 bytes at",
+  ],
+  [
+    "a deletion after a doc copied out and rewritten",
+    ["a.md", "z.md"],
+    {},
+    (dir) => {
+      writeFileSync(path.join(dir, "n.md"), long("a.md"));
+      writeFileSync(path.join(dir, "a.md"), long("new"));
+      rm("z.md")(dir);
+    },
+    ["z.md"],
+    0,
+    "",
+  ],
+  [
+    "a deletion right after a modified path that starts with R",
+    ["S.md"],
+    { "README.md": long("readme") },
+    (dir) => {
+      writeFileSync(path.join(dir, "README.md"), `${long("readme")}more\n`);
+      rm("S.md")(dir);
+    },
+    ["S.md"],
+    0,
+    "",
+  ],
+  [
+    "a doc replaced by a dangling link",
+    ["a.md"],
+    {},
+    (dir) => {
+      rmSync(path.join(dir, "a.md"));
+      symlinkSync("nowhere", path.join(dir, "a.md"));
+    },
+    ["a.md"],
+    1,
+    "a.md: its cap of 9000 bytes at",
+  ],
+];
+
+for (const [name, docs, others, change, gone, status, line] of PARSE_CASES) {
+  // With and without the setting that turns off git's own rename detection.
+  for (const renames of ["true", "false"]) {
+    test(`--base: ${name} (diff.renames=${renames})`, (t) => {
+      const files = Object.fromEntries(docs.map((d) => [d, long(d)]));
+      const caps = Object.fromEntries(docs.map((d) => [d, 9000]));
+      const dir = repo(t, { ...files, ...others }, caps);
+      const sha = commit(dir);
+      git(dir, "config", "diff.renames", renames);
+      change(dir);
+      for (const d of gone) delete caps[d];
+      writeFileSync(
+        path.join(dir, "scripts/doc-caps.json"),
+        JSON.stringify(caps),
+      );
+      commit(dir);
+      const r = run(dir, "--base", sha);
+      assert.equal(r.status, status, r.stderr);
+      if (status === 0) assert.equal(r.stderr, "");
+      else assert.ok(r.stderr.includes(line), r.stderr);
+    });
+  }
 }
 
 test("--base: an edited rename past git's rename limit is still a rename", (t) => {
