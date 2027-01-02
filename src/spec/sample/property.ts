@@ -35,9 +35,7 @@ import {
 
 /**
  * Whether a z3 error line is only a refused `get-value` (no model after
- * unsat or unknown), the one error a run may carry. The same rule as
- * solveIsModelRefusal in verify/solve/report, which spec cannot import: its
- * AST's class names are the contract's.
+ * unsat or unknown), the one error a run may carry.
  */
 const sampleIsModelRefusal = (line: string): boolean => line.endsWith(': model is not available")')
 

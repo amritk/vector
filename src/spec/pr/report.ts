@@ -4,14 +4,7 @@
  * `PrReport`; its problems decide the exit code.
  */
 
-import {
-  OutJson,
-  outJsonBool,
-  outJsonObject,
-  outJsonRender,
-  outJsonString,
-  outJsonStrings,
-} from "../../verify/emit/outjson"
+import { OutJson, outJsonBool, outJsonObject, outJsonRender, outJsonString, outJsonStrings } from "../../core/outjson"
 
 /** One gate's findings. */
 export class PrReport {

@@ -51,8 +51,6 @@ vector 0.9.0  Prove small programs correct, and hold implementations to their sp
 usage: vector <command> [flags]
 
 Commands
-  verify         Prove a program meets its spec plan
-  diff           Prove two programs equivalent, or show where they differ
   prove          Prove claims about Nish functions for every input
   spec           Turn a spec into a contract and a test, and gate changes on it
 
@@ -66,18 +64,18 @@ Agents
 ```
 <!-- x-release-please-end -->
 
-Prove a function meets its spec plan:
+Prove claims about a Nish function for every input:
 
 ```sh
-./dist/vector verify tests/fixtures/currency-spec.json tests/fixtures/currency.json
+./dist/vector prove tests/fixtures/prove/packet-number.ts --nish .nish/bin/nish
 ```
 
 ```text
-╔════════════════════════════════════════════════════════════════════╗
-║                        VECTOR — PROOF REPORT                       ║
-╠════════════════════════════════════════════════════════════════════╣
-║ Prompt:  "verify: tests/fixtures/currency.json"                    ║
-║ Attempt: 1/1      Solver: Z3 4.16.0 (native)      Status: PROVEN   ║
+PROVEN  refusesOnlyBadInput
+PROVEN  answersACandidate
+PROVEN  answersTheNearest
+
+3 of 3 claims proven for every input
 …
 ```
 
@@ -97,8 +95,7 @@ Check a contract against the RFC it quotes:
 A check exits 0 when it passed, 1 when vector refused the input, and 2 for bad
 usage, a tool failure, or a `MISMATCH` (a bug in vector); [Exit codes and tool
 failures](docs/guide/guides/exit-codes.md) lists them by command. The guides
-cover [proving](docs/guide/guides/proving.md), [proving Nish
-functions](docs/guide/guides/proving-nish.md), [specs and
+cover [proving Nish functions](docs/guide/guides/proving-nish.md), [specs and
 contracts](docs/guide/guides/spec-to-contract.md),
 [testing](docs/guide/guides/testing.md) and [gating a
 PR](docs/guide/guides/pr-gates.md).

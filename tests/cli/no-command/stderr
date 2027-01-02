@@ -1,2 +1,2 @@
-vector: missing command (one of: verify, diff, prove, spec)
+vector: missing command (one of: prove, spec)
 Run 'vector --help' for usage.

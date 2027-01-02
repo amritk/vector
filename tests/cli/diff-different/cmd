@@ -1,1 +1,0 @@
-vector diff tests/fixtures/currency.json tests/cli/diff-different/new.json
