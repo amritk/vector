@@ -1,0 +1,7 @@
+UNSUPPORTED  src/alias.ts  isOne
+  both: src/alias.ts:3:53: isOne uses `===` on u8[] and u8[], which vector cannot model yet
+SAME  src/alias.ts  messages
+  a panic may say something else than before, on the same inputs
+
+1 of 2 touched functions are the same for every input
+the compiled programs answered as vector's model did on 84 inputs

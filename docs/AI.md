@@ -6,8 +6,10 @@ and the [command-line reference](reference/command-line.md) win over it.
 vector does two things, neither with a model:
 
 - **`prove`** proves a file's exported boolean Nish functions; a `panic` they
-  reach refutes. All but `PROVEN` exit 1: `BOUNDED` holds only to
-  `--max-length`, `UNSUPPORTED` can miss blockers. [Guide](guide/guides/proving-nish.md).
+  reach refutes. `BOUNDED` holds only to `--max-length`, `UNSUPPORTED` can
+  miss blockers. `--base <ref>` (`--json`) proves that what a change touches
+  does as before. All but `PROVEN` and `SAME` exit 1, `SAME up to length n`
+  too. [Guide](guide/guides/proving-nish.md).
 - **`spec …`** turns a spec or an RFC into a contract and a test,
   runs it, and gates a spec-first PR. The loop is in the
   [`vector-spec` skill](../.claude/skills/vector-spec/SKILL.md).
@@ -16,10 +18,10 @@ vector does two things, neither with a model:
 
 1. **Read the exit status, never a piped tail.** `vector … | tail` exits
    with `tail`'s status, 0. Run it bare or check `$?`/`PIPESTATUS`.
-2. **Only `PROVEN` passes `prove`.** Every other verdict exits 1. Exit 2 is
-   bad usage, a file nish refuses, a z3 failure, or `MISMATCH`: a vector bug,
-   not a refusal. Never present code a run did not prove. See
-   [The verdicts](guide/guides/proving-nish.md#the-verdicts).
+2. **Only `PROVEN` passes `prove`, and `SAME` with `--base`.** Every other
+   verdict exits 1. Exit 2 is bad usage, a file nish refuses, a git or z3
+   failure, or `MISMATCH`: a vector bug, not a refusal. Never present code a
+   run did not prove. See [The verdicts](guide/guides/proving-nish.md#the-verdicts).
 3. **`UNKNOWN` from `prove` often means the arithmetic is non-linear.**
    Multiply variables only by literals. A loop vector cannot unroll is
    `UNKNOWN` too, and named.

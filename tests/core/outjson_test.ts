@@ -2,6 +2,8 @@ import { Suite } from "nish/testing"
 import {
   outJsonArray,
   outJsonBool,
+  outJsonInt,
+  outJsonNull,
   outJsonObject,
   outJsonQuote,
   outJsonRender,
@@ -16,6 +18,8 @@ export const main = (): i32 => {
   t.eqStr("outJsonRender string", outJsonRender(outJsonString("x")), '"x"')
   t.eqStr("outJsonRender bool", outJsonRender(outJsonBool(true)), "true")
   t.eqStr("outJsonRender false", outJsonRender(outJsonBool(false)), "false")
+  t.eqStr("outJsonRender int", outJsonRender(outJsonInt(-3)), "-3")
+  t.eqStr("outJsonRender null", outJsonRender(outJsonNull()), "null")
   t.eqStr("outJsonRender empty array", outJsonRender(outJsonArray()), "[]")
   t.eqStr("outJsonRender empty object", outJsonRender(outJsonObject()), "{}")
   const items: string[] = ["a", "b"]

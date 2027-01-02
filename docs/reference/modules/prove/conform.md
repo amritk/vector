@@ -14,15 +14,27 @@ Generated from [src/prove/conform.ts](https://github.com/amritk/vector/blob/main
 
 ## Exports
 
+- [`PROVE_PANICS`](#prove_panics)
 - [`ProveSample`](#provesample)
 - [`proveShow`](#proveshow)
 - [`proveReads`](#provereads)
 - [`proveShowRead`](#proveshowread)
 - [`proveCallText`](#provecalltext)
 - [`proveSamples`](#provesamples)
+- [`proveNormalize`](#provenormalize)
 - [`proveConform`](#proveconform)
 
 ## Declarations
+
+<a id="prove_panics"></a>
+
+### PROVE_PANICS
+
+What a sample expects when the model panics.
+
+```ts
+const PROVE_PANICS: string = "a panic"
+```
 
 ### ProveSample
 
@@ -66,6 +78,14 @@ Its arguments, as Nish literals.
 args: string[]
 ```
 
+#### ProveSample.called
+
+The exported function the program calls for it; "" for `fn` itself.
+
+```ts
+called: string
+```
+
 #### ProveSample.expected
 
 What the model answers: the printed value, `returned` for none, or `a panic`.
@@ -80,6 +100,14 @@ The function run.
 
 ```ts
 fn: ProveFn
+```
+
+#### ProveSample.from
+
+The module `called` is in, as an absolute path without `.ts` or a `nish/` name.
+
+```ts
+from: string
 ```
 
 ### proveShow
@@ -239,6 +267,27 @@ the list the samples are added to
 
 `Ok(true)`, or `Err` when the function has no model, has too many
   branches, or z3 cannot say whether a branch is reachable
+
+</scalar-field>
+
+### proveNormalize
+
+An absolute path with its `.` and `..` parts resolved, as `relativePath`
+needs it.
+
+```ts
+function proveNormalize(path: string): string
+```
+
+<scalar-field name="path" type="string" required>
+
+the path
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the path without them
 
 </scalar-field>
 

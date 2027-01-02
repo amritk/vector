@@ -8,6 +8,7 @@
  * answer and the binary's must be the same on every one.
  */
 
+import { trimEnd } from "nish/text"
 import { basename, dirname, joinPath, makeTempDir, realpathOrNull, relativePath } from "../core/fs"
 import { runProcess } from "../core/process"
 import { QueryAnswer } from "../core/smt"
@@ -40,7 +41,7 @@ const PROVE_BUILD_MS: i32 = 120000
 /** The most milliseconds one sample may run. */
 const PROVE_RUN_MS: i32 = 10000
 /** What a sample expects when the model panics. */
-const PROVE_PANICS: string = "a panic"
+export const PROVE_PANICS: string = "a panic"
 /** What a sample of a function that returns nothing expects when the model does not panic. */
 const PROVE_RETURNED: string = "returned"
 /** The argument a sample gives for a string, whose text nothing modelled can depend on. */
@@ -54,6 +55,10 @@ export class ProveSample {
   args: string[]
   /** What the model answers: the printed value, `returned` for none, or `a panic`. */
   expected: string
+  /** The exported function the program calls for it; "" for `fn` itself. */
+  called: string = ""
+  /** The module `called` is in, as an absolute path without `.ts` or a `nish/` name. */
+  from: string = ""
 
   /**
    * Makes a sample.
@@ -422,12 +427,15 @@ const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSampl
   const enums: string[] = []
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i]
-    let at = toI32(symbols.indexOf(s.fn.symbol))
+    const called = s.called.length > 0 ? s.called : s.fn.symbol
+    let at = toI32(symbols.indexOf(called))
     if (at < 0) {
       at = toI32(symbols.length)
-      symbols.push(s.fn.symbol)
+      symbols.push(called)
       let from = joinPath(dirname(real), basename(real).substring(0, basename(real).indexOf(".ts")))
-      if (s.fn.module !== 0) {
+      if (s.called.length > 0) {
+        from = s.from
+      } else if (s.fn.module !== 0) {
         for (const m of entry.imports) {
           if (m.target === `function @${s.fn.symbol}`) {
             from = m.from.startsWith(".") ? joinPath(dirname(real), m.from) : m.from
@@ -435,7 +443,7 @@ const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSampl
         }
       }
       const spec = from.startsWith("/") ? relativePath(dir, proveNormalize(from)) : from
-      imports.push(`import { ${s.fn.name} as run${at} } from ${emitQuote(spec)}`)
+      imports.push(`import { ${s.called.length > 0 ? s.called : s.fn.name} as run${at} } from ${emitQuote(spec)}`)
     }
     const names: string[] = []
     calls.push(`  if (which === "${i}") {`)
@@ -467,8 +475,14 @@ const proveRunnerText = (program: ProveProgram, dir: string, samples: ProveSampl
   )
 }
 
-/** An absolute path with its `.` and `..` parts resolved, as `relativePath` needs it. */
-const proveNormalize = (path: string): string => {
+/**
+ * An absolute path with its `.` and `..` parts resolved, as `relativePath`
+ * needs it.
+ *
+ * @param path the path
+ * @returns the path without them
+ */
+export const proveNormalize = (path: string): string => {
   const kept: string[] = []
   let start = 0
   const text = `${path}/`
@@ -522,7 +536,7 @@ const proveBuildAndRun = (
   const bin = joinPath(real, "samples")
   const built = runProcess(runNishLinkArgv(nish, file, bin), "", PROVE_BUILD_MS).orReturn()
   if (built.status !== 0) {
-    return Err(`the program that runs the samples does not build: ${built.stderr.substring(0, 2000)}`)
+    return Err(`the program that runs the samples does not build: ${trimEnd(built.stderr.substring(0, 2000))}`)
   }
   return proveRunAll(bin, samples)
 }

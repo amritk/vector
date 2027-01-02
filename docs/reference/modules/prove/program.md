@@ -21,6 +21,7 @@ Generated from [src/prove/program.ts](https://github.com/amritk/vector/blob/main
 - [`ProveModule`](#provemodule)
 - [`PROVE_MAX_LENGTH`](#prove_max_length)
 - [`ProveProgram`](#proveprogram)
+- [`proveSlice`](#proveslice)
 - [`proveReadTrees`](#provereadtrees)
 - [`proveReadProgram`](#provereadprogram)
 
@@ -66,6 +67,14 @@ The node's children, in source order.
 
 ```ts
 children: ProveNode[]
+```
+
+#### ProveNode.end
+
+The byte offset after its last character.
+
+```ts
+end: i32
 ```
 
 #### ProveNode.kind
@@ -762,6 +771,58 @@ the byte offset
 <scalar-field name="returns" type="string">
 
 `path:line:col`, or `path (byte N)` when the source cannot be read
+
+</scalar-field>
+
+#### ProveProgram.source
+
+A node's source text.
+
+```ts
+source(module: i32, node: ProveNode): string
+```
+
+<scalar-field name="module" type="i32" required>
+
+its module's index
+
+</scalar-field>
+
+<scalar-field name="node" type="ProveNode" required>
+
+the node
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the text, or "" when the source cannot be read
+
+</scalar-field>
+
+### proveSlice
+
+The part of a module's source that is a node.
+
+```ts
+function proveSlice(text: string, node: ProveNode): string
+```
+
+<scalar-field name="text" type="string" required>
+
+the module's source
+
+</scalar-field>
+
+<scalar-field name="node" type="ProveNode" required>
+
+a node of its tree
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the node's text, or "" when its offsets are not in `text`
 
 </scalar-field>
 

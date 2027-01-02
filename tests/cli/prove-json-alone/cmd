@@ -1,0 +1,1 @@
+vector prove --json tests/fixtures/prove/at-claims.ts --nish .nish/bin/nish

@@ -1,0 +1,586 @@
+{
+  "base": "main",
+  "commit": "ef5201d1fce494cb09744fc934793a73ec493d17",
+  "path": "",
+  "maxLength": 16,
+  "same": false,
+  "mismatch": null,
+  "functions": [
+    {
+      "function": "double",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "SAME",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "callsDouble",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "SAME",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": false,
+      "through": [
+        "src/lib.ts#double"
+      ]
+    },
+    {
+      "function": "half",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "DIFFERS",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [
+        {
+          "name": "x",
+          "value": "-1073741824"
+        }
+      ],
+      "before": "-536870912",
+      "after": "-536870911",
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "callsHalf",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "DIFFERS",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [
+        {
+          "name": "x",
+          "value": "-1073741824"
+        }
+      ],
+      "before": "-536870912",
+      "after": "-536870911",
+      "panicMessageChanged": false,
+      "changed": false,
+      "through": [
+        "src/lib.ts#half"
+      ]
+    },
+    {
+      "function": "halfOfSmall",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "SAME",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": false,
+      "through": [
+        "src/lib.ts#half"
+      ]
+    },
+    {
+      "function": "clamp",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "DIFFERS",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [
+        {
+          "name": "x",
+          "value": "15"
+        }
+      ],
+      "before": "10",
+      "after": "11",
+      "panicMessageChanged": false,
+      "changed": false,
+      "through": [
+        "src/limits.ts#LIMIT"
+      ]
+    },
+    {
+      "function": "look",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "UNSUPPORTED",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [
+        "both: src/lib.ts:17:53: look uses the exported array `TABLE`, which vector cannot model yet",
+        "both: src/lib.ts:17:74: look uses the exported array `TABLE`, which vector cannot model yet"
+      ],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": false,
+      "through": [
+        "src/limits.ts#TABLE"
+      ]
+    },
+    {
+      "function": "sum",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "SAME_UP_TO_LENGTH",
+      "maxLength": 16,
+      "detail": "proven only for arrays of length 0..16; a longer one may still tell them apart",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "first",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "DIFFERS",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [
+        {
+          "name": "xs",
+          "value": "[1]"
+        },
+        {
+          "name": "i",
+          "value": "-2147483648"
+        }
+      ],
+      "before": "a panic, an index outside the array at src/lib.ts:27:64",
+      "after": "0",
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "check",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "SAME",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": true,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "step",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "DIFFERS",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [
+        {
+          "name": "i",
+          "value": "2"
+        }
+      ],
+      "before": "3",
+      "after": "4",
+      "panicMessageChanged": false,
+      "changed": false,
+      "through": [
+        "src/lib.ts#STEPS"
+      ]
+    },
+    {
+      "function": "pick",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "DIFFERS",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [
+        {
+          "name": "a",
+          "value": "[1]"
+        },
+        {
+          "name": "b",
+          "value": "[]"
+        },
+        {
+          "name": "x",
+          "value": "true"
+        }
+      ],
+      "before": "[1]",
+      "after": "[]",
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "same",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "UNSUPPORTED",
+      "maxLength": null,
+      "detail": "both return the same bytes, but may return two different arrays, which vector cannot compare yet",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "spin",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "UNKNOWN",
+      "maxLength": null,
+      "detail": "before: the loop at src/lib.ts:44:3 can take more than 256 turns, the most vector unrolls",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "note",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "UNSUPPORTED",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [
+        "both: src/lib.ts:52:11: note uses a string that is not a literal or a parameter, which vector cannot model yet"
+      ],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": false,
+      "through": [
+        "src/limits.ts#NOTE"
+      ]
+    },
+    {
+      "function": "down",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "UNSUPPORTED",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [
+        "both: src/lib.ts:56:1: down uses recursion, which vector cannot model yet"
+      ],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "say",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "UNSUPPORTED",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [
+        "both: src/lib.ts:58:40: say uses the property `length`, which vector cannot model yet"
+      ],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "wide",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "RETYPED",
+      "maxLength": null,
+      "detail": "it was (i32) => i32 and is (i64) => i32",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "sized",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "RETYPED",
+      "maxLength": null,
+      "detail": "its type Size changed",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": false,
+      "through": [
+        "src/limits.ts#Size"
+      ]
+    },
+    {
+      "function": "isHigh",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "RETYPED",
+      "maxLength": null,
+      "detail": "its type Mode changed",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": false,
+      "through": [
+        "src/limits.ts#Mode"
+      ]
+    },
+    {
+      "function": "hidden",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "RETYPED",
+      "maxLength": null,
+      "detail": "it is no longer exported",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "came",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "ADDED",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": [
+        "src/lib.ts#hidden"
+      ]
+    },
+    {
+      "function": "inner",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": false,
+      "verdict": "DIFFERS",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [
+        {
+          "name": "x",
+          "value": "16"
+        }
+      ],
+      "before": "0",
+      "after": "16",
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "outer",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "DIFFERS",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [
+        {
+          "name": "x",
+          "value": "16"
+        }
+      ],
+      "before": "1",
+      "after": "17",
+      "panicMessageChanged": false,
+      "changed": false,
+      "through": [
+        "src/lib.ts#inner"
+      ]
+    },
+    {
+      "function": "Box.get2",
+      "module": "src/lib.ts",
+      "kind": "method",
+      "exported": true,
+      "verdict": "UNSUPPORTED",
+      "maxLength": null,
+      "detail": "it is a method, which vector cannot model yet",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    },
+    {
+      "function": "gone",
+      "module": "src/lib.ts",
+      "kind": "function",
+      "exported": true,
+      "verdict": "REMOVED",
+      "maxLength": null,
+      "detail": "",
+      "blockers": [],
+      "input": [],
+      "before": null,
+      "after": null,
+      "panicMessageChanged": false,
+      "changed": true,
+      "through": []
+    }
+  ],
+  "declarations": [
+    {
+      "name": "STEPS",
+      "module": "src/lib.ts",
+      "kind": "constant",
+      "exported": false,
+      "change": "CHANGED",
+      "detail": "",
+      "through": []
+    },
+    {
+      "name": "Box",
+      "module": "src/lib.ts",
+      "kind": "class",
+      "exported": true,
+      "change": "CHANGED",
+      "detail": "",
+      "through": []
+    },
+    {
+      "name": "LIMIT",
+      "module": "src/limits.ts",
+      "kind": "constant",
+      "exported": true,
+      "change": "CHANGED",
+      "detail": "",
+      "through": []
+    },
+    {
+      "name": "UNUSED",
+      "module": "src/limits.ts",
+      "kind": "constant",
+      "exported": true,
+      "change": "CHANGED",
+      "detail": "",
+      "through": []
+    },
+    {
+      "name": "NOTE",
+      "module": "src/limits.ts",
+      "kind": "constant",
+      "exported": true,
+      "change": "CHANGED",
+      "detail": "",
+      "through": []
+    },
+    {
+      "name": "TABLE",
+      "module": "src/limits.ts",
+      "kind": "constant",
+      "exported": true,
+      "change": "CHANGED",
+      "detail": "",
+      "through": []
+    },
+    {
+      "name": "Mode",
+      "module": "src/limits.ts",
+      "kind": "enum",
+      "exported": true,
+      "change": "CHANGED",
+      "detail": "",
+      "through": []
+    },
+    {
+      "name": "Size",
+      "module": "src/limits.ts",
+      "kind": "type",
+      "exported": true,
+      "change": "CHANGED",
+      "detail": "",
+      "through": []
+    }
+  ],
+  "refused": [],
+  "skipped": [],
+  "ran": 322
+}

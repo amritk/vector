@@ -5,15 +5,15 @@
  */
 
 const OUT_STRING: i32 = 1
-const OUT_BOOL: i32 = 2
+const OUT_RAW: i32 = 2
 const OUT_ARRAY: i32 = 3
 const OUT_OBJECT: i32 = 4
 
-/** One JSON value: a string, a boolean, an array or an object. */
+/** One JSON value: a string, a literal (number, boolean, null), an array or an object. */
 export class OutJson {
   /** What it is. */
   kind: i32
-  /** A string's text, or a boolean's. */
+  /** A string's text, or a literal's source. */
   text: string
   /** An object's keys, in order. */
   keys: string[]
@@ -72,7 +72,22 @@ export const outJsonString = (s: string): OutJson => new OutJson(OUT_STRING, s)
  * @param b the boolean
  * @returns the value
  */
-export const outJsonBool = (b: boolean): OutJson => new OutJson(OUT_BOOL, b ? "true" : "false")
+export const outJsonBool = (b: boolean): OutJson => new OutJson(OUT_RAW, b ? "true" : "false")
+
+/**
+ * A JSON integer.
+ *
+ * @param n the integer
+ * @returns the value
+ */
+export const outJsonInt = (n: i32): OutJson => new OutJson(OUT_RAW, `${n}`)
+
+/**
+ * The JSON null.
+ *
+ * @returns the value
+ */
+export const outJsonNull = (): OutJson => new OutJson(OUT_RAW, "null")
 
 /**
  * An empty JSON array, to `add` to.
@@ -174,7 +189,7 @@ const outJsonWrite = (v: OutJson, indent: string, parts: string[]): void => {
     parts.push(outJsonQuote(v.text))
     return
   }
-  if (v.kind === OUT_BOOL) {
+  if (v.kind === OUT_RAW) {
     parts.push(v.text)
     return
   }
