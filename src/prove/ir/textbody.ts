@@ -747,7 +747,9 @@ const irBodyMatches = (m: IrModule, fn: IrFunction): boolean => {
   if (types.isErr()) {
     return false
   }
-  const params = types.value.slice(1)
+  // The first is what the function returns. `irMetaTuple` refuses an empty list.
+  const all = types.value
+  const params = 1 <= all.length ? all.slice(1) : all
   return (
     params.length === fn.params.filter((param) => !irBodyResult(param)).length &&
     params.every((type) => irBodyPassed(m, toI32(irScanCount(type.substring(1)))))
@@ -819,6 +821,10 @@ const irBodyOrdered = (fn: IrFunction, claims: IrBodyClaim[]): string[] => {
  * only where its type shows that each parameter is one of the source's, and
  * none when it is local, because LLVM may remove and add a local function's
  * parameters while its type stays what the source says.
+ *
+ * Passes picked by hand can do that to unoptimised output too, and its unit
+ * still says it is not optimised. LLVM makes such a function `fastcc`, which is
+ * refused: accepting `fastcc` needs another way to tell here.
  */
 const irBodyNames = (c: IrBodyRead): void => {
   const fn = c.fn

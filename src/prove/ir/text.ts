@@ -117,7 +117,7 @@ const irTextGlobal = (m: IrModule, s: IrScan): Result<boolean, string> => {
 /** Reads a function's parameters, from after the `(` to after the `)`. */
 const irTextParams = (s: IrScan, fn: IrFunction): Result<boolean, string> => {
   // LLVM numbers the values that have no name, and does not count the others.
-  let unnamed = 0
+  let unnamed: u32 = 0
   while (!irScanIs(s, ")")) {
     if (fn.params.length > 0) {
       irScanExpect(s, ",").orReturn()
