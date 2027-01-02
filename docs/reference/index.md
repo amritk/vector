@@ -20,7 +20,7 @@ The JSON Schema in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 122 source files of `src/`, from their doc comments.
+The 125 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -72,6 +72,9 @@ The 122 source files of `src/`, from their doc comments.
 | [`prove/ask`](modules/prove/ask.md) | one z3 run for `vector prove`, taken whole or refused. |
 | [`prove/conform`](modules/prove/conform.md) | vector's model of a function, held to the compiled one. |
 | [`prove/invariant`](modules/prove/invariant.md) | what one loop keeps true, and whether it ends. |
+| [`prove/ir/nish`](modules/prove/ir/nish.md) | the IR of a Nish program, from the compiler that builds it. |
+| [`prove/ir/nishfacts`](modules/prove/ir/nishfacts.md) | what Nish guarantees about a function's parameters and its IR does not say: an integer's range, an enum's members, a boolean's two values, an array that is only read, and how long an array can be. |
+| [`prove/ir/nishrun`](modules/prove/ir/nishrun.md) | what a compiled Nish function does on given inputs: the value it returns, its panic or its fault, and the memory of each array it was given. |
 | [`prove/ir/text`](modules/prove/ir/text.md) | reads LLVM's textual IR (`.ll`), as nish, clang and rustc print it, into an `IrModule`. |
 | [`prove/ir/textbody`](modules/prove/ir/textbody.md) | a function's body: its blocks, their instructions, and what the debug information says about its variables. |
 | [`prove/ir/textmeta`](modules/prove/ir/textmeta.md) | what a module's text says by number: its metadata nodes, which are read where they are asked for, and its attribute groups. |
