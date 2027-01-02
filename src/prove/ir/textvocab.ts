@@ -143,7 +143,7 @@ export const irVocabPredicate = (word: string): boolean => irVocabIn(" eq ne slt
  */
 export const irVocabParamAttr = (word: string): boolean =>
   irVocabIn(
-    " noundef nonnull noalias nocapture readonly readnone writeonly writable dead_on_unwind zeroext signext immarg returned nofree allocalign allocptr align dereferenceable dereferenceable_or_null range captures sret byval ",
+    " noundef nonnull noalias nocapture readonly readnone writeonly writable dead_on_unwind zeroext signext immarg returned nofree allocalign allocptr align dereferenceable dereferenceable_or_null range captures initializes sret byval ",
     word,
   )
 
@@ -176,7 +176,7 @@ export const irVocabAttrArgs = (name: string): i32 => {
   if (name === "uwtable") {
     return -2
   }
-  return irVocabIn(" captures memory allocsize allockind ", name) ? -1 : 0
+  return irVocabIn(" captures initializes memory allocsize allockind ", name) ? -1 : 0
 }
 
 /**
@@ -211,7 +211,10 @@ export const irVocabAttach = (name: string): boolean => name === "dbg" || irVoca
 
 /** Whether an attachment is one whose node says nothing an instruction needs. */
 const irVocabOther = (name: string): boolean =>
-  irVocabIn(" tbaa alias.scope noalias nonnull noundef invariant.load llvm.loop prof ", name)
+  irVocabIn(
+    " tbaa tbaa.struct alias.scope noalias nosanitize DIAssignID nonnull noundef invariant.load llvm.loop prof ",
+    name,
+  )
 
 /**
  * Says whether an attachment's node holds constants that bound a value.
@@ -243,7 +246,7 @@ export const irVocabIntrinsic = (symbol: string): string => {
   }
   const base = symbol.substring(0, end)
   const known = irVocabIn(
-    " llvm.sadd.with.overflow llvm.uadd.with.overflow llvm.ssub.with.overflow llvm.usub.with.overflow llvm.smul.with.overflow llvm.umul.with.overflow llvm.sadd.sat llvm.uadd.sat llvm.ssub.sat llvm.usub.sat llvm.smax llvm.smin llvm.umax llvm.umin llvm.scmp llvm.ucmp llvm.abs llvm.bswap llvm.bitreverse llvm.ctpop llvm.ctlz llvm.cttz llvm.fshl llvm.fshr llvm.memcpy llvm.memmove llvm.memset llvm.lifetime.start llvm.lifetime.end llvm.assume llvm.expect llvm.trap llvm.dbg.declare llvm.dbg.value ",
+    " llvm.sadd.with.overflow llvm.uadd.with.overflow llvm.ssub.with.overflow llvm.usub.with.overflow llvm.smul.with.overflow llvm.umul.with.overflow llvm.sadd.sat llvm.uadd.sat llvm.ssub.sat llvm.usub.sat llvm.smax llvm.smin llvm.umax llvm.umin llvm.scmp llvm.ucmp llvm.abs llvm.bswap llvm.bitreverse llvm.ctpop llvm.ctlz llvm.cttz llvm.fshl llvm.fshr llvm.memcpy llvm.memmove llvm.memset llvm.lifetime.start llvm.lifetime.end llvm.assume llvm.expect llvm.trap llvm.experimental.noalias.scope.decl llvm.dbg.declare llvm.dbg.value llvm.dbg.assign llvm.dbg.label ",
     base,
   )
   return known ? base : ""

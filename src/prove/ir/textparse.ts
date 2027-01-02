@@ -9,6 +9,8 @@ import {
   IrScan,
   IrWord,
   irScanCount,
+  irScanEnded,
+  irScanEnter,
   irScanExpect,
   irScanExpectKey,
   irScanIs,
@@ -16,6 +18,7 @@ import {
   irScanName,
   irScanNext,
   irScanNumber,
+  irScanRefusal,
   irScanRefuse,
   irScanShow,
 } from "./textscan"
@@ -128,8 +131,11 @@ const irParseBaseType = (s: IrScan): Result<IrType, string> => {
  * @returns `Ok` with the type, or `Err` naming the word that is not one
  */
 export const irParseType = (s: IrScan): Result<IrType, string> => {
+  const depth = s.depth
+  irScanEnter(s).orReturn()
   let type = irParseBaseType(s).orReturn()
   while (irScanIs(s, "*") || irScanIs(s, "(")) {
+    irScanEnter(s).orReturn()
     const pointer = irScanIs(s, "*")
     const outer = new IrType(pointer ? IrTypeKind.Ptr : IrTypeKind.Func)
     outer.elems.push(type)
@@ -150,7 +156,22 @@ export const irParseType = (s: IrScan): Result<IrType, string> => {
     }
     type = outer
   }
+  s.depth = depth
   return Ok(type)
+}
+
+/** Whether two types are written the same. */
+const irParseSame = (a: IrType, b: IrType): boolean => {
+  const plain = a.kind === b.kind && a.bits === b.bits && a.count === b.count && a.name === b.name
+  if (!plain || a.packed !== b.packed || a.varargs !== b.varargs || a.elems.length !== b.elems.length) {
+    return false
+  }
+  for (let i = 0; i < a.elems.length && i < b.elems.length; i++) {
+    if (!irParseSame(a.elems[i], b.elems[i])) {
+      return false
+    }
+  }
+  return true
 }
 
 /**
@@ -208,14 +229,41 @@ export const irParseBytes = (text: string): u8[] => {
   return bytes
 }
 
+/** Whether a type has the elements of an aggregate written between its brackets. */
+const irParseHolds = (type: IrType, kind: IrTypeKind, packed: boolean, elems: IrValue[]): boolean => {
+  if (type.kind === IrTypeKind.Named) {
+    return kind === IrTypeKind.Struct
+  }
+  const fields = kind === IrTypeKind.Struct
+  const count = fields ? toI64(type.elems.length) : type.count
+  if (type.kind !== kind || type.packed !== packed || count !== toI64(elems.length)) {
+    return false
+  }
+  for (let i = 0; i < elems.length; i++) {
+    const at = fields ? i : 0
+    if (at < 0 || at >= type.elems.length || !irParseSame(elems[i].type, type.elems[at])) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Reads an aggregate's elements, each with its type, up to `close`. */
-const irParseElems = (s: IrScan, type: IrType, close: string): Result<IrValue, string> => {
+const irParseElems = (s: IrScan, type: IrType, close: string, packed: boolean): Result<IrValue, string> => {
   const value = new IrValue(IrValueKind.Aggregate, type, "")
+  const line = s.line
   while (!irScanIs(s, close)) {
     if (value.elems.length > 0) {
       irScanExpect(s, ",").orReturn()
     }
     value.elems.push(irParseTyped(s).orReturn())
+  }
+  let kind = IrTypeKind.Struct
+  if (close !== "}") {
+    kind = close === "]" ? IrTypeKind.Array : IrTypeKind.Vector
+  }
+  if (!irParseHolds(type, kind, packed, value.elems)) {
+    return Err(irScanRefusal(s.path, line, "constant whose elements are not those of its type"))
   }
   irScanNext(s)
   return Ok(value)
@@ -239,7 +287,12 @@ const irParseExpr = (s: IrScan, type: IrType, op: IrOp): Result<IrValue, string>
   }
   if (irParseIsCast(op)) {
     irScanExpectKey(s, "to").orReturn()
-    irParseType(s).orReturn()
+    const to = irParseType(s).orReturn()
+    // A callee's type is a pointer to its function type, which `ptr` leaves out.
+    const opaque = to.kind === IrTypeKind.Ptr && to.elems.length === 0 && type.kind === IrTypeKind.Ptr
+    if (!opaque && !irParseSame(to, type)) {
+      return Err(irScanRefuse(s, `constant \`${String(op)}\` to a type that is not the constant's`))
+    }
   }
   irScanExpect(s, ")").orReturn()
   return Ok(value)
@@ -302,6 +355,17 @@ const irParseKeyValue = (word: string): IrValueKind => {
   return word === "zeroinitializer" ? IrValueKind.Zero : IrValueKind.Local
 }
 
+/** Whether a text is digits, decimal or hexadecimal, and at least one. */
+const irParseAllOf = (text: string, hex: boolean): boolean => {
+  for (let i = 0; i < text.length; i++) {
+    const digit = irParseHex(text, i)
+    if (digit < 0 || (!hex && digit > 9)) {
+      return false
+    }
+  }
+  return text.length > 0
+}
+
 /** The decimal digits a word stands for as an integer, or empty. */
 const irParseDigits = (word: string): string => {
   if (word === "true") {
@@ -310,41 +374,73 @@ const irParseDigits = (word: string): string => {
   if (word === "false") {
     return "0"
   }
-  const digits = word.startsWith("-") ? word.substring(1) : word
-  for (let i = 0; i < digits.length; i++) {
-    const c = digits.charCodeAt(i)
-    if (c < 48 || c > 57) {
-      return ""
-    }
-  }
-  return digits === "" ? "" : word
+  return irParseAllOf(word.startsWith("-") ? word.substring(1) : word, false) ? word : ""
 }
 
-/** Whether a word is `0x` and bits, or is made of what a decimal number is. */
-const irParseIsReal = (word: string): boolean => {
-  const hex = word.startsWith("0x")
-  for (let i = 0; i < word.length; i++) {
-    const c = word.charCodeAt(i)
-    // `-`, `.` and `e` are 45, 46 and 101; `0x` is there already.
-    if (hex ? i > 1 && irParseHex(word, i) < 0 : (c < 48 || c > 57) && c !== 45 && c !== 46 && c !== 101) {
-      return false
-    }
+/** Whether a text is a number with a point in it, such as `-1.5e+00`. */
+const irParseIsDecimal = (text: string): boolean => {
+  const point = text.indexOf(".")
+  if (point < 0 || point >= text.length || !irParseAllOf(text.substring(0, point), false)) {
+    return false
   }
-  return word.length > (hex ? 2 : 0)
+  const rest = text.substring(point + 1)
+  const e = rest.indexOf("e")
+  if (e < 0 || e >= rest.length) {
+    return rest === "" || irParseAllOf(rest, false)
+  }
+  const power = rest.substring(e + 1)
+  const signed = power.startsWith("+") || power.startsWith("-")
+  return (
+    (e === 0 || irParseAllOf(rest.substring(0, e), false)) && irParseAllOf(signed ? power.substring(1) : power, false)
+  )
+}
+
+/**
+ * Whether a text is a floating-point constant: a number, its bits after `0x` or
+ * `f0x`, or from LLVM 23 an infinity or a NaN by name.
+ */
+const irParseIsReal = (text: string): boolean => {
+  if (text.startsWith("0x") || text.startsWith("f0x")) {
+    return irParseAllOf(text.substring(text.startsWith("f") ? 3 : 2), true)
+  }
+  if (!text.startsWith("+") && !text.startsWith("-")) {
+    return irParseIsDecimal(text)
+  }
+  const size = text.substring(1)
+  if (size === "inf" || size === "qnan") {
+    return true
+  }
+  if ((size.startsWith("nan(0x") || size.startsWith("snan(0x")) && size.endsWith(")")) {
+    return irParseAllOf(size.substring(size.startsWith("s") ? 7 : 6, size.length - 1), true)
+  }
+  return irParseIsDecimal(size)
 }
 
 /** Reads a floating-point constant, which is kept as it is printed. */
 const irParseReal = (s: IrScan, type: IrType): Result<IrValue, string> => {
-  let text = s.word
-  irScanNext(s)
-  // `1.5e+00`: the sign ends the word, and the exponent is another.
-  if (irScanIs(s, "+")) {
+  const wrong = irScanRefuse(s, `value ${irScanShow(s)}`)
+  let text = ""
+  // `+inf` and `1.5e+00`: a `+` is no part of a word.
+  if (!irScanIs(s, "+")) {
+    text = s.word
+    irScanNext(s)
+  }
+  if (irScanIs(s, "+") && (text === "" || text.endsWith("e"))) {
     irScanNext(s)
     text = `${text}+${s.word}`
-    irScanNumber(s).orReturn()
+    irScanNext(s)
   }
-  return Ok(new IrValue(IrValueKind.Real, type, text))
+  if (text.endsWith("nan") && irScanIs(s, "(")) {
+    irScanNext(s)
+    text = `${text}(${s.word})`
+    irScanNext(s)
+    irScanExpect(s, ")").orReturn()
+  }
+  return irParseIsReal(text) ? Ok(new IrValue(IrValueKind.Real, type, text)) : Err(wrong)
 }
+
+/** Whether a type is one whose constants are floating-point numbers. */
+const irParseIsFloat = (type: IrType): boolean => type.kind === IrTypeKind.Float || type.kind === IrTypeKind.Double
 
 /** Reads the constant a keyword or a number is. */
 const irParseWordValue = (s: IrScan, type: IrType): Result<IrValue, string> => {
@@ -352,26 +448,20 @@ const irParseWordValue = (s: IrScan, type: IrType): Result<IrValue, string> => {
   if (irParseIsExprOp(op)) {
     return irParseExpr(s, type, op)
   }
-  if ((type.kind === IrTypeKind.Float || type.kind === IrTypeKind.Double) && irParseIsReal(s.word)) {
-    return irParseReal(s, type)
-  }
   const digits = type.kind === IrTypeKind.Int ? irParseDigits(s.word) : ""
   const kind = digits === "" ? irParseKeyValue(s.word) : IrValueKind.Int
   if (kind === IrValueKind.Local) {
+    if (irParseIsFloat(type)) {
+      return irParseReal(s, type)
+    }
     return Err(irScanRefuse(s, `value ${irScanShow(s)}`))
   }
   irScanNext(s)
   return Ok(new IrValue(kind, type, digits))
 }
 
-/**
- * Reads a value whose type is already known.
- *
- * @param s the scan, on the value's first word
- * @param type the value's type
- * @returns `Ok` with the value, or `Err` naming the word that is not one
- */
-export const irParseValue = (s: IrScan, type: IrType): Result<IrValue, string> => {
+/** Reads a value of a type, with the scan already inside it. */
+const irParseInner = (s: IrScan, type: IrType): Result<IrValue, string> => {
   if (s.kind === IrWord.Word) {
     return irParseWordValue(s, type)
   }
@@ -384,28 +474,50 @@ export const irParseValue = (s: IrScan, type: IrType): Result<IrValue, string> =
   if (s.kind === IrWord.Bytes) {
     const value = new IrValue(IrValueKind.Bytes, type, "")
     value.bytes = irParseBytes(s.word)
+    const item = type.kind === IrTypeKind.Array && type.elems.length > 0 ? type.elems[0].bits : 0
+    if (item !== 8 || type.count !== toI64(value.bytes.length)) {
+      return Err(irScanRefuse(s, "constant whose bytes are not those of its type"))
+    }
     irScanNext(s)
     return Ok(value)
   }
   if (irScanIs(s, "[")) {
     irScanNext(s)
-    return irParseElems(s, type, "]")
+    return irParseElems(s, type, "]", false)
   }
   if (irScanIs(s, "{")) {
     irScanNext(s)
-    return irParseElems(s, type, "}")
+    return irParseElems(s, type, "}", false)
+  }
+  if (irScanIs(s, "+") && irParseIsFloat(type)) {
+    return irParseReal(s, type)
   }
   if (!irScanIs(s, "<")) {
     return Err(irScanRefuse(s, `value ${irScanShow(s)}`))
   }
   irScanNext(s)
   if (!irScanIs(s, "{")) {
-    return irParseElems(s, type, ">")
+    return irParseElems(s, type, ">", false)
   }
   irScanNext(s)
-  const packed = irParseElems(s, type, "}").orReturn()
+  const packed = irParseElems(s, type, "}", true).orReturn()
   irScanExpect(s, ">").orReturn()
   return Ok(packed)
+}
+
+/**
+ * Reads a value whose type is already known.
+ *
+ * @param s the scan, on the value's first word
+ * @param type the value's type
+ * @returns `Ok` with the value, or `Err` naming the word that is not one
+ */
+export const irParseValue = (s: IrScan, type: IrType): Result<IrValue, string> => {
+  const depth = s.depth
+  irScanEnter(s).orReturn()
+  const value = irParseInner(s, type).orReturn()
+  s.depth = depth
+  return Ok(value)
 }
 
 /**
@@ -434,7 +546,7 @@ export const irParseParts = (s: IrScan, close: string): Result<string[], string>
   let from = s.start
   let to = from
   while (depth > 0 || !irScanIs(s, close)) {
-    if (s.kind === IrWord.Line || s.kind === IrWord.End) {
+    if (irScanEnded(s)) {
       return Err(irScanRefuse(s, `${irScanShow(s)} where \`${close}\` belongs`))
     }
     if (irScanIs(s, ",") && depth === 0) {
@@ -480,13 +592,13 @@ const irParseAttrArgs = (s: IrScan, name: string): Result<IrAttr, string> => {
     if (irScanIs(s, "=")) {
       irScanNext(s)
     }
-    return Ok(new IrAttr(name, [`${irScanNumber(s).orReturn()}`]))
+    return Ok(new IrAttr(name, [`${irScanNumber(s, IrWord.Word).orReturn()}`]))
   }
   irScanExpect(s, "(").orReturn()
   const line = s.line
   const args = irParseParts(s, ")").orReturn()
   if (!irParseArgsFit(name, args)) {
-    return Err(`${s.path}:${line}: UNSUPPORTED attribute \`${name}(${args.join(", ")})\``)
+    return Err(irScanRefusal(s.path, line, `attribute \`${name}(${args.join(", ")})\``))
   }
   return Ok(new IrAttr(name, args))
 }
@@ -520,7 +632,7 @@ export const irParseAttrs = (s: IrScan, ofFunction: boolean): Result<IrAttr[], s
     if (s.kind === IrWord.Text) {
       attrs.push(irParseTextAttr(s).orReturn())
     } else if (ofFunction && s.kind === IrWord.Hash) {
-      attrs.push(new IrAttr(`#${irScanNumber(s).orReturn()}`, []))
+      attrs.push(new IrAttr(`#${irScanNumber(s, IrWord.Hash).orReturn()}`, []))
     } else if (s.kind === IrWord.Word && (ofFunction ? irVocabFunctionAttr(s.word) : irVocabParamAttr(s.word))) {
       const name = s.word
       irScanNext(s)

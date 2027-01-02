@@ -398,8 +398,6 @@ export class IrBlock {
 
 /** One statement that a source variable lives somewhere, in either spelling. */
 export class IrDebug {
-  /** Whether `value` is the variable's address, not the variable itself. */
-  address: boolean
   /**
    * The value or the address, or null when the debug information only says how
    * to compute the variable from one.
@@ -414,9 +412,13 @@ export class IrDebug {
   arg: i32
   /** The line of the IR the statement is on, from 1. */
   line: i32
+  /** Whether `value` is the variable's address, not the variable itself. */
+  address: boolean
+  /** Whether `value` is only a part of the variable, such as a slice's length. */
+  part: boolean
 
   /**
-   * Makes a statement about a variable.
+   * Makes a statement about a whole variable.
    *
    * @param address whether `value` is the variable's address
    * @param value the value or the address, when there is one
@@ -430,6 +432,7 @@ export class IrDebug {
     this.name = name
     this.arg = arg
     this.line = line
+    this.part = false
   }
 }
 
@@ -441,8 +444,10 @@ export class IrBody {
   debug: IrDebug[]
   /**
    * For each of the function's parameters, the source parameter it is or is
-   * part of, or empty when the debug information does not say. A Rust slice
-   * `buf` is two parameters, its address and its length, both named `buf`.
+   * part of, or empty when the debug information does not say, or says what
+   * the order of the source's parameters does not bear out, as it can once
+   * optimised. A Rust slice `buf` is two parameters, its address and its
+   * length, both named `buf`.
    */
   params: string[]
 

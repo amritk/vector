@@ -44,6 +44,8 @@ export class IrScan {
   kind: IrWord
   /** The word, without the sign or the quotes its kind stands for. */
   word: string
+  /** How many types and values the scan is inside of. */
+  depth: i32
 
   /**
    * Makes a scan that is on no word yet: move it along before reading it.
@@ -61,6 +63,7 @@ export class IrScan {
     this.line = line
     this.kind = IrWord.End
     this.word = ""
+    this.depth = 0
   }
 }
 
@@ -195,13 +198,31 @@ export const irScanIs = (s: IrScan, mark: string): boolean => s.kind === IrWord.
 export const irScanIsKey = (s: IrScan, word: string): boolean => s.kind === IrWord.Word && s.word === word
 
 /**
+ * Says whether a scan is at the end of a line or of the text.
+ *
+ * @param s the scan
+ * @returns whether nothing is left on the line
+ */
+export const irScanEnded = (s: IrScan): boolean => s.kind === IrWord.Line || s.kind === IrWord.End
+
+/**
  * Writes the word a scan is on as a message shows it.
  *
  * @param s the scan
  * @returns the word as the text has it, in backquotes, or what ends the line
  */
 export const irScanShow = (s: IrScan): string =>
-  s.kind === IrWord.Line || s.kind === IrWord.End ? `the ${String(s.kind)}` : `\`${s.text.substring(s.start, s.at)}\``
+  irScanEnded(s) ? `the ${String(s.kind)}` : `\`${s.text.substring(s.start, s.at)}\``
+
+/**
+ * Makes a refusal that names a file and a line of it.
+ *
+ * @param path the file
+ * @param line the line, from 1
+ * @param what what is refused, and why
+ * @returns the message
+ */
+export const irScanRefusal = (path: string, line: i32, what: string): string => `${path}:${line}: UNSUPPORTED ${what}`
 
 /**
  * Makes a refusal that names the file and the line a scan is on.
@@ -210,7 +231,7 @@ export const irScanShow = (s: IrScan): string =>
  * @param what what is refused, and why
  * @returns the message
  */
-export const irScanRefuse = (s: IrScan, what: string): string => `${s.path}:${s.line}: UNSUPPORTED ${what}`
+export const irScanRefuse = (s: IrScan, what: string): string => irScanRefusal(s.path, s.line, what)
 
 /**
  * Moves a scan past one character of punctuation that must be there.
@@ -282,13 +303,31 @@ export const irScanCount = (word: string): i64 => {
  * it: an alignment, an index, or the number of a group or a node.
  *
  * @param s the scan to move
+ * @param kind what the number is written as: a word, or the name of a group or
+ *   a node
  * @returns `Ok` with the number, or `Err` naming what is there instead
  */
-export const irScanNumber = (s: IrScan): Result<i32, string> => {
+export const irScanNumber = (s: IrScan, kind: IrWord): Result<i32, string> => {
   const n = irScanCount(s.word)
-  if (n < 0 || n > 2147483647 || s.kind === IrWord.Text) {
+  if (n < 0 || n > 2147483647 || s.kind !== kind) {
     return Err(irScanRefuse(s, `${irScanShow(s)} where a number belongs`))
   }
   irScanNext(s)
   return Ok(toI32(n))
+}
+
+/**
+ * Goes one type or value further in. Each is read by a call inside the last, so
+ * that text nested without end would end vector and not the reading.
+ *
+ * @param s the scan, on the first word of what is inside
+ * @returns `Ok`, or `Err` when it is deeper than any compiler writes
+ */
+export const irScanEnter = (s: IrScan): Result<boolean, string> => {
+  const depth = s.depth
+  if (depth >= 256) {
+    return Err(irScanRefuse(s, "nesting deeper than 256"))
+  }
+  s.depth = depth + 1
+  return Ok(true)
 }

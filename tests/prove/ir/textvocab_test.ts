@@ -70,7 +70,7 @@ export const main = (): i32 => {
   }
   t.ok("no empty flag", !irVocabFlag(IrOp.Add, ""))
 
-  for (const word of ["half", "bfloat", "x86_fp80", "token", "label", "target"]) {
+  for (const word of ["half", "bfloat", "x86_fp80", "fp128", "ppc_fp128", "x86_amx", "token", "label", "target"]) {
     t.ok(`another type, ${word}`, irVocabOtherType(word))
   }
   t.ok("a known type is not another", !irVocabOtherType("double") && !irVocabOtherType("i32"))
@@ -83,7 +83,7 @@ export const main = (): i32 => {
   }
 
   const params =
-    "noundef nonnull noalias nocapture readonly readnone writeonly writable dead_on_unwind zeroext signext immarg returned nofree allocalign allocptr align dereferenceable dereferenceable_or_null range captures sret byval"
+    "noundef nonnull noalias nocapture readonly readnone writeonly writable dead_on_unwind zeroext signext immarg returned nofree allocalign allocptr align dereferenceable dereferenceable_or_null range captures sret byval initializes"
   for (const word of vocabWords(params)) {
     t.ok(`the parameter's attribute ${word}`, irVocabParamAttr(word))
   }
@@ -92,7 +92,7 @@ export const main = (): i32 => {
   for (const word of vocabWords(ofFunctions)) {
     t.ok(`the function's attribute ${word}`, irVocabFunctionAttr(word))
   }
-  for (const word of ["inalloca", "swiftself", "nest", "nofpclass", "initializes", ""]) {
+  for (const word of ["inalloca", "swiftself", "nest", "nofpclass", ""]) {
     t.ok(`no attribute "${word}"`, !irVocabParamAttr(word) && !irVocabFunctionAttr(word))
   }
   t.ok("a parameter's attribute is not a function's", !irVocabFunctionAttr("noundef"))
@@ -101,14 +101,25 @@ export const main = (): i32 => {
   for (const word of ["align", "dereferenceable", "dereferenceable_or_null", "sret", "byval"]) {
     t.eqI32(`${word} carries one thing`, irVocabAttrArgs(word), 1)
   }
-  for (const word of ["captures", "memory", "allocsize", "allockind"]) {
+  for (const word of ["captures", "memory", "allocsize", "allockind", "initializes"]) {
     t.eqI32(`${word} carries some`, irVocabAttrArgs(word), -1)
   }
   t.eqI32("range carries two", irVocabAttrArgs("range"), 2)
   t.eqI32("uwtable may carry one", irVocabAttrArgs("uwtable"), -2)
   t.eqI32("noundef carries nothing", irVocabAttrArgs("noundef"), 0)
 
-  for (const word of ["private", "internal", "external", "linkonce_odr", "weak", "extern_weak", "common"]) {
+  for (const word of [
+    "private",
+    "internal",
+    "external",
+    "available_externally",
+    "linkonce",
+    "linkonce_odr",
+    "weak",
+    "weak_odr",
+    "extern_weak",
+    "common",
+  ]) {
     t.ok(`the linkage ${word}`, irVocabLinkage(word))
   }
   t.ok("no other linkage", !irVocabLinkage("appending") && !irVocabLinkage("dso_local"))

@@ -3,6 +3,8 @@ import {
   IrScan,
   IrWord,
   irScanCount,
+  irScanEnded,
+  irScanEnter,
   irScanExpect,
   irScanExpectKey,
   irScanIs,
@@ -11,6 +13,7 @@ import {
   irScanName,
   irScanNext,
   irScanNumber,
+  irScanRefusal,
   irScanRefuse,
   irScanShow,
 } from "../../../src/prove/ir/textscan"
@@ -36,10 +39,10 @@ const scanWords = (text: string): string => {
 /** What a scan over `text` shows its first word as. */
 const scanShown = (text: string): string => irScanShow(scanOn(text))
 
-/** The number at the start of `text` and the word after it, or the refusal. */
-const scanNumberOf = (text: string): string => {
+/** The number at the start of `text`, when it is of `kind`, and the word after it, or the refusal. */
+const scanNumberOf = (text: string, kind: IrWord): string => {
   const s = scanOn(text)
-  const r = irScanNumber(s)
+  const r = irScanNumber(s, kind)
   if (r.isErr()) {
     return r.error
   }
@@ -86,6 +89,10 @@ export const main = (): i32 => {
   t.eqStr("a string is shown with its quotes", scanShown('"a b" c'), '`"a b"`')
   t.eqStr("a line's end is shown in words", scanShown("\nx"), "the end of line")
   t.eqStr("the text's end is shown in words", scanShown(""), "the end of file")
+  t.eqStr("a refusal of a line", irScanRefusal("a.ll", 3, "type `x`"), "a.ll:3: UNSUPPORTED type `x`")
+  t.ok("the end of a line ends it", irScanEnded(scanOn("\nx")))
+  t.ok("the end of the text ends it", irScanEnded(scanOn("")))
+  t.ok("a word does not end it", !irScanEnded(scanOn("x")))
   t.eqStr("a refusal says where", irScanRefuse(scanOn("x"), "type `x`"), "m.ll:7: UNSUPPORTED type `x`")
 
   const mark = scanOn("( y")
@@ -122,11 +129,33 @@ export const main = (): i32 => {
     t.eqStr(`no number in "${word}"`, `${irScanCount(word)}`, "-1")
   }
 
-  t.eqStr("a number", scanNumberOf("8 x"), "8 then x")
-  t.eqStr("the largest number", scanNumberOf("2147483647 x"), "2147483647 then x")
-  t.eqStr("a number too large", scanNumberOf("2147483648"), "m.ll:7: UNSUPPORTED `2147483648` where a number belongs")
-  t.eqStr("a node's number", scanNumberOf("!0 x"), "0 then x")
-  t.eqStr("a word is no number", scanNumberOf("x"), "m.ll:7: UNSUPPORTED `x` where a number belongs")
-  t.eqStr("a string is no number", scanNumberOf('"8"'), 'm.ll:7: UNSUPPORTED `"8"` where a number belongs')
+  t.eqStr("a number", scanNumberOf("8 x", IrWord.Word), "8 then x")
+  t.eqStr("the largest number", scanNumberOf("2147483647 x", IrWord.Word), "2147483647 then x")
+  t.eqStr("a node's number", scanNumberOf("!0 x", IrWord.Meta), "0 then x")
+  t.eqStr("a group's number", scanNumberOf("#3 x", IrWord.Hash), "3 then x")
+  const noNumbers = (): string[][] => [
+    ["2147483648", "`2147483648`"],
+    ["x", "`x`"],
+    ['"8"', '`"8"`'],
+    ["!0", "`!0`"],
+    ["#0", "`#0`"],
+  ]
+  for (const row of noNumbers()) {
+    t.eqStr(
+      `${row[0]} is no number`,
+      scanNumberOf(row[0], IrWord.Word),
+      `m.ll:7: UNSUPPORTED ${row[1]} where a number belongs`,
+    )
+  }
+  t.ok("a number is no node", scanNumberOf("8", IrWord.Meta).startsWith("m.ll:7: UNSUPPORTED `8` where"))
+
+  const deep = scanOn("x")
+  let entered = 0
+  while (entered < 300 && irScanEnter(deep).isOk()) {
+    entered += 1
+  }
+  t.eqI32("the levels a scan may enter", entered, 256)
+  const tooDeep = irScanEnter(deep)
+  t.eqStr("one level more", tooDeep.isErr() ? tooDeep.error : "", "m.ll:7: UNSUPPORTED nesting deeper than 256")
   return t.done()
 }

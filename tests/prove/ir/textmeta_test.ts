@@ -24,7 +24,8 @@ attributes #7 = { cold }
 !15 = !DISubprogram(name: "g")
 !16 = !DISubprogram(file: !2)
 !17 = !DIRange(big: 2147483648, most: 2147483647, less: -1)
-!18 = !"text"`
+!18 = !"text"
+!19 = !DIEnumerator(kind: name, name: "real")`
 
 const metaModule = (): IrModule => irTextRead("m.ll", TEXT).expect("the module")
 
@@ -40,6 +41,7 @@ const metaFields = (): string[][] => [
   ["2", "filename", 'a"b.c'],
   ["2", "name", ""],
   ["18", "name", ""],
+  ["19", "name", "real"],
   ["99", "name", ""],
 ]
 

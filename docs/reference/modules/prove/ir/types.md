@@ -990,7 +990,7 @@ class IrDebug
 
 #### new IrDebug
 
-Makes a statement about a variable.
+Makes a statement about a whole variable.
 
 ```ts
 new IrDebug(
@@ -1065,6 +1065,14 @@ The variable's name in the source.
 name: string
 ```
 
+#### IrDebug.part
+
+Whether `value` is only a part of the variable, such as a slice's length.
+
+```ts
+part: boolean
+```
+
 #### IrDebug.value
 
 The value or the address, or null when the debug information only says how
@@ -1109,8 +1117,10 @@ debug: IrDebug[]
 #### IrBody.params
 
 For each of the function's parameters, the source parameter it is or is
-part of, or empty when the debug information does not say. A Rust slice
-`buf` is two parameters, its address and its length, both named `buf`.
+part of, or empty when the debug information does not say, or says what
+the order of the source's parameters does not bear out, as it can once
+optimised. A Rust slice `buf` is two parameters, its address and its
+length, both named `buf`.
 
 ```ts
 params: string[]

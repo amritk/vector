@@ -27,10 +27,11 @@ import {
   irScanName,
   irScanNext,
   irScanNumber,
+  irScanRefusal,
   irScanRefuse,
   irScanShow,
 } from "./textscan"
-import { irVocabAttach, irVocabIntrinsic, irVocabOp, irVocabPredicate, irVocabPromise } from "./textvocab"
+import { irVocabAttach, irVocabFlag, irVocabIntrinsic, irVocabOp, irVocabPredicate, irVocabPromise } from "./textvocab"
 import {
   IrArg,
   IrAttach,
@@ -118,7 +119,7 @@ const irBodyLabel = (s: IrScan, inst: IrInst): Result<boolean, string> => {
 /** Reads the `, 1, 0` that says which field of an aggregate is meant. */
 const irBodyIndexes = (s: IrScan, inst: IrInst): Result<boolean, string> => {
   while (irBodyMore(s)) {
-    inst.indexes.push(irScanNumber(s).orReturn())
+    inst.indexes.push(irScanNumber(s, IrWord.Word).orReturn())
   }
   return inst.indexes.length > 0 ? Ok(true) : Err(irScanRefuse(s, `\`${String(inst.op)}\` with no index`))
 }
@@ -158,26 +159,34 @@ const irBodyExtract = (c: IrBodyRead, inst: IrInst): Result<boolean, string> => 
   return Ok(true)
 }
 
+/** Reads what follows an operation that works on two values of one type. */
+const irBodyBinary = (s: IrScan, inst: IrInst): Result<boolean, string> => {
+  const left = irParseTyped(s).orReturn()
+  irScanExpect(s, ",").orReturn()
+  inst.operands.push(left)
+  inst.operands.push(irParseValue(s, left.type).orReturn())
+  inst.type = left.type
+  return Ok(true)
+}
+
 /** Reads `icmp slt T a, b`, whose type is one bit for each thing compared. */
 const irBodyCompare = (s: IrScan, inst: IrInst): Result<boolean, string> => {
   while (s.kind === IrWord.Word && !irVocabPredicate(s.word)) {
-    if (s.word !== "samesign") {
+    if (!irVocabFlag(inst.op, s.word)) {
       return Err(irScanRefuse(s, `flag ${irScanShow(s)} on \`icmp\``))
     }
     inst.flags.push(s.word)
     irScanNext(s)
   }
   inst.pred = irScanName(s, IrWord.Word).orReturn()
-  const left = irParseTyped(s).orReturn()
-  irScanExpect(s, ",").orReturn()
-  inst.operands.push(left)
-  inst.operands.push(irParseValue(s, left.type).orReturn())
+  irBodyBinary(s, inst).orReturn()
+  const compared = inst.type
   const bit = new IrType(IrTypeKind.Int)
   bit.bits = 1
   inst.type = bit
-  if (left.type.kind === IrTypeKind.Vector) {
+  if (compared.kind === IrTypeKind.Vector) {
     inst.type = new IrType(IrTypeKind.Vector)
-    inst.type.count = left.type.count
+    inst.type.count = compared.count
     inst.type.elems.push(bit)
   }
   return Ok(true)
@@ -196,11 +205,16 @@ const irBodyPhi = (s: IrScan, inst: IrInst): Result<boolean, string> => {
   return Ok(true)
 }
 
-/** Reads `switch T v, label %else [ T 1, label %one … ]`, over several lines. */
-const irBodySwitch = (s: IrScan, inst: IrInst): Result<boolean, string> => {
+/** Reads `T v, label %x`: a value, and the block it leads to. */
+const irBodyTarget = (s: IrScan, inst: IrInst): Result<boolean, string> => {
   inst.operands.push(irParseTyped(s).orReturn())
   irScanExpect(s, ",").orReturn()
-  irBodyLabel(s, inst).orReturn()
+  return irBodyLabel(s, inst)
+}
+
+/** Reads `switch T v, label %else [ T 1, label %one … ]`, over several lines. */
+const irBodySwitch = (s: IrScan, inst: IrInst): Result<boolean, string> => {
+  irBodyTarget(s, inst).orReturn()
   irScanExpect(s, "[").orReturn()
   for (;;) {
     while (s.kind === IrWord.Line) {
@@ -210,9 +224,7 @@ const irBodySwitch = (s: IrScan, inst: IrInst): Result<boolean, string> => {
       irScanNext(s)
       return Ok(true)
     }
-    inst.operands.push(irParseTyped(s).orReturn())
-    irScanExpect(s, ",").orReturn()
-    irBodyLabel(s, inst).orReturn()
+    irBodyTarget(s, inst).orReturn()
   }
 }
 
@@ -221,9 +233,7 @@ const irBodyBranch = (s: IrScan, inst: IrInst): Result<boolean, string> => {
   if (irScanIsKey(s, "label")) {
     return irBodyLabel(s, inst)
   }
-  inst.operands.push(irParseTyped(s).orReturn())
-  irScanExpect(s, ",").orReturn()
-  irBodyLabel(s, inst).orReturn()
+  irBodyTarget(s, inst).orReturn()
   irScanExpect(s, ",").orReturn()
   return irBodyLabel(s, inst)
 }
@@ -235,10 +245,8 @@ const irBodyStep = (s: IrScan, inst: IrInst): Result<boolean, string> => {
   while (irBodyMore(s)) {
     inst.operands.push(irParseTyped(s).orReturn())
   }
-  for (const operand of inst.operands) {
-    if (operand.type.kind === IrTypeKind.Vector) {
-      return Err(irScanRefuse(s, "`getelementptr` over a vector"))
-    }
+  if (inst.operands.some((operand) => operand.type.kind === IrTypeKind.Vector)) {
+    return Err(irScanRefuse(s, "`getelementptr` over a vector"))
   }
   inst.type = new IrType(IrTypeKind.Ptr)
   return Ok(true)
@@ -260,16 +268,6 @@ const irBodyAlloca = (s: IrScan, inst: IrInst): Result<boolean, string> => {
   if (irBodyMore(s)) {
     inst.operands.push(irParseTyped(s).orReturn())
   }
-  return Ok(true)
-}
-
-/** Reads what follows an operation that works on two values of one type. */
-const irBodyBinary = (s: IrScan, inst: IrInst): Result<boolean, string> => {
-  const left = irParseTyped(s).orReturn()
-  irScanExpect(s, ",").orReturn()
-  inst.operands.push(left)
-  inst.operands.push(irParseValue(s, left.type).orReturn())
-  inst.type = left.type
   return Ok(true)
 }
 
@@ -330,10 +328,12 @@ const irBodyOperands = (c: IrBodyRead, inst: IrInst): Result<boolean, string> =>
     case IrOp.Store:
       inst.operands.push(irParseTyped(s).orReturn())
       return irBodyNext(s, inst)
-    case IrOp.Freeze:
-      inst.operands.push(irParseTyped(s).orReturn())
-      inst.type = inst.operands.length > 0 ? inst.operands[0].type : inst.type
+    case IrOp.Freeze: {
+      const value = irParseTyped(s).orReturn()
+      inst.operands.push(value)
+      inst.type = value.type
       return Ok(true)
+    }
     default:
       return Ok(true)
   }
@@ -350,7 +350,7 @@ const irBodyAttach = (c: IrBodyRead): Result<IrAttach, string> => {
   if (s.kind !== IrWord.Meta) {
     return Err(irScanRefuse(s, `${irScanShow(s)} where the node of \`!${name}\` belongs`))
   }
-  const node = irScanNumber(s).orReturn()
+  const node = irScanNumber(s, IrWord.Meta).orReturn()
   const args: string[] = irVocabPromise(name) ? irMetaTuple(c.m, node, s.line).orReturn() : []
   return Ok(new IrAttach(name, node, args))
 }
@@ -367,7 +367,7 @@ const irBodyTail = (c: IrBodyRead, inst: IrInst): Result<boolean, string> => {
       inst.attached.push(irBodyAttach(c).orReturn())
     } else if (memory && irScanIsKey(s, "align")) {
       irScanNext(s)
-      inst.align = irScanNumber(s).orReturn()
+      inst.align = irScanNumber(s, IrWord.Word).orReturn()
     } else {
       return Err(irScanRefuse(s, `${irScanShow(s)} at the end of \`${String(inst.op)}\``))
     }
@@ -389,45 +389,62 @@ const irBodyDebugValue = (s: IrScan): Result<IrValue | null, string> => {
   return Ok(none)
 }
 
+/** Moves past the `metadata` that a debug intrinsic's argument has before it. */
+const irBodyDebugWord = (s: IrScan, call: boolean): Result<boolean, string> =>
+  call ? irScanExpectKey(s, "metadata") : Ok(true)
+
 /** Reads `, !4`, with the `metadata` an intrinsic's argument has before it. */
 const irBodyDebugNode = (s: IrScan, call: boolean): Result<i32, string> => {
   irScanExpect(s, ",").orReturn()
-  if (call) {
-    irScanExpectKey(s, "metadata").orReturn()
-  }
-  return irScanNumber(s)
+  irBodyDebugWord(s, call).orReturn()
+  return irScanNumber(s, IrWord.Meta)
+}
+
+/** Moves past the last `count` arguments of a call or a record, and its `)`. */
+const irBodySkip = (s: IrScan, count: i32): Result<boolean, string> => {
+  const parts = irParseParts(s, ")").orReturn()
+  return parts.length === count ? Ok(true) : Err(irScanRefuse(s, `${parts.length} arguments where ${count} belong`))
 }
 
 /**
  * Reads the arguments of a debug intrinsic or of a debug record, from after the
- * `(` to after the `)`.
+ * `(` to after the `)`. `what` is the end of its name, such as `value`.
  */
-const irBodyDebug = (c: IrBodyRead, address: boolean, call: boolean): Result<boolean, string> => {
+const irBodyDebug = (c: IrBodyRead, what: string, call: boolean): Result<boolean, string> => {
   const s = c.s
-  const line = s.line
-  if (call) {
-    irScanExpectKey(s, "metadata").orReturn()
+  if (what === "label") {
+    return irBodySkip(s, call ? 1 : 2)
   }
+  const line = s.line
+  irBodyDebugWord(s, call).orReturn()
   const value = irBodyDebugValue(s).orReturn()
   const node = irBodyDebugNode(s, call).orReturn()
   irScanExpect(s, ",").orReturn()
-  if (call) {
-    irScanExpectKey(s, "metadata").orReturn()
-  }
+  irBodyDebugWord(s, call).orReturn()
   if (s.kind !== IrWord.Meta || s.word !== "DIExpression") {
     return Err(irScanRefuse(s, `${irScanShow(s)} where \`!DIExpression\` belongs`))
   }
   irScanNext(s)
   irScanExpect(s, "(").orReturn()
-  const direct = irParseParts(s, ")").orReturn().length === 0
-  if (!call) {
-    irBodyDebugNode(s, false).orReturn()
+  const steps = irParseParts(s, ")").orReturn()
+  const part = steps.length === 3 && steps[0] === "DW_OP_LLVM_fragment"
+  if (what === "assign") {
+    // The store that made the assignment: its id, its address and their line.
+    irScanExpect(s, ",").orReturn()
+    irBodySkip(s, call ? 3 : 4).orReturn()
+  } else {
+    if (!call) {
+      irBodyDebugNode(s, false).orReturn()
+    }
+    irScanExpect(s, ")").orReturn()
   }
-  irScanExpect(s, ")").orReturn()
   const own = irMetaNumber(c.m, node, "scope") === c.fn.subprogram
   const arg = own ? irMetaNumber(c.m, node, "arg") : 0
+  const direct = steps.length === 0 || part
   const name = irMetaField(c.m, node, "name")
-  c.body.debug.push(new IrDebug(address, direct ? value : null, name, arg > 0 ? arg : 0, line))
+  const debug = new IrDebug(what === "declare", direct ? value : null, name, Math.max(arg, 0), line)
+  debug.part = part
+  c.body.debug.push(debug)
   return Ok(true)
 }
 
@@ -445,7 +462,7 @@ const irBodyArgs = (s: IrScan, inst: IrInst): Result<boolean, string> => {
   return Ok(true)
 }
 
-/** Reads a call from its first word; a debug intrinsic's is no instruction. */
+/** Reads a call from its first word; one that only describes the code is no instruction. */
 const irBodyCall = (c: IrBodyRead, inst: IrInst): Result<boolean, string> => {
   const s = c.s
   if (!irScanIsKey(s, "call")) {
@@ -474,14 +491,18 @@ const irBodyCall = (c: IrBodyRead, inst: IrInst): Result<boolean, string> => {
   }
   irScanExpect(s, "(").orReturn()
   const debug = inst.intrinsic.startsWith("llvm.dbg.")
+  // Says where a promise not to alias starts, and vector reads no such promise.
+  const scope = inst.intrinsic === "llvm.experimental.noalias.scope.decl"
   if (debug) {
-    irBodyDebug(c, inst.intrinsic === "llvm.dbg.declare", true).orReturn()
+    irBodyDebug(c, inst.intrinsic.substring(9), true).orReturn()
+  } else if (scope) {
+    irBodySkip(s, 1).orReturn()
   } else {
     irBodyArgs(s, inst).orReturn()
   }
   inst.attrs = irMetaGroups(c.m, irParseAttrs(s, true).orReturn(), s.line).orReturn()
   irBodyTail(c, inst).orReturn()
-  if (!debug) {
+  if (!debug && !scope) {
     c.insts.push(inst)
   }
   return Ok(true)
@@ -516,13 +537,13 @@ const irBodyInst = (c: IrBodyRead): Result<IrOp, string> => {
 /** Reads `#dbg_value(…)`, which newer compilers write for the intrinsic. */
 const irBodyRecord = (c: IrBodyRead): Result<boolean, string> => {
   const s = c.s
-  const address = s.word === "dbg_declare"
-  if (!address && s.word !== "dbg_value") {
+  const what = s.word.startsWith("dbg_") ? s.word.substring(4) : ""
+  if (what !== "declare" && what !== "value" && what !== "assign" && what !== "label") {
     return Err(irScanRefuse(s, `debug record ${irScanShow(s)}`))
   }
   irScanNext(s)
   irScanExpect(s, "(").orReturn()
-  irBodyDebug(c, address, false).orReturn()
+  irBodyDebug(c, what, false).orReturn()
   return s.kind === IrWord.Line ? Ok(true) : Err(irScanRefuse(s, `${irScanShow(s)} after a debug record`))
 }
 
@@ -582,6 +603,28 @@ const irBodyBlocks = (c: IrBodyRead): Result<boolean, string> => {
   return open ? Err(irScanRefuse(s, `block \`${label}\`, which nothing ends`)) : Ok(true)
 }
 
+/** What memory or a value holds: a variable, or only a part of it. */
+class IrBodyHome {
+  debug: IrDebug
+  part: boolean
+
+  constructor(debug: IrDebug, part: boolean) {
+    this.debug = debug
+    this.part = part
+  }
+}
+
+/** A variable of the source that a parameter of the function held once. */
+class IrBodyClaim {
+  param: i32
+  home: IrBodyHome
+
+  constructor(param: i32, home: IrBodyHome) {
+    this.param = param
+    this.home = home
+  }
+}
+
 /** Which parameter of a function a value is, or -1. */
 const irBodyParam = (fn: IrFunction, value: IrValue): i32 => {
   for (let i = 0; i < fn.params.length; i++) {
@@ -592,52 +635,101 @@ const irBodyParam = (fn: IrFunction, value: IrValue): i32 => {
   return -1
 }
 
-/** Gives a parameter its name in the source, unless it has one. */
-const irBodyName = (c: IrBodyRead, value: IrValue, name: string): void => {
-  const at = irBodyParam(c.fn, value)
-  if (at >= 0 && at < c.body.params.length && c.body.params[at] === "") {
-    c.body.params[at] = name
+/**
+ * Notes that a value holds a variable, when both are parameters. Which of them
+ * names the parameter is for `irBodyNames`, which knows their order.
+ */
+const irBodyClaim = (c: IrBodyRead, claims: IrBodyClaim[], value: IrValue, home: IrBodyHome): void => {
+  const param = irBodyParam(c.fn, value)
+  if (param >= 0) {
+    claims.push(new IrBodyClaim(param, home))
   }
 }
 
 /**
- * Names the parameters: from the debug statements about one itself, then from
- * those about the memory the entry block saves one in, which is where an
- * unoptimised build says its variables are. A boolean is widened by a `zext`
- * before it is saved.
+ * Gathers what the debug statements say about the parameters themselves, and
+ * about the memory the entry block saves one in, which is where an unoptimised
+ * build says its variables are. A boolean is widened by a `zext` before it is
+ * saved.
  */
-const irBodyNames = (c: IrBodyRead): void => {
-  const homes = new Map<string, string>()
+const irBodyClaims = (c: IrBodyRead): IrBodyClaim[] => {
+  const claims: IrBodyClaim[] = []
+  const homes = new Map<string, IrBodyHome>()
   const widened = new Map<string, IrValue>()
-  c.body.params = c.fn.params.map((_param) => "")
   for (const debug of c.body.debug) {
     const value = debug.value
     if (value !== null && debug.arg > 0) {
-      irBodyName(c, value, debug.name)
+      const home = new IrBodyHome(debug, debug.part)
+      irBodyClaim(c, claims, value, home)
       if (debug.address && value.kind === IrValueKind.Local) {
-        homes.set(value.text, debug.name)
+        homes.set(value.text, home)
       }
     }
   }
-  if (c.body.blocks.length === 0) {
-    return
-  }
-  for (const inst of c.body.blocks[0].insts) {
+  const entry: IrInst[] = c.body.blocks.length > 0 ? c.body.blocks[0].insts : []
+  for (const inst of entry) {
     const operands = inst.operands
-    if (inst.op === IrOp.Store && operands.length > 1) {
+    const first = operands.length > 0 && operands[0].kind === IrValueKind.Local ? operands[0].text : ""
+    if (inst.op === IrOp.Store && operands.length > 1 && operands[1].kind === IrValueKind.Local) {
       const value = operands[0]
-      const saved = homes.get(operands[1].text)
-      const narrow = widened.get(value.text)
-      irBodyName(c, narrow !== undefined ? narrow : value, saved !== undefined ? saved : "")
+      const home = homes.get(operands[1].text)
+      const narrow = widened.get(first)
+      if (home !== undefined) {
+        irBodyClaim(c, claims, narrow !== undefined ? narrow : value, home)
+      }
     } else if (inst.op === IrOp.Zext && operands.length > 0) {
       widened.set(inst.name, operands[0])
-    } else if ((inst.op === IrOp.Getelementptr || inst.op === IrOp.Bitcast) && operands.length > 0) {
-      const inside = homes.get(operands[0].text)
+    } else if (inst.op === IrOp.Getelementptr || inst.op === IrOp.Bitcast) {
+      const inside = homes.get(first)
       if (inside !== undefined) {
-        homes.set(inst.name, inside)
+        homes.set(inst.name, new IrBodyHome(inside.debug, inside.part || inst.op === IrOp.Getelementptr))
       }
     }
   }
+  return claims
+}
+
+/**
+ * Names the parameters. In optimised code a parameter may hold another's value,
+ * as both do after `a` and `b` are swapped, so that a claim is believed only
+ * where it also keeps the order of the source: each parameter is the next one
+ * there, or a further part of the one before it. Where both fit, or neither
+ * does, the order is lost, and neither that one nor any after it has a name.
+ */
+const irBodyNames = (c: IrBodyRead): void => {
+  const claims = irBodyClaims(c)
+  const names: string[] = []
+  let last: u64 = 0
+  let named = false
+  let lost = false
+  for (let i = 0; i < c.fn.params.length; i++) {
+    if (lost || c.fn.params[i].attrs.some((attr) => attr.name === "sret")) {
+      names.push("")
+      continue
+    }
+    let claimed = false
+    let next = ""
+    let again = ""
+    for (const claim of claims) {
+      const arg = toU64(claim.home.debug.arg)
+      if (claim.param !== i) {
+        continue
+      }
+      claimed = true
+      if (arg === last + 1) {
+        next = claim.home.debug.name
+      } else if (arg === last && claim.home.part && named) {
+        again = claim.home.debug.name
+      }
+    }
+    lost = claimed && (next === "") === (again === "")
+    named = claimed && !lost
+    names.push(named ? `${next}${again}` : "")
+    if (again === "") {
+      last += 1
+    }
+  }
+  c.body.params = names
 }
 
 /**
@@ -650,7 +742,7 @@ const irBodyNames = (c: IrBodyRead): void => {
  */
 export const irBodyRead = (m: IrModule, fn: IrFunction): Result<IrBody, string> => {
   if (!fn.defined) {
-    return Err(`${m.path}:${fn.line}: UNSUPPORTED function \`@${fn.name}\`, which has no body here`)
+    return Err(irScanRefusal(m.path, fn.line, `function \`@${fn.name}\`, which has no body here`))
   }
   const c = new IrBodyRead(m, fn)
   irBodyBlocks(c).orReturn()

@@ -16,13 +16,16 @@ Generated from [src/prove/ir/textscan.ts](https://github.com/amritk/vector/blob/
 - [`irScanLineEnd`](#irscanlineend)
 - [`irScanIs`](#irscanis)
 - [`irScanIsKey`](#irscaniskey)
+- [`irScanEnded`](#irscanended)
 - [`irScanShow`](#irscanshow)
+- [`irScanRefusal`](#irscanrefusal)
 - [`irScanRefuse`](#irscanrefuse)
 - [`irScanExpect`](#irscanexpect)
 - [`irScanExpectKey`](#irscanexpectkey)
 - [`irScanName`](#irscanname)
 - [`irScanCount`](#irscancount)
 - [`irScanNumber`](#irscannumber)
+- [`irScanEnter`](#irscanenter)
 
 ## Declarations
 
@@ -140,6 +143,14 @@ Where the next word is looked for.
 
 ```ts
 at: i32
+```
+
+#### IrScan.depth
+
+How many types and values the scan is inside of.
+
+```ts
+depth: i32
 ```
 
 #### IrScan.kind
@@ -282,6 +293,26 @@ whether the scan is on it
 
 </scalar-field>
 
+### irScanEnded
+
+Says whether a scan is at the end of a line or of the text.
+
+```ts
+function irScanEnded(s: IrScan): boolean
+```
+
+<scalar-field name="s" type="IrScan" required>
+
+the scan
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+whether nothing is left on the line
+
+</scalar-field>
+
 ### irScanShow
 
 Writes the word a scan is on as a message shows it.
@@ -299,6 +330,38 @@ the scan
 <scalar-field name="returns" type="string">
 
 the word as the text has it, in backquotes, or what ends the line
+
+</scalar-field>
+
+### irScanRefusal
+
+Makes a refusal that names a file and a line of it.
+
+```ts
+function irScanRefusal(path: string, line: i32, what: string): string
+```
+
+<scalar-field name="path" type="string" required>
+
+the file
+
+</scalar-field>
+
+<scalar-field name="line" type="i32" required>
+
+the line, from 1
+
+</scalar-field>
+
+<scalar-field name="what" type="string" required>
+
+what is refused, and why
+
+</scalar-field>
+
+<scalar-field name="returns" type="string">
+
+the message
 
 </scalar-field>
 
@@ -433,7 +496,7 @@ Reads a whole number that must be there and fit in an `i32`, and moves past
 it: an alignment, an index, or the number of a group or a node.
 
 ```ts
-function irScanNumber(s: IrScan): Result<i32, string>
+function irScanNumber(s: IrScan, kind: IrWord): Result<i32, string>
 ```
 
 <scalar-field name="s" type="IrScan" required>
@@ -442,8 +505,36 @@ the scan to move
 
 </scalar-field>
 
+<scalar-field name="kind" type="IrWord" required>
+
+what the number is written as: a word, or the name of a group or
+  a node
+
+</scalar-field>
+
 <scalar-field name="returns" type="Result&lt;i32, string&gt;">
 
 `Ok` with the number, or `Err` naming what is there instead
+
+</scalar-field>
+
+### irScanEnter
+
+Goes one type or value further in. Each is read by a call inside the last, so
+that text nested without end would end vector and not the reading.
+
+```ts
+function irScanEnter(s: IrScan): Result<boolean, string>
+```
+
+<scalar-field name="s" type="IrScan" required>
+
+the scan, on the first word of what is inside
+
+</scalar-field>
+
+<scalar-field name="returns" type="Result&lt;boolean, string&gt;">
+
+`Ok`, or `Err` when it is deeper than any compiler writes
 
 </scalar-field>

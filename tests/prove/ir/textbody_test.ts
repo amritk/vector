@@ -24,6 +24,9 @@ const TAIL: string = `
 !8 = !DILocalVariable(name: "inlined", arg: 1, scope: !2)
 !9 = !DILocation(line: 3, scope: !1)
 !10 = !DILocalVariable(name: "local", scope: !1)
+!11 = !DILocalVariable(name: "third", arg: 3, scope: !1)
+!12 = !DILocalVariable(name: "fourth", arg: 4, scope: !1)
+!13 = !DILocalVariable(name: "fifth", arg: 5, scope: !1)
 `
 
 /** Each instruction as printed, with the parts it is read into. */
@@ -98,6 +101,10 @@ const bodyInsts = (): string[][] => [
     "call -> void @to(func(void,ptr,...)) global printf | ptr global s [] | int32 integer 3 [] with [nounwind memory(none) nounwind]",
   ],
   [
+    "%r = call i32 (ptr, ...) inttoptr (i64 4096 to ptr)(ptr %p, i32 1)",
+    "%r = call -> int32 @to(func(int32,ptr,...)) constant expression inttoptr (int64 integer 4096) | ptr local p [] | int32 integer 1 []",
+  ],
+  [
     "%r = tail call noundef zeroext i1 %fp(i32 1)",
     "%r = call tail -> int1 @ptr local fp | int32 integer 1 [] gives [noundef zeroext]",
   ],
@@ -121,7 +128,48 @@ const bodyInsts = (): string[][] => [
     "call void @llvm.memcpy.p0.p0.i64(ptr align 1 %p, ptr @s, i64 4, i1 false)",
     "call -> void @ptr global llvm.memcpy.p0.p0.i64 is llvm.memcpy | ptr local p [align(1)] | ptr global s [] | int64 integer 4 [] | int1 integer 0 []",
   ],
+  ["%r = load i32, ptr %p, !nosanitize !4", "%r = load -> int32 | ptr local p !nosanitize=4"],
+  ["store i32 1, ptr %p, !DIAssignID !9", "store -> void | int32 integer 1 | ptr local p !DIAssignID=9"],
+  [
+    "call void @llvm.memcpy.p0.p0.i64(ptr %p, ptr @s, i64 4, i1 false), !tbaa.struct !9",
+    "call -> void @ptr global llvm.memcpy.p0.p0.i64 is llvm.memcpy | ptr local p [] | ptr global s [] | int64 integer 4 [] | int1 integer 0 [] !tbaa.struct=9",
+  ],
   ["call void @llvm.trap()", "call -> void @ptr global llvm.trap is llvm.trap"],
+]
+
+/** The intrinsics vector knows, each as `@name.i32(i32 1)`, whatever it takes. */
+const bodyIntrinsics = (): string[] => [
+  "uadd.with.overflow",
+  "sadd.with.overflow",
+  "usub.with.overflow",
+  "ssub.with.overflow",
+  "umul.with.overflow",
+  "smul.with.overflow",
+  "uadd.sat",
+  "sadd.sat",
+  "usub.sat",
+  "ssub.sat",
+  "umin",
+  "umax",
+  "smin",
+  "smax",
+  "ucmp",
+  "scmp",
+  "abs",
+  "bswap",
+  "bitreverse",
+  "ctpop",
+  "ctlz",
+  "cttz",
+  "fshl",
+  "fshr",
+  "memcpy",
+  "memmove",
+  "memset",
+  "lifetime.start",
+  "lifetime.end",
+  "assume",
+  "expect",
 ]
 
 /** Each instruction that ends a block, likewise. */
@@ -198,6 +246,10 @@ const bodyRefused = (): string[][] => [
   ["%r = load i8, ptr %p, !range !77", "metadata `!77`, which the module does not have"],
   ["%r = tail add i32 1, 2", "`add` where `call` belongs"],
   ["tail %r", "`%r` where `call` belongs"],
+  [
+    "%r = call i32 (ptr, ...) ptrtoint (ptr @s to i64)(ptr %p)",
+    "constant `ptrtoint` to a type that is not the constant's",
+  ],
   ["%r = call fastcc i32 @g()", "`fastcc` on `call`"],
   ["%r = call fast i32 @g()", "`fast` on `call`"],
   ["%r = call i32 @g() #7", "attribute group `#7`, which the module does not have"],
@@ -227,8 +279,21 @@ const bodyRefused = (): string[][] => [
   ["br %one", "value the end of line"],
   ["ret void, align 4", "`align` at the end of `ret`"],
   ["ret", "type the end of line"],
-  ["#dbg_label(!5, !6)", "debug record `#dbg_label`"],
-  ["#dbg_assign(ptr %p, !5, !DIExpression(), !6, ptr %p, !DIExpression(), !7)", "debug record `#dbg_assign`"],
+  ["#dbg_labels(!5, !6)", "debug record `#dbg_labels`"],
+  ["#value(i32 %a, !6, !DIExpression(), !9)", "debug record `#value`"],
+  ["#dbg_label(!5)", "1 arguments where 2 belong"],
+  ["#dbg_label(!5, !6, !9)", "3 arguments where 2 belong"],
+  ["#dbg_assign(i32 %a, !6, !DIExpression(), !9, ptr %p, !DIExpression())", "3 arguments where 4 belong"],
+  ["#dbg_assign(i32 %a, !6, !DIExpression())", "`)` where `,` belongs"],
+  [
+    "call void @llvm.dbg.assign(metadata i32 %a, metadata !6, metadata !DIExpression(), metadata !9, metadata ptr %p)",
+    "2 arguments where 3 belong",
+  ],
+  ["call void @llvm.experimental.noalias.scope.decl(metadata !4, metadata !4)", "2 arguments where 1 belong"],
+  ["%r = add i32 %a, 1, !dbg 4", "`4` where the node of `!dbg` belongs"],
+  ["%r = extractvalue { i32, i1 } %o, !1", "`extractvalue` with no index"],
+  ["%r = load i32, ptr %p, align !8", "`!8` where a number belongs"],
+  ["#dbg_value(i32 %a, 6, !DIExpression(), !9)", "`6` where a number belongs"],
   ["#dbg_value(i32 %a, !6, !DIExpression(), !9) nounwind", "`nounwind` after a debug record"],
   ["#dbg_value(i32 %a, !6, !5, !9)", "`!5` where `!DIExpression` belongs"],
   ["#dbg_value(i32 %a, x, !DIExpression(), !9)", "`x` where a number belongs"],
@@ -241,7 +306,7 @@ const bodyRefused = (): string[][] => [
     "`!DIExpression` where `metadata` belongs",
   ],
   ["call void @llvm.dbg.value(metadata i32 %a, metadata !6, metadata !9)", "`!9` where `!DIExpression` belongs"],
-  ["call void @llvm.dbg.label(metadata !6)", "intrinsic `@llvm.dbg.label`"],
+  ["call void @llvm.dbg.label(metadata !6, metadata !6)", "2 arguments where 1 belong"],
 ]
 
 /** A type's parts, each kind written its own way. */
@@ -413,8 +478,8 @@ const bodyDebugs = (): string[][] => [
   ],
   [
     "a record of an address",
-    "  #dbg_declare(ptr %p, !7, !DIExpression(), !9)",
-    "address second ptr local p 2 6 = ||||second|",
+    "  #dbg_declare(ptr %p, !13, !DIExpression(), !9)",
+    "address fifth ptr local p 5 6 = ||||fifth|",
   ],
   [
     "an intrinsic's value",
@@ -423,12 +488,22 @@ const bodyDebugs = (): string[][] => [
   ],
   [
     "an intrinsic's address",
-    "  tail call void @llvm.dbg.declare(metadata ptr %p, metadata !7, metadata !DIExpression()) #0, !dbg !9",
-    "address second ptr local p 2 6 = ||||second|",
+    "  tail call void @llvm.dbg.declare(metadata ptr %p, metadata !13, metadata !DIExpression()) #0, !dbg !9",
+    "address fifth ptr local p 5 6 = ||||fifth|",
   ],
   [
     "a part of a variable",
     "  #dbg_value(i32 %a, !6, !DIExpression(DW_OP_LLVM_fragment, 0, 32), !9)",
+    "value first int32 local a 1 6 part = first|||||",
+  ],
+  [
+    "a variable worked out from a value",
+    "  #dbg_value(i32 %a, !6, !DIExpression(DW_OP_plus_uconst, 1, DW_OP_stack_value), !9)",
+    "value first nothing 1 6 = |||||",
+  ],
+  [
+    "a part worked out from a value",
+    "  #dbg_value(i32 %a, !6, !DIExpression(DW_OP_deref, DW_OP_LLVM_fragment, 0, 32), !9)",
     "value first nothing 1 6 = |||||",
   ],
   [
@@ -461,19 +536,106 @@ const bodyDebugs = (): string[][] => [
   ],
   [
     "one widened first",
-    "  %m = alloca i8\n  %w = zext i1 %c to i8\n  store i8 %w, ptr %m\n  #dbg_declare(ptr %m, !7, !DIExpression(), !9)",
-    "address second ptr local m 2 9 = |||second||",
+    "  %m = alloca i8\n  %w = zext i1 %c to i8\n  store i8 %w, ptr %m\n  #dbg_declare(ptr %m, !12, !DIExpression(), !9)",
+    "address fourth ptr local m 4 9 = |||fourth||",
   ],
   [
     "two saved in the parts of one",
-    "  %m = alloca { ptr, i64 }\n  store ptr %p, ptr %m\n  %n = getelementptr i8, ptr %m, i64 8\n  store i64 %x, ptr %n\n  #dbg_declare(ptr %m, !6, !DIExpression(), !9)",
-    "address first ptr local m 1 10 = ||first||first|",
+    "  %m = alloca { ptr, i64 }\n  store i32 %a, ptr %m\n  %n = getelementptr i8, ptr %m, i64 8\n  store i32 %b, ptr %n\n  #dbg_declare(ptr %m, !6, !DIExpression(), !9)",
+    "address first ptr local m 1 10 = first|first||||",
   ],
   [
     "one saved through a cast",
     "  %m = alloca i64\n  %n = bitcast i64* %m to i32*\n  store i32 %a, i32* %n\n  #dbg_declare(i64* %m, !6, !DIExpression(), !9)",
     "address first to(int64) local m 1 9 = first|||||",
   ],
+  [
+    "a constant named as a parameter is",
+    "  #dbg_value(ptr @a, !6, !DIExpression(), !9)",
+    "value first ptr global a 1 6 = |||||",
+  ],
+  [
+    "a constant saved in a parameter's memory",
+    "  %m = alloca i32\n  store ptr @a, ptr %m\n  #dbg_declare(ptr %m, !6, !DIExpression(), !9)",
+    "address first ptr local m 1 8 = |||||",
+  ],
+  [
+    "one saved in a global variable named as the memory is",
+    "  %m = alloca i32\n  store i32 %a, ptr @m\n  #dbg_declare(ptr %m, !6, !DIExpression(), !9)",
+    "address first ptr local m 1 8 = |||||",
+  ],
+  [
+    "a parameter that is the memory, not what it holds",
+    "  %m = alloca i32\n  store i32 %a, ptr %m\n  #dbg_value(ptr %m, !6, !DIExpression(), !9)",
+    "value first ptr local m 1 8 = |||||",
+  ],
+  [
+    "memory that an inlined function's parameter has too",
+    "  %m = alloca i32\n  store i32 %a, ptr %m\n  #dbg_declare(ptr %m, !6, !DIExpression(), !9)\n  #dbg_declare(ptr %m, !8, !DIExpression(), !9)",
+    "address first ptr local m 1 8; address inlined ptr local m 0 9 = first|||||",
+  ],
+  [
+    "two swapped",
+    "  #dbg_value(i32 %b, !6, !DIExpression(), !9)\n  #dbg_value(i32 %a, !7, !DIExpression(), !9)",
+    "value first int32 local b 1 6; value second int32 local a 2 7 = |||||",
+  ],
+  [
+    "two swapped after each was itself",
+    "  #dbg_value(i32 %a, !6, !DIExpression(), !9)\n  #dbg_value(i32 %b, !7, !DIExpression(), !9)\n  #dbg_value(i32 %b, !6, !DIExpression(), !9)\n  #dbg_value(i32 %a, !7, !DIExpression(), !9)",
+    "value first int32 local a 1 6; value second int32 local b 2 7; value first int32 local b 1 8; value second int32 local a 2 9 = first|second||||",
+  ],
+  [
+    "a slice's two parts, and the next one",
+    "  #dbg_value(i64 %x, !7, !DIExpression(), !9)\n  #dbg_value(i32 %a, !6, !DIExpression(DW_OP_LLVM_fragment, 0, 64), !9)\n  #dbg_value(i32 %b, !6, !DIExpression(DW_OP_LLVM_fragment, 64, 64), !9)",
+    "value second int64 local x 2 6; value first int32 local a 1 7 part; value first int32 local b 1 8 part = first|first|second|||",
+  ],
+  [
+    "a whole one that two hold",
+    "  #dbg_value(i32 %a, !6, !DIExpression(), !9)\n  #dbg_value(i32 %b, !6, !DIExpression(), !9)",
+    "value first int32 local a 1 6; value first int32 local b 1 7 = first|||||",
+  ],
+  [
+    "two slices swapped after each was itself",
+    "  #dbg_value(i32 %a, !6, !DIExpression(DW_OP_LLVM_fragment, 0, 32), !9)\n  #dbg_value(i32 %b, !6, !DIExpression(DW_OP_LLVM_fragment, 32, 32), !9)\n  #dbg_value(i32 %b, !7, !DIExpression(DW_OP_LLVM_fragment, 32, 32), !9)",
+    "value first int32 local a 1 6 part; value first int32 local b 1 7 part; value second int32 local b 2 8 part = first|||||",
+  ],
+  [
+    "one out of order, and one after it that fits",
+    "  #dbg_value(i32 %a, !7, !DIExpression(), !9)\n  #dbg_value(i32 %b, !7, !DIExpression(), !9)",
+    "value second int32 local a 2 6; value second int32 local b 2 7 = |||||",
+  ],
+  [
+    "one that nothing is said of, and the next",
+    "  #dbg_value(i32 %b, !7, !DIExpression(), !9)",
+    "value second int32 local b 2 6 = |second||||",
+  ],
+  [
+    "a second part without the first",
+    "  #dbg_value(i32 %b, !6, !DIExpression(DW_OP_LLVM_fragment, 64, 64), !9)",
+    "value first int32 local b 1 6 part = |||||",
+  ],
+  [
+    "one after another that has no name",
+    "  #dbg_value(i32 %b, !7, !DIExpression(), !9)\n  #dbg_value(i1 %c, !12, !DIExpression(), !9)",
+    "value second int32 local b 2 6; value fourth int1 local c 4 7 = |second||fourth||",
+  ],
+  [
+    "the next one before a part of the last",
+    "  #dbg_value(i32 %a, !6, !DIExpression(), !9)\n  #dbg_value(i32 %b, !6, !DIExpression(DW_OP_LLVM_fragment, 0, 8), !9)\n  #dbg_value(i32 %b, !7, !DIExpression(), !9)\n  #dbg_value(i64 %x, !11, !DIExpression(), !9)",
+    "value first int32 local a 1 6; value first int32 local b 1 7 part; value second int32 local b 2 8; value third int64 local x 3 9 = first|||||",
+  ],
+  [
+    "a record of an assignment",
+    "  #dbg_assign(i32 %a, !6, !DIExpression(), !9, ptr %p, !DIExpression(), !9)",
+    "value first int32 local a 1 6 = first|||||",
+  ],
+  [
+    "an intrinsic's assignment",
+    "  call void @llvm.dbg.assign(metadata i32 %a, metadata !6, metadata !DIExpression(), metadata !9, metadata ptr %p, metadata !DIExpression()), !dbg !9",
+    "value first int32 local a 1 6 = first|||||",
+  ],
+  ["a label", "  #dbg_label(!5, !9)", " = |||||"],
+  ["an intrinsic's label", "  call void @llvm.dbg.label(metadata !5), !dbg !9", " = |||||"],
   [
     "one saved past the entry",
     "  %m = alloca i32\n  #dbg_declare(ptr %m, !6, !DIExpression(), !9)\n  br label %x\nx:\n  store i32 %a, ptr %m",
@@ -490,9 +652,17 @@ const bodyShowDebug = (lines: string): string => {
   const debug = r.value.debug.map((d): string => {
     const value = d.value
     const shown = value !== null ? bodyShowValue(value) : "nothing"
-    return `${d.address ? "address" : "value"} ${d.name} ${shown} ${d.arg} ${d.line}`
+    return `${d.address ? "address" : "value"} ${d.name} ${shown} ${d.arg} ${d.line}${d.part ? " part" : ""}`
   })
   return `${debug.join("; ")} = ${r.value.params.join("|")}`
+}
+
+/** The parameters' names of a function that returns through its first one. */
+const bodyThroughSret = (): string => {
+  const head = "define void @f(ptr sret(i64) %out, i32 %a) !dbg !1 {\n"
+  const debug = "  #dbg_value(ptr %out, !6, !DIExpression(), !9)\n  #dbg_value(i32 %a, !6, !DIExpression(), !9)\n"
+  const m = irTextRead("m.ll", `${head}${debug}  ret void${TAIL}`).expect("the module")
+  return irBodyRead(m, m.functions[0]).expect("the body").params.join("|")
 }
 
 /** The label LLVM would give the entry of a function with these parameters. */
@@ -510,6 +680,19 @@ export const main = (): i32 => {
   for (const row of bodyInsts()) {
     t.eqStr(row[0], bodyFirst(`  ${row[0]}\n  ret void`), row[1])
   }
+  for (const name of bodyIntrinsics()) {
+    const call = bodyFirst(`  call void @llvm.${name}.i32(i32 1)\n  ret void`)
+    t.eqStr(
+      `the intrinsic ${name}`,
+      call,
+      `call -> void @ptr global llvm.${name}.i32 is llvm.${name} | int32 integer 1 []`,
+    )
+  }
+  t.eqStr(
+    "where a promise not to alias starts",
+    bodyFirst("  tail call void @llvm.experimental.noalias.scope.decl(metadata !4), !dbg !9\n  ret void"),
+    "ret -> void",
+  )
   for (const row of bodyEnds()) {
     t.eqStr(row[0], bodyFirst(`  ${row[0]}`), row[1])
   }
@@ -524,6 +707,7 @@ export const main = (): i32 => {
   for (const row of bodyDebugs()) {
     t.eqStr(row[0], bodyShowDebug(row[1]), row[2])
   }
+  t.eqStr("where a result goes is no parameter of the source", bodyThroughSret(), "|first")
   t.eqStr("the entry after no parameter", bodyEntry(""), "0")
   t.eqStr("the entry after numbered ones", bodyEntry("i32 %0, i32 %1, ptr %2"), "3")
   t.eqStr("the entry after named ones", bodyEntry("i32 %a, i32 %0"), "1")

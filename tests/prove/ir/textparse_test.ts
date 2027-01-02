@@ -98,6 +98,19 @@ const parsePartsOf = (text: string): string => {
 /** A refusal on the line the scans here start on. */
 const parseNo = (what: string): string => `m.ll:3: UNSUPPORTED ${what}`
 
+/** `text`, `count` times. */
+const parseTimes = (text: string, count: i32): string => {
+  let out = ""
+  for (let i = 0; i < count; i++) {
+    out = `${out}${text}`
+  }
+  return out
+}
+
+/** `middle` between `count` of `open` and as many of `close`. */
+const parseNest = (open: string, count: i32, middle: string, close: string): string =>
+  `${parseTimes(open, count)}${middle}${parseTimes(close, count)}`
+
 /** The bytes a string stands for, as numbers. */
 const parseBytesOf = (text: string): string =>
   irParseBytes(text)
@@ -173,6 +186,40 @@ export const main = (): i32 => {
     ["double -2.000000e+00", "double real -2.000000e+00 $"],
     ["double 1.000000e-03", "double real 1.000000e-03 $"],
     ["float 0x3FB99999A0000000", "float real 0x3FB99999A0000000 $"],
+    ["float f0x3EAAAAAB", "float real f0x3EAAAAAB $"],
+    ["float +inf", "float real +inf $"],
+    ["float -inf", "float real -inf $"],
+    ["float +qnan", "float real +qnan $"],
+    ["float -qnan", "float real -qnan $"],
+    ["float +snan(0x1)", "float real +snan(0x1) $"],
+    ["float -nan(0xF)", "float real -nan(0xF) $"],
+    ["float 1.5e+00", "float real 1.5e+00 $"],
+    ["float +1.5", "float real +1.5 $"],
+    ["float -1.", "float real -1. $"],
+    ["float 1.e5", "float real 1.e5 $"],
+    ["float 1.5e3", "float real 1.5e3 $"],
+    ["<2 x float> <float 1.5, float +inf>", "vector2(float) aggregate (float real 1.5; float real +inf) $"],
+    ["float -", parseNo("value `-`")],
+    ["float ...", parseNo("value `...`")],
+    ["float e", parseNo("value `e`")],
+    ["float 1", parseNo("value `1`")],
+    ["float inf", parseNo("value `inf`")],
+    ["float qnan", parseNo("value `qnan`")],
+    ["float +nan", parseNo("value `+`")],
+    ["float +snan", parseNo("value `+`")],
+    ["float +nan(1)", parseNo("value `+`")],
+    ["float +nan(0x)", parseNo("value `+`")],
+    ["float f0x", parseNo("value `f0x`")],
+    ["float x0x1", parseNo("value `x0x1`")],
+    ["float 1.5e", parseNo("value `1.5e`")],
+    ["float 1.5e-", parseNo("value `1.5e-`")],
+    ["float 1.5ee1", parseNo("value `1.5ee1`")],
+    ["float 1.xe1", parseNo("value `1.xe1`")],
+    ["float 1..5", parseNo("value `1..5`")],
+    ["float .5", parseNo("value `.5`")],
+    ["float 1e5", parseNo("value `1e5`")],
+    ["float 5+", parseNo("value `5`")],
+    ["i32 +inf", parseNo("value `+`")],
     ["double zeroinitializer", "double zero $"],
     ['[3 x i8] c"a\\0A\\\\"', "array3(int8) bytes 97,10,92 $"],
     ["[2 x i8] [i8 1, i8 2]", "array2(int8) aggregate (int8 integer 1; int8 integer 2) $"],
@@ -205,7 +252,7 @@ export const main = (): i32 => {
     ["double x", parseNo("value `x`")],
     ["double 0x", parseNo("value `0x`")],
     ["double 0x1G", parseNo("value `0x1G`")],
-    ["double 1.0e+x", parseNo("`x` where a number belongs")],
+    ["double 1.0e+x", parseNo("value `1.0e`")],
     ["ptr blockaddress(@f, %x)", parseNo("value `blockaddress`")],
     ['ptr asm "nop", ""', parseNo("value `asm`")],
     ["i32 !4", parseNo("value `!4`")],
@@ -213,11 +260,53 @@ export const main = (): i32 => {
     ["i32 )", parseNo("value `)`")],
     ["[2 x i8] [i8 1 i8 2]", parseNo("`i8` where `,` belongs")],
     ["[2 x i8] [i8 1, i8 nope]", parseNo("value `nope`")],
+    ['[4 x i8] c"a"', parseNo("constant whose bytes are not those of its type")],
+    ['[1 x i16] c"a"', parseNo("constant whose bytes are not those of its type")],
+    ['<1 x i8> c"a"', parseNo("constant whose bytes are not those of its type")],
+    ['i8 c"a"', parseNo("constant whose bytes are not those of its type")],
+    ["[2 x i8] [i8 1]", parseNo("constant whose elements are not those of its type")],
+    ["[2 x i8] [i8 1, i8 2, i8 3]", parseNo("constant whose elements are not those of its type")],
+    ["[2 x i8] [i8 1, i16 2]", parseNo("constant whose elements are not those of its type")],
+    ["[2 x i8] { i8 1, i8 2 }", parseNo("constant whose elements are not those of its type")],
+    ["[2 x i8] <i8 1, i8 2>", parseNo("constant whose elements are not those of its type")],
+    ["<2 x i8> [i8 1, i8 2]", parseNo("constant whose elements are not those of its type")],
+    ["{ i8, i8 } { i8 1 }", parseNo("constant whose elements are not those of its type")],
+    ["{ i8 } { i8 1, i8 2 }", parseNo("constant whose elements are not those of its type")],
+    ["{ i8, ptr } { i8 1, i8 2 }", parseNo("constant whose elements are not those of its type")],
+    ["{ i8 } <{ i8 1 }>", parseNo("constant whose elements are not those of its type")],
+    ["<{ i8 }> { i8 1 }", parseNo("constant whose elements are not those of its type")],
+    ["i32 [i8 1]", parseNo("constant whose elements are not those of its type")],
+    ["%T { i8 1 }", "named:T aggregate (int8 integer 1) $"],
+    ["%T [i8 1]", parseNo("constant whose elements are not those of its type")],
+    ["[1 x [2 x i8]] [[2 x i8] zeroinitializer]", "array1(array2(int8)) aggregate (array2(int8) zero) $"],
+    ["[1 x [2 x i8]] [[3 x i8] zeroinitializer]", parseNo("constant whose elements are not those of its type")],
+    ["[1 x [2 x i8]] [[2 x i16] zeroinitializer]", parseNo("constant whose elements are not those of its type")],
+    ["[1 x %T] [%U zeroinitializer]", parseNo("constant whose elements are not those of its type")],
+    ["[1 x { i8 }] [<{ i8 }> zeroinitializer]", parseNo("constant whose elements are not those of its type")],
+    ["[1 x { i8 }] [{ i8, i8 } zeroinitializer]", parseNo("constant whose elements are not those of its type")],
+    ["[1 x void ()*] [void (...)* null]", parseNo("constant whose elements are not those of its type")],
+    ["i64 trunc (i64 300 to i8)", parseNo("constant `trunc` to a type that is not the constant's")],
     ["<{ i8 }> <{ i8 1 }", parseNo("`$` where `>` belongs")],
   ]
   for (const row of values) {
     t.eqStr(`the value ${row[0]}`, parseValueOf(row[0]), row[1])
   }
+  // A type or a value is a level, and so is each `*`, bracket and expression in it.
+  const deep = parseNo("nesting deeper than 256")
+  t.ok("255 pointers", parseTypeOf(`i8${parseTimes("*", 255)}`).endsWith(" $"))
+  t.eqStr("256 pointers", parseTypeOf(`i8${parseTimes("*", 256)}`), deep)
+  t.ok("255 arrays", parseTypeOf(parseNest("[1 x ", 255, "i8", "]")).endsWith(" $"))
+  t.eqStr("256 arrays", parseTypeOf(parseNest("[1 x ", 256, "i8", "]")), deep)
+  t.ok("255 functions", parseTypeOf(`i8${parseTimes(" ()", 255)}`).endsWith(" $"))
+  t.eqStr("256 functions", parseTypeOf(`i8${parseTimes(" ()", 256)}`), deep)
+  t.ok("255 expressions", parseValueOf(`i8 ${parseNest("add (i8 ", 255, "1", ", i8 2)")}`).endsWith(" $"))
+  t.eqStr("256 expressions", parseValueOf(`i8 ${parseNest("add (i8 ", 256, "1", ", i8 2)")}`), deep)
+  // Levels that have ended do not count: neither a type's nor a value's.
+  t.ok("300 pointers side by side", parseTypeOf(`{ ${parseTimes("i8*, ", 300)}i8* }`).endsWith(" $"))
+  t.ok(
+    "300 values side by side",
+    parseValueOf(`[301 x i8] [${parseTimes("i8 add (i8 1, i8 2), ", 300)}i8 1]`).endsWith(" $"),
+  )
   const known = new IrType(IrTypeKind.Ptr)
   t.eqStr("a value of a known type", parseShowValue(irParseValue(parseOn("null"), known).expect("null")), "ptr null")
 
@@ -270,6 +359,9 @@ export const main = (): i32 => {
     ["dereferenceable(1, 2)", parseNo("attribute `dereferenceable(1, 2)`")],
     ["captures()", parseNo("attribute `captures()`")],
     ["captures(none,)", parseNo("attribute `captures(none, )`")],
+    ["initializes((0, 32)) noundef", "initializes((0, 32)) noundef $"],
+    ["initializes((0, 4), (8, 12))", "initializes((0, 4)|(8, 12)) $"],
+    ["align !8", parseNo("`!8` where a number belongs")],
     ["sret(", parseNo("the end of file where `)` belongs")],
   ]
   for (const row of ofValues) {

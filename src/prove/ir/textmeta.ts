@@ -4,7 +4,7 @@
  */
 
 import { irParseBytes, irParseParts } from "./textparse"
-import { IrScan, IrWord, irScanCount, irScanIs, irScanNext } from "./textscan"
+import { IrScan, IrWord, irScanCount, irScanEnded, irScanIs, irScanNext, irScanRefusal, irScanRefuse } from "./textscan"
 import { IrAttr, IrFunction, IrModule } from "./types"
 
 /** A scan on the `=` of a node, or at the end of the text for one not there. */
@@ -31,7 +31,7 @@ const irMetaScan = (m: IrModule, node: i32): IrScan => {
  */
 export const irMetaField = (m: IrModule, node: i32, field: string): string => {
   const s = irMetaScan(m, node)
-  while (s.kind !== IrWord.Line && s.kind !== IrWord.End) {
+  while (!irScanEnded(s)) {
     const found = s.kind === IrWord.Word && s.word === field
     irScanNext(s)
     if (found && irScanIs(s, ":")) {
@@ -71,19 +71,19 @@ export const irMetaNumber = (m: IrModule, node: i32, field: string): i32 => {
  */
 export const irMetaTuple = (m: IrModule, node: i32, line: i32): Result<string[], string> => {
   if (m.nodeAt.get(node) === undefined) {
-    return Err(`${m.path}:${line}: UNSUPPORTED metadata \`!${node}\`, which the module does not have`)
+    return Err(irScanRefusal(m.path, line, `metadata \`!${node}\`, which the module does not have`))
   }
   const s = irMetaScan(m, node)
   irScanNext(s)
   const list = s.kind === IrWord.Meta && s.word === ""
   irScanNext(s)
   if (!list || !irScanIs(s, "{")) {
-    return Err(`${m.path}:${s.line}: UNSUPPORTED metadata \`!${node}\`, which is not a list of constants`)
+    return Err(irScanRefuse(s, `metadata \`!${node}\`, which is not a list of constants`))
   }
   irScanNext(s)
   const parts = irParseParts(s, "}").orReturn()
   if (parts.length === 0) {
-    return Err(`${m.path}:${s.line}: UNSUPPORTED metadata \`!${node}\`, which is an empty list`)
+    return Err(irScanRefuse(s, `metadata \`!${node}\`, which is an empty list`))
   }
   return Ok(parts)
 }
@@ -106,7 +106,7 @@ export const irMetaGroups = (m: IrModule, attrs: IrAttr[], line: i32): Result<Ir
     }
     const group = m.groups.get(toI32(irScanCount(attr.name.substring(1))))
     if (group === undefined) {
-      return Err(`${m.path}:${line}: UNSUPPORTED attribute group \`${attr.name}\`, which the module does not have`)
+      return Err(irScanRefusal(m.path, line, `attribute group \`${attr.name}\`, which the module does not have`))
     }
     for (const inner of group) {
       all.push(inner)

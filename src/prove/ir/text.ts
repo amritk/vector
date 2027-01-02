@@ -10,10 +10,11 @@
  */
 
 import { irMetaGroups, irMetaSource } from "./textmeta"
-import { irParseAttrs, irParseStartsType, irParseType, irParseValue } from "./textparse"
+import { irParseAttrs, irParseStartsType, irParseType, irParseTyped, irParseValue } from "./textparse"
 import {
   IrScan,
   IrWord,
+  irScanEnded,
   irScanExpect,
   irScanExpectKey,
   irScanIs,
@@ -27,9 +28,6 @@ import {
 } from "./textscan"
 import { irVocabLinkage, irVocabPlacing } from "./textvocab"
 import { IrAttr, IrFunction, IrGlobal, IrModule, IrParam, IrStruct } from "./types"
-
-/** Whether a scan is at the end of a line. */
-const irTextEnded = (s: IrScan): boolean => s.kind === IrWord.Line || s.kind === IrWord.End
 
 /** Moves past the words that only place a symbol in the program. */
 const irTextPlacing = (s: IrScan): void => {
@@ -70,7 +68,7 @@ const irTextNode = (s: IrScan): Result<i32, string> => {
   if (s.kind !== IrWord.Meta) {
     return Err(irScanRefuse(s, `${irScanShow(s)} where a node belongs`))
   }
-  return irScanNumber(s)
+  return irScanNumber(s, IrWord.Meta)
 }
 
 /** Whether a scan is on an attachment a symbol can have. */
@@ -82,7 +80,7 @@ const irTextGlobalTail = (s: IrScan, global: IrGlobal): Result<boolean, string> 
     irScanNext(s)
     if (irScanIsKey(s, "align")) {
       irScanNext(s)
-      global.align = irScanNumber(s).orReturn()
+      global.align = irScanNumber(s, IrWord.Word).orReturn()
     } else if (irTextAtAttach(s)) {
       irTextNode(s).orReturn()
     } else {
@@ -149,16 +147,16 @@ const irTextFunctionTail = (s: IrScan, fn: IrFunction): Result<boolean, string> 
     }
     if (irScanIsKey(s, "align")) {
       irScanNext(s)
-      fn.attrs.push(new IrAttr("align", [`${irScanNumber(s).orReturn()}`]))
+      fn.attrs.push(new IrAttr("align", [`${irScanNumber(s, IrWord.Word).orReturn()}`]))
     } else if (irScanIsKey(s, "personality")) {
       irScanNext(s)
-      const routine = irParseValue(s, irParseType(s).orReturn()).orReturn()
+      const routine = irParseTyped(s).orReturn()
       fn.attrs.push(new IrAttr("personality", [routine.text]))
     } else if (irTextAtAttach(s)) {
       const debug = s.word === "dbg"
       const node = irTextNode(s).orReturn()
       fn.subprogram = debug ? node : fn.subprogram
-    } else if (irTextEnded(s) || irScanIs(s, "{")) {
+    } else if (irScanEnded(s) || irScanIs(s, "{")) {
       return Ok(true)
     } else if (s.kind !== IrWord.Word || !irVocabPlacing(s.word)) {
       return Err(irScanRefuse(s, `attribute ${irScanShow(s)} on function \`@${fn.name}\``))
@@ -170,6 +168,11 @@ const irTextFunctionTail = (s: IrScan, fn: IrFunction): Result<boolean, string> 
 const irTextSkipBody = (s: IrScan, fn: IrFunction): Result<boolean, string> => {
   fn.defined = true
   fn.bodyAt = s.at
+  const rest = new IrScan(s.path, s.text, s.at, s.line)
+  irScanNext(rest)
+  if (!irScanEnded(rest)) {
+    return Err(irScanRefuse(rest, `${irScanShow(rest)} on the line that opens \`@${fn.name}\``))
+  }
   let line = s.line
   let at = irScanLineEnd(s.text, s.at)
   while (at >= 0 && at < s.text.length && line < 2147483647) {
@@ -181,6 +184,10 @@ const irTextSkipBody = (s: IrScan, fn: IrFunction): Result<boolean, string> => {
       irScanNext(s)
       return Ok(true)
     }
+    // No instruction starts a line with `define`, so the body before it is open.
+    if (at < s.text.length - 7 && s.text.substring(at, at + 7) === "define ") {
+      break
+    }
     at = irScanLineEnd(s.text, at)
   }
   return Err(irScanRefuse(s, `function \`@${fn.name}\`, whose body has no end`))
@@ -191,6 +198,11 @@ const irTextFunction = (m: IrModule, s: IrScan): Result<boolean, string> => {
   const defines = irScanIsKey(s, "define")
   const line = s.line
   irScanNext(s)
+  // `declare !dbg !4 …`: a declaration has it first, and a definition last.
+  let subprogram = -1
+  if (!defines && s.kind === IrWord.Meta && s.word === "dbg") {
+    subprogram = irTextNode(s).orReturn()
+  }
   const linkage = irTextLinkage(s)
   const resultAttrs = irParseAttrs(s, false).orReturn()
   if (!irParseStartsType(s)) {
@@ -199,6 +211,7 @@ const irTextFunction = (m: IrModule, s: IrScan): Result<boolean, string> => {
   const returns = irParseType(s).orReturn()
   const fn = new IrFunction(irScanName(s, IrWord.Global).orReturn(), line)
   fn.linkage = linkage
+  fn.subprogram = subprogram
   fn.returns = returns
   fn.resultAttrs = resultAttrs
   irScanExpect(s, "(").orReturn()
@@ -218,7 +231,7 @@ const irTextFunction = (m: IrModule, s: IrScan): Result<boolean, string> => {
 /** Reads `attributes #0 = { … }`. */
 const irTextGroup = (m: IrModule, s: IrScan): Result<boolean, string> => {
   irScanNext(s)
-  const number = irScanNumber(s).orReturn()
+  const number = irScanNumber(s, IrWord.Hash).orReturn()
   irScanExpect(s, "=").orReturn()
   irScanExpect(s, "{").orReturn()
   const attrs = irParseAttrs(s, true).orReturn()
@@ -255,7 +268,7 @@ const irTextMeta = (m: IrModule, s: IrScan): Result<boolean, string> => {
   if (c >= 48 && c <= 57) {
     const at = s.start
     const line = s.line
-    const node = irScanNumber(s).orReturn()
+    const node = irScanNumber(s, IrWord.Meta).orReturn()
     m.nodeAt.set(node, at)
     m.nodeLine.set(node, line)
   }
@@ -311,7 +324,7 @@ export const irTextRead = (path: string, text: string): Result<IrModule, string>
     if (s.kind !== IrWord.Line) {
       irTextTop(m, s).orReturn()
     }
-    if (!irTextEnded(s)) {
+    if (!irScanEnded(s)) {
       return Err(irScanRefuse(s, `${irScanShow(s)} where a line ends`))
     }
     irScanNext(s)
