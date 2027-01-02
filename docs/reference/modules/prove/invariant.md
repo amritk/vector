@@ -25,6 +25,7 @@ Generated from [src/prove/invariant.ts](https://github.com/amritk/vector/blob/ma
 - [`InvariantStated`](#invariantstated)
 - [`InvariantLoop`](#invariantloop)
 - [`InvariantAnswer`](#invariantanswer)
+- [`invariantGaveUp`](#invariantgaveup)
 - [`invariantSolve`](#invariantsolve)
 - [`invariantSolveWithin`](#invariantsolvewithin)
 
@@ -439,6 +440,28 @@ The step at which it failed: `on entry`, `after the first turn`, `after a turn` 
 ```ts
 step: string
 ```
+
+### invariantGaveUp
+
+Whether `runZ3`'s message says that z3 ran and gave up: out of time, out of
+memory, or killed. One that rejects a line, exits 1 or says nothing did not:
+the script or the program is wrong.
+
+```ts
+function invariantGaveUp(error: string): boolean
+```
+
+<scalar-field name="error" type="string" required>
+
+the message `runZ3` failed with
+
+</scalar-field>
+
+<scalar-field name="returns" type="boolean">
+
+whether the questions it was asked count as `unknown`
+
+</scalar-field>
 
 ### invariantSolve
 

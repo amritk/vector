@@ -2,12 +2,15 @@
 // programs could hand them over: nothing in this file reads a program.
 
 import { Suite } from "nish/testing"
+import { ProcessResult } from "../../src/core/process"
+import { z3Verdicts } from "../../src/core/z3"
 import {
   InvariantAnswer,
   InvariantLoop,
   InvariantPath,
   InvariantStated,
   InvariantVar,
+  invariantGaveUp,
   invariantSolve,
   invariantSolveWithin,
 } from "../../src/prove/invariant"
@@ -68,6 +71,9 @@ const counter = (signed: boolean, entry: string, test: string, next: string): In
 
 const UP: string = "(bvadd v1 (_ bv1 32))"
 const DOWN: string = "(bvsub v1 (_ bv1 32))"
+
+/** `for (i = 0; i < n; i++)` */
+const upTo = (): InvariantLoop => counter(false, "(_ bv0 32)", "(bvult v1 n)", UP)
 
 const withInvariant = (loop: InvariantLoop, term: string): InvariantLoop => {
   loop.invariants.push(new InvariantStated("inv", "c.ts:1", term, false))
@@ -172,7 +178,7 @@ const loopRow = (t: Suite, name: string, loop: InvariantLoop, want: string): voi
 
 /** A loop that counts up, with `line` added to its turn. */
 const lineRow = (t: Suite, line: string, want: string): void => {
-  const loop = counter(false, "(_ bv0 32)", "(bvult v1 n)", UP)
+  const loop = upTo()
   loop.turn.push(line)
   t.eqStr(`refused: ${line}`, told(loop), want)
 }
@@ -181,7 +187,7 @@ const testGuesses = (t: Suite): void => {
   loopRow(
     t,
     "guess: a counter that goes up to an unsigned n",
-    counter(false, "(_ bv0 32)", "(bvult v1 n)", UP),
+    upTo(),
     "measure (bvsub n v1)\nfacts (bvuge v1 (_ bv0 32)) (bvule v1 n)\nafter (not (bvult v1 n))",
   )
   loopRow(
@@ -233,7 +239,37 @@ const testGuesses = (t: Suite): void => {
   t.ok("guess: a step of 2 that panics for a wrap ends, its bound overshot", two.startsWith("measure (bvsub n v1)\n"))
   t.ok("guess: and is not said to stay at or below n", two.indexOf("(bvsle v1 n)") < 0)
 
-  const never = counter(false, "(_ bv0 32)", "(bvult v1 n)", UP)
+  loopRow(
+    t,
+    "guess: what the entry value and the test both suggest is one fact",
+    counter(false, "(_ bv0 32)", "(= v1 (_ bv0 32))", UP),
+    "measure (bvsub (_ bv0 32) v1)\nfacts (bvuge v1 (_ bv0 32))\nafter (not (= v1 (_ bv0 32)))",
+  )
+  // `n - v1` shrinks in this signedness only, and goes below zero before the loop is left.
+  const sinks = counter(true, "(_ bv8 32)", "(not (= v1 (_ bv5 32)))", "(bvsub v1 (_ bv2 32))")
+  sinks.paths = [
+    new InvariantPath("(bvslt v1 (_ bv4294967196 32))", [], "break"),
+    new InvariantPath("(bvsge v1 (_ bv4294967196 32))", ["(bvsub v1 (_ bv2 32))"], ""),
+  ]
+  loopRow(t, "guess: a signed measure that goes below zero is not one", sinks, NO_MEASURE)
+  // Only a comparison says what two sides have to do with each other.
+  loopRow(
+    t,
+    "guess: an implication in the test is no comparison",
+    counter(false, "(_ bv0 32)", "(and (bvult v1 n) (=> (bvult v1 n) (bvult v1 n)))", UP),
+    "measure (bvsub n v1)\nfacts (bvuge v1 (_ bv0 32)) (bvule v1 n)\nafter (not (and (bvult v1 n) (=> (bvult v1 n) (bvult v1 n))))",
+  )
+  const flag = counter(false, "(_ bv0 32)", "(and (bvult v1 n) (= v2 true))", UP)
+  flag.vars.push(new InvariantVar("go", "v2", "Bool", false, "true"))
+  flag.paths = [new InvariantPath("true", [UP, "v2"], "")]
+  loopRow(
+    t,
+    "guess: nor is an equality of truth values",
+    flag,
+    "measure (bvsub n v1)\nfacts (bvuge v1 (_ bv0 32)) (bvule v1 n)\nafter (not (and (bvult v1 n) (= v2 true)))",
+  )
+
+  const never = upTo()
   never.paths = [new InvariantPath("true", [], "break")]
   t.ok("guess: a loop no path goes on in needs no measure", told(never).startsWith("measure \nfacts "))
 }
@@ -292,6 +328,40 @@ const testLeaves = (t: Suite): void => {
   withInvariant(search, passed)
   t.ok("leaves: and so does the stated invariant", told(search).startsWith("measure "))
 
+  // Signed, it starts below zero, where an unsigned range would be another one.
+  const below = counter(true, "(_ bv4294967291 32)", "(bvslt v1 (_ bv5 32))", UP)
+  below.before.push("(declare-const xs (Array (_ BitVec 32) (_ BitVec 32)))")
+  below.paths = [
+    new InvariantPath("(= (select xs v1) (_ bv0 32))", [], "return"),
+    new InvariantPath("(not (= (select xs v1) (_ bv0 32)))", [UP], ""),
+  ]
+  withInvariant(
+    below,
+    `(forall ((k ${WORD})) (=> (and (bvsle (_ bv4294967291 32) k) (bvslt k v1)) (not (= (select xs k) (_ bv0 32)))))`,
+  )
+  const signed = told(below)
+  t.ok(
+    "leaves: a signed search from below zero knows what it passed",
+    signed.indexOf("(bvsle (_ bv4294967291 32) earlier) (bvslt earlier v1)") > 0,
+  )
+  t.ok("leaves: and not more than that", signed.indexOf("(bvslt v1 earlier) (bvsle earlier (_ bv4294967291 32))") > 0)
+
+  // `while (i !== r)`, where every turn leaves `r` open: it need not end.
+  const chased = counter(false, "(_ bv0 32)", "(not (= v1 r))", UP)
+  chased.turn.push(`(declare-const r ${WORD})`)
+  loopRow(t, "leaves: a test against an open value gives no measure", chased, NO_MEASURE)
+
+  // A turn asserts that `r` is below n, but at the exit no turn has run: n can be 0.
+  const unrun = upTo()
+  unrun.vars.push(new InvariantVar("j", "v2", WORD, false, "(_ bv5 32)"))
+  unrun.turn = [`(declare-const r ${WORD})`, "(assert (bvult r n))"]
+  unrun.paths = [new InvariantPath("true", [UP, UP], "")]
+  withInvariant(unrun, "(ite (= v1 (_ bv0 32)) (= v2 (_ bv5 32)) (= v2 v1))")
+  t.ok(
+    "leaves: what a turn asserts is not known where the test fails",
+    told(unrun).endsWith("\nafter (not (bvult v1 n))"),
+  )
+
   // The value the exit turns on is open: nothing says it was the same on an earlier turn.
   const open = fieldValue("(= c other)")
   open.turn = ["(declare-const other (_ BitVec 8))", "(assert (not (= other #x00)))"]
@@ -320,42 +390,44 @@ const opensTo = (says: string): InvariantLoop => {
 }
 
 const testStated = (t: Suite): void => {
-  const up = (): InvariantLoop => counter(false, "(_ bv0 32)", "(bvult v1 n)", UP)
   const entry = "inv does not hold on entry to the loop at c.ts:2"
   const turn = "inv does not hold after a turn of the loop at c.ts:2"
-  loopRow(t, "stated: false on entry", withInvariant(up(), "(bvugt v1 (_ bv0 32))"), fails("inv", "on entry", entry))
+  loopRow(t, "stated: false on entry", withInvariant(upTo(), "(bvugt v1 (_ bv0 32))"), fails("inv", "on entry", entry))
   loopRow(
     t,
     "stated: broken by a turn",
-    withInvariant(up(), "(bvult v1 (_ bv5 32))"),
+    withInvariant(upTo(), "(bvult v1 (_ bv5 32))"),
     fails("inv", "after a turn", turn),
   )
   loopRow(
     t,
     "stated: broken in its second part",
-    withInvariant(up(), "(and (bvule v1 n) (bvult v1 (_ bv5 32)))"),
+    withInvariant(upTo(), "(and (bvule v1 n) (bvult v1 (_ bv5 32)))"),
     fails("inv", "after a turn", turn),
   )
   loopRow(
     t,
     "stated: false on entry in the second part of an ite",
-    withInvariant(up(), "(ite (bvule v1 n) (= v1 n) false)"),
+    withInvariant(upTo(), "(ite (bvule v1 n) (= v1 n) false)"),
     fails("inv", "on entry", entry),
   )
   loopRow(
     t,
     "stated: false on entry in the condition of an ite",
-    withInvariant(up(), "(ite (= v1 n) (bvule v1 n) false)"),
+    withInvariant(upTo(), "(ite (= v1 n) (bvule v1 n) false)"),
     fails("inv", "on entry", entry),
   )
   // Split, this one would say that v1 stays 0.
   loopRow(
     t,
     "stated: an ite that is no conjunction stays whole",
-    withInvariant(up(), "(ite (= v1 (_ bv0 32)) true (bvule v1 n))"),
+    withInvariant(upTo(), "(ite (= v1 (_ bv0 32)) true (bvule v1 n))"),
     "measure (bvsub n v1)\nfacts (ite (= v1 (_ bv0 32)) true (bvule v1 n)) (bvuge v1 (_ bv0 32)) (bvule v1 n)\nafter (not (bvult v1 n))",
   )
-  const named = withInvariant(up(), "both")
+  const typed = upTo()
+  typed.turn.push("(declare-datatypes ((Pair 0)) (((pair (one Bool)))))")
+  t.ok("stated: a turn may declare a type", told(typed).startsWith("measure (bvsub n v1)\n"))
+  const named = withInvariant(upTo(), "both")
   named.turn.push("(define-fun one () Bool (bvule v1 n))")
   named.turn.push("(define-fun both () Bool (and one (bvule v1 n)))")
   loopRow(
@@ -364,14 +436,21 @@ const testStated = (t: Suite): void => {
     named,
     "measure (bvsub n v1)\nfacts one (bvule v1 n) (bvuge v1 (_ bv0 32))\nafter (not (bvult v1 n))",
   )
-  const second = withInvariant(up(), "(bvule v1 n)")
+  const repeated = withInvariant(upTo(), "(bvule v1 n)")
+  loopRow(
+    t,
+    "stated: a guess that says the same is not kept beside it",
+    repeated,
+    "measure (bvsub n v1)\nfacts (bvule v1 n) (bvuge v1 (_ bv0 32))\nafter (not (bvult v1 n))",
+  )
+  const second = withInvariant(upTo(), "(bvule v1 n)")
   second.invariants.push(new InvariantStated("other", "c.ts:9", "(= v1 (_ bv0 32))", false))
   t.eqStr(
     "stated: the one that fails is named, not the first",
     told(second),
     "other does not hold after a turn of the loop at c.ts:2\nother | after a turn | c.ts:9",
   )
-  const late = withInvariant(up(), "(bvugt v1 (_ bv0 32))")
+  const late = withInvariant(upTo(), "(bvugt v1 (_ bv0 32))")
   late.late = true
   loopRow(
     t,
@@ -379,12 +458,12 @@ const testStated = (t: Suite): void => {
     late,
     fails("inv", "after the first turn", "inv does not hold after the first turn of the loop at c.ts:2"),
   )
-  const reached = withInvariant(up(), "(bvugt n (_ bv3 32))")
+  const reached = withInvariant(upTo(), "(bvugt n (_ bv3 32))")
   loopRow(t, "stated: what led to the loop is not known", reached, fails("inv", "on entry", entry))
   reached.entered = "(bvugt n (_ bv3 32))"
   t.ok("stated: what led to the loop is used", told(reached).startsWith("measure "))
   // The second path breaks it, and only the second.
-  const paths = withInvariant(up(), "(bvule v1 n)")
+  const paths = withInvariant(upTo(), "(bvule v1 n)")
   paths.paths = [
     new InvariantPath("(bvult v1 (_ bv9 32))", [UP], ""),
     new InvariantPath("(bvuge v1 (_ bv9 32))", ["(_ bv4294967295 32)"], ""),
@@ -397,7 +476,7 @@ const testStated = (t: Suite): void => {
   loopRow(
     t,
     "stated: a measure that stays equal",
-    withMeasure(up(), "n", false),
+    withMeasure(upTo(), "n", false),
     fails("left", "after a turn", smaller),
   )
   loopRow(
@@ -423,12 +502,21 @@ const testStated = (t: Suite): void => {
   )
 }
 
+/** What `invariantGaveUp` makes of the message `runZ3` has for a z3 that ended as `out`. */
+const gaveUpRow = (t: Suite, name: string, out: ProcessResult, expected: string): void => {
+  const run = z3Verdicts(out, "/z3", 3, 5000)
+  t.ok(`limits: ${name} fails`, run.isErr())
+  if (run.isErr()) {
+    t.eqStr(`limits: ${name}: ${run.error}`, invariantGaveUp(run.error) ? "gave up" : "broken", expected)
+  }
+}
+
 const testLimits = (t: Suite): void => {
   const within = (loop: InvariantLoop, queryMs: i32, loopMs: i32): string => {
     const r = invariantSolveWithin(loop, queryMs, loopMs)
     return r.isErr() ? `Err ${r.error}` : toldOf(r.value)
   }
-  const up = counter(false, "(_ bv0 32)", "(bvult v1 n)", UP)
+  const up = upTo()
   const unknown = (what: string): string => `z3 could not tell whether ${what} the loop at c.ts:2`
   t.eqStr("limits: no time at all finds nothing", within(up, 5000, 0), NO_MEASURE)
   t.eqStr("limits: nor does less than one question's", within(up, 5000, 4999), NO_MEASURE)
@@ -452,7 +540,7 @@ const testLimits = (t: Suite): void => {
   // Two 32-bit factors of a 64-bit product take z3 far more than a millisecond.
   const wide = (name: string): string => `(concat (_ bv0 32) ${name})`
   const product = `(= (bvmul ${wide("a")} ${wide("b")}) (_ bv18446743979220271189 64))`
-  const hard = counter(false, "(_ bv0 32)", "(bvult v1 n)", UP)
+  const hard = upTo()
   hard.before.push(`(declare-const a ${WORD})`)
   hard.before.push(`(declare-const b ${WORD})`)
   withInvariant(hard, `(not ${product})`)
@@ -461,6 +549,92 @@ const testLimits = (t: Suite): void => {
     within(hard, 1, 60000),
     fails("inv", "on entry", unknown("inv holds on entry to")),
   )
+  // No two factors make a prime, which z3 cannot tell in time. On entry v1 is 0 and nothing is asked of them.
+  const prime = `(= (bvmul ${wide("a")} ${wide("b")}) (_ bv9223372036854775783 64))`
+  const later = `(or (= v1 (_ bv0 32)) (not ${prime}))`
+  const turned = upTo()
+  turned.before = hard.before
+  withInvariant(turned, later)
+  t.eqStr(
+    "limits: z3 answers unknown about a turn",
+    within(turned, 300, 60000),
+    fails("inv", "after a turn", unknown("inv holds after a turn of")),
+  )
+  turned.invariants = []
+  withInvariant(turned, "(not (= v1 (_ bv10 32)))")
+  // A path z3 cannot decide, and a second one that breaks the invariant for certain.
+  turned.paths = [
+    new InvariantPath(prime, ["(_ bv10 32)"], ""),
+    new InvariantPath("(= v1 (_ bv9 32))", ["(_ bv10 32)"], ""),
+  ]
+  t.eqStr(
+    "limits: a counterexample on one path counts, whatever z3 makes of another",
+    within(turned, 300, 60000),
+    fails("inv", "after a turn", "inv does not hold after a turn of the loop at c.ts:2"),
+  )
+  // The guess `v1 <= lim` is as hard on entry, and takes the time the easy measure would need.
+  const spent = counter(false, `(ite ${prime} (_ bv5 32) (_ bv0 32))`, "(bvult v1 lim)", UP)
+  spent.before = hard.before.slice(0)
+  spent.before.push(`(define-fun lim () ${WORD} (ite ${prime} (_ bv0 32) n))`)
+  withMeasure(spent, "(bvsub lim v1)", false)
+  t.ok(
+    "limits: one hard guess leaves time for the measure",
+    within(spent, 300, 60000).startsWith("measure (bvsub lim v1)\n"),
+  )
+  t.eqStr(
+    "limits: unless the loop has no more than that",
+    within(spent, 300, 500),
+    fails("left", "after a turn", unknown("left is smaller after a turn of")),
+  )
+  // One half of each claim is as hard, and the other is false.
+  const halves = upTo()
+  halves.before = hard.before
+  withInvariant(halves, `(and (not ${prime}) (= v1 (_ bv1 32)))`)
+  t.eqStr(
+    "limits: a counterexample on entry counts before what z3 cannot tell",
+    within(halves, 300, 60000),
+    fails("inv", "on entry", "inv does not hold on entry to the loop at c.ts:2"),
+  )
+  halves.invariants = []
+  withInvariant(halves, `(and ${later} (= v1 (_ bv0 32)))`)
+  t.eqStr(
+    "limits: and after a turn",
+    within(halves, 300, 60000),
+    fails("inv", "after a turn", "inv does not hold after a turn of the loop at c.ts:2"),
+  )
+  halves.invariants = []
+  withMeasure(halves, `(ite ${prime} (_ bv4294967295 32) (_ bv7 32))`, true)
+  t.eqStr(
+    "limits: and for a measure",
+    within(halves, 300, 60000),
+    fails("left", "after a turn", "left is not always smaller after a turn of the loop at c.ts:2"),
+  )
+  // z3 gives up before it has answered.
+  const starved = upTo()
+  starved.before = hard.before.slice(0)
+  starved.before.push("(set-option :memory_max_size 1)")
+  withInvariant(starved, `(not ${prime})`)
+  t.eqStr(
+    "limits: a z3 out of memory is unknown",
+    told(starved),
+    fails("inv", "on entry", unknown("inv holds on entry to")),
+  )
+  starved.before.push("(declare-const bad Missing)")
+  t.ok("limits: unless it had rejected a line", told(starved).startsWith("Err "))
+  const memory = '(error "out of memory")'
+  const sort = '(error "line 1 column 2: unknown sort")'
+  gaveUpRow(t, "out of time", new ProcessResult(-1, "", "", true), "gave up")
+  gaveUpRow(t, "killed", new ProcessResult(137, "", "", false), "gave up")
+  gaveUpRow(t, "crashed", new ProcessResult(139, "", "Segmentation fault", false), "gave up")
+  gaveUpRow(t, "out of memory", new ProcessResult(101, memory, "", false), "gave up")
+  gaveUpRow(t, "out of memory, exit 0", new ProcessResult(0, memory, "", false), "gave up")
+  gaveUpRow(t, "exit 1", new ProcessResult(1, "", "", false), "broken")
+  gaveUpRow(t, "a rejected line", new ProcessResult(101, sort, "", false), "broken")
+  gaveUpRow(t, "nothing said", new ProcessResult(0, "", "", false), "broken")
+  t.ok("limits: no z3 is broken", !invariantGaveUp("failed to run z3 (/z3): no such file"))
+  const silent = withInvariant(upTo(), "(bvule v1 n)")
+  silent.before.push("(exit)")
+  t.ok("limits: a z3 that says nothing is an error", told(silent).startsWith("Err z3 ("))
 }
 
 const testRefused = (t: Suite): void => {
@@ -479,8 +653,8 @@ const testRefused = (t: Suite): void => {
   const changed = (text: string): string =>
     `Err a turn of the loop at c.ts:2 asserts something of a changed variable: ${text}`
   lineRow(t, "(assert (bvult v1 n))", changed("(assert (bvult v1 n))"))
-  lineRow(t, "(assert (", "Err a loop's term does not parse: ((assert ()")
-  const through = counter(false, "(_ bv0 32)", "(bvult v1 n)", UP)
+  lineRow(t, "(assert (", "Err a loop's term does not parse: (assert (")
+  const through = upTo()
   through.turn = ["(define-fun p () Bool (bvult v1 n))", "(assert (or p false))"]
   t.eqStr(
     "refused: an assert that reaches a changed variable through a name",
@@ -488,14 +662,26 @@ const testRefused = (t: Suite): void => {
     changed("(assert (or p false))"),
   )
 
-  const short = counter(false, "(_ bv0 32)", "(bvult v1 n)", UP)
+  const short = upTo()
   short.paths.push(new InvariantPath("false", [], ""))
   t.eqStr(
     "refused: a path that goes on without next values",
     told(short),
     "Err a turn of the loop at c.ts:2 does not give each changed variable its next value",
   )
-  const shaken = counter(false, "(_ bv0 32)", "(bvult v1 n)", UP)
+  const long = upTo()
+  long.paths = [new InvariantPath("true", [UP, UP], "")]
+  t.eqStr(
+    "refused: more next values than variables",
+    told(long),
+    "Err a turn of the loop at c.ts:2 does not give each changed variable its next value",
+  )
+  t.eqStr(
+    "refused: a term with another after it",
+    told(withInvariant(upTo(), "(bvule v1 n) false")),
+    "Err a loop's term does not parse: (bvule v1 n) false",
+  )
+  const shaken = upTo()
   shaken.turn.push(`(declare-const open ${WORD})`)
   const leavesOpen = (name: string): string =>
     `Err ${name} depends on a value that a turn of the loop at c.ts:2 leaves open`
@@ -505,7 +691,7 @@ const testRefused = (t: Suite): void => {
     leavesOpen("left"),
   )
   t.eqStr("refused: an invariant of an open value", told(withInvariant(shaken, "(bvule v1 open)")), leavesOpen("inv"))
-  const unread = withInvariant(counter(false, "(_ bv0 32)", "(bvult v1 n)", UP), "(bvule v1 missing)")
+  const unread = withInvariant(upTo(), "(bvule v1 missing)")
   t.ok("refused: a name z3 does not know", told(unread).startsWith("Err z3 rejected vector's script"))
 }
 

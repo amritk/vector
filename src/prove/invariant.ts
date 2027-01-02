@@ -238,10 +238,16 @@ const invariantWalk = (ctx: InvariantCtx, term: Sexp, out: InvariantReach): void
   }
 }
 
-/** Parses a term the caller wrote. */
-const invariantParse = (term: string): Result<Sexp, string> => {
-  const read = parseSexp(term)
-  return read === null ? Err(`a loop's term does not parse: ${term}`) : Ok(read)
+/** Every form in a text the caller wrote, as one list: `parseSexp` by itself stops after the first. */
+const invariantForms = (text: string): Result<Sexp, string> => {
+  const read = parseSexp(`(${text})`)
+  return read === null ? Err(`a loop's term does not parse: ${text}`) : Ok(read)
+}
+
+/** Parses the one term that `text` holds. */
+const invariantParse = (text: string): Result<Sexp, string> => {
+  const forms = invariantForms(text).orReturn()
+  return forms.items.length === 1 ? Ok(invariantItem(forms, 0)) : Err(`a loop's term does not parse: ${text}`)
 }
 
 const invariantReach = (ctx: InvariantCtx, term: string): Result<InvariantReach, string> => {
@@ -266,8 +272,7 @@ const invariantRead = (loop: InvariantLoop, queryMs: i32, loopMs: i32): Result<I
     }
   }
   for (const line of loop.turn) {
-    // Wrapped in a list, a line that holds a second form shows it.
-    const forms = invariantParse(`(${line})`).orReturn()
+    const forms = invariantForms(line).orReturn()
     const form = invariantItem(forms, 0)
     const head = forms.items.length === 1 ? invariantItem(form, 0).atom : ""
     const name = invariantItem(form, 1).atom
@@ -324,23 +329,29 @@ const invariantAt = (ctx: InvariantCtx, term: string, values: string[]): Result<
   return Ok(`${open.join("")}${term}${close.join("")}`)
 }
 
-const invariantEntries = (loop: InvariantLoop): string[] => {
-  const entries: string[] = []
-  for (const v of loop.vars) {
-    entries.push(v.entry)
-  }
-  return entries
-}
-
 /** The time left once `spent` of it has gone. */
 const invariantLess = (left: i32, spent: i32): i32 => (spent >= 0 && spent < left ? left - spent : 0)
 
 /**
+ * Whether `runZ3`'s message says that z3 ran and gave up: out of time, out of
+ * memory, or killed. One that rejects a line, exits 1 or says nothing did not:
+ * the script or the program is wrong.
+ *
+ * @param error the message `runZ3` failed with
+ * @returns whether the questions it was asked count as `unknown`
+ */
+export const invariantGaveUp = (error: string): boolean =>
+  error.indexOf(") did not finish ") >= 0 ||
+  error.indexOf('(error "out of memory")') >= 0 ||
+  (error.indexOf(") exited ") >= 0 && error.indexOf(") exited 1 ") < 0 && error.indexOf("(error ") < 0)
+
+/**
  * Asks whether every query of each group is contradictory under `lines`: a
- * group's answer is `unsat` when they all are, else the first other answer. The
+ * group's answer is `unsat` when they all are, `sat` when one is, and else `unknown`. The
  * queries share a script, which is faster than one each. A script asks only as
  * many as could all run out their time within what the loop has left; a query
- * with no time left is `unknown`.
+ * with no time left is `unknown`, and so is every query of a script z3 stopped
+ * in the middle of, out of memory or of time.
  */
 const invariantAsk = (ctx: InvariantCtx, lines: string[], groups: string[][]): Result<string[], string> => {
   const queries: string[] = []
@@ -352,10 +363,10 @@ const invariantAsk = (ctx: InvariantCtx, lines: string[], groups: string[][]): R
     }
   }
   const preamble = `${ctx.lines.join("\n")}\n(assert ${ctx.loop.entered})\n${lines.join("\n")}\n`
+  const each = ctx.queryMs
   const answers: string[] = []
   while (answers.length < queries.length) {
-    const script: string[] = [`(set-option :timeout ${ctx.queryMs})\n${preamble}`]
-    const each = ctx.queryMs
+    const script: string[] = [`(set-option :timeout ${each})\n${preamble}`]
     const fits = each > 0 ? ctx.leftMs / each : 0
     for (let i: i32 = answers.length; i < queries.length && script.length <= fits; i++) {
       script.push(`(push 1)\n${queries[i]}\n(echo "@@Q${script.length - 1}")\n(check-sat)\n(pop 1)\n`)
@@ -364,16 +375,26 @@ const invariantAsk = (ctx: InvariantCtx, lines: string[], groups: string[][]): R
       answers.push("unknown")
       continue
     }
-    const run = proveAsk(script.join(""), script.length - 1).orReturn()
-    ctx.leftMs = invariantLess(ctx.leftMs, run.millis)
-    for (const answer of run.answers) {
+    const run = proveAsk(script.join(""), script.length - 1)
+    if (run.isErr()) {
+      if (!invariantGaveUp(run.error)) {
+        return Err(run.error)
+      }
+      ctx.leftMs = invariantLess(ctx.leftMs, (script.length - 1) * each)
+      for (let i = 1; i < script.length; i++) {
+        answers.push("unknown")
+      }
+      continue
+    }
+    ctx.leftMs = invariantLess(ctx.leftMs, run.value.millis)
+    for (const answer of run.value.answers) {
       answers.push(answer.result)
     }
   }
   const out: string[] = groups.map((_) => "unsat")
   for (let i = 0; i < answers.length && i < owners.length; i++) {
     const at = owners[i]
-    if (at >= 0 && at < out.length && out[at] === "unsat") {
+    if (at >= 0 && at < out.length && (out[at] === "unsat" || answers[i] === "sat")) {
       out[at] = answers[i]
     }
   }
@@ -432,23 +453,24 @@ const invariantCompares = (
   term: Sexp,
   seen: Map<string, boolean>,
   out: InvariantCompare[],
-): Result<boolean, string> => {
+): void => {
   const body = invariantBody(ctx, term)
   const text = renderSexp(body)
   if (body.items.length === 0 || seen.has(text)) {
-    return Ok(true)
+    return
   }
   seen.set(text, true)
   const head = invariantItem(body, 0).atom
   if (head === "and" || head === "or" || head === "not" || head === "ite") {
     for (const item of body.items) {
-      invariantCompares(ctx, item, seen, out).orReturn()
+      invariantCompares(ctx, item, seen, out)
     }
-    return Ok(true)
+    return
   }
-  const reach = invariantReach(ctx, text).orReturn()
+  const reach = new InvariantReach()
+  invariantWalk(ctx, body, reach)
   if (body.items.length !== 3 || reach.fresh || reach.vars.length === 0) {
-    return Ok(true)
+    return
   }
   const left = renderSexp(invariantItem(body, 1))
   const right = renderSexp(invariantItem(body, 2))
@@ -459,13 +481,12 @@ const invariantCompares = (
       const isRight = invariantBody(ctx, invariantItem(body, 2)).atom === v.term
       if ((isLeft || isRight) && invariantIsNumber(v.sort)) {
         out.push(new InvariantCompare(left, right, v.signed))
-        return Ok(true)
+        return
       }
     }
   } else if (head.startsWith("bvs") || head.startsWith("bvu")) {
     out.push(new InvariantCompare(left, right, head.startsWith("bvs")))
   }
-  return Ok(true)
 }
 
 /**
@@ -525,26 +546,29 @@ const invariantProved = (terms: string[], answers: string[]): string[] => {
 /** Asks which of `terms` hold when the loop is first reached. */
 const invariantOnEntry = (ctx: InvariantCtx, terms: string[]): Result<string[], string> => {
   const groups: string[][] = []
-  const entries = invariantEntries(ctx.loop)
+  const entries = ctx.loop.vars.map((v) => v.entry)
   for (const term of terms) {
     groups.push([`(assert (not ${invariantAt(ctx, term, entries).orReturn()}))`])
   }
   return invariantAsk(ctx, [], groups)
 }
 
-/** A state at which the loop's test is reached: what the turn asserts, and the facts. */
-const invariantTestLines = (ctx: InvariantCtx, facts: string[]): string[] => {
-  const lines = ctx.asserts.slice(0)
-  for (const fact of facts) {
-    lines.push(`(assert ${fact})`)
+/** Two lists of terms as one. */
+const invariantJoined = (first: string[], second: string[]): string[] => {
+  const all = first.slice(0)
+  for (const term of second) {
+    all.push(term)
   }
-  return lines
+  return all
 }
 
-/** The state a turn starts from: the facts hold, and so does the test. */
+/** The state a turn starts from: the facts hold, so does the test, and so does what the turn asserts. */
 const invariantTurnLines = (ctx: InvariantCtx, facts: string[]): string[] => {
-  const lines = invariantTestLines(ctx, facts)
+  const lines = facts.map((fact) => `(assert ${fact})`)
   lines.push(`(assert ${ctx.loop.test})`)
+  for (const line of ctx.asserts) {
+    lines.push(line)
+  }
   return lines
 }
 
@@ -563,7 +587,10 @@ const invariantKept = (ctx: InvariantCtx, facts: string[]): Result<string[], str
   return invariantAsk(ctx, invariantTurnLines(ctx, facts), groups)
 }
 
-/** The query that finds a measure below zero; none for an unsigned one. */
+/**
+ * The query that finds a measure below zero; none for an unsigned one. Zero is
+ * written `term - term`, since a stated measure comes without its width.
+ */
 const invariantBelow = (term: string, signed: boolean): string[] => {
   const out: string[] = []
   if (signed) {
@@ -597,25 +624,27 @@ const invariantMeasure = (ctx: InvariantCtx, facts: string[], compares: Invarian
     invariantPush(terms, `(bvsub ${c.right} ${c.left})`)
   }
   const groups: string[][] = []
+  const owners: string[] = []
   for (const term of terms) {
     groups.push(invariantStays(ctx, term, false).orReturn())
-    const signed = invariantBelow(term, true)
-    for (const query of invariantStays(ctx, term, true).orReturn()) {
-      signed.push(query)
-    }
-    groups.push(signed)
+    owners.push(term)
+    groups.push(invariantJoined(invariantBelow(term, true), invariantStays(ctx, term, true).orReturn()))
+    owners.push(term)
   }
   const answers = invariantAsk(ctx, invariantTurnLines(ctx, facts), groups).orReturn()
-  for (let i = 0; i < answers.length; i++) {
-    const at = i / 2
-    if (answers[i] === "unsat" && at >= 0 && at < terms.length) {
-      return Ok(terms[at])
+  for (let i = 0; i < answers.length && i < owners.length; i++) {
+    if (answers[i] === "unsat") {
+      return Ok(owners[i])
     }
   }
   return Ok("")
 }
 
-/** The equalities between changed variables, `v = u` and `v = u + 1`, that hold once the test has failed. */
+/**
+ * The equalities between changed variables, `v = u` and `v = u + 1`, that hold
+ * once the test has failed. What a turn asserts is left out: no turn is run
+ * from there, and a turn may assert what holds only while the test does.
+ */
 const invariantEqualities = (ctx: InvariantCtx, facts: string[]): Result<string[], string> => {
   const guesses: string[] = []
   for (const v of ctx.loop.vars) {
@@ -633,7 +662,14 @@ const invariantEqualities = (ctx: InvariantCtx, facts: string[]): Result<string[
   for (const guess of guesses) {
     groups.push([`(assert (not ${ctx.loop.test}))\n(assert (not ${guess}))`])
   }
-  return Ok(invariantProved(guesses, invariantAsk(ctx, invariantTestLines(ctx, facts), groups).orReturn()))
+  const lines = facts.map((fact) => `(assert ${fact})`)
+  return Ok(invariantProved(guesses, invariantAsk(ctx, lines, groups).orReturn()))
+}
+
+/** Which answer to report, or -1 when all are `unsat`: a counterexample before a question z3 could not settle. */
+const invariantWorst = (answers: string[]): i32 => {
+  const wrong = answers.indexOf("sat")
+  return wrong >= 0 ? wrong : answers.findIndex((answer) => answer !== "unsat")
 }
 
 /** An answer that names what failed. `says` is what z3 disproved, and `asks` the same as something it was asked. */
@@ -693,33 +729,30 @@ export const invariantSolveWithin = (
     }
   }
   const entry = invariantOnEntry(ctx, stated).orReturn()
-  for (let i = 0; i < owners.length && i < entry.length; i++) {
-    if (entry[i] !== "unsat") {
-      return Ok(invariantFailed(loop, owners[i], first, entry[i], "does not hold", "holds"))
-    }
+  const wrong = invariantWorst(entry)
+  if (wrong >= 0 && wrong < owners.length && wrong < entry.length) {
+    return Ok(invariantFailed(loop, owners[wrong], first, entry[wrong], "does not hold", "holds"))
   }
 
   const compares: InvariantCompare[] = []
-  invariantCompares(ctx, invariantParse(loop.test).orReturn(), new Map<string, boolean>(), compares).orReturn()
+  invariantCompares(ctx, invariantParse(loop.test).orReturn(), new Map<string, boolean>(), compares)
   const made = invariantGuesses(ctx, compares)
     .orReturn()
     .filter((guess) => stated.indexOf(guess) < 0)
-  let facts = stated.slice(0)
-  for (const guess of invariantProved(made, invariantOnEntry(ctx, made).orReturn())) {
-    facts.push(guess)
-  }
+  let guesses = invariantProved(made, invariantOnEntry(ctx, made).orReturn())
+  let facts = stated
   let settled = false
   while (!settled) {
+    facts = invariantJoined(stated, guesses)
     const kept = invariantKept(ctx, facts).orReturn()
-    // Facts are only ever dropped, so a stated invariant that fails now fails for good.
-    for (let i = 0; i < owners.length && i < kept.length; i++) {
-      if (kept[i] !== "unsat") {
-        return Ok(invariantFailed(loop, owners[i], "after a turn", kept[i], "does not hold", "holds"))
-      }
+    const left = invariantProved(guesses, kept.slice(stated.length))
+    settled = left.length === guesses.length
+    // With fewer facts a counterexample stays one. An `unknown` may be owed to a guess that is now dropped.
+    const broken = invariantWorst(kept.slice(0, stated.length))
+    if (broken >= 0 && broken < owners.length && broken < kept.length && (settled || kept[broken] === "sat")) {
+      return Ok(invariantFailed(loop, owners[broken], "after a turn", kept[broken], "does not hold", "holds"))
     }
-    const left = invariantProved(facts, kept)
-    settled = left.length === facts.length
-    facts = left
+    guesses = left
   }
 
   const answer = new InvariantAnswer()
@@ -731,12 +764,21 @@ export const invariantSolveWithin = (
       invariantStays(ctx, measure.term, measure.signed).orReturn(),
     ]
     const answers = invariantAsk(ctx, invariantTurnLines(ctx, facts), queries).orReturn()
-    if (answers.length > 0 && answers[0] !== "unsat") {
-      const step = "at the start of a turn"
-      return Ok(invariantFailed(loop, measure, step, answers[0], "can be below zero", "stays at or above zero"))
-    }
-    if (answers.length > 1 && answers[1] !== "unsat") {
-      return Ok(invariantFailed(loop, measure, "after a turn", answers[1], "is not always smaller", "is smaller"))
+    const worst = invariantWorst(answers)
+    if (worst >= 0 && worst < answers.length) {
+      const result = answers[worst]
+      return Ok(
+        worst === 0
+          ? invariantFailed(
+              loop,
+              measure,
+              "at the start of a turn",
+              result,
+              "can be below zero",
+              "stays at or above zero",
+            )
+          : invariantFailed(loop, measure, "after a turn", result, "is not always smaller", "is smaller"),
+      )
     }
     answer.measure = measure.term
   } else if (loop.paths.some((path) => path.leaves === "")) {
