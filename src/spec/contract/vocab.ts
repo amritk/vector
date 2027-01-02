@@ -125,7 +125,7 @@ export const vocabLanguages = (): string[] => [
  * @returns the reason, without where the language is named, or null for any other language
  */
 export const vocabRemovedReason = (lang: string): string | null =>
-  ["python", "go", "java", "typescript"].indexOf(lang) >= 0
+  vocabHas(["python", "go", "java", "typescript"], lang)
     ? `vector no longer supports ${lang}; it was removed (vector emits: nish, rust)`
     : null
 
