@@ -192,7 +192,15 @@ Here it exits 1:
 
 <!-- exit 1 -->
 ```sh
-./dist/vector prove --base HEAD --same ../average --nish .nish/bin/nish
+./dist/vector prove --base HEAD --same ../average --nish .nish/bin/nish |
+  sed -n '1,4p'
+```
+
+```text
+DIFFERS  src/math.ts  average
+  average(1, 1)
+  before: 1
+  after: 0
 ```
 
 - **A panic is compared by whether it happens.** When both versions panic but
