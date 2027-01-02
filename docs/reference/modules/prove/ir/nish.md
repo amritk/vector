@@ -14,7 +14,7 @@ Generated from [src/prove/ir/nish.ts](https://github.com/amritk/vector/blob/main
 ## Exports
 
 - [`IrNish`](#irnish)
-- [`irNishUnder`](#irnishunder)
+- [`irNishRemove`](#irnishremove)
 - [`irNishVersion`](#irnishversion)
 - [`irNishObtain`](#irnishobtain)
 
@@ -84,39 +84,18 @@ the module, or `Err` when none defines it, or more than one does
 
 </scalar-field>
 
-### irNishUnder
+### irNishRemove
 
-A result whose failure says what it was about.
+Removes a temporary folder. One that stays is only warned about: what was
+read from it is still right.
 
 ```ts
-function irNishUnder<T>(
-  result: Result<T, string>,
-  before: string,
-  after: string,
-): Result<T, string>
+function irNishRemove(dir: string): void
 ```
 
-<scalar-field name="result" type="Result&lt;T, string&gt;" required>
+<scalar-field name="dir" type="string" required>
 
-the result
-
-</scalar-field>
-
-<scalar-field name="before" type="string" required>
-
-what to write before the failure
-
-</scalar-field>
-
-<scalar-field name="after" type="string" required>
-
-what to write after it
-
-</scalar-field>
-
-<scalar-field name="returns" type="Result&lt;T, string&gt;">
-
-the same value, or `Err` with the failure between the two
+the folder
 
 </scalar-field>
 

@@ -9,6 +9,7 @@
 
 import { readdirSync } from "nish:fs"
 import { trim } from "nish/text"
+import { diagWrapError } from "../../core/diag"
 import { joinPath, makeTempDir, readTextOrNull } from "../../core/fs"
 import { runProcess } from "../../core/process"
 import { runNishDumpArgv, runRemove } from "../../spec/run/run"
@@ -58,19 +59,16 @@ export class IrNish {
 }
 
 /**
- * A result whose failure says what it was about.
+ * Removes a temporary folder. One that stays is only warned about: what was
+ * read from it is still right.
  *
- * @param result the result
- * @param before what to write before the failure
- * @param after what to write after it
- * @returns the same value, or `Err` with the failure between the two
+ * @param dir the folder
  */
-export const irNishUnder = <T>(result: Result<T, string>, before: string, after: string): Result<T, string> => {
-  const why: string | null = result.isErr() ? `${before}${result.error}${after}` : null
-  if (why !== null) {
-    return Err(why)
+export const irNishRemove = (dir: string): void => {
+  const gone = runRemove(dir)
+  if (gone.isErr()) {
+    console.error(`vector: warning: prove: ${gone.error}`)
   }
-  return result
 }
 
 /**
@@ -113,7 +111,7 @@ const irNishWrite = (nish: string, file: string, dir: string, version: string): 
     if (text === null) {
       return Err(`cannot read ${name}, the IR of ${file}`)
     }
-    modules.push(irNishUnder(irTextRead(name, text), "", ` (the IR ${version} wrote for ${file})`).orReturn())
+    modules.push(diagWrapError(irTextRead(name, text), "", ` (the IR ${version} wrote for ${file})`).orReturn())
   }
   return modules.length > 0 ? Ok(modules) : Err(`${version} wrote no IR for ${file}`)
 }
@@ -131,9 +129,6 @@ export const irNishObtain = (nish: string, file: string): Result<IrNish, string>
   const version = irNishVersion(nish).orReturn()
   const dir = makeTempDir("vector-ir-").orReturn()
   const modules = irNishWrite(nish, file, dir, version)
-  const gone = runRemove(dir)
-  if (gone.isErr()) {
-    console.error(`vector: warning: prove: ${gone.error}`)
-  }
+  irNishRemove(dir)
   return Ok(new IrNish(version, modules.orReturn()))
 }

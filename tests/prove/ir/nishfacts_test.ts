@@ -6,6 +6,7 @@ import {
   IrNishType,
   irNishFacts,
   irNishMayShare,
+  irNishMembers,
   irNishType,
   irNishTypes,
 } from "../../../src/prove/ir/nishfacts"
@@ -19,10 +20,9 @@ const CALLS: string = "tests/fixtures/prove-ir/nish/calls.ts"
 
 const fnOf = (program: ProveProgram, name: string): ProveFn => {
   for (const m of program.modules) {
-    for (const f of m.fns) {
-      if (f.name === name) {
-        return f
-      }
+    const f = m.fn(name)
+    if (f !== null) {
+      return f
     }
   }
   panic(`no function ${name}`)
@@ -177,6 +177,9 @@ export const main = (): i32 => {
     row(t, `the type '${r[0]}'`, text, r[1])
   }
   t.ok("a type parameter hides an enum of its name", irNishType(program, fnOf(program, "any<i32>"), "Kind") === null)
+
+  const dup = program.enumOf("enum Dup")
+  t.ok("an enum's values are 0 and each member's once", dup !== null && irNishMembers(dup).join(" ") === "0 1 2")
 
   const has: string[][] = [
     ["u8", "0 255", "-1 256 00 +1 x 1.0"],

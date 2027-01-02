@@ -1,7 +1,7 @@
 import { Suite } from "nish/testing"
 import { trim } from "nish/text"
-import { readTextOrNull } from "../../../src/core/fs"
-import { IrNish, irNishObtain, irNishUnder, irNishVersion } from "../../../src/prove/ir/nish"
+import { makeTempDir, readTextOrNull, realpathOrNull } from "../../../src/core/fs"
+import { IrNish, irNishObtain, irNishRemove, irNishVersion } from "../../../src/prove/ir/nish"
 import { irTextRead } from "../../../src/prove/ir/text"
 import { irBodyRead } from "../../../src/prove/ir/textbody"
 import { IrModule } from "../../../src/prove/ir/types"
@@ -10,9 +10,6 @@ const NISH: string = ".nish/bin/nish"
 const CALLS: string = "tests/fixtures/prove-ir/nish/calls.ts"
 
 const isIn = (why: string, part: string): boolean => why.indexOf(part) >= 0
-
-const passes = (n: i32): Result<i32, string> => Ok(n)
-const fails = (): Result<i32, string> => Err("no")
 
 const moduleOf = (path: string, text: string): IrModule => {
   return irTextRead(path, text).expect("the module reads")
@@ -38,10 +35,9 @@ export const main = (): i32 => {
   t.ok("a compiler that fails is refused", failing.isErr() && isIn(failing.error, "false does not say"))
   t.ok("a compiler that is not there is refused", irNishVersion("/nowhere/nish").isErr())
 
-  const ok = irNishUnder(passes(3), "before ", " after")
-  t.ok("a value is passed on", ok.isOk() && ok.value === 3)
-  const bad = irNishUnder(fails(), "before ", " after")
-  t.ok("a failure is put between the two", bad.isErr() && bad.error === "before no after")
+  const dir = makeTempDir("vector-ir-").expect("a folder is made")
+  irNishRemove(dir)
+  t.ok("a folder is removed", realpathOrNull(dir) === null)
 
   const ir = irNishObtain(NISH, CALLS).expect("calls.ts has IR")
   t.ok("the IR says which compiler wrote it", version.isOk() && ir.version === version.value)

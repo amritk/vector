@@ -15,10 +15,9 @@ const IMPORTS: string = "tests/fixtures/prove-ir/nish/imports.ts"
 
 const fnOf = (program: ProveProgram, name: string): ProveFn => {
   for (const m of program.modules) {
-    for (const f of m.fns) {
-      if (f.name === name) {
-        return f
-      }
+    const f = m.fn(name)
+    if (f !== null) {
+      return f
     }
   }
   panic(`no function ${name}`)

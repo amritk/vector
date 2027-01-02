@@ -13,15 +13,16 @@
 
 import { writeFileSync } from "nish:fs"
 import { split, trimEnd } from "nish/text"
+import { diagWrapError } from "../../core/diag"
 import { joinPath, makeTempDir, realpathOrNull, relativePath } from "../../core/fs"
 import { hexRandom } from "../../core/hex"
 import { ProcessResult, runProcess } from "../../core/process"
 import { emitQuote } from "../../spec/emit/lit"
-import { runNishLinkArgv, runRemove } from "../../spec/run/run"
+import { runNishLinkArgv } from "../../spec/run/run"
 import { sampleIntText, sampleIntWrap, sampleParseInt } from "../../spec/sample/ints"
 import { ProveEnum, ProveFn, ProveProgram } from "../program"
-import { irNishUnder } from "./nish"
-import { IrNishType, irNishMayShare, irNishType, irNishTypes } from "./nishfacts"
+import { irNishRemove } from "./nish"
+import { IrNishType, irNishMayShare, irNishMembers, irNishType, irNishTypes } from "./nishfacts"
 import { IrAnswer, IrEnd, IrFactKind, IrInput, IrInputArg } from "./types"
 
 /** How long the compiler may take to build the program, in milliseconds. */
@@ -102,15 +103,10 @@ class IrNishDriver {
     this.enums.push(e.name)
     this.imports.push(`import { ${e.name} as Enum${n} } from ${emitQuote(from)}`)
     const lines: string[] = [`const showEnum${n} = (k: Enum${n}): string => {`]
-    for (let i = 0; i < e.members.length && i < e.values.length; i++) {
-      const value = e.values[i]
-      const member = e.members[i]
-      // The compiler refuses a second comparison with a value it has ruled out.
-      if (toI64(e.values.indexOf(value)) === toI64(i)) {
-        lines.push(`  if (k === Enum${n}.${member}) return "${value}"`)
-      }
+    for (const value of irNishMembers(e)) {
+      lines.push(`  if (k === ${irNishMember(e, n, value)}) return "${value}"`)
     }
-    lines.push(`  return k === ${irNishZero(n)} ? "0" : "no member"`)
+    lines.push('  return "no member"')
     lines.push("}")
     this.shows.push(lines.join("\n"))
     return Ok(n)
@@ -134,16 +130,7 @@ class IrNishDriver {
     if (e === null) {
       return Ok(value)
     }
-    const n = this.enumAt(e).orReturn()
-    const members = e.members
-    const values = e.values
-    for (let i = 0; i < members.length && i < values.length; i++) {
-      const member = members[i]
-      if (`${values[i]}` === value) {
-        return Ok(`Enum${n}.${member}`)
-      }
-    }
-    return Ok(irNishZero(n))
+    return Ok(irNishMember(e, this.enumAt(e).orReturn(), value))
   }
 
   /** What prints the value `term` has, in decimal. */
@@ -156,8 +143,19 @@ class IrNishDriver {
   }
 }
 
-/** The 0 an enum's array is filled with, which is written so when no member is 0. */
-const irNishZero = (n: i32): string => `new Array<Enum${n}>(1)[0]`
+/** The value `value` of the enum imported as `Enum<n>`, as the program writes it. */
+const irNishMember = (e: ProveEnum, n: i32, value: string): string => {
+  const members = e.members
+  const values = e.values
+  for (let i = 0; i < members.length && i < values.length; i++) {
+    const member = members[i]
+    if (`${values[i]}` === value) {
+      return `Enum${n}.${member}`
+    }
+  }
+  // Only 0 can have no member, and a new array is where a program finds it.
+  return `new Array<Enum${n}>(1)[0]`
+}
 
 /** The elements an array's memory holds, each in decimal. */
 const irNishElements = (type: IrNishType, bytes: u8[]): Result<string[], string> => {
@@ -179,19 +177,15 @@ const irNishElements = (type: IrNishType, bytes: u8[]): Result<string[], string>
 /** Writes the array `a<i>`, or finds the earlier parameter's array it is in `terms`. */
 const irNishArray = (
   d: IrNishDriver,
+  type: IrNishType,
   arg: IrInputArg,
   i: i32,
   terms: string[],
   lines: string[],
 ): Result<string, string> => {
   const types = d.types
-  const params = d.fn.params
-  if (i < 0 || i >= types.length) {
-    return Err(`no parameter ${i}`)
-  }
-  const type = types[i]
   if (arg.sameAs.length > 0) {
-    const at = toI32(params.indexOf(arg.sameAs))
+    const at = toI32(d.fn.params.indexOf(arg.sameAs))
     if (at < 0 || at >= terms.length || at >= types.length || !irNishMayShare(types[at], type)) {
       return Err(`it cannot be the same array as ${arg.sameAs}`)
     }
@@ -220,7 +214,9 @@ const irNishArg = (
   }
   const type = types[i]
   if (type.array) {
-    return arg.value.length === 0 ? irNishArray(d, arg, i, terms, lines) : Err("it is an array, and was given a value")
+    return arg.value.length === 0
+      ? irNishArray(d, type, arg, i, terms, lines)
+      : Err("it is an array, and was given a value")
   }
   if (arg.bytes.length > 0 || arg.sameAs.length > 0) {
     return Err("it is no array, and was given one")
@@ -241,7 +237,7 @@ const irNishCall = (d: IrNishDriver, input: IrInput, which: i32): Result<string,
   for (let i = 0; i < input.args.length; i++) {
     const arg = input.args[i]
     const where = `input ${which} of ${fn.name}, parameter ${arg.name}: `
-    terms.push(irNishUnder(irNishArg(d, arg, toI32(i), terms, lines), where, "").orReturn())
+    terms.push(diagWrapError(irNishArg(d, arg, toI32(i), terms, lines), where, "").orReturn())
   }
   const call = `run(${terms.join(", ")})`
   const returns = d.returns
@@ -295,8 +291,7 @@ const irNishMemory = (type: IrNishType, line: string): Result<u8[], string> => {
 const irNishReturned = (d: IrNishDriver, printed: string): Result<IrAnswer, string> => {
   const lines = split(printed, "\n")
   const answer = new IrAnswer(IrEnd.Returned, lines.length > 0 ? lines[0] : "", "")
-  const returns = d.returns
-  if (returns !== null) {
+  if (d.returns !== null) {
     sampleParseInt(answer.result).orReturn()
   }
   let at = 1
@@ -365,7 +360,9 @@ const irNishBuildAndRun = (nish: string, d: IrNishDriver, inputs: IrInput[]): Re
   const answers: IrAnswer[] = []
   for (let i = 0; i < inputs.length; i++) {
     const ran = runProcess([bin, `${i}`], "", IR_NISH_RUN_MS).orReturn()
-    answers.push(irNishUnder(irNishAnswer(d, ran), `cannot tell what ${d.fn.name} does on input ${i}: `, "").orReturn())
+    answers.push(
+      diagWrapError(irNishAnswer(d, ran), `cannot tell what ${d.fn.name} does on input ${i}: `, "").orReturn(),
+    )
   }
   return Ok(answers)
 }
@@ -414,9 +411,6 @@ export const irNishRun = (
   const made = makeTempDir("vector-ir-").orReturn()
   const d = new IrNishDriver(program, fn, types, returns, realpathOrNull(made) ?? made)
   const answers = irNishBuildAndRun(nish, d, inputs)
-  const gone = runRemove(made)
-  if (gone.isErr()) {
-    console.error(`vector: warning: prove: ${gone.error}`)
-  }
+  irNishRemove(made)
   return answers
 }

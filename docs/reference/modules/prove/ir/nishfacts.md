@@ -16,6 +16,7 @@ Generated from [src/prove/ir/nishfacts.ts](https://github.com/amritk/vector/blob
 
 - [`IR_NISH_MAX_LENGTH`](#ir_nish_max_length)
 - [`IrNishType`](#irnishtype)
+- [`irNishMembers`](#irnishmembers)
 - [`irNishType`](#irnishtype)
 - [`irNishTypes`](#irnishtypes)
 - [`irNishMayShare`](#irnishmayshare)
@@ -169,6 +170,20 @@ true when it is in the range and, for an enum, a member or 0
 
 </scalar-field>
 
+#### IrNishType.passedBits
+
+The width the IR passes it with: a boolean is one bit there, and a byte in memory.
+
+```ts
+passedBits(): i32
+```
+
+<scalar-field name="returns" type="i32">
+
+1, or the width in memory
+
+</scalar-field>
+
 #### IrNishType.width
 
 The width of the integer, or of an array's element in memory.
@@ -180,6 +195,27 @@ width(): i32
 <scalar-field name="returns" type="i32">
 
 8, 16, 32 or 64
+
+</scalar-field>
+
+### irNishMembers
+
+The values an enum can have: 0, which a new array is filled with even when
+no member is 0, and its members'.
+
+```ts
+function irNishMembers(e: ProveEnum): string[]
+```
+
+<scalar-field name="e" type="ProveEnum" required>
+
+the enum
+
+</scalar-field>
+
+<scalar-field name="returns" type="string[]">
+
+each value once, in decimal, 0 first
 
 </scalar-field>
 

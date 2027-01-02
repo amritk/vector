@@ -9,7 +9,8 @@
  */
 
 import { split } from "nish/text"
-import { sampleIntLess, sampleIntText, sampleParseInt } from "../../spec/sample/ints"
+import { vocabCompareDecimal, vocabIntMax, vocabIntMin, vocabIsDecimal } from "../../spec/contract/vocab"
+import { sampleIntSigned, sampleIntWidth } from "../../spec/sample/ints"
 import { PROVE_ENUM, ProveEnum, ProveFn, ProveProgram } from "../program"
 import { IrBody, IrFact, IrFactKind, IrFacts, IrFunction, IrLength, IrType, IrTypeKind } from "./types"
 
@@ -58,7 +59,16 @@ export class IrNishType {
    * @returns 8, 16, 32 or 64
    */
   width(): i32 {
-    return this.base.endsWith("8") ? 8 : this.base.endsWith("16") ? 16 : this.base.endsWith("32") ? 32 : 64
+    return sampleIntWidth(this.base)
+  }
+
+  /**
+   * The width the IR passes it with: a boolean is one bit there, and a byte in memory.
+   *
+   * @returns 1, or the width in memory
+   */
+  passedBits(): i32 {
+    return !this.array && this.kind === IrFactKind.Bool ? 1 : this.width()
   }
 
   /**
@@ -68,14 +78,11 @@ export class IrNishType {
    * @returns true when it is in the range and, for an enum, a member or 0
    */
   has(value: string): boolean {
-    const read = sampleParseInt(value)
-    const min = sampleParseInt(this.min)
-    const max = sampleParseInt(this.max)
-    // Text that does not come back is out of the type, or written another way.
-    if (read.isErr() || min.isErr() || max.isErr() || sampleIntText(read.value, this.base) !== value) {
-      return false
-    }
-    if (sampleIntLess(read.value, min.value, this.base) || sampleIntLess(max.value, read.value, this.base)) {
+    if (
+      !vocabIsDecimal(value) ||
+      vocabCompareDecimal(value, this.min) < 0 ||
+      vocabCompareDecimal(value, this.max) > 0
+    ) {
       return false
     }
     const e = this.members
@@ -83,8 +90,14 @@ export class IrNishType {
   }
 }
 
-/** The values an enum can have: 0, which a new array is filled with even when no member is 0, and its members'. */
-const irNishMembers = (e: ProveEnum): string[] => {
+/**
+ * The values an enum can have: 0, which a new array is filled with even when
+ * no member is 0, and its members'.
+ *
+ * @param e the enum
+ * @returns each value once, in decimal, 0 first
+ */
+export const irNishMembers = (e: ProveEnum): string[] => {
   const values: string[] = ["0"]
   for (const v of e.values) {
     if (values.indexOf(`${v}`) < 0) {
@@ -95,17 +108,10 @@ const irNishMembers = (e: ProveEnum): string[] => {
 }
 
 /** An integer type with every value of its width, or null when the type is no integer type. */
-const irNishWhole = (type: string): IrNishType | null => {
-  const names = ["i32", "i64", "u8", "u16", "u32", "u64"]
-  const mins = ["-2147483648", "-9223372036854775808", "0", "0", "0", "0"]
-  const maxs = ["2147483647", "9223372036854775807", "255", "65535", "4294967295", "18446744073709551615"]
-  for (let i = 0; i < names.length && i < mins.length && i < maxs.length; i++) {
-    if (names[i] === type) {
-      return new IrNishType(type, type, IrFactKind.Int, mins[i], maxs[i])
-    }
-  }
-  return null
-}
+const irNishWhole = (type: string): IrNishType | null =>
+  ["i32", "i64", "u8", "u16", "u32", "u64"].indexOf(type) >= 0
+    ? new IrNishType(type, type, IrFactKind.Int, vocabIntMin(type), vocabIntMax(type))
+    : null
 
 /** `integer<Lo, Hi>`, which is an `i32`, or null when the type is not written so. */
 const irNishRanged = (type: string): IrNishType | null => {
@@ -117,7 +123,7 @@ const irNishRanged = (type: string): IrNishType | null => {
   if (ends.length !== 2) {
     return null
   }
-  const whole = new IrNishType(type, "i32", IrFactKind.Int, "-2147483648", "2147483647")
+  const whole = new IrNishType(type, "i32", IrFactKind.Int, vocabIntMin("i32"), vocabIntMax("i32"))
   const min = ends[0]
   const max = ends[1]
   return whole.has(min) && whole.has(max) ? new IrNishType(type, "i32", IrFactKind.Int, min, max) : null
@@ -213,8 +219,8 @@ export const irNishMayShare = (a: IrNishType, b: IrNishType): boolean => a.array
 /** What a parameter of this type guarantees. */
 const irNishFact = (name: string, type: IrNishType): IrFact => {
   const fact = new IrFact(name, type.array ? IrFactKind.Array : type.kind)
-  fact.bits = type.width()
-  fact.signed = type.base.startsWith("i")
+  fact.bits = type.passedBits()
+  fact.signed = sampleIntSigned(type.base)
   fact.min = type.min
   fact.max = type.max
   const e = type.members
@@ -224,8 +230,6 @@ const irNishFact = (name: string, type: IrNishType): IrFact => {
     fact.readonly = type.readonly
   } else if (e !== null) {
     fact.members = irNishMembers(e)
-  } else if (type.kind === IrFactKind.Bool) {
-    fact.bits = 1
   }
   return fact
 }
@@ -233,7 +237,7 @@ const irNishFact = (name: string, type: IrNishType): IrFact => {
 /** Whether the IR has `type` the way the compiler passes a parameter of Nish type `want`. */
 const irNishPassed = (type: IrType, want: IrNishType): boolean => {
   if (!want.array) {
-    return type.kind === IrTypeKind.Int && type.bits === (want.kind === IrFactKind.Bool ? 1 : want.width())
+    return type.kind === IrTypeKind.Int && type.bits === want.passedBits()
   }
   return (
     type.kind === IrTypeKind.Ptr &&
@@ -271,6 +275,7 @@ export const irNishFacts = (
   }
   const types = irNishTypes(program, fn).orReturn()
   const names = body.params
+  const written = fn.types
   if (ir.params.length !== types.length) {
     return Err(`${fn.name} has ${types.length} parameters in the source and ${ir.params.length} in the IR`)
   }
@@ -278,7 +283,11 @@ export const irNishFacts = (
     return Err(`the IR names ${names.length} of the ${types.length} parameters of ${fn.name}`)
   }
   const facts: IrFact[] = []
-  for (let i = 0; i < types.length && i < fn.params.length && i < ir.params.length && i < names.length; i++) {
+  for (
+    let i = 0;
+    i < types.length && i < fn.params.length && i < written.length && i < ir.params.length && i < names.length;
+    i++
+  ) {
     const name = fn.params[i]
     const type = types[i]
     if (names[i].length === 0) {
@@ -288,9 +297,7 @@ export const irNishFacts = (
       return Err(`parameter ${i + 1} of ${fn.name} is ${name} in the source and ${names[i]} in the IR`)
     }
     if (!irNishPassed(ir.params[i].type, type)) {
-      return Err(
-        `parameter ${name} of ${fn.name} is not passed in the IR as ${type.written}${type.array ? "[]" : ""} is`,
-      )
+      return Err(`parameter ${name} of ${fn.name} is not passed in the IR as ${written[i]} is`)
     }
     const fact = irNishFact(name, type)
     for (let j = 0; j < types.length && j < fn.params.length; j++) {
