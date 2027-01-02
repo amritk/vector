@@ -32,11 +32,17 @@ const IR_NISH_BUILD_MS: i32 = 120000
 const IR_NISH_RUN_MS: i32 = 10000
 
 /**
- * How a line starts that the run-time writes when it stops a program itself,
- * as it does out of memory. That says nothing about the function, and no check
- * the compiler put in the function starts its message this way.
+ * What is in a message the run-time writes when it stops a program itself, as
+ * it does out of memory. That says nothing about the function, and no check the
+ * compiler put in the function has this in its message.
  */
 const IR_NISH_RUNTIME: string = "nish:"
+
+/**
+ * The same for the run-time's shared memory. The standard library's own panics
+ * start with other paths, such as `nish/sync/ring:`.
+ */
+const IR_NISH_RUNTIME_SHM: string = "nish/sync/shm:"
 
 /** The program being written, and what reading its output needs. */
 class IrNishDriver {
@@ -336,10 +342,10 @@ const irNishAnswer = (d: IrNishDriver, ran: ProcessResult): Result<IrAnswer, str
   }
   const returned = parts.length > 1
   const said = trimEnd(ran.stderr)
-  const lines = split(said, "\n")
-  const last = lines.length > 0 ? lines[lines.length - 1] : ""
-  if (last.startsWith(IR_NISH_RUNTIME)) {
-    return Err(`the run-time stopped it: ${last}`)
+  // Anywhere, not at the start of a line: what the function wrote before it may
+  // have ended with no newline, and another thread may write after it.
+  if (said.indexOf(IR_NISH_RUNTIME) >= 0 || said.indexOf(IR_NISH_RUNTIME_SHM) >= 0) {
+    return Err(`the run-time may have stopped it: ${said}`)
   }
   if (!returned && ran.status === 1 && said.length > 0) {
     return Ok(new IrAnswer(IrEnd.Panicked, "", said))
@@ -385,8 +391,9 @@ const irNishBuildAndRun = (nish: string, d: IrNishDriver, inputs: IrInput[]): Re
  * message is all the program wrote to standard error. A function that stops
  * the program some other way, or runs out of time, is an `Err`, and so is an
  * argument its parameter's type cannot have. So is a program the run-time
- * stopped, out of memory or of another resource: any whose last line on
- * standard error starts with `nish:`, a panic the function words so included.
+ * may have stopped, out of memory or of another resource: any that wrote
+ * `nish:` or `nish/sync/shm:` to standard error, the function's own words
+ * included.
  *
  * Only the exit status and standard error tell those apart, so a function
  * that calls `process.exit` can pass for another: with 1 after it wrote to

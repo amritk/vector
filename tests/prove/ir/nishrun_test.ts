@@ -218,14 +218,20 @@ export const main = (): i32 => {
 
   // What no program is sure to do, from a stand-in for the compiler.
   const fake: string[][] = [
-    ["n=1", "cannot tell what stop does on input 0: the run-time stopped it: nish: out of memory"],
-    ["n=2", "cannot tell what stop does on input 0: the run-time stopped it: nish: out of memory"],
+    ["n=1", "cannot tell what stop does on input 0: the run-time may have stopped it: before\nnish: out of memory"],
+    ["n=2", "cannot tell what stop does on input 0: the run-time may have stopped it: nish: out of memory"],
     [
       "n=10",
-      "cannot tell what stop does on input 0: the run-time stopped it: nish: the compact-class arena cannot reserve its 15 GiB range",
+      "cannot tell what stop does on input 0: the run-time may have stopped it: nish: the compact-class arena cannot reserve its 15 GiB range",
     ],
-    ["n=8", "panicked nish: before\ntold to "],
-    ["n=3", "panicked no nish: out of memory "],
+    ["n=8", "cannot tell what stop does on input 0: the run-time may have stopped it: nish: out of memory\nafter"],
+    ["n=3", "cannot tell what stop does on input 0: the run-time may have stopped it: workingnish: out of memory"],
+    [
+      "n=12",
+      "cannot tell what stop does on input 0: the run-time may have stopped it: nish/sync/shm: lend of 8 bytes found no memory",
+    ],
+    ["n=14", "cannot tell what stop does on input 0: the run-time may have stopped it: workingnish/sync/shm: lend"],
+    ["n=13", "panicked nish/sync/ring: release without a record "],
     [
       "n=4,n=4,n=4,n=4,n=4",
       "faulted stopped by signal 4 ;faulted stopped by signal 5 ;faulted stopped by signal 6 ;faulted stopped by signal 7 ;faulted stopped by signal 8 ",

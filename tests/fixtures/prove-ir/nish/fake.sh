@@ -13,13 +13,16 @@ case "$*" in
     case "$value" in
     1) echo 'echo before >&2; echo "nish: out of memory" >&2; exit 1' ;;
     2) echo 'echo "nish: out of memory" >&2; exit 1' ;;
-    3) echo 'echo "no nish: out of memory" >&2; exit 1' ;;
+    3) echo 'printf working >&2; echo "nish: out of memory" >&2; exit 1' ;;
     4) echo 'kill -$(($1 + 4)) $$' ;;
     5) echo "printf '\\n$mark\\n'; echo after >&2; exit 1" ;;
     6) echo "printf '\\n$mark\\n'; kill -11 \$\$" ;;
     7) echo "printf '\\n$mark\\nx\\n'" ;;
-    8) echo 'echo "nish: before" >&2; echo "told to" >&2; exit 1' ;;
+    8) echo 'echo "nish: out of memory" >&2; echo after >&2; exit 1' ;;
     10) echo 'echo "nish: the compact-class arena cannot reserve its 15 GiB range" >&2; exit 1' ;;
+    12) echo 'echo "nish/sync/shm: lend of 8 bytes found no memory" >&2; exit 1' ;;
+    13) echo 'echo "nish/sync/ring: release without a record" >&2; exit 1' ;;
+    14) echo 'printf working >&2; echo "nish/sync/shm: lend" >&2; exit 1' ;;
     11) echo 'echo "$0" >&2; exit 1' ;;
     9) echo 'kill -9 $$' ;;
     esac
