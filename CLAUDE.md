@@ -9,7 +9,6 @@ Before writing Nish, read `.nish/docs/AI.md`.
 | --- | --- |
 | `bash scripts/fetch-nish.sh` | install the pinned compiler into `.nish/` |
 | `bash scripts/fetch-z3.sh` | install the pinned z3 into `.z3/` |
-| `bash scripts/fetch-junit.sh` | fetch JUnit |
 | `npm run build` | compile to `dist/vector` |
 | `node tests/run.mjs <filter>` | tests whose path contains `<filter>` |
 | `npm test` | every `tests/**/*_test.ts`, then the goldens |
@@ -68,8 +67,8 @@ every area the change touches, `npm run lint`, `npm run tested-exports`, and
 (and `npm run mutate-self` for its module),
 `npm run doc-caps` when an agent-facing doc changed, and
 `node scripts/gen-reference.mjs --check` when an export's doc comment changed.
-A doc over its cap is
-shortened in place; a cap is never raised or dropped (CI refuses either).
+Shorten a doc over its cap in place; a cap never rises, and goes only if its
+doc is deleted, not moved (CI misses only a move under half alike).
 **The full gate is CI** (`.github/workflows/ci.yml`, on each push).
 
 **Read a check's exit status, never its piped tail**: `npm run lint | tail`
