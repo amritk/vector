@@ -407,6 +407,41 @@
                     "title": "prove/conform",
                     "filepath": "docs/reference/modules/prove/conform.md"
                   },
+                  "/prove-ir-text": {
+                    "type": "page",
+                    "title": "prove/ir/text",
+                    "filepath": "docs/reference/modules/prove/ir/text.md"
+                  },
+                  "/prove-ir-textbody": {
+                    "type": "page",
+                    "title": "prove/ir/textbody",
+                    "filepath": "docs/reference/modules/prove/ir/textbody.md"
+                  },
+                  "/prove-ir-textmeta": {
+                    "type": "page",
+                    "title": "prove/ir/textmeta",
+                    "filepath": "docs/reference/modules/prove/ir/textmeta.md"
+                  },
+                  "/prove-ir-textparse": {
+                    "type": "page",
+                    "title": "prove/ir/textparse",
+                    "filepath": "docs/reference/modules/prove/ir/textparse.md"
+                  },
+                  "/prove-ir-textscan": {
+                    "type": "page",
+                    "title": "prove/ir/textscan",
+                    "filepath": "docs/reference/modules/prove/ir/textscan.md"
+                  },
+                  "/prove-ir-textvocab": {
+                    "type": "page",
+                    "title": "prove/ir/textvocab",
+                    "filepath": "docs/reference/modules/prove/ir/textvocab.md"
+                  },
+                  "/prove-ir-types": {
+                    "type": "page",
+                    "title": "prove/ir/types",
+                    "filepath": "docs/reference/modules/prove/ir/types.md"
+                  },
                   "/prove-program": {
                     "type": "page",
                     "title": "prove/program",
