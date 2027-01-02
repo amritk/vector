@@ -53,16 +53,25 @@ const failures = (t: Suite): void => {
     t.ok(`${errors[i]}: ${spent[i] ? "too much for z3" : "a failure"}`, proveSpent(errors[i]) === spent[i])
   }
 
+  const evaluated = "  z3 cannot evaluate half at a corner of its parameters' ranges, so it was not run there\n"
   const undecided = "  z3 cannot say whether a branch of half is reached, so it was not run there\n"
   const proven = "exit 0\nPROVEN  halfIsSmaller\n"
   const atOnce = failingRun("", "")
   t.ok("one script samples half", atOnce.startsWith(proven))
+  t.ok("on a branch or two and 16 corners of it and of the claim", atOnce.indexOf(" on 35 inputs ") > 0)
   const literal = failingRun("once", "")
   t.ok("and literal inputs do when it runs out of memory", literal.startsWith(proven))
-  t.ok("which are others", literal !== atOnce)
-  const alone = failingRun("once literals", "")
-  t.ok("and each branch alone when they do too", alone.startsWith(proven))
-  t.ok("with an input for each", alone !== literal && alone.indexOf(" on 0 inputs") < 0)
+  t.ok("which are 16 corners and a spread of 50, for each", literal.indexOf(" on 132 inputs ") > 0)
+  const corner = failingRun("corner", "")
+  t.ok("literal inputs settle a corner the one script left", corner.startsWith(proven))
+  t.ok("and add that corner and the spread, no corner twice", corner.indexOf(" on 135 inputs ") > 0)
+  for (const steps of ["once literals", "corner literals"]) {
+    const unrun = failingRun(steps, "")
+    t.ok(
+      `a corner no step runs is never skipped (${steps})`,
+      unrun.startsWith(`exit 1\nUNKNOWN  halfIsSmaller\n${evaluated}`),
+    )
+  }
   const open = failingRun("once alone", "")
   t.ok("a branch no step settles is never skipped", open.startsWith(`exit 1\nUNKNOWN  halfIsSmaller\n${undecided}`))
   const before: string[] = ["", "once", "once"]
@@ -85,6 +94,29 @@ const arraySize = (text: string): string => {
   return `${size}`
 }
 
+/** A sample as one line: its arguments, and the answer. */
+const sampleText = (s: ProveSample): string => `${s.args.join(" ")} = ${s.expected}`
+
+/** Checks that each of `corners` is a sample as often as it is listed, and that `spread` samples come after the last of them. */
+const cornersListed = (t: Suite, samples: ProveSample[], corners: string[], spread: i32): void => {
+  let last: i32 = -1
+  for (const corner of corners) {
+    let listed: i32 = 0
+    for (const other of corners) {
+      listed += other === corner ? 1 : 0
+    }
+    let times: i32 = 0
+    for (let k: i32 = 0; k < samples.length; k++) {
+      if (sampleText(samples[k]) === corner) {
+        times++
+        last = Math.max(last, k)
+      }
+    }
+    t.eqI32(`${corner} as often as listed`, times, listed)
+  }
+  t.eqI32("the spread starts where the corners end", toI32(samples.length) - 1 - last, spread)
+}
+
 /** Functions z3 cannot unroll or decide, sampled for real. */
 const beyondZ3 = (t: Suite): void => {
   const primes = proveLoad(NISH, "tests/fixtures/sampling/factors-claims.ts").expect("the factors")
@@ -93,9 +125,11 @@ const beyondZ3 = (t: Suite): void => {
   const spins = primes.bySymbol("spins")
   const settled = primes.bySymbol("settled")
   const cubes = proveLoad(NISH, "tests/fixtures/sampling/cubes-claims.ts").expect("the cubes")
+  cubes.maxLength = 4
   const rootBut = cubes.bySymbol("rootBut")
-  if (factors === null || spins === null || settled === null || rootBut === null) {
-    t.fail("factors, spins, settled and rootBut", "not found")
+  const rootWith = cubes.bySymbol("rootWith")
+  if (factors === null || spins === null || settled === null || rootBut === null || rootWith === null) {
+    t.fail("factors, spins, settled, rootBut and rootWith", "not found")
     return
   }
 
@@ -111,22 +145,50 @@ const beyondZ3 = (t: Suite): void => {
     refused.isErr() ? refused.error : "sampled",
     "z3 cannot say whether a branch of factors is reached, so it was not run there",
   )
-  // The corners are in both scripts; the 50 inputs after them are the spread.
-  t.ok("after all 66 literal inputs", tried.length >= 66)
-  let corner = false
-  for (let k = toI32(tried.length) - 66; k < toI32(tried.length) - 50; k++) {
-    const first = toI32(tried.length) - 50
-    if (k >= 0 && k < tried.length && first >= 0 && first < tried.length) {
-      corner = corner || tried[k].args[0] === tried[first].args[0]
-    }
-  }
-  t.ok("the spread starts where the corners end", !corner)
+  // The first script answers the corners, and the literal inputs do not add them again.
+  cornersListed(
+    t,
+    tried,
+    [
+      "0 1 4 Use.Keep false [] = 4",
+      "1 4294967295 9 Use.Keep true [255, 255, 255, 255] = 264",
+      "2 65536 3 Use.Keep false [1, 2, 3] = 3",
+      "3 1 7 Use.Keep true [1] = 8",
+      "4294967295 4294967295 7 Use.Keep false [] = 7",
+      "2147483648 65536 9 Use.Keep true [1, 2, 3, 4] = 10",
+      "2147483647 1 3 Use.Keep false [128, 127, 128] = 3",
+      "65536 4294967295 8 Use.Keep true [128] = 136",
+      "4294901759 65536 6 Use.Keep false [] = 6",
+      "0 1 9 Use.Keep true [128, 127, 128, 127] = 137",
+      "1 4294967295 3 Use.Keep false [0, 0, 0] = 3",
+      "2 65536 5 Use.Keep true [0] = 5",
+      "3 1 5 Use.Keep false [] = 5",
+      "4294967295 4294967295 9 Use.Keep true [0, 0, 0, 0] = 9",
+      "2147483648 65536 3 Use.Keep false [255, 255, 255] = 3",
+      "2147483647 1 6 Use.Keep true [255] = 261",
+    ],
+    50,
+  )
+  let alike: i32 = 0
+  let same: i32 = 0
   const seen: string[][] = [[], [], [], [], [], []]
   for (let k = toI32(tried.length) - 50; k < tried.length; k++) {
     if (k < 0) {
       continue
     }
     const args = tried[k].args
+    // Each parameter has a value of its own, and so has each byte of an array.
+    alike += args.length > 1 && args[0] === args[1] ? 1 : 0
+    const bytes = args.length > 5 ? args[5] : ""
+    const comma = bytes.indexOf(", ")
+    if (comma > 0) {
+      const first = bytes.substring(1, comma)
+      let repeated = `[${first}`
+      while (repeated.length + 1 < bytes.length) {
+        repeated = `${repeated}, ${first}`
+      }
+      same += `${repeated}]` === bytes ? 1 : 0
+    }
     for (let i = 0; i < seen.length && i < args.length; i++) {
       const arg = i === 5 ? arraySize(args[i]) : args[i]
       if (seen[i].indexOf(arg) < 0) {
@@ -134,6 +196,8 @@ const beyondZ3 = (t: Suite): void => {
       }
     }
   }
+  t.eqI32("two parameters of one type are never given the same number", alike, 0)
+  t.eqI32("the bytes of an array are never all the same", same, 0)
   t.ok("integers of all sizes", seen[0].length > 40 && seen[1].length > 40)
   for (let i = 0; i < 2 && i < seen.length; i++) {
     // As a u32, a small number negated is 42 and eight more digits.
@@ -165,7 +229,40 @@ const beyondZ3 = (t: Suite): void => {
   for (const s of spun) {
     overrun = overrun || s.args[0].length > 3 || s.args[0] !== s.expected
   }
-  t.ok("an input that overruns the loop is dropped", spun.length > 30 && !overrun)
+  // Of the 66 literal inputs, 8 corners and 10 of the spread are in the bound.
+  t.ok("an input that overruns the loop is dropped", spun.length >= 18 && !overrun)
+
+  const scaled: ProveSample[] = []
+  const unscaled = proveSamples(cubes, rootWith, scaled)
+  t.eqStr(
+    "a corner that a parameter's range forbids is not one left out",
+    unscaled.isErr() ? unscaled.error : "sampled",
+    "z3 cannot say whether a branch of rootWith is reached, so it was not run there",
+  )
+  // Of each type a literal is made for: a range with six corners outside it, an enum, an array and an i64.
+  cornersListed(
+    t,
+    scaled,
+    [
+      "3 Sign.Minus [1] 3 = -4",
+      "4 Sign.Minus [] 0 = 0",
+      "4 Sign.Minus [1, 2, 3, 4] 9223372036854775807 = -160004",
+      "3 Sign.Minus [255, 255, 255] 3 = -6",
+      "3 Sign.Minus [128] 0 = -1",
+      "4 Sign.Minus [] 9223372036854775807 = -160000",
+      "3 Sign.Minus [0] 9223372036854775807 = -120001",
+      "4 Sign.Minus [] 3 = -4",
+      "3 Sign.Minus [255] 3 = -4",
+      "4 Sign.Minus [] 0 = 0",
+    ],
+    50,
+  )
+  let forbidden = ""
+  for (const s of scaled) {
+    forbidden = s.args[0] === "3" || s.args[0] === "4" ? forbidden : sampleText(s)
+  }
+  t.eqStr("and no sample is out of the range", forbidden, "")
+  t.eqStr("the compiled rootWith agrees", proveConform(cubes, NISH, scaled).expect("run"), "")
 
   const found: ProveSample[] = []
   t.ok("a cube root is sampled", proveSamples(cubes, rootBut, found).isOk())

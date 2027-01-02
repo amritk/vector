@@ -3,6 +3,7 @@
 # at each named in $VECTOR_FAIL ("once" asks about every branch, "literals"
 # evaluates the model, "alone" asks about one branch) it runs out of memory,
 # and at the one $VECTOR_REJECT names it rejects a line and answers all the same.
+# With "corner" in $VECTOR_FAIL, "once" leaves only its last query, a corner, undecided.
 # Every other script goes to the real z3 ($VECTOR_REAL_Z3), but a sampling script with
 # no cap on its memory is an error.
 script=$(cat)
@@ -24,5 +25,10 @@ if [[ " $VECTOR_FAIL " == *" $step "* ]]; then
 fi
 if [[ $VECTOR_REJECT == "$step" ]]; then
   echo '(error "line 1 column 1: rejected")'
+fi
+if [[ $step == once && " $VECTOR_FAIL " == *" corner "* ]]; then
+  last=$(grep -o '@@Q[0-9]*' <<<"$script" | tail -n 1)
+  printf '%s\n' "$script" | "$VECTOR_REAL_Z3" "$@" | sed "/^$last\$/{n;s/.*/unknown/}"
+  exit "${PIPESTATUS[1]}"
 fi
 printf '%s\n' "$script" | "$VECTOR_REAL_Z3" "$@"

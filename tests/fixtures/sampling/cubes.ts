@@ -27,3 +27,15 @@ export const rootBut = (x: i64): i64 => {
   }
   return root(x)
 }
+
+/** What to do with a root. */
+export enum Sign {
+  Plus = 3,
+  Minus = 5,
+}
+
+/** A root and a parameter of each other type an input is made for; `scale` has corners that its range forbids. */
+export const rootWith = (scale: integer<3, 4>, sign: Sign, xs: readonly u8[], x: i64): i64 => {
+  const scaled = root(x) * toI64(scale) + toI64(xs.length)
+  return sign === Sign.Minus ? -scaled : scaled
+}

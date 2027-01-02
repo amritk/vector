@@ -7,7 +7,8 @@
  * each panic, and on the corners of its parameters' ranges. The model's
  * answer and the binary's must be the same on every one. When the function is
  * too much for z3 in one script, the model is evaluated on fixed inputs, and
- * z3 is asked alone about each branch none of them reaches.
+ * z3 is asked alone about each branch none of them reaches. A corner or a
+ * branch that stays undecided is refused, never left out.
  */
 
 import { basename, dirname, joinPath, makeTempDir, realpathOrNull, relativePath } from "../core/fs"
@@ -39,6 +40,8 @@ const PROVE_MAX_ARMS: i32 = 200
 const PROVE_CORNERS: i32 = 16
 /** How many more inputs the model is evaluated on when z3 cannot unroll the function. */
 const PROVE_SPREAD: i32 = 50
+/** 2^32: dividing a u64 by it leaves the upper half. Written so because a linter that takes this for JavaScript refuses a shift by 32. */
+const PROVE_HALF: u64 = 4294967296
 /** What each sampling script starts with. Past its memory z3 answers with an error; without a cap the system kills it. */
 const PROVE_LIMITS: string = "(set-option :memory_max_size 1500)\n(set-option :timeout 2500)\n"
 /** The most milliseconds the build of the samples' program may take. */
@@ -278,7 +281,7 @@ const proveSpread = (type: string, n: u64): string => {
   const ends = proveRange(type)
   if (ends.length === 2) {
     const span = `(bvadd (bvsub ${ends[1]} ${ends[0]}) (_ bv1 32))`
-    return `(bvadd ${ends[0]} (bvurem (_ bv${mixed >> 32} 32) ${span}))`
+    return `(bvadd ${ends[0]} (bvurem (_ bv${mixed / PROVE_HALF} 32) ${span}))`
   }
   if (type === "boolean") {
     return mixed % 2 === 0 ? "false" : "true"
@@ -287,7 +290,7 @@ const proveSpread = (type: string, n: u64): string => {
   const more = proveMix(mixed)
   const shift = `(bvurem (_ bv${more % 128} ${w}) (_ bv${w} ${w}))`
   const size = `(bvlshr (_ bv${mixed >> (64 - toU64(w))} ${w}) ${shift})`
-  return more >> 63 === 0 ? size : `(bvneg ${size})`
+  return more / PROVE_HALF < 2147483648 ? size : `(bvneg ${size})`
 }
 
 /** The bytes of a `u8[]` of at most `most` made from a number. */
@@ -308,7 +311,7 @@ const proveLiteralOf = (c: ProveCtx, type: string, i: i32, j: i32, corner: u32):
   const n = toU64(j) * 64 + toU64(i)
   const e = c.program.enumOf(type)
   if (e !== null) {
-    return proveEnumCorner(e, isCorner ? corner : toU32(proveMix(n) >> 32))
+    return proveEnumCorner(e, isCorner ? corner : toU32(proveMix(n) / PROVE_HALF))
   }
   if (!proveIsBytes(type)) {
     return isCorner ? proveCorner(type, corner) : proveSpread(type, n)
@@ -390,6 +393,8 @@ class ProveSampling {
   branches: string[] = []
   /** For each of `branches`, whether an input reaches it or z3 says that none does. */
   settled: boolean[] = []
+  /** For each input made of corners, whether it is a sample or z3 says that the model does not allow it. */
+  cornered: boolean[] = []
   /** What to read for each argument, and for the answer. */
   vars: string[][] = []
   answer: string[] = []
@@ -434,9 +439,21 @@ class ProveSampling {
     }
   }
 
-  /** Whether every branch is settled. */
+  /** Records that the `j`th input made of corners needs no further question. */
+  corner(j: i32): void {
+    if (j >= 0 && j < this.cornered.length) {
+      this.cornered[j] = true
+    }
+  }
+
+  /** Whether the `j`th input is one made of corners that is settled. */
+  isCornered(j: i32): boolean {
+    return j >= 0 && j < this.cornered.length && this.cornered[j]
+  }
+
+  /** Whether every branch and every corner is settled. */
   done(): boolean {
-    return this.settled.indexOf(false) < 0
+    return this.settled.indexOf(false) < 0 && this.cornered.indexOf(false) < 0
   }
 }
 
@@ -461,13 +478,14 @@ const proveSampleAsk = (script: string, count: i32): Result<QueryAnswer[], strin
   return Ok(run.value.answers)
 }
 
-/** Asks about every branch, and for the corners, in one script; a branch stays unsettled when that is too much for z3. */
+/** Asks about every branch, and for the corners, in one script; either stays unsettled when that is too much for z3. */
 const proveSampleAtOnce = (s: ProveSampling): Result<boolean, string> => {
   const values = s.values()
   const queries: string[] = []
   for (const branch of s.branches) {
     queries.push(proveQuery(toI32(queries.length), branch, values))
   }
+  const first = queries.length
   for (let j: i32 = 0; j < PROVE_CORNERS; j++) {
     const pins: string[] = ["true"]
     const turns = proveCornerTurns(j, toI32(s.args.length))
@@ -484,7 +502,11 @@ const proveSampleAtOnce = (s: ProveSampling): Result<boolean, string> => {
       s.add(a).orReturn()
     }
     if (a.result === "sat" || a.result === "unsat") {
-      s.settle(toI32(i))
+      if (i < first) {
+        s.settle(toI32(i))
+      } else {
+        s.corner(toI32(i - first))
+      }
     }
   }
   return Ok(true)
@@ -494,6 +516,8 @@ const proveSampleAtOnce = (s: ProveSampling): Result<boolean, string> => {
  * Evaluates the model on literal inputs, which needs no search, and settles the
  * branches they reach. An input is defined where the model declares it, so the
  * model's own assertions drop one it does not allow and one that overruns a loop.
+ * A corner that is already a sample is asked about again only for the branches it
+ * reaches, and one that z3 cannot evaluate is refused.
  */
 const proveSampleLiterals = (s: ProveSampling): Result<boolean, string> => {
   const c = s.c
@@ -529,9 +553,13 @@ const proveSampleLiterals = (s: ProveSampling): Result<boolean, string> => {
     script.push(`(push 1)\n${lines.join("\n")}\n${branches.join("\n")}`)
     script.push(`(echo "@@Q${j}")\n(check-sat)\n(get-value (${values.join(" ")}))\n(pop 1)`)
   }
-  for (const a of proveSampleAsk(script.join("\n"), count).orReturn()) {
+  const answers = proveSampleAsk(script.join("\n"), count).orReturn()
+  for (let j = 0; j < answers.length; j++) {
+    const a = answers[j]
     if (a.result === "sat") {
-      s.add(a).orReturn()
+      if (!s.isCornered(toI32(j))) {
+        s.add(a).orReturn()
+      }
       for (let i = 0; i < reached.length; i++) {
         const value = a.value(reached[i])
         if (value !== null && value === "true") {
@@ -539,8 +567,13 @@ const proveSampleLiterals = (s: ProveSampling): Result<boolean, string> => {
         }
       }
     }
+    if (a.result === "sat" || a.result === "unsat") {
+      s.corner(toI32(j))
+    }
   }
-  return Ok(true)
+  return s.cornered.indexOf(false) < 0
+    ? Ok(true)
+    : Err(`z3 cannot evaluate ${s.fn.name} at a corner of its parameters' ranges, so it was not run there`)
 }
 
 /**
@@ -574,15 +607,16 @@ const proveSampleAlone = (s: ProveSampling): Result<boolean, string> => {
 /**
  * Picks the inputs a function is run on: one per branch and per panic that
  * can be reached, and the corners of its parameters' ranges. When z3 cannot
- * settle every branch in one script, the corners and a fixed spread of other
- * values are evaluated in the model, and z3 is asked alone about each branch
- * that none of them reaches.
+ * settle every branch and corner in one script, the corners and a fixed spread
+ * of other values are evaluated in the model, and z3 is asked alone about each
+ * branch that none of them reaches.
  *
  * @param program the program
  * @param fn the function
  * @param out the list the samples are added to
  * @returns `Ok(true)`, or `Err` when the function has no model, has too many
- *   branches, or z3 cannot say whether a branch is reachable
+ *   branches, or z3 cannot say whether a branch is reachable or what the
+ *   answer is at a corner
  */
 export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSample[]): Result<boolean, string> => {
   const c = new ProveCtx(program, false)
@@ -605,6 +639,9 @@ export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSampl
   }
   for (const _ of s.branches) {
     s.settled.push(false)
+  }
+  for (let j: i32 = 0; j < PROVE_CORNERS; j++) {
+    s.cornered.push(false)
   }
   for (const v of args) {
     s.vars.push(proveReads(c, v))
