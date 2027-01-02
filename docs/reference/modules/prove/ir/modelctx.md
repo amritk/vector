@@ -917,6 +917,14 @@ Whether it may read any other memory.
 read: boolean
 ```
 
+#### IrModelScope.tail
+
+The first object of the function that made it as a tail call, whose locals it may not reach, or -1.
+
+```ts
+tail: i32
+```
+
 #### IrModelScope.willreturn
 
 Whether it must return.

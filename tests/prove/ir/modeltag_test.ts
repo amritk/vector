@@ -177,5 +177,25 @@ export const main = (): i32 => {
   t.eqStr("when it is there", h.faults[0].term, cond)
   irModelLoad(h, byte, once, 1).expect("a load")
   t.eqI32("a load is allowed", h.faults.length, 2)
+
+  // A tail call ends its caller's variables, and no others.
+  const k2 = new IrModelCtx([])
+  const earlier = local(k2, "%before")
+  const gone = local(k2, "%gone")
+  const input = irModelMake(k2, "the input", IrModelRole.Param, irModelConst(64, 8), 8, irModelAnyBytes(k2))
+  const inK = irModelEnter(k2)
+  const mine = local(k2, "%mine")
+  reads(k2, irModelPoint(gone, zero, -1))
+  t.eqI32("an ordinary call reads its caller's", k2.faults.length, 0)
+  inK.tail = gone
+  reads(k2, irModelPoint(earlier, zero, -1))
+  reads(k2, irModelPoint(input, zero, -1))
+  reads(k2, irModelPoint(mine, zero, -1))
+  t.eqI32("a tail call reads what is not its caller's", k2.faults.length, 0)
+  reads(k2, irModelPoint(gone, zero, -1))
+  t.eqI32("but not what is", k2.faults.length, 1)
+  t.eqStr("as a read", last(k2), "a read of %gone, a local of the function that made the tail call")
+  writes(k2, irModelPoint(gone, zero, -1))
+  t.eqStr("or a write", last(k2), "a write of %gone, a local of the function that made the tail call")
   return t.done()
 }

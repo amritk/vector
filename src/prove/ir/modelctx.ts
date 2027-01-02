@@ -321,6 +321,8 @@ export class IrModelScope {
   nounwind: boolean
   /** Whether it must return. */
   willreturn: boolean
+  /** The first object of the function that made it as a tail call, whose locals it may not reach, or -1. */
+  tail: i32
 
   /**
    * Makes a scope that forbids nothing.
@@ -337,6 +339,7 @@ export class IrModelScope {
     this.write = true
     this.nounwind = false
     this.willreturn = false
+    this.tail = -1
   }
 }
 

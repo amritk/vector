@@ -357,6 +357,16 @@
                     "title": "prove/conform",
                     "filepath": "docs/reference/modules/prove/conform.md"
                   },
+                  "/prove-ir-model": {
+                    "type": "page",
+                    "title": "prove/ir/model",
+                    "filepath": "docs/reference/modules/prove/ir/model.md"
+                  },
+                  "/prove-ir-modelcallee": {
+                    "type": "page",
+                    "title": "prove/ir/modelcallee",
+                    "filepath": "docs/reference/modules/prove/ir/modelcallee.md"
+                  },
                   "/prove-ir-modelcfg": {
                     "type": "page",
                     "title": "prove/ir/modelcfg",
@@ -366,6 +376,11 @@
                     "type": "page",
                     "title": "prove/ir/modelctx",
                     "filepath": "docs/reference/modules/prove/ir/modelctx.md"
+                  },
+                  "/prove-ir-modeledge": {
+                    "type": "page",
+                    "title": "prove/ir/modeledge",
+                    "filepath": "docs/reference/modules/prove/ir/modeledge.md"
                   },
                   "/prove-ir-modelgep": {
                     "type": "page",
@@ -406,6 +421,16 @@
                     "type": "page",
                     "title": "prove/ir/modelpromise",
                     "filepath": "docs/reference/modules/prove/ir/modelpromise.md"
+                  },
+                  "/prove-ir-modelrun": {
+                    "type": "page",
+                    "title": "prove/ir/modelrun",
+                    "filepath": "docs/reference/modules/prove/ir/modelrun.md"
+                  },
+                  "/prove-ir-modelstep": {
+                    "type": "page",
+                    "title": "prove/ir/modelstep",
+                    "filepath": "docs/reference/modules/prove/ir/modelstep.md"
                   },
                   "/prove-ir-modeltag": {
                     "type": "page",

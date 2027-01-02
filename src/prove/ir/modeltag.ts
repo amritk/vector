@@ -133,6 +133,9 @@ export const irModelTouch = (
     at = tag.parent
   }
   for (const s of c.scopes) {
+    if (s.tail >= 0 && place.object >= s.tail && place.object < s.first && object.role === IrModelRole.Local) {
+      irModelFault(c, place.when, `${verb} of ${object.name}, a local of the function that made the tail call`)
+    }
     if (place.object >= s.first || object.role === IrModelRole.Constant) {
       continue
     }

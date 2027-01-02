@@ -20,7 +20,7 @@ The JSON Schema in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 134 source files of `src/`, from their doc comments.
+The 139 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -71,8 +71,11 @@ The 134 source files of `src/`, from their doc comments.
 | [`main`](modules/main.md) | the binary's entry point. |
 | [`prove/ask`](modules/prove/ask.md) | one z3 run for `vector prove`, taken whole or refused. |
 | [`prove/conform`](modules/prove/conform.md) | vector's model of a function, held to the compiled one. |
+| [`prove/ir/model`](modules/prove/ir/model.md) |  |
+| [`prove/ir/modelcallee`](modules/prove/ir/modelcallee.md) |  |
 | [`prove/ir/modelcfg`](modules/prove/ir/modelcfg.md) | The shape of one function's body: which block may follow which, which blocks form a loop, and which values a block needs from the ones before it. |
 | [`prove/ir/modelctx`](modules/prove/ir/modelctx.md) | what one evaluation of an IR function keeps: the SMT definitions made so far, the memory as it is now, and every panic, fault and overrun met on the way. |
+| [`prove/ir/modeledge`](modules/prove/ir/modeledge.md) |  |
 | [`prove/ir/modelgep`](modules/prove/ir/modelgep.md) | What a `getelementptr` computes, and the promise `inbounds` makes about it. |
 | [`prove/ir/modelglobal`](modules/prove/ir/modelglobal.md) | the globals of every module, and the values an instruction writes out: numbers, `null`, `undef`, symbols and the constant expressions over them. |
 | [`prove/ir/modelinput`](modules/prove/ir/modelinput.md) | What the source language guarantees about a call, as the arguments of the function's IR. |
@@ -81,6 +84,8 @@ The 134 source files of `src/`, from their doc comments.
 | [`prove/ir/modelmemory`](modules/prove/ir/modelmemory.md) | the byte memory. |
 | [`prove/ir/modelop`](modules/prove/ir/modelop.md) | What an instruction on integers computes, and each way it can be undefined. |
 | [`prove/ir/modelpromise`](modules/prove/ir/modelpromise.md) | what the IR promises about a value, a pointer, a call or an access: `nonnull`, `range`, `readonly`, `memory`, `!tbaa` and the rest. |
+| [`prove/ir/modelrun`](modules/prove/ir/modelrun.md) |  |
+| [`prove/ir/modelstep`](modules/prove/ir/modelstep.md) |  |
 | [`prove/ir/modeltag`](modules/prove/ir/modeltag.md) | what calls promise about memory and about the pointers they are passed, checked at each access: `readonly`, `writeonly`, `noalias`, `nocapture`, and the `memory` a function may touch. |
 | [`prove/ir/modelterm`](modules/prove/ir/modelterm.md) | bit vectors as SMT terms, worked out here whenever every operand is a constant, so that a loop that counts to a constant ends without asking z3. |
 | [`prove/ir/modelvalue`](modules/prove/ir/modelvalue.md) | the values of a function: making them, and taking one of two where paths meet. |
