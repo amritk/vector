@@ -158,7 +158,6 @@ const equivEvaluateOnce = (b: EquivSide, a: EquivSide, long: boolean, shared: bo
   before.long = long
   after.long = long
   before.shared = shared
-  after.shared = shared
   const args = proveInputs(before, b.fn).orReturn()
   // Both are given the same arrays, so those have the same numbers. What either makes has numbers of its own.
   for (const given of before.objects) {

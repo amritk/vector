@@ -147,6 +147,13 @@ const equivRows = (): string[][] => [
     "(a: u8[], b: u8[]): i32 => 3",
     "DIFFERS leavesSecond([], [0]) 3 with a = [], b = [1] 3 with a = [], b = [0]",
   ],
+  // Neither writes, so neither array is shown.
+  [
+    "leavesNone",
+    "(a: u8[], b: u8[]): boolean => a.length === 1 && b.length === 0",
+    "(a: u8[], b: u8[]): boolean => false",
+    "DIFFERS leavesNone([0], []) true false",
+  ],
   // What is left when both panic is seen by no one, and when one does they part already.
   [
     "leavesPanic",
@@ -241,7 +248,7 @@ export const main = (): i32 => {
       t.eqStr(
         "one of the version after names it",
         r.blockers.join("; "),
-        "after: a.ts:122:39: newer uses a call of the method `fromCharCode`, which vector cannot model yet",
+        "after: a.ts:123:39: newer uses a call of the method `fromCharCode`, which vector cannot model yet",
       )
     } else if (row[0] === "spins") {
       t.contains("a loop is named with its version", r.detail, "before: the loop at a.ts:")
