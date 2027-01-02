@@ -20,7 +20,7 @@ The JSON Schema in `schemas/`.
 
 <scalar-card title="Modules" icon="phosphor/regular/books" href="#modules">
 
-The 122 source files of `src/`, from their doc comments.
+The 121 source files of `src/`, from their doc comments.
 
 </scalar-card>
 
@@ -59,22 +59,25 @@ The 122 source files of `src/`, from their doc comments.
 | [`lang/cpp`](modules/lang/cpp.md) | the C++ table: how C++ writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/csharp`](modules/lang/csharp.md) | the C# table: how C# writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/dart`](modules/lang/dart.md) | the Dart table: how Dart writes each construct of the contract vocabulary, and what it drops. |
-| [`lang/go`](modules/lang/go.md) | the Go table: how Go writes each construct of the contract vocabulary, and what it drops. |
-| [`lang/java`](modules/lang/java.md) | the Java table: how Java writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/kotlin`](modules/lang/kotlin.md) | the Kotlin table: how Kotlin writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/names`](modules/lang/names.md) | how each language names a contract's functions, parameters and modules. |
 | [`lang/php`](modules/lang/php.md) | the PHP table: how PHP writes each construct of the contract vocabulary, and what it drops. |
-| [`lang/python`](modules/lang/python.md) | the Python table: how Python writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/ruby`](modules/lang/ruby.md) | the Ruby table: how Ruby writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/rust`](modules/lang/rust.md) | the Rust table: how Rust writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/swift`](modules/lang/swift.md) | the Swift table: how Swift writes each construct of the contract vocabulary, and what it drops. |
 | [`lang/table`](modules/lang/table.md) | the shape of a language table: how each construct of the contract vocabulary (`spec/contract/vocab`) is written in one language, and what that language drops. |
-| [`lang/tables`](modules/lang/tables.md) | the fourteen language tables, one for each language of `vocabLanguages`, in its order. |
-| [`lang/typescript`](modules/lang/typescript.md) | the TypeScript table: how TypeScript writes each construct of the contract vocabulary, and what it drops. |
+| [`lang/tables`](modules/lang/tables.md) | the ten language tables, one for each language of `vocabLanguages`, in its order. |
 | [`lang/zig`](modules/lang/zig.md) | the Zig table: how Zig writes each construct of the contract vocabulary, and what it drops. |
 | [`main`](modules/main.md) | the binary's entry point. |
 | [`prove/ask`](modules/prove/ask.md) | one z3 run for `vector prove`, taken whole or refused. |
 | [`prove/conform`](modules/prove/conform.md) | vector's model of a function, held to the compiled one. |
+| [`prove/ir/text`](modules/prove/ir/text.md) | reads LLVM's textual IR (`.ll`), as nish, clang and rustc print it, into an `IrModule`. |
+| [`prove/ir/textbody`](modules/prove/ir/textbody.md) | a function's body: its blocks, their instructions, and what the debug information says about its variables. |
+| [`prove/ir/textmeta`](modules/prove/ir/textmeta.md) | what a module's text says by number: its metadata nodes, which are read where they are asked for, and its attribute groups. |
+| [`prove/ir/textparse`](modules/prove/ir/textparse.md) | the types, the constants and the attributes of LLVM's textual IR, which a module's top level and a function's body share. |
+| [`prove/ir/textscan`](modules/prove/ir/textscan.md) | the words of LLVM's textual IR, one at a time. |
+| [`prove/ir/textvocab`](modules/prove/ir/textvocab.md) | every name of LLVM's IR that vector knows: instructions, flags, attributes, attachments and intrinsics. |
+| [`prove/ir/types`](modules/prove/ir/types.md) | LLVM IR as vector reads it, and the three records the stages around it share. |
 | [`prove/program`](modules/prove/program.md) | a checked Nish program, read from what the compiler prints: the tree of every module from `nish --emit-ast`, and the constants, signatures, locals and imports its checker recorded from `nish --emit-checked`. |
 | [`prove/prove`](modules/prove/prove.md) | `vector prove`: claims about Nish functions, proved for every input. |
 | [`prove/smt`](modules/prove/smt.md) | the meaning of a Nish function, as SMT-LIB2 over bit-vectors. |
@@ -93,16 +96,12 @@ The 122 source files of `src/`, from their doc comments.
 | [`spec/emit/classes`](modules/spec/emit/classes.md) | what every emitter needs to test a function that takes objects or returns one: which of a vector's arguments build each object, which go to the function and which to the projection that reads its result back, and what each language calls the classes, makes and projections. |
 | [`spec/emit/emit`](modules/spec/emit/emit.md) | a contract and its samples as a Nish test program. |
 | [`spec/emit/file`](modules/spec/emit/file.md) | from a contract file to its test's text, and the test written to disk: what `vector spec emit` and `vector spec run` share. |
-| [`spec/emit/go`](modules/spec/emit/go.md) | a contract and its samples as a Go test. |
 | [`spec/emit/helpers`](modules/spec/emit/helpers.md) | the Nish helpers an emitted test may define. |
-| [`spec/emit/java`](modules/spec/emit/java.md) | a contract and its samples as a Java test. |
 | [`spec/emit/lit`](modules/spec/emit/lit.md) | contract values as Nish source text: integers at their type, f64s, string literals, and the bytes a literal stands for. |
 | [`spec/emit/packages`](modules/spec/emit/packages.md) | `--package <name>=<dir>`: where the modules of your own project live, so a test can import a module outside nish/. |
-| [`spec/emit/python`](modules/spec/emit/python.md) | a contract and its samples as a Python test. |
 | [`spec/emit/rust`](modules/spec/emit/rust.md) | a contract and its samples as a Rust test. |
 | [`spec/emit/shrink`](modules/spec/emit/shrink.md) | how an emitted test makes a failing sample smaller. |
 | [`spec/emit/target`](modules/spec/emit/target.md) | what a test is emitted for: a language, the harness that runs it in that language, and whether its slow vectors run. |
-| [`spec/emit/typescript`](modules/spec/emit/typescript.md) | a contract and its samples as a TypeScript test. |
 | [`spec/extract`](modules/spec/extract.md) | `vector spec extract`: an RFC XML v3 spec (xml2rfc's output for a kramdown-rfc spec) to its canonical contract. |
 | [`spec/front/front`](modules/spec/front/front.md) | the TypeScript front end. |
 | [`spec/gates/cite`](modules/spec/gates/cite.md) | what the gates that read a contract's sources share: reading them once a run, finding the section a citation names, and naming a citation in a message ("RFC §2.2" in the main RFC, "rfc2104 §2" in another source). |
@@ -125,13 +124,13 @@ The 122 source files of `src/`, from their doc comments.
 | [`spec/pr/exports`](modules/spec/pr/exports.md) | every export a PR adds to or changes in a contract's target module is tested by the contract (one of its `functions`) or listed in its `outOfScope` with a reason, so no new surface lands untested. |
 | [`spec/pr/frozen`](modules/spec/pr/frozen.md) | a PR changes the spec side (specs/, contracts/, rfcs/, and .refcache/, the kramdown-rfc reference cache a spec's build reads) or the implementation, never both, so a test cannot be loosened to match the code it tests; the one exception is a change that is only the rename of contracted exports on both sides (spec/pr/rename). |
 | [`spec/pr/gitdiff`](modules/spec/pr/gitdiff.md) | what a change touches, read from git: the files it changes against a base and the lines of each it adds, and the exports a TypeScript module declares. |
-| [`spec/pr/langexports`](modules/spec/pr/langexports.md) | what a TypeScript, Python, Rust or Go module exports, as gitdiffExports reads it from a Nish one. |
-| [`spec/pr/langlex`](modules/spec/pr/langlex.md) | a Python, Rust or Go module's tokens, as far as the mutate and exports gates need them. |
-| [`spec/pr/langscope`](modules/spec/pr/langscope.md) | a Python, Rust or Go module split into the top-level declarations scopeMark marks. |
-| [`spec/pr/langsites`](modules/spec/pr/langsites.md) | the mutants of a Python, Rust or Go module's changed lines: mutate.ts's operators, found over langlex's tokens. |
+| [`spec/pr/langexports`](modules/spec/pr/langexports.md) | what a Rust module exports, as gitdiffExports reads it from a Nish one. |
+| [`spec/pr/langlex`](modules/spec/pr/langlex.md) | a Rust module's tokens, as far as the mutate and exports gates need them. |
+| [`spec/pr/langscope`](modules/spec/pr/langscope.md) | a Rust module split into the top-level declarations scopeMark marks. |
+| [`spec/pr/langsites`](modules/spec/pr/langsites.md) | the mutants of a Rust module's changed lines: mutate.ts's operators, found over langlex's tokens. |
 | [`spec/pr/lex`](modules/spec/pr/lex.md) | a TypeScript module's tokens and top-level statements, as far as the export scanner needs them. |
 | [`spec/pr/mutate`](modules/spec/pr/mutate.md) | the mutants of a module's changed lines, and the verdict on how the test met them. |
-| [`spec/pr/mutatelang`](modules/spec/pr/mutatelang.md) | how `spec mutate` builds and runs a test in each language but nish, whose steps are mutaterun's own. |
+| [`spec/pr/mutatelang`](modules/spec/pr/mutatelang.md) | the languages `spec mutate` runs in, and how it builds and runs a Rust test: nish's steps are mutaterun's own. |
 | [`spec/pr/mutaterun`](modules/spec/pr/mutaterun.md) | runs a test against each mutant of a module, several at once. |
 | [`spec/pr/rename`](modules/spec/pr/rename.md) | the one change that may touch both sides of a frozen contract: renaming the functions it tests, and nothing else. |
 | [`spec/pr/report`](modules/spec/pr/report.md) | what a PR gate found, and how it prints: as text, as markdown for a PR comment, or as JSON. |
@@ -143,7 +142,7 @@ The 122 source files of `src/`, from their doc comments.
 | [`spec/report/markdown`](modules/spec/report/markdown.md) | the check's report as GitHub markdown, for a PR comment: each requirement's quote, then the clauses that cover it; then the source commands, the exclusions and the warnings. |
 | [`spec/report/snapshot`](modules/spec/report/snapshot.md) | a contract's coverage as text to commit, so a requirement dropped, reworded or no longer tested is a line of a pull request's diff. |
 | [`spec/report/text`](modules/spec/report/text.md) | the check's report for a terminal: the status, every finding, each requirement with the clauses that cover it, the source commands, the exclusions and the warnings. |
-| [`spec/run/command`](modules/spec/run/command.md) | `vector spec run`: emit a contract's test, run it (with a nish install, or the language's own interpreter), and report the verdict per requirement. |
+| [`spec/run/command`](modules/spec/run/command.md) | `vector spec run`: emit a contract's test, run it (with a nish install, or `rustc`), and report the verdict per requirement. |
 | [`spec/run/run`](modules/spec/run/run.md) | running an emitted test against a nish install, and reading its transcript back in the contract's terms: which requirement each `PASS` / `FAIL` line speaks to, and whether the transcript is the one the test's own `main` wrote. |
 | [`spec/sample/eval`](modules/spec/sample/eval.md) | evaluates a property's call-free expressions, its `where` above all, as the generated test does: + - * % wrap to their operands' integer type, `and` and `or` stop at the first deciding operand, and `unwrap(null)` is undefined, which makes `where` false. |
 | [`spec/sample/ints`](modules/spec/sample/ints.md) | the integers a property's variables take, held in an i64 whatever their type. |

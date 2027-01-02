@@ -112,9 +112,13 @@ operator as nish defines it: signed overflow, division by zero, `MIN / -1` and
 a value outside the `integer<Lo, Hi>` it enters panic, unsigned arithmetic wraps, a shift count is masked to the width. A
 mistake in that model would prove the wrong thing. So vector also compiles
 each function and claim and runs it on an input for each branch, an input for
-each panic, and the corners of its parameters' ranges. An answer, or a byte
-left in an array, that differs from the model's is a `MISMATCH`: a bug in vector, exit 2, and no verdict is
-printed.
+each panic, and the corners of its parameters' ranges. When z3 cannot
+settle every branch and corner in one script, as with a loop of many turns,
+vector evaluates the model on those corners and a fixed spread of other inputs,
+and asks z3 about each branch none of them reaches in a script of its own. A
+corner or a branch still undecided leaves the claim `UNKNOWN`. An answer,
+or a byte left in an array, that differs from the model's is a `MISMATCH`: a bug in vector, exit 2, and no
+verdict is printed.
 
 That run is a check at those inputs, not a proof that the compiler is right:
 the claims are proved of the source nish read.

@@ -84,7 +84,7 @@ export const exportsDiff = (before: string, after: string): ExportsChange[] => e
  * The exports that differ between two versions of a module in any language
  * vector reads (exportsDiff says how).
  *
- * @param lang "nish", "typescript", "python", "rust" or "go"
+ * @param lang "nish" or "rust"
  * @param before the module at the fork point; "" when it did not exist
  * @param after the module now; "" when it is gone
  * @returns the changes
@@ -393,12 +393,12 @@ const exportsParent = (path: string): string => {
 }
 
 /**
- * Checks the exports a change makes to every Python, Rust, Go or TypeScript
- * module the contracts target, each in the repository its `--package` places
+ * Checks the exports a change makes to every Rust module
+ * the contracts target, each in the repository its `--package` places
  * it in, against that repository's fork point from `base`.
  *
  * @param contractPaths the contract files, at least one
- * @param lang "typescript", "python", "rust" or "go"
+ * @param lang "rust"
  * @param packages where each package's modules live (emitParsePackages)
  * @param base the ref the change is against
  * @returns the report, or `Err` when no contract is given, a contract cannot

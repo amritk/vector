@@ -4,7 +4,6 @@ import { EmitOptions } from "../../../src/spec/emit/emit"
 import {
   EmitPackages,
   emitContractModules,
-  emitJavaModuleFile,
   emitModuleFile,
   emitPackageFlags,
   emitParsePackages,
@@ -34,7 +33,7 @@ export const main = (): i32 => {
   t.ok("a backslash", packagesErrorOf(["a\\b=src"]).indexOf("is not a package name") > 0)
   t.ok("nish is nish's own", packagesErrorOf(["nish=src"]).indexOf("nish/ modules are nish's own") > 0)
   t.ok("so is nish/x", packagesErrorOf(["nish/x=src"]).indexOf("nish/ modules are nish's own") > 0)
-  // A dir is handed to find in a Go run: a leading - would be read as an option.
+  // A tool given a dir with a leading - would read it as an option.
   t.eqStr(
     "a dir that starts with -",
     packagesErrorOf(["v=-delete"]),
@@ -53,12 +52,12 @@ export const main = (): i32 => {
   t.eqStr("a space is a dir's own", emitParsePackages(["v=s c"], "nish").expect("parse").dirs[0], "s c")
   t.eqStr("so is ~, 0x7e", emitParsePackages(["v=s~c"], "nish").expect("parse").dirs[0], "s~c")
   t.eqStr("a name twice", packagesErrorOf(["v=a", "v=b"]), "--package v=b: v is mapped twice")
-  const py = emitParsePackages(["nish=tests/fixtures/python/nish"], "python").expect("parse")
-  t.eqStr("another language maps nish like any package", py.names.join(","), "nish")
+  const rs = emitParsePackages(["nish=tests/fixtures/rust/nish"], "rust").expect("parse")
+  t.eqStr("another language maps nish like any package", rs.names.join(","), "nish")
   t.eqStr(
     "to its port's files",
-    emitModuleFile(py, "nish/crypto/hkdf", ".py") ?? "",
-    "tests/fixtures/python/nish/crypto/hkdf.py",
+    emitModuleFile(rs, "nish/crypto/hkdf", ".rs") ?? "",
+    "tests/fixtures/rust/nish/crypto/hkdf.rs",
   )
 
   const both = emitParsePackages(["acme=a", "acme/util=u"], "nish").expect("parse")
@@ -69,13 +68,6 @@ export const main = (): i32 => {
   t.ok("no package places it", emitModuleFile(m, "nish/hex", ".ts") === null)
   t.ok("the package itself is no module", emitModuleFile(m, "vector", ".ts") === null)
   t.ok("a .. in the rest", emitModuleFile(m, "vector/../etc/x", ".ts") === null)
-
-  // Java names the file for its class, in the module's directory.
-  const jc = contractLoadFile("contracts/rfc5869-hkdf-sha256.json").expect("load hkdf")
-  const jm = emitParsePackages(["nish=j"], "java").expect("parse")
-  t.eqStr("a java class's file", emitJavaModuleFile(jm, jc, "nish/crypto/hkdf") ?? "", "j/crypto/Hkdf.java")
-  t.eqStr("a - joins the class name", emitJavaModuleFile(jm, jc, "nish/net/quic-packet") ?? "", "j/net/QuicPacket.java")
-  t.ok("a java module no package places", emitJavaModuleFile(jm, jc, "acme/hkdf") === null)
 
   t.eqStr("no packages, no flags", emitPackageFlags(new EmitPackages()), "")
   t.eqStr("each flag rebuilds the map", emitPackageFlags(m), " --package vector=src --package acme/util=lib/util")

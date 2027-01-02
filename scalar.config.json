@@ -297,16 +297,6 @@
                     "title": "lang/dart",
                     "filepath": "docs/reference/modules/lang/dart.md"
                   },
-                  "/lang-go": {
-                    "type": "page",
-                    "title": "lang/go",
-                    "filepath": "docs/reference/modules/lang/go.md"
-                  },
-                  "/lang-java": {
-                    "type": "page",
-                    "title": "lang/java",
-                    "filepath": "docs/reference/modules/lang/java.md"
-                  },
                   "/lang-kotlin": {
                     "type": "page",
                     "title": "lang/kotlin",
@@ -321,11 +311,6 @@
                     "type": "page",
                     "title": "lang/php",
                     "filepath": "docs/reference/modules/lang/php.md"
-                  },
-                  "/lang-python": {
-                    "type": "page",
-                    "title": "lang/python",
-                    "filepath": "docs/reference/modules/lang/python.md"
                   },
                   "/lang-ruby": {
                     "type": "page",
@@ -352,11 +337,6 @@
                     "title": "lang/tables",
                     "filepath": "docs/reference/modules/lang/tables.md"
                   },
-                  "/lang-typescript": {
-                    "type": "page",
-                    "title": "lang/typescript",
-                    "filepath": "docs/reference/modules/lang/typescript.md"
-                  },
                   "/lang-zig": {
                     "type": "page",
                     "title": "lang/zig",
@@ -376,6 +356,41 @@
                     "type": "page",
                     "title": "prove/conform",
                     "filepath": "docs/reference/modules/prove/conform.md"
+                  },
+                  "/prove-ir-text": {
+                    "type": "page",
+                    "title": "prove/ir/text",
+                    "filepath": "docs/reference/modules/prove/ir/text.md"
+                  },
+                  "/prove-ir-textbody": {
+                    "type": "page",
+                    "title": "prove/ir/textbody",
+                    "filepath": "docs/reference/modules/prove/ir/textbody.md"
+                  },
+                  "/prove-ir-textmeta": {
+                    "type": "page",
+                    "title": "prove/ir/textmeta",
+                    "filepath": "docs/reference/modules/prove/ir/textmeta.md"
+                  },
+                  "/prove-ir-textparse": {
+                    "type": "page",
+                    "title": "prove/ir/textparse",
+                    "filepath": "docs/reference/modules/prove/ir/textparse.md"
+                  },
+                  "/prove-ir-textscan": {
+                    "type": "page",
+                    "title": "prove/ir/textscan",
+                    "filepath": "docs/reference/modules/prove/ir/textscan.md"
+                  },
+                  "/prove-ir-textvocab": {
+                    "type": "page",
+                    "title": "prove/ir/textvocab",
+                    "filepath": "docs/reference/modules/prove/ir/textvocab.md"
+                  },
+                  "/prove-ir-types": {
+                    "type": "page",
+                    "title": "prove/ir/types",
+                    "filepath": "docs/reference/modules/prove/ir/types.md"
                   },
                   "/prove-program": {
                     "type": "page",
@@ -467,20 +482,10 @@
                     "title": "spec/emit/file",
                     "filepath": "docs/reference/modules/spec/emit/file.md"
                   },
-                  "/spec-emit-go": {
-                    "type": "page",
-                    "title": "spec/emit/go",
-                    "filepath": "docs/reference/modules/spec/emit/go.md"
-                  },
                   "/spec-emit-helpers": {
                     "type": "page",
                     "title": "spec/emit/helpers",
                     "filepath": "docs/reference/modules/spec/emit/helpers.md"
-                  },
-                  "/spec-emit-java": {
-                    "type": "page",
-                    "title": "spec/emit/java",
-                    "filepath": "docs/reference/modules/spec/emit/java.md"
                   },
                   "/spec-emit-lit": {
                     "type": "page",
@@ -491,11 +496,6 @@
                     "type": "page",
                     "title": "spec/emit/packages",
                     "filepath": "docs/reference/modules/spec/emit/packages.md"
-                  },
-                  "/spec-emit-python": {
-                    "type": "page",
-                    "title": "spec/emit/python",
-                    "filepath": "docs/reference/modules/spec/emit/python.md"
                   },
                   "/spec-emit-rust": {
                     "type": "page",
@@ -511,11 +511,6 @@
                     "type": "page",
                     "title": "spec/emit/target",
                     "filepath": "docs/reference/modules/spec/emit/target.md"
-                  },
-                  "/spec-emit-typescript": {
-                    "type": "page",
-                    "title": "spec/emit/typescript",
-                    "filepath": "docs/reference/modules/spec/emit/typescript.md"
                   },
                   "/spec-extract": {
                     "type": "page",

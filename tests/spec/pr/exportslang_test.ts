@@ -74,51 +74,9 @@ class ExportslangTestCase {
   }
 }
 
-const EXPORTSLANG_TEST_TS: string = "export function twiceUp(x: number): number {\n  return x + x\n}\n"
-const EXPORTSLANG_TEST_PY: string = "def twice_up(x: int) -> int:\n    return x + x\n"
-const EXPORTSLANG_TEST_GO: string = "package m\n\nfunc TwiceUp(x int32) int32 {\n\treturn x + x\n}\n"
 const EXPORTSLANG_TEST_RS: string = "pub fn twice_up(x: i32) -> i32 {\n    x + x\n}\n"
 
 const exportslangTestCases = (): ExportslangTestCase[] => [
-  new ExportslangTestCase(
-    "typescript",
-    ".ts",
-    EXPORTSLANG_TEST_TS,
-    `/* export const a = 1 */\nconst hidden = /export const b = "/\n${EXPORTSLANG_TEST_TS}`,
-    "const text = `\nexport const no = 1\n`\nexport function twiceUp(x: number): number {\n  return 2 * x\n}\nexport const spareOne = 1\n",
-    "twiceUp",
-    "spareOne",
-    `${EXPORTSLANG_TEST_TS}export * from "./other"\n`,
-    'line 4: an export it cannot name: export * from "./other"',
-    "export const a = `\n",
-    "line 1: a module it cannot read: line 1: a template literal that never closes",
-  ),
-  new ExportslangTestCase(
-    "python",
-    ".py",
-    EXPORTSLANG_TEST_PY,
-    `# def a(): pass\nimport os\n_hidden = "def b(): pass"\n${EXPORTSLANG_TEST_PY}\nif __name__ == "__main__":\n    result = twice_up(1)\n`,
-    'def twice_up(x: int) -> int:\n    """\ndef no(): pass\n    """\n    return 2 * x\n\n\ndef spare_one():\n    inner = 1\n',
-    "twice_up",
-    "spare_one",
-    `${EXPORTSLANG_TEST_PY}from other import *\n`,
-    "line 3: a re-export from another module it cannot resolve",
-    'a = """\n',
-    "line 1: a module it cannot read: line 1: a string that never closes",
-  ),
-  new ExportslangTestCase(
-    "go",
-    ".go",
-    EXPORTSLANG_TEST_GO,
-    "package m\n\n// func A() {}\nfunc hidden() {}\n\nfunc TwiceUp(x int32) int32 {\n\treturn x + x\n}\n",
-    "package m\n\nvar text = `\nfunc No() {}\n`\n\nfunc TwiceUp(x int32) int32 {\n\treturn 2 * x\n}\n\nfunc SpareOne() {}\n",
-    "TwiceUp",
-    "SpareOne",
-    `${EXPORTSLANG_TEST_GO}func (o Other) Do() {}\n`,
-    "line 6: a method of Other, which another file declares",
-    "package m\nvar a = `\n",
-    "line 1: a module it cannot read: line 2: a string that never closes",
-  ),
   new ExportslangTestCase(
     "rust",
     ".rs",
@@ -265,18 +223,16 @@ const exportslangTestRefusals = (t: Suite, vector: string, d: string, o: string)
   const usage = (why: string): string => `2 |  | vector: spec exports: ${why}\n`
   const rows: ExportslangTestRefusal[] = [
     new ExportslangTestRefusal(
-      ["--lang", "java", "--package", at, "<o>/c.json"],
-      usage("--lang java is not supported: use nish, typescript, python, go, rust"),
+      ["--lang", "zig", "--package", at, "<o>/c.json"],
+      usage("--lang zig is not supported: use nish, rust"),
     ),
     new ExportslangTestRefusal(
-      ["--lang", "go", "--nish-root", "<d>", "--package", at, "<o>/c.json"],
-      usage("--nish-root is for nish: with --lang go, --package places the module"),
+      ["--lang", "rust", "--nish-root", "<d>", "--package", at, "<o>/c.json"],
+      usage("--nish-root is for nish: with --lang rust, --package places the module"),
     ),
     new ExportslangTestRefusal(
       ["--nish-root", "<d>", "--package", at, "<o>/c.json"],
-      usage(
-        "--package places a module of --lang typescript, python, go or rust; a nish/ module is found by --nish-root",
-      ),
+      usage("--package places a module of --lang rust; a nish/ module is found by --nish-root"),
     ),
     new ExportslangTestRefusal(
       ["--lang", "nish", "<o>/c.json"],
@@ -287,12 +243,12 @@ const exportslangTestRefusals = (t: Suite, vector: string, d: string, o: string)
       usage("<o>/c.json: no --package <name>=<dir> says where the rust module acme/m lives"),
     ),
     new ExportslangTestRefusal(
-      ["--lang", "python", "--package", "acme", "<o>/c.json"],
+      ["--lang", "rust", "--package", "acme", "<o>/c.json"],
       usage("--package acme: expected <name>=<dir>"),
     ),
     new ExportslangTestRefusal(
-      ["--lang", "python", "--package", at, "<o>/c.json"],
-      "1 | spec exports of src/m.py against main: FAILED\n\nproblems:\n  ✗ src/m.py exists neither at the fork point nor now: does --package place acme/m there?\n | ",
+      ["--lang", "rust", "--package", at, "<o>/c.json"],
+      "1 | spec exports of src/m.rs against main: FAILED\n\nproblems:\n  ✗ src/m.rs exists neither at the fork point nor now: does --package place acme/m there?\n | ",
     ),
   ]
   for (const r of rows) {
@@ -303,10 +259,11 @@ const exportslangTestRefusals = (t: Suite, vector: string, d: string, o: string)
 
 /** A class a sequence builds is tested in Nish alone, so another language's change to it is refused. */
 const exportslangTestClass = (t: Suite, vector: string, d: string, o: string): Result<boolean, string> => {
-  const enc = (size: string): string => `export class Enc {\n  size(): number {\n    return ${size}\n  }\n}\n`
-  prTestWrite(d, "src/m.ts", enc("1")).orReturn()
+  const enc = (size: string): string =>
+    `pub struct Enc;\n\nimpl Enc {\n    pub fn size(&self) -> i32 {\n        ${size}\n    }\n}\n`
+  prTestWrite(d, "src/m.rs", enc("1")).orReturn()
   prTestCommit(d, "base").orReturn()
-  prTestWrite(d, "src/m.ts", enc("2")).orReturn()
+  prTestWrite(d, "src/m.rs", enc("2")).orReturn()
   prTestWrite(o, "rfc9999.txt", EXPORTSLANG_TEST_RFC).orReturn()
   const contract = `{
   "contract": "c1",
@@ -320,9 +277,9 @@ const exportslangTestClass = (t: Suite, vector: string, d: string, o: string): R
 }`
   prTestWrite(o, "c.json", contract).orReturn()
   t.eqStr(
-    "typescript: a class only the Nish test builds is not tested",
-    exportslangTestRun(vector, d, o, exportslangTestArgs("typescript", ["<o>/c.json"])),
-    "1 | spec exports of src/m.ts against main: FAILED\n\n  changed Enc\n\nproblems:\n  ✗ export Enc is changed, but the contract neither tests it nor lists it in outOfScope with a reason\n | ",
+    "rust: a class only the Nish test builds is not tested",
+    exportslangTestRun(vector, d, o, exportslangTestArgs("rust", ["<o>/c.json"])),
+    "1 | spec exports of src/m.rs against main: FAILED\n\n  changed Enc\n\nproblems:\n  ✗ export Enc is changed, but the contract neither tests it nor lists it in outOfScope with a reason\n | ",
   )
   return Ok(true)
 }

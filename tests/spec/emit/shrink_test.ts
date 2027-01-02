@@ -3,14 +3,11 @@ import { checkAddSample, Sample, SampleTable } from "../../../src/spec/check"
 import { contractLoadFile } from "../../../src/spec/contract/contract"
 import { ForallVar, Literal, LitKind } from "../../../src/spec/contract/types"
 import {
-  SHRINK_GO,
   SHRINK_NISH,
   SHRINK_NISH_BYTES,
   SHRINK_NISH_GAP,
   SHRINK_NISH_TEXT,
-  SHRINK_PY,
   SHRINK_RS,
-  SHRINK_TS,
   shrinkAlphabet,
   shrinkBits,
   shrinkDown,
@@ -110,10 +107,7 @@ export const main = (): i32 => {
   // Every language stops at the limit the guide states, and reads one switch.
   const limits: string[][] = [
     ["nish", SHRINK_NISH, "SHRINK_TRIES: u32 = 500;"],
-    ["python", SHRINK_PY, "_SHRINK_TRIES = 500\n"],
     ["rust", SHRINK_RS, "_SHRINK_TRIES: u32 = 500;"],
-    ["go", SHRINK_GO, "_shrinkTries = 500\n"],
-    ["typescript", SHRINK_TS, "_SHRINK_TRIES = 500\n"],
   ]
   for (const r of limits) {
     t.contains(`${r[0]}'s limit`, r[1], r[2])

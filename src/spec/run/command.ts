@@ -1,6 +1,6 @@
 /**
  * `spec/run/command` — `vector spec run`: emit a contract's test, run it (with
- * a nish install, or the language's own interpreter), and report the verdict
+ * a nish install, or `rustc`), and report the verdict
  * per requirement.
  */
 
@@ -8,7 +8,6 @@ import { EXIT_PASS, EXIT_REFUSED, report, usageError } from "../../core/diag"
 import { dirname, joinPath, makeTempDir } from "../../core/fs"
 import { Contract } from "../contract/types"
 import { emitContractFile, emitReportAll, emitWriteFile } from "../emit/file"
-import { emitJavaClass } from "../emit/java"
 import { emitPackageFlags, emitParsePackages } from "../emit/packages"
 import { EmitTarget, emitTargetExt, emitTargetFlags, emitTargetParse } from "../emit/target"
 import {
@@ -90,26 +89,11 @@ const runInScratch = (c: Contract, file: string, root: string, slow: boolean): R
 }
 
 /**
- * The interpreter a Python test runs with: `VECTOR_PYTHON`, else `python3`.
- *
- * @returns the command
- */
-export const runPython = (): string => getenv("VECTOR_PYTHON") ?? "python3"
-
-/**
  * The compiler a Rust test builds with: `VECTOR_RUSTC`, else `rustc`.
  *
  * @returns the command
  */
 export const runRustc = (): string => getenv("VECTOR_RUSTC") ?? "rustc"
-
-/**
- * The runtime a TypeScript test runs with, by its built-in type stripping:
- * `VECTOR_NODE`, else `node`.
- *
- * @returns the command
- */
-export const runNode = (): string => getenv("VECTOR_NODE") ?? "node"
 
 /**
  * A Rust test compiled in a temporary directory with overflow checks on,
@@ -126,91 +110,7 @@ const runRust = (c: Contract, file: string): Result<RunResult, string> => {
 }
 
 /**
- * The toolchain a Go test builds with: `VECTOR_GO`, else `go`.
- *
- * @returns the command
- */
-export const runGo = (): string => getenv("VECTOR_GO") ?? "go"
-
-/**
- * A Go test built in a temporary module, then run with the nonce. Each
- * `--package name=dir` is copied in as its own module, `name`, one package
- * per `.go` file at the file's path without the extension, so the test
- * imports `name/<module path>`. Nothing is fetched: the build is offline and
- * on the local toolchain. A test that does not build prints no transcript,
- * so it is judged an error, with go's messages kept.
- */
-const runGoTest = (c: Contract, file: string, packages: string[]): Result<RunResult, string> => {
-  const dir = makeTempDir("vector-go-").orReturn()
-  const script = [
-    'go="$1"; test="$2"; tmp="$3"; pkgs="$4"; nonce="$5"',
-    "printf 'module vectortest\\n\\ngo 1.21\\n' > \"$tmp/go.mod\"",
-    "printf '%s\\n' \"$pkgs\" | while IFS='=' read -r name src; do",
-    '  [ -n "$name" ] || continue',
-    "  find \"$src\" -name '*.go' -type f | while read -r f; do",
-    '    rel=${f#"$src"/}; d="$tmp/$name/${rel%.go}"; mkdir -p "$d" && cp "$f" "$d/" || exit 1',
-    "  done || exit 1",
-    '  printf \'module %s\\n\\ngo 1.21\\n\' "$name" > "$tmp/$name/go.mod"',
-    '  printf \'require %s v0.0.0\\nreplace %s => ./%s\\n\' "$name" "$name" "$name" >> "$tmp/go.mod"',
-    "done || exit 2",
-    'cp "$test" "$tmp/main.go" || exit 2',
-    'cd "$tmp" && GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=mod "$go" build -o test . && exec ./test "$nonce"',
-  ].join("\n")
-  const ran = runTestCommand(c, ["sh", "-c", script, "sh", runGo(), file, dir, packages.join("\n")], RUN_TIMEOUT_MS)
-  runDropTemp(dir)
-  return ran
-}
-
-/**
- * The compiler a Java test builds with: `VECTOR_JAVAC`, else `javac`.
- *
- * @returns the command
- */
-export const runJavac = (): string => getenv("VECTOR_JAVAC") ?? "javac"
-
-/**
- * The runtime a Java test runs on: `VECTOR_JAVA`, else `java`.
- *
- * @returns the command
- */
-export const runJava = (): string => getenv("VECTOR_JAVA") ?? "java"
-
-/**
- * A Java test compiled in a temporary directory, then its class run with the
- * nonce. Each `--package name=dir`'s `.java` files are copied to where their
- * own package statement puts them, so javac finds the classes the test calls
- * and compiles no others. `CLASSPATH` supplies classes already compiled, and
- * JUnit for the junit harness. A test that does not compile prints no
- * transcript, so it is judged an error, with javac's messages kept.
- */
-const runJavaTest = (c: Contract, file: string, packages: string[]): Result<RunResult, string> => {
-  const dir = makeTempDir("vector-java-").orReturn()
-  const script = [
-    'javac="$1"; java="$2"; test="$3"; tmp="$4"; pkgs="$5"; class="$6"; nonce="$7"',
-    'mkdir "$tmp/src" "$tmp/out" || exit 2',
-    "printf '%s\n' \"$pkgs\" | while IFS='=' read -r name src; do",
-    '  [ -n "$name" ] || continue',
-    "  find \"$src\" -name '*.java' ! -name module-info.java -type f | while read -r f; do",
-    "    p=$(sed -n 's/^[[:space:]]*package[[:space:]]\\{1,\\}\\([A-Za-z0-9_$.]*\\)[[:space:]]*;.*/\\1/p' \"$f\" | head -n 1 | tr . /)",
-    '    mkdir -p "$tmp/src/$p" && cp "$f" "$tmp/src/$p/" || exit 1',
-    "  done || exit 1",
-    "done || exit 2",
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a shell expansion, not a template's.
-    'cp="$tmp/out${CLASSPATH:+:$CLASSPATH}"',
-    '"$javac" -encoding UTF-8 -sourcepath "$tmp/src" -cp "$cp" -d "$tmp/out" "$test" && exec "$java" -cp "$cp" "$class" "$nonce"',
-  ].join("\n")
-  const argv = ["sh", "-c", script, "sh", runJavac(), runJava(), file, dir, packages.join("\n"), emitJavaClass(c)]
-  const ran = runTestCommand(c, argv, RUN_TIMEOUT_MS)
-  runDropTemp(dir)
-  return ran
-}
-
-/**
- * The test at `file` run in its language: Python by `runPython`, writing no
- * bytecode beside the modules it loads; Rust compiled by `runRustc`; Go
- * built by `runGo` in a module of its own with the packages; Java compiled
- * by `runJavac` with the packages and run by `runJava`; TypeScript by
- * `runNode`, its type stripping's warning silenced; Nish by
+ * The test at `file` run in its language: Rust compiled by `runRustc`; Nish by
  * `--nish` as it is, else in a scratch copy of the nish root.
  *
  * @param req the run: its packages, its nish install and whether slow vectors run
@@ -220,20 +120,8 @@ const runJavaTest = (c: Contract, file: string, packages: string[]): Result<RunR
  * @returns the judged run, or why the test could not be started
  */
 export const runWith = (req: RunRequest, target: EmitTarget, c: Contract, file: string): Result<RunResult, string> => {
-  if (target.lang === "python") {
-    return runTestCommand(c, [runPython(), "-B", file], RUN_TIMEOUT_MS)
-  }
   if (target.lang === "rust") {
     return runRust(c, file)
-  }
-  if (target.lang === "go") {
-    return runGoTest(c, file, req.packages)
-  }
-  if (target.lang === "java") {
-    return runJavaTest(c, file, req.packages)
-  }
-  if (target.lang === "typescript") {
-    return runTestCommand(c, [runNode(), "--disable-warning=ExperimentalWarning", file], RUN_TIMEOUT_MS)
   }
   const nish = req.nish
   if (nish !== null) {

@@ -23,6 +23,8 @@ Generated from [src/spec/contract/vocab.ts](https://github.com/amritk/vector/blo
 - [`vocabSigTypes`](#vocabsigtypes)
 - [`vocabLiteralKinds`](#vocabliteralkinds)
 - [`vocabLanguages`](#vocablanguages)
+- [`vocabRemovedReason`](#vocabremovedreason)
+- [`vocabRemoved`](#vocabremoved)
 - [`vocabOps`](#vocabops)
 - [`vocabWriteOps`](#vocabwriteops)
 - [`vocabReadOps`](#vocabreadops)
@@ -174,6 +176,47 @@ function vocabLanguages(): string[]
 <scalar-field name="returns" type="string[]">
 
 the schema's moduleOverrides keys, in its order
+
+</scalar-field>
+
+### vocabRemovedReason
+
+Why a language vector used to support is refused, wherever it is named.
+
+```ts
+function vocabRemovedReason(lang: string): string | null
+```
+
+<scalar-field name="lang" type="string" required>
+
+a language id
+
+</scalar-field>
+
+<scalar-field name="returns" type="string | null">
+
+the reason, without where the language is named, or null for any other language
+
+</scalar-field>
+
+### vocabRemoved
+
+The refusal of a language vector used to support, for every `--lang` that
+took one.
+
+```ts
+function vocabRemoved(lang: string): string | null
+```
+
+<scalar-field name="lang" type="string" required>
+
+a language id, as `--lang` names it
+
+</scalar-field>
+
+<scalar-field name="returns" type="string | null">
+
+why it is refused, or null for any other language
 
 </scalar-field>
 

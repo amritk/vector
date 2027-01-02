@@ -29,7 +29,6 @@ Generated from [src/spec/pr/gitdiff.ts](https://github.com/amritk/vector/blob/ma
 - [`gitdiffShow`](#gitdiffshow)
 - [`GitdiffExport`](#gitdiffexport)
 - [`gitdiffExports`](#gitdiffexports)
-- [`gitdiffExportsTypescript`](#gitdiffexportstypescript)
 - [`gitdiffExportName`](#gitdiffexportname)
 
 ## Declarations
@@ -533,27 +532,6 @@ refused.
 
 ```ts
 function gitdiffExports(text: string): GitdiffExport[]
-```
-
-<scalar-field name="text" type="string" required>
-
-the module's source
-
-</scalar-field>
-
-<scalar-field name="returns" type="GitdiffExport[]">
-
-the exports, in the order they are declared
-
-</scalar-field>
-
-### gitdiffExportsTypescript
-
-The exports of a TypeScript module that is not Nish: as gitdiffExports, with
-its regular expressions and `#!` line read too (lexTypescript).
-
-```ts
-function gitdiffExportsTypescript(text: string): GitdiffExport[]
 ```
 
 <scalar-field name="text" type="string" required>

@@ -115,6 +115,6 @@ export const langTableKotlin = (): LangTable => {
   t.choices.push(
     "Unsigned widths keep their own types (UByte…ULong); only bytes stays ByteArray, signed, as UByteArray is experimental.",
   )
-  t.choices.push("The module is an object rather than top-level functions, so a caller names it as Java does.")
+  t.choices.push("The module is an object rather than top-level functions, so a caller names the module at each call.")
   return t
 }

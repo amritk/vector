@@ -1,7 +1,7 @@
 {
   "name": "@amritk/vector",
   "version": "0.9.0",
-  "description": "vector — a deterministic judge: prove a spec plan and program with Z3, and check implementations against spec and RFC contracts. Written in Nish; it never calls a model.",
+  "description": "vector — a deterministic judge: prove claims about Nish functions with Z3, and check Nish and Rust implementations against contracts extracted from specs and RFCs. Written in Nish; it never calls a model.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -23,7 +23,6 @@
   "scripts": {
     "fetch-nish": "bash scripts/fetch-nish.sh",
     "fetch-z3": "bash scripts/fetch-z3.sh",
-    "fetch-junit": "bash scripts/fetch-junit.sh",
     "build": "mkdir -p dist && .nish/bin/nish src/main.ts --link dist/vector",
     "test": "node tests/run.mjs",
     "lint": "biome check .",

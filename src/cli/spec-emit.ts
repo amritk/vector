@@ -119,19 +119,13 @@ export const registerSpecEmit = (cli: Cli, parent: i32): Result<SpecEmitCommand,
     .tryFlag(
       handle,
       "--package <pkg>",
-      "a package of your own, <name>=<dir>: modules <name>/<path> are <dir>/<path>.ts, .py in python, .rs in rust, .go in go (repeatable)",
+      "a package of your own, <name>=<dir>: modules <name>/<path> are <dir>/<path>.ts, or .rs in rust (repeatable)",
     )
     .orReturn()
   cli.tryRepeatable(packageFlag.handle).orReturn()
-  const langFlag = cli
-    .tryFlag(handle, "--lang <id>", "the test's language: nish (default), python, rust, go, typescript or java")
-    .orReturn()
+  const langFlag = cli.tryFlag(handle, "--lang <id>", "the test's language: nish (default) or rust").orReturn()
   const harnessFlag = cli
-    .tryFlag(
-      handle,
-      "--harness <h>",
-      "standalone (default), or the test framework the test plugs into: pytest for python, cargo for rust, gotest for go, node for typescript, junit for java",
-    )
+    .tryFlag(handle, "--harness <h>", "standalone (default), or the test framework the test plugs into: cargo for rust")
     .orReturn()
   const slowFlag = cli.tryFlag(handle, "--slow", "emit slow iterated vectors to run, rather than skipped").orReturn()
   const contractJsonArg = cli.tryArgument(handle, "<contract.json>", "the contract").orReturn()

@@ -5,7 +5,10 @@
  * the wrong thing. So every function a claim calls, and the claim itself, is
  * also compiled and run: on an input z3 picks for each branch, on one for
  * each panic, and on the corners of its parameters' ranges. The model's
- * answer and the binary's must be the same on every one.
+ * answer and the binary's must be the same on every one. When the function is
+ * too much for z3 in one script, the model is evaluated on fixed inputs, and
+ * z3 is asked alone about each branch none of them reaches. A corner or a
+ * branch that stays undecided is refused, never left out.
  */
 
 import { basename, dirname, joinPath, makeTempDir, realpathOrNull, relativePath } from "../core/fs"
@@ -37,6 +40,12 @@ import {
 const PROVE_MAX_ARMS: i32 = 200
 /** How many inputs are taken from the corners of the parameters' ranges. */
 const PROVE_CORNERS: i32 = 16
+/** How many more inputs the model is evaluated on when z3 cannot unroll the function. */
+const PROVE_SPREAD: i32 = 50
+/** 2^32: dividing a u64 by it leaves the upper half. Written so because a linter that takes this for JavaScript refuses a shift by 32. */
+const PROVE_HALF: u64 = 4294967296
+/** What each sampling script starts with. Past its memory z3 answers with an error; without a cap the system kills it. */
+const PROVE_LIMITS: string = "(set-option :memory_max_size 1500)\n(set-option :timeout 2500)\n"
 /** The most milliseconds the build of the samples' program may take. */
 const PROVE_BUILD_MS: i32 = 120000
 /** The most milliseconds one sample may run. */
@@ -358,63 +367,188 @@ const proveCorner = (type: string, j: u32): string => {
           : `(bvnot ${half})`
 }
 
-/** That `v` is the `j`th corner of its type: of an enum, a member or 0. */
+/** The `j`th corner of an enum: a member, or 0. */
+const proveEnumCorner = (e: ProveEnum, j: u32): string => {
+  const values = e.values
+  const turns = toU32(values.length) + 1
+  const at = turns !== 0 ? toI32(j % turns) : 0
+  return proveSignedLiteral(`${at >= 0 && at < values.length ? values[at] : 0}`)
+}
+
+/** The bytes of the `j`th corner of a `u8[]` of at most `most`: full, empty, or one off either, of rising or extreme bytes. */
+const proveBytesCorner = (most: i32, j: u32): i32[] => {
+  const by = j % 4
+  const size = by === 0 ? most : by === 1 ? 0 : by === 2 ? Math.min(1, most) : most > 0 ? most - 1 : 0
+  const fill = (j / 4) % 4
+  const bytes: i32[] = []
+  for (let k: i32 = 0; k < size; k++) {
+    bytes.push(fill === 0 ? (k + 1) % 256 : fill === 1 ? 255 : fill === 2 ? 0 : k % 2 === 0 ? 128 : 127)
+  }
+  return bytes
+}
+
+/** That `v`, which is no array, is the `j`th corner of its type. */
 const provePin = (c: ProveCtx, type: string, v: string, j: u32): string => {
   if (type === "string") {
     return "true"
   }
   const e = c.program.enumOf(type)
-  if (e !== null) {
-    const values = e.values
-    const turns = toU32(values.length) + 1
-    const at = turns !== 0 ? toI32(j % turns) : 0
-    return `(= ${v} ${proveSignedLiteral(`${at >= 0 && at < values.length ? values[at] : 0}`)})`
-  }
-  return `(= ${v} ${proveCorner(type, j)})`
+  return `(= ${v} ${e !== null ? proveEnumCorner(e, j) : proveCorner(type, j)})`
 }
 
-/** That an array is the `j`th corner: full, empty, or one off either, of rising or extreme bytes. */
+/** That an array holds the `j`th corner. */
 const provePinBytes = (c: ProveCtx, held: ProveBytes, j: u32): string => {
-  const most = c.program.maxLength
-  const by = j % 4
-  const size = by === 0 ? most : by === 1 ? 0 : by === 2 ? Math.min(1, most) : most > 0 ? most - 1 : 0
-  const fill = (j / 4) % 4
-  const pins: string[] = [`(= ${held.length} (_ bv${size} 32))`]
-  for (let k: i32 = 0; k < size; k++) {
-    const byte = fill === 0 ? (k + 1) % 256 : fill === 1 ? 255 : fill === 2 ? 0 : k % 2 === 0 ? 128 : 127
-    pins.push(`(= (select ${held.at} (_ bv${k} 32)) (_ bv${byte} 8))`)
+  const bytes = proveBytesCorner(c.program.maxLength, j)
+  const pins: string[] = [`(= ${held.length} (_ bv${bytes.length} 32))`]
+  for (let k = 0; k < bytes.length; k++) {
+    pins.push(`(= (select ${held.at} (_ bv${k} 32)) (_ bv${bytes[k]} 8))`)
   }
   return `(and ${pins.join(" ")})`
+}
+
+/** The number of the array a parameter was declared with; -1 for one that is no array. */
+const proveOwn = (v: ProveVal): i32 => {
+  const last = v.targets.length - 1
+  return last >= 0 && last < v.targets.length ? v.targets[last] : -1
 }
 
 /**
- * That every parameter is at a corner picked by `j`. Where arrays may be one,
- * they are all apart when `share` is negative; otherwise `share` picks which of
- * them are the first one: all, or one of the others.
+ * Which array parameter `v` is, where arrays may be one. They are all apart
+ * when `share` is negative; otherwise it picks which of them are the first
+ * one: all, or one of the others.
  */
-const provePins = (c: ProveCtx, fn: ProveFn, args: ProveVal[], j: u32, share: i32): string => {
-  const pins: string[] = ["true"]
+const proveShare = (c: ProveCtx, v: ProveVal, share: i32): i32 => {
+  const own = proveOwn(v)
   const arrays = c.params
   const one = arrays > 0 && share >= 0 ? share % arrays : 0
-  let step: u32 = 1
-  for (let i = 0; i < args.length && i < fn.types.length; i++) {
-    const v = args[i]
-    const type = fn.types[i]
-    const turn = j * step + toU32(i)
-    const last = v.targets.length - 1
-    if (last >= 0 && last < v.targets.length) {
-      const own = v.targets[last]
-      const isFirst = share >= 0 && own > 0 && (one === 0 || one === own)
-      pins.push(`(= ${v.term} (_ bv${isFirst ? 0 : own} 32))`)
-      if (!isFirst && own >= 0 && own < c.objects.length) {
-        pins.push(provePinBytes(c, c.objects[own], turn))
-      }
-    } else {
-      pins.push(provePin(c, type, v.term, turn))
-    }
-    step = step * 2 + 1
+  return share >= 0 && own > 0 && (one === 0 || one === own) ? 0 : own
+}
+
+/** How many inputs are made of corners: where arrays may be one, as many again in which some are. */
+const proveCornerCount = (c: ProveCtx): i32 => (c.shared ? 2 * PROVE_CORNERS : PROVE_CORNERS)
+
+/** Which arrays are one in the `j`th input made of corners, for `proveShare`. */
+const proveCornerShare = (j: i32): i32 => (j < PROVE_CORNERS ? -1 : j - PROVE_CORNERS)
+
+/**
+ * The `n`th number of a fixed sequence with no pattern to it, so that a run
+ * repeats exactly: SplitMix64's steps, with multipliers short enough for biome.
+ */
+const proveMix = (n: u64): u64 => {
+  let z: u64 = (n + 1) * 0x1e3779b97f4a7d
+  z = (z ^ (z >> 30)) * 0x1f58476d1ce4e5
+  z = (z ^ (z >> 27)) * 0x14d049bb133111
+  return z ^ (z >> 31)
+}
+
+/** A value of a type made from a number: of an integer, one of any size up to its width, and half of them negated. */
+const proveSpread = (type: string, n: u64): string => {
+  const mixed = proveMix(n)
+  const ends = proveRange(type)
+  if (ends.length === 2) {
+    const span = `(bvadd (bvsub ${ends[1]} ${ends[0]}) (_ bv1 32))`
+    return `(bvadd ${ends[0]} (bvurem (_ bv${mixed / PROVE_HALF} 32) ${span}))`
   }
-  return `(and ${pins.join(" ")})`
+  if (type === "boolean") {
+    return mixed % 2 === 0 ? "false" : "true"
+  }
+  const w = proveWidth(type)
+  const more = proveMix(mixed)
+  const shift = `(bvurem (_ bv${more % 128} ${w}) (_ bv${w} ${w}))`
+  const size = `(bvlshr (_ bv${mixed >> (64 - toU64(w))} ${w}) ${shift})`
+  return more / PROVE_HALF < 2147483648 ? size : `(bvneg ${size})`
+}
+
+/** The bytes of a `u8[]` of at most `most` made from a number. */
+const proveBytesSpread = (most: i32, n: u64): i32[] => {
+  const mixed = proveMix(n)
+  const sizes = toU64(most) + 1
+  const size = sizes !== 0 ? toI32(mixed % sizes) : 0
+  const bytes: i32[] = []
+  for (let k: i32 = 0; k < size; k++) {
+    bytes.push(toI32(proveMix(mixed + toU64(k)) % 256))
+  }
+  return bytes
+}
+
+/** A parameter's value as the model declares it: the line that does, and how a definition in its place begins. */
+class ProveSlot {
+  at: i32
+  head: string
+
+  constructor(lines: string[], name: string) {
+    const declare = `(declare-const ${name} `
+    this.at = -1
+    this.head = ""
+    for (let i: i32 = 0; i < lines.length; i++) {
+      const line = lines[i]
+      if (line.startsWith(declare)) {
+        this.at = i
+        this.head = `(define-fun ${name} () ${line.substring(declare.length, line.length - 1)}`
+      }
+    }
+  }
+
+  /** Puts a literal where the model declares the value; one it does not declare is a literal already. */
+  define(lines: string[], value: string): void {
+    const at = this.at
+    if (at >= 0 && at < lines.length) {
+      lines[at] = `${this.head} ${value})`
+    }
+  }
+}
+
+/** The literals of one array: its bytes as a term. */
+const proveBytesTerm = (bytes: i32[]): string => {
+  let at = "((as const (Array (_ BitVec 32) (_ BitVec 8))) #x00)"
+  for (let k = 0; k < bytes.length; k++) {
+    at = `(store ${at} (_ bv${k} 32) (_ bv${bytes[k]} 8))`
+  }
+  return at
+}
+
+/** What the model declares for one parameter: its value, or which array it is, and what its own array holds. */
+class ProveSlots {
+  value: ProveSlot
+  length: ProveSlot
+  bytes: ProveSlot
+
+  constructor(c: ProveCtx, v: ProveVal) {
+    const own = proveOwn(v)
+    const held = own >= 0 && own < c.objects.length ? c.objects[own] : new ProveBytes("", "")
+    this.value = new ProveSlot(c.lines, v.term)
+    this.length = new ProveSlot(c.lines, held.length)
+    this.bytes = new ProveSlot(c.lines, held.at)
+  }
+
+  /** Defines them as the `j`th literal input has them for parameter `i`: the corner the first script pins it to, or one of the spread. */
+  define(c: ProveCtx, lines: string[], type: string, v: ProveVal, i: i32, j: i32, corner: u32): void {
+    const isCorner = j < proveCornerCount(c)
+    const n = toU64(j) * 64 + toU64(i)
+    const own = proveOwn(v)
+    if (own < 0) {
+      const e = c.program.enumOf(type)
+      const literal =
+        e !== null
+          ? proveEnumCorner(e, isCorner ? corner : toU32(proveMix(n) / PROVE_HALF))
+          : type === "string"
+            ? ""
+            : isCorner
+              ? proveCorner(type, corner)
+              : proveSpread(type, n)
+      this.value.define(lines, literal)
+      return
+    }
+    const most = c.program.maxLength
+    const bytes = isCorner ? proveBytesCorner(most, corner) : proveBytesSpread(most, n)
+    // Every parameter of one input shares the same way.
+    const arrays = toU64(c.params) + 1
+    const picked = arrays !== 0 ? toI32(proveMix(toU64(j) * 64 + 63) % arrays) : 0
+    const is = proveShare(c, v, isCorner ? proveCornerShare(j) : picked > 0 ? picked - 1 : -1)
+    this.value.define(lines, `(_ bv${is} 32)`)
+    this.length.define(lines, `(_ bv${bytes.length} 32)`)
+    this.bytes.define(lines, proveBytesTerm(bytes))
+  }
 }
 
 /** One query of a script: `assertion`, and the values to read when it is sat. */
@@ -443,57 +577,273 @@ const provePanicSites = (panics: ProvePanic[]): string[] => {
 }
 
 /**
+ * Whether z3 ran out of memory or time, as against crashing, refusing the
+ * script or not running at all: then a smaller script may still be answered.
+ * A status of 137 is the system killing it for its memory.
+ *
+ * @param error what `proveAsk` failed with
+ * @returns true when the script was too much for z3
+ */
+export const proveSpent = (error: string): boolean =>
+  error.indexOf("out of memory") >= 0 || error.indexOf(" did not finish ") >= 0 || error.indexOf(" exited 137 ") >= 0
+
+/** The sampling of one function: its model, the branches to reach, and the samples found. */
+class ProveSampling {
+  c: ProveCtx
+  fn: ProveFn
+  args: ProveVal[]
+  /** What to read from a model. */
+  told: ProveTold
+  /** For each branch and panic, the condition that it is reached. */
+  branches: string[] = []
+  /** For each of `branches`, whether an input reaches it or z3 says that none does. */
+  settled: boolean[] = []
+  /** For each input made of corners, whether it is a sample or z3 says that the model does not allow it. */
+  cornered: boolean[] = []
+  out: ProveSample[]
+
+  constructor(run: ProveRun, told: ProveTold, out: ProveSample[]) {
+    this.c = run.c
+    this.fn = told.fn
+    this.args = run.args
+    this.told = told
+    this.out = out
+  }
+
+  /** Every name to read from a model. */
+  values(): string[] {
+    const values = this.told.names()
+    values.push("panics")
+    return values
+  }
+
+  /** Adds the sample an answer describes. */
+  add(a: QueryAnswer): Result<boolean, string> {
+    const panics = a.value("panics") ?? ""
+    const sample = proveToldSample(this.c.program, this.told, a, panics === "true" ? PROVE_PANICS : "")
+    if (sample === null || panics.length === 0) {
+      return Err(`z3 gave an input for ${this.fn.name} that vector cannot read, a bug in vector`)
+    }
+    this.out.push(sample)
+    return Ok(true)
+  }
+
+  /** Records that branch `i` needs no further question. */
+  settle(i: i32): void {
+    if (i >= 0 && i < this.settled.length) {
+      this.settled[i] = true
+    }
+  }
+
+  /** Records that the `j`th input made of corners needs no further question. */
+  corner(j: i32): void {
+    if (j >= 0 && j < this.cornered.length) {
+      this.cornered[j] = true
+    }
+  }
+
+  /** Whether the `j`th input is one made of corners that is settled. */
+  isCornered(j: i32): boolean {
+    return j >= 0 && j < this.cornered.length && this.cornered[j]
+  }
+
+  /** Whether every branch and every corner is settled. */
+  done(): boolean {
+    return this.settled.indexOf(false) < 0 && this.cornered.indexOf(false) < 0
+  }
+}
+
+/** The number that picks the corner of each parameter in the `j`th input made of corners. */
+const proveCornerTurns = (j: i32, count: i32): u32[] => {
+  const turns: u32[] = []
+  let step: u32 = 1
+  for (let i: i32 = 0; i < count; i++) {
+    turns.push(toU32(j) * step + toU32(i))
+    step = step * 2 + 1
+  }
+  return turns
+}
+
+/** What z3 answers to one sampling script of `count` queries: nothing when that is too much for it. */
+const proveSampleAsk = (script: string, count: i32): Result<QueryAnswer[], string> => {
+  const run = proveAsk(`${PROVE_LIMITS}${script}\n`, count)
+  if (run.isErr()) {
+    const none: QueryAnswer[] = []
+    return proveSpent(run.error) ? Ok(none) : Err(run.error)
+  }
+  return Ok(run.value.answers)
+}
+
+/** Asks about every branch, and for the corners, in one script; either stays unsettled when that is too much for z3. */
+const proveSampleAtOnce = (s: ProveSampling): Result<boolean, string> => {
+  const values = s.values()
+  const queries: string[] = []
+  for (const branch of s.branches) {
+    queries.push(proveQuery(toI32(queries.length), branch, values))
+  }
+  const first = queries.length
+  const c = s.c
+  for (let j: i32 = 0; j < proveCornerCount(c); j++) {
+    const pins: string[] = ["true"]
+    const turns = proveCornerTurns(j % PROVE_CORNERS, toI32(s.args.length))
+    for (let i = 0; i < s.args.length && i < s.fn.types.length && i < turns.length; i++) {
+      const v = s.args[i]
+      const own = proveOwn(v)
+      const turn = turns[i]
+      if (own < 0) {
+        pins.push(provePin(c, s.fn.types[i], v.term, turn))
+        continue
+      }
+      const is = proveShare(c, v, proveCornerShare(j))
+      pins.push(`(= ${v.term} (_ bv${is} 32))`)
+      if (is === own && own < c.objects.length) {
+        pins.push(provePinBytes(c, c.objects[own], turn))
+      }
+    }
+    queries.push(proveQuery(toI32(queries.length), `(and ${pins.join(" ")})`, values))
+  }
+  const script = `${s.c.lines.join("\n")}\n${queries.join("\n")}`
+  const answers = proveSampleAsk(script, toI32(queries.length)).orReturn()
+  for (let i = 0; i < answers.length; i++) {
+    const a = answers[i]
+    if (a.result === "sat") {
+      s.add(a).orReturn()
+    }
+    if (a.result === "sat" || a.result === "unsat") {
+      if (i < first) {
+        s.settle(toI32(i))
+      } else {
+        s.corner(toI32(i - first))
+      }
+    }
+  }
+  return Ok(true)
+}
+
+/**
+ * Evaluates the model on literal inputs, which needs no search, and settles the
+ * branches they reach. An input is defined where the model declares it, so the
+ * model's own assertions drop one it does not allow and one that overruns a loop.
+ * A corner that is already a sample is asked about again only for the branches it
+ * reaches, and one that z3 cannot evaluate is refused.
+ */
+const proveSampleLiterals = (s: ProveSampling): Result<boolean, string> => {
+  const c = s.c
+  const values = s.values()
+  const reached: string[] = []
+  const branches: string[] = []
+  for (const branch of s.branches) {
+    const name = `branch${reached.length}`
+    reached.push(name)
+    values.push(name)
+    branches.push(`(define-fun ${name} () Bool ${branch})`)
+  }
+  const slots: ProveSlots[] = []
+  for (const arg of s.args) {
+    slots.push(new ProveSlots(c, arg))
+  }
+  const script: string[] = []
+  const count = proveCornerCount(c) + PROVE_SPREAD
+  for (let j: i32 = 0; j < count; j++) {
+    const lines = c.lines.slice(0)
+    const turns = proveCornerTurns(j % PROVE_CORNERS, toI32(s.args.length))
+    for (let i = 0; i < s.fn.types.length && i < s.args.length && i < slots.length && i < turns.length; i++) {
+      slots[i].define(c, lines, s.fn.types[i], s.args[i], toI32(i), j, turns[i])
+    }
+    script.push(`(push 1)\n${lines.join("\n")}\n${branches.join("\n")}`)
+    script.push(`(echo "@@Q${j}")\n(check-sat)\n(get-value (${values.join(" ")}))\n(pop 1)`)
+  }
+  const answers = proveSampleAsk(script.join("\n"), count).orReturn()
+  for (let j = 0; j < answers.length; j++) {
+    const a = answers[j]
+    if (a.result === "sat") {
+      if (!s.isCornered(toI32(j))) {
+        s.add(a).orReturn()
+      }
+      for (let i = 0; i < reached.length; i++) {
+        const value = a.value(reached[i])
+        if (value !== null && value === "true") {
+          s.settle(toI32(i))
+        }
+      }
+    }
+    if (a.result === "sat" || a.result === "unsat") {
+      s.corner(toI32(j))
+    }
+  }
+  return s.cornered.indexOf(false) < 0
+    ? Ok(true)
+    : Err(`z3 cannot evaluate ${s.fn.name} at a corner of its parameters' ranges, so it was not run there`)
+}
+
+/**
+ * Asks about one branch in a script of its own: whether z3 settled it. The
+ * script has no `push`, which would turn off most of z3's simplification and
+ * with it the answer.
+ */
+const proveSampleBranch = (s: ProveSampling, branch: string): Result<boolean, string> => {
+  const query = `(assert ${branch})\n(echo "@@Q0")\n(check-sat)\n(get-value (${s.values().join(" ")}))`
+  for (const a of proveSampleAsk(`${s.c.lines.join("\n")}\n${query}`, 1).orReturn()) {
+    if (a.result === "sat") {
+      return s.add(a)
+    }
+    if (a.result === "unsat") {
+      return Ok(true)
+    }
+  }
+  return Ok(false)
+}
+
+/** Asks about each branch left on its own, and refuses when z3 cannot settle one. */
+const proveSampleAlone = (s: ProveSampling): Result<boolean, string> => {
+  for (let i = 0; i < s.branches.length && i < s.settled.length; i++) {
+    if (!s.settled[i] && !proveSampleBranch(s, s.branches[i]).orReturn()) {
+      return Err(`z3 cannot say whether a branch of ${s.fn.name} is reached, so it was not run there`)
+    }
+  }
+  return Ok(true)
+}
+
+/**
  * Picks the inputs a function is run on: one per branch and per panic that
- * can be reached, and the corners of its parameters' ranges.
+ * can be reached, and the corners of its parameters' ranges. When z3 cannot
+ * settle every branch and corner in one script, the corners and a fixed spread
+ * of other values are evaluated in the model, and z3 is asked alone about each
+ * branch that none of them reaches.
  *
  * @param program the program
  * @param fn the function
  * @param out the list the samples are added to
  * @returns `Ok(true)`, or `Err` when the function has no model, has too many
- *   branches, or z3 cannot say whether a branch is reachable
+ *   branches, or z3 cannot say whether a branch is reachable or what the
+ *   answer is at a corner
  */
 export const proveSamples = (program: ProveProgram, fn: ProveFn, out: ProveSample[]): Result<boolean, string> => {
   const run = proveEvaluate(program, fn, false, false).orReturn()
   const c = run.c
-  const args = run.args
   // Past the last turn of a loop that was unrolled, the model has no answer to compare.
   c.lines.push(`(assert (not ${proveAnyOf(c.overruns)}))`)
-  const asks = provePanicSites(c.panics)
-  const lines = c.lines
-  lines.push(`(define-fun panics () Bool ${proveAnyOf(c.panics)})`)
-  const told = proveTell(run, fn)
+  c.lines.push(`(define-fun panics () Bool ${proveAnyOf(c.panics)})`)
+  const s = new ProveSampling(run, proveTell(run, fn), out)
+  s.branches = provePanicSites(c.panics)
   for (const arm of c.arms) {
-    asks.push(`(and ${arm} (not panics))`)
+    s.branches.push(`(and ${arm} (not panics))`)
   }
-  if (asks.length > PROVE_MAX_ARMS) {
-    return Err(`${fn.name} has ${asks.length} branches and panics, and vector samples at most ${PROVE_MAX_ARMS}`)
+  const count = s.branches.length
+  if (count > PROVE_MAX_ARMS) {
+    return Err(`${fn.name} has ${count} branches and panics, and vector samples at most ${PROVE_MAX_ARMS}`)
   }
-  const branches = asks.length
-  for (let j = 0; j < PROVE_CORNERS; j++) {
-    asks.push(provePins(c, fn, args, toU32(j), -1))
+  for (const _ of s.branches) {
+    s.settled.push(false)
   }
-  for (let j = 0; c.shared && j < PROVE_CORNERS; j++) {
-    asks.push(provePins(c, fn, args, toU32(j), j))
-  }
-  const values = told.names()
-  values.push("panics")
-  for (let i = 0; i < asks.length; i++) {
-    lines.push(proveQuery(i, asks[i], values))
+  for (let j: i32 = 0; j < proveCornerCount(c); j++) {
+    s.cornered.push(false)
   }
   const before = out.length
-  const ran = proveAsk(`(set-option :timeout 2500)\n${lines.join("\n")}\n`, toI32(asks.length)).orReturn()
-  for (let i = 0; i < ran.answers.length; i++) {
-    const a = ran.answers[i]
-    if (a.result === "sat") {
-      const panics = a.value("panics") ?? ""
-      const sample = proveToldSample(program, told, a, panics === "true" ? PROVE_PANICS : "")
-      if (sample === null || panics.length === 0) {
-        return Err(`z3 gave an input for ${fn.name} that vector cannot read, a bug in vector`)
-      }
-      out.push(sample)
-    } else if (a.result !== "unsat" && i < branches) {
-      return Err(`z3 cannot say whether a branch of ${fn.name} is reached, so it was not run there`)
-    }
+  proveSampleAtOnce(s).orReturn()
+  if (!s.done()) {
+    proveSampleLiterals(s).orReturn()
+    proveSampleAlone(s).orReturn()
   }
   return out.length > before ? Ok(true) : Err(`z3 found no input to run ${fn.name} on`)
 }

@@ -239,7 +239,7 @@ export const emitRsRefusals = (c: Contract): string[] => {
     }
     names.push(n)
   }
-  for (const why of classesRefusals(c, "rust", "Rust", false, emitRsNameUse)) {
+  for (const why of classesRefusals(c, "rust", "Rust", emitRsNameUse)) {
     out.push(why)
   }
   const fns: string[] = []

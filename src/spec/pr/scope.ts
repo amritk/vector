@@ -8,7 +8,7 @@
  * and `whole` says why, so the gate never silently mutates fewer lines.
  */
 
-import { LEX_IDENT, LEX_PUNCT, LexSpan, LexToken, lexStatements, lexTokens, lexTypescript } from "./lex"
+import { LEX_IDENT, LEX_PUNCT, LexSpan, LexToken, lexStatements, lexTokens } from "./lex"
 
 /** One top-level declaration: the names it declares and the lines it spans. */
 export class ScopeDecl {
@@ -178,7 +178,7 @@ export const scopeLastLine = (t: LexToken): Result<i32, string> => {
  * top-level code, kept with no names. Returns why it cannot split the module,
  * or "".
  */
-const scopeSplit = (toks: LexToken[], spans: LexSpan[], out: ScopeDecl[], lang: string): string => {
+const scopeSplit = (toks: LexToken[], spans: LexSpan[], out: ScopeDecl[]): string => {
   for (const span of spans) {
     const from = span.from
     const to = span.to
@@ -202,55 +202,18 @@ const scopeSplit = (toks: LexToken[], spans: LexSpan[], out: ScopeDecl[], lang: 
       return lastLine.error
     }
     const last = lastLine.value
-    if (lang === "typescript" && scopeListOnly(toks, exported, at, to)) {
-      continue
-    }
     // Nish refuses `export default`, so `export default function f` naming only `default` loses nothing.
     if (exported && scopeIdent(toks, at, to) === "default") {
-      const names: string[] = ["default"]
-      if (lang === "typescript" && at < toks.length) {
-        for (const n of scopeNames(toks, at + 1, to)) {
-          names.push(n)
-        }
-      }
-      out.push(new ScopeDecl(names, first, last, from, to))
+      out.push(new ScopeDecl(["default"], first, last, from, to))
       continue
     }
-    const nameless: string[] = []
-    const names = lang === "typescript" && scopeDestructures(toks, at, to) ? nameless : scopeNames(toks, at, to)
+    const names = scopeNames(toks, at, to)
     if (names.length === 0 && exported) {
       return `line ${first} exports a declaration the scanner cannot name`
     }
     out.push(new ScopeDecl(names, first, last, from, to))
   }
   return ""
-}
-
-/** Whether a TypeScript statement only exports types by a list: `export type { T }`, `export type * from "m"`. */
-const scopeListOnly = (toks: LexToken[], exported: boolean, at: i32, to: i32): boolean =>
-  exported &&
-  at >= 0 &&
-  at < toks.length &&
-  scopeIdent(toks, at, to) === "type" &&
-  (scopePunct(toks, at + 1, to, "{") || scopePunct(toks, at + 1, to, "*"))
-
-/**
- * Whether a TypeScript `const`, `let` or `var` at token `i` destructures one
- * of its declarators, so its names cannot be listed: it is kept as top-level
- * code, always reached.
- */
-const scopeDestructures = (toks: LexToken[], i: i32, to: i32): boolean => {
-  const word = scopeIdent(toks, i, to)
-  if (word !== "const" && word !== "let" && word !== "var") {
-    return false
-  }
-  for (let k = i; k >= 0 && k < to && k < toks.length; k++) {
-    const starts = k === i || (toks[k].depth === 0 && scopePunct(toks, k, to, ","))
-    if (starts && (scopePunct(toks, k + 1, to, "{") || scopePunct(toks, k + 1, to, "["))) {
-      return true
-    }
-  }
-  return false
 }
 
 /** Whether one of `decls` declares `name`. */
@@ -305,24 +268,14 @@ const scopeVisit = (
  *   the module cannot be lexed, an export cannot be named, or a root is not
  *   a top-level declaration of the module
  */
-export const scopeReach = (text: string, roots: string[]): ScopeModule => scopeReachIn("nish", text, roots)
-
-/**
- * As scopeReach, for a module in Nish or TypeScript, which share a grammar.
- *
- * @param lang "nish" or "typescript"
- * @param text the module
- * @param roots the contract's function names, as the module spells them
- * @returns its scope, as scopeReach
- */
-export const scopeReachIn = (lang: string, text: string, roots: string[]): ScopeModule => {
-  const lexed = lang === "typescript" ? lexTypescript(text) : lexTokens(text)
+export const scopeReach = (text: string, roots: string[]): ScopeModule => {
+  const lexed = lexTokens(text)
   if (lexed.isErr()) {
     return new ScopeModule([], `the module cannot be lexed: ${lexed.error}`)
   }
   const toks = lexed.value
   const decls: ScopeDecl[] = []
-  const why = scopeSplit(toks, lexStatements(toks), decls, lang)
+  const why = scopeSplit(toks, lexStatements(toks), decls)
   return why !== "" ? new ScopeModule([], why) : scopeMark(toks, decls, roots, true)
 }
 

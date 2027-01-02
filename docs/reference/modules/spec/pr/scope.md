@@ -18,7 +18,6 @@ Generated from [src/spec/pr/scope.ts](https://github.com/amritk/vector/blob/main
 - [`ScopeModule`](#scopemodule)
 - [`scopeLastLine`](#scopelastline)
 - [`scopeReach`](#scopereach)
-- [`scopeReachIn`](#scopereachin)
 - [`scopeMark`](#scopemark)
 - [`scopeIn`](#scopein)
 - [`scopeOwners`](#scopeowners)
@@ -226,38 +225,6 @@ the contract's function names
 its scope; `whole` is set, and every line counts as reached, when
   the module cannot be lexed, an export cannot be named, or a root is not
   a top-level declaration of the module
-
-</scalar-field>
-
-### scopeReachIn
-
-As scopeReach, for a module in Nish or TypeScript, which share a grammar.
-
-```ts
-function scopeReachIn(lang: string, text: string, roots: string[]): ScopeModule
-```
-
-<scalar-field name="lang" type="string" required>
-
-"nish" or "typescript"
-
-</scalar-field>
-
-<scalar-field name="text" type="string" required>
-
-the module
-
-</scalar-field>
-
-<scalar-field name="roots" type="string[]" required>
-
-the contract's function names, as the module spells them
-
-</scalar-field>
-
-<scalar-field name="returns" type="ScopeModule">
-
-its scope, as scopeReach
 
 </scalar-field>
 

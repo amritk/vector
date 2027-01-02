@@ -2,13 +2,11 @@
 
 # spec/pr/langexports
 
-`spec/pr/langexports` — what a TypeScript, Python, Rust or Go module
-exports, as gitdiffExports reads it from a Nish one. Each export's body is
-the text of all its declarations: a Rust type's holds its `impl` blocks, a
-Go type's its exported methods. What cannot be named (a re-export, a name
-bound inside a block, a macro that declares `pub` items) is an export with
-no name and a problem, so the gate refuses it; test code beside the module
-is no export, nor part of one.
+`spec/pr/langexports` — what a Rust module exports, as gitdiffExports reads
+it from a Nish one. Each export's body is the text of all its declarations:
+a type's holds its `impl` blocks. What cannot be named (a re-export, a macro
+that declares `pub` items) is an export with no name and a problem, so the
+gate refuses it; test code beside the module is no export, nor part of one.
 
 Generated from [src/spec/pr/langexports.ts](https://github.com/amritk/vector/blob/main/src/spec/pr/langexports.ts).
 
@@ -28,7 +26,7 @@ function langexportsOf(lang: string, text: string): GitdiffExport[]
 
 <scalar-field name="lang" type="string" required>
 
-"nish", "typescript", "python", "rust" or "go"
+"nish" or "rust"
 
 </scalar-field>
 

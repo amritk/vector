@@ -143,14 +143,23 @@ written in, and `--harness <h>` the framework that runs it:
 | Language | `--lang` | Harnesses | Runs with |
 | --- | --- | --- | --- |
 | Nish | `nish` (the default) | `standalone` | the nish root (see [Run it](#run-it)) |
-| Python | `python` | `standalone` (the default), `pytest` | `VECTOR_PYTHON`, else `python3` |
 | Rust | `rust` | `standalone` (the default), `cargo` | `VECTOR_RUSTC`, else `rustc` |
-| Go | `go` | `standalone` (the default), `gotest` | `VECTOR_GO`, else `go` |
-| TypeScript | `typescript` | `standalone` (the default), `node` | `VECTOR_NODE`, else `node` |
-| Java | `java` | `standalone` (the default), `junit` | `VECTOR_JAVAC` and `VECTOR_JAVA`, else `javac` and `java` |
+
+vector used to write Python, Go, Java and TypeScript tests. Those targets were
+removed, and `--lang` says so (exit 2):
+
+<!-- exit 2 -->
+```sh
+./dist/vector spec emit contracts/vector-core-hex.json --lang go -o hex_test.go
+```
+
+```text
+vector: spec emit: --lang go: vector no longer supports go; it was removed (vector emits: nish, rust)
+```
 
 The other languages vector has a naming table for (`ruby`, `zig`, `cpp`,
-`csharp`, `c`, `kotlin`, `php`, `swift` and `dart`) have no emitter yet, and `--lang` says so (exit 2):
+`csharp`, `c`, `kotlin`, `php`, `swift` and `dart`) have no emitter, and are
+refused the same way:
 
 <!-- exit 2 -->
 ```sh
@@ -158,56 +167,34 @@ The other languages vector has a naming table for (`ruby`, `zig`, `cpp`,
 ```
 
 ```text
-vector: spec emit: --lang zig: vector has no emitter for zig yet (it has: nish, python, rust, go, typescript, java)
+vector: spec emit: --lang zig: vector has no emitter for zig yet (it has: nish, rust)
 ```
 
 A contract with a [sequence](writing-a-spec.md#sequences) is emitted for Nish
-only: the others refuse it, naming the class.
+only: Rust refuses it, naming the class.
 
 A function is called by its name in the language, from the contract's
-language table: a contract's `toHex` is Python's `to_hex`, unless the contract
-names it for Python itself. A name the language cannot use, such as a
+language table: a contract's `toHex` is Rust's `to_hex`, unless the contract
+names it for Rust itself. A name the language cannot use, such as a
 keyword, or two functions that would share one name, is refused (exit 1).
 What an implementation takes and returns for each shape is in
 [Shapes in each language](#shapes-in-each-language).
 
 A segment of a module path may join words with `-`
 (`nish/net/quic-packet`). A file keeps the `-` (`std/net/quic-packet.ts`,
-`<dir>/net/quic-packet.py`), and so does an import path: Nish, TypeScript and
-Go import `nish/net/quic-packet`, and Zig, C and Dart name the file. Where the
-language spells the module in code, the `-` becomes `_` (Python's
-`nish.net.quic_packet`, Rust's and C++'s `nish::net::quic_packet`, C's
-`nish_net_quic_packet_`), or the words join in PascalCase (Java's and Kotlin's
-`nish.net.QuicPacket`, C#'s `Nish.Net.QuicPacket`, Ruby's
-`Nish::Net::QuicPacket`, Swift's `NishNetQuicPacket`). A Go package name drops
-it (`quicpacket.`), and a Dart package name, an identifier, takes `_`
-(`package:nish_x/…`).
+`<dir>/net/quic-packet.rs`), and so does a Nish import. Rust spells the module
+in code, where the `-` becomes `_` (`nish::net::quic_packet`).
 
 `--package <name>=<dir>` places modules the same way, with the language's
-extension: `vector/core/hex` is `<dir>/core/hex.py`, loaded by its path
-relative to the test. A `nish/` module has no Python file of its own, so a
-Python port of one is mapped like any package. `tests/fixtures/python/`
-holds the ports vector checks its Python tests against:
+extension: `vector/core/hex` is `<dir>/core/hex.rs`, loaded by its path
+relative to the test.
 
-```sh
-./dist/vector spec run contracts/vector-core-hex.json --lang python --package vector=tests/fixtures/python/vector
-```
-
-```text
-SATISFIED: vector-core-hex (exit 0)
-  pass  R-HEX-LEN
-  pass  R-HEX-DIGITS
-  pass  R-SHA256
-```
-
-A Python test needs no nish root. vector runs it with `python3 -B`, so it
-writes no bytecode beside your modules; set `VECTOR_PYTHON` to run it with
-another interpreter. The verdict, the transcript and its `vector-done` line
-are the same as a Nish test's, and so are its failures:
+A Rust test needs no nish root. The verdict, the transcript and its
+`vector-done` line are the same as a Nish test's, and so are its failures:
 
 <!-- exit 1 -->
 ```sh
-./dist/vector spec run contracts/vector-core-hex.json --lang python --package vector=tests/fixtures/python/broken/vector
+./dist/vector spec run contracts/vector-core-hex.json --lang rust --package vector=tests/fixtures/rust/broken/vector
 ```
 
 ```text
@@ -220,60 +207,43 @@ FAIL  [V2] every nibble boundary, high nibble first, lowercase (R-HEX-LEN, R-HEX
 …
 ```
 
-Every test is a standalone program, which is how `spec run` runs it. With
-`--harness pytest` the file also holds a `test_<clause>` function for each
-clause, so pytest collects it with the rest of your suite, and a failing
-clause fails with the same detail the transcript prints:
-
-<!-- illustrative -->
-```sh
-./dist/vector spec emit contracts/vector-core-hex.json --lang python --harness pytest --package vector=src/py -o tests/test_hex.py
-pytest tests/test_hex.py
-```
-
-The regenerate line in the test's header keeps `--lang` and `--harness`
+Every test is a standalone program, which is how `spec run` runs it. The
+regenerate line in the test's header keeps `--lang` and `--harness`
 when they are not the defaults. A harness the language has not is bad usage:
 
 <!-- exit 2 -->
 ```sh
-./dist/vector spec run contracts/vector-core-hex.json --lang python --harness junit
+./dist/vector spec run contracts/vector-core-hex.json --lang rust --harness junit
 ```
 
 ```text
-vector: spec run: --harness junit: python tests run standalone or pytest
+vector: spec run: --harness junit: rust tests run standalone or cargo
 ```
 
 ### Shapes in each language
 
-Beside scalars, bytes and strings, a signature may hold these shapes, and each
-language has its own idiom for them:
+Beside scalars, bytes and strings, a signature may hold these shapes. What a
+Nish function takes is in [Writing a spec](writing-a-spec.md); Rust has its own
+idiom for them:
 
-| Contract | Python | Rust | Go | TypeScript | Java |
-| --- | --- | --- | --- | --- | --- |
-| `u32[]` passed | a `list` of `int` | `&[u32]` | `[]uint32` | `Uint32Array` | `long[]` |
-| `u32[] \| null` passed | the list or `None` | `Option<&[u32]>` | `*[]uint32` | `Uint32Array \| undefined` | `long[]`, null when absent |
-| `u32[]` returned | any iterable of `int` | anything that derefs to `[u32]` | `[]uint32` | a `Uint32Array` or an array | `long[]` |
-| `u32[] \| null` returned | that or `None` | an `Option` of that | `([]uint32, error)` | that, `null` or `undefined` | `Optional<long[]>` |
-| `u8[] /* window */` | a `memoryview` | `&[u8]` | `[]byte` | a `Uint8Array` | `byte[] buf, int off, int len` |
-| `u8[] /* out CAP */` passed | `out: bytearray, at: int` | `out: &mut [u8], at: usize` | `out []byte, at int` | `out: Uint8Array, at: number` | `byte[] out, int at` |
-| its end returned | an `int` | a `usize` | an `int` | a `number` | an `int` |
-| its end, or `null` | that or `None` | `Option<usize>` | `(int, error)` | that, `null` or `undefined` | `OptionalInt` |
+| Contract | Rust |
+| --- | --- |
+| `u32[]` passed | `&[u32]` |
+| `u32[] \| null` passed | `Option<&[u32]>` |
+| `u32[]` returned | anything that derefs to `[u32]` |
+| `u32[] \| null` returned | an `Option` of that |
+| `u8[] /* window */` | `&[u8]` |
+| `u8[] /* out CAP */` passed | `out: &mut [u8], at: usize` |
+| its end returned | a `usize` |
+| its end, or `null` | `Option<usize>` |
 
-`u16[]` and `u64[]` follow the same pattern, except that Java's `u16[]` is an
-`int[]`. A `u64[]` in TypeScript is a
-`BigUint64Array`, and its words are `bigint`s: a `number` in a 64-bit result
-fails, since it cannot hold every value. In Python, TypeScript and Java, where the
-type does not fix a word's width, a result with a word outside its unsigned
-range fails with that word's index and value. A failure prints both arrays in
+`u16[]` and `u64[]` follow the same pattern. A failure prints both arrays in
 hex, as the Nish test does (`expected "[ffff 00ff]", got "[00ff ffff]"`).
 
 A window is one argument here, not Nish's `(buf, off, len)`: a view of the
-window's bytes, which is what such a function takes in these languages. Java
-has no such view, so there it stays the three arguments. The
+window's bytes, which is what such a function takes in Rust. The
 test lays the bytes between three guard bytes on each side of a larger buffer,
-so a function that looks past its view, through a slice's capacity in Go, the
-view's `.buffer` in TypeScript or its `.obj` in Python, gives a wrong answer. A
-port that needs `bytes` in Python copies the view with `bytes(buf)`.
+so a function that looks past its view gives a wrong answer.
 
 An out buffer stays the two arguments it is in Nish, in the place the contract
 gives them, and the function returns the index after the last byte it wrote.
@@ -281,7 +251,7 @@ The test hands it the capacity plus ten guard bytes, with `at` = 5, and checks
 the end, every byte outside `[at, end)` and then the bytes written:
 
 ```sh
-./dist/vector spec run tests/fixtures/base64-out/contracts/base64-out.json --lang python --package nish=tests/fixtures/python/nish
+./dist/vector spec run tests/fixtures/base64-out/contracts/base64-out.json --lang rust --package nish=tests/fixtures/rust/nish
 ```
 
 ```text
@@ -291,9 +261,7 @@ SATISFIED: base64-out (exit 0)
 ```
 
 A port that adds a NUL terminator fails with `base64EncodeInto wrote outside
-[at, end) = [5, 13), at 13`. A Python port that resizes the `bytearray` fails
-too, and in TypeScript `out` starts 8 bytes into its `ArrayBuffer`, so one that
-writes through `out.buffer` and ignores `byteOffset` is caught.
+[at, end) = [5, 13), at 13`.
 
 #### Classes in each language
 
@@ -301,25 +269,22 @@ A [class argument](writing-a-spec.md#a-class-argument-or-result) is built by the
 test, from the vector's plain arguments, and passed in its place. A class result
 is read back through the contract's projection:
 
-| Contract | Python | Rust | Go | TypeScript | Java |
-| --- | --- | --- | --- | --- | --- |
-| `make new Key(…)` | `Key(…)` | `Key::new(…)` | `NewKey(…)` | `new Key(…)` | `new Key(…)` |
-| `make keyMake(…)` | `key_make(…)` | `key_make(…)` | `KeyMake(…)` | `keyMake(…)` | `Keys.keyMake(…)` |
-| the object, or a make's `null` | it or `None` | `Key` or `Option<Key>` | `*Key`, `Key`, or either with an `error` | it, `null` or `undefined` | it, `null` or an `Optional` |
-| the object passed | the object | `&Key` or `&mut Key` | what the make returned | the object | the object |
-| `project .offsetAt(…)` | `z.offset_at(…)` | `z.offset_at(…)` | `z.OffsetAt(…)` | `z.offsetAt(…)` | `z.offsetAt(…)` |
-| `project zoneName(…)` | `zone_name(z, …)` | `zone_name(&mut z, …)`, which a `&Zone` parameter also takes | `ZoneName(z, …)` | `zoneName(z, …)` | `Keys.zoneName(z, …)` |
+| Contract | Rust |
+| --- | --- |
+| `make new Key(…)` | `Key::new(…)` |
+| `make keyMake(…)` | `key_make(…)` |
+| the object, or a make's `null` | `Key` or `Option<Key>` |
+| the object passed | `&Key` or `&mut Key` |
+| `project .offsetAt(…)` | `z.offset_at(…)` |
+| `project zoneName(…)` | `zone_name(&mut z, …)`, which a `&Zone` parameter also takes |
 
-A Rust class owns its data, with no lifetime parameter. In Go a `nil` pointer
-or a non-nil `error` is the contract's `null`. A Java class is a public
-top-level class in the package of the module's class (`Keys` above), which
-holds the exported functions as static methods.
+A Rust class owns its data, with no lifetime parameter.
 
 A make or class result that is `null` fails the clause, naming the function
 that answered it (`keyMake returned null for key`):
 
 ```sh
-./dist/vector spec run tests/fixtures/class-args/contracts/class-zone.json --lang go --package fix=tests/fixtures/class-args/go/fix
+./dist/vector spec run tests/fixtures/class-args/contracts/class-zone.json --lang rust --package fix=tests/fixtures/class-args/rust/fix
 ```
 
 ```text
@@ -381,170 +346,6 @@ SATISFIED: rfc5869-hkdf-sha256 (exit 0)
   pass  R-OKM-LEN
   pass  R-OKM-FIRST
   pass  R-T
-```
-
-### Go
-
-A Go test is one `package main` file that needs the standard library alone.
-Each function is called by its exported Go name (`ToHex`, `HkdfExpandSha256`;
-`IDI32` for `idI32`, since ID is an initialism), through its module's import
-path: `vector/core/hex` is `import "vector/core/hex"`. A name that is not
-exported, such as one a `go` override spells in lower case, is refused
-(exit 1). A bytes value is a `[]byte` and a string a `string`; an optional
-input is a `*[]byte` or `*string`, nil when absent, and a result that may
-refuse is `(T, error)`, any non-nil error being the refusal.
-`tests/fixtures/go/` holds the ports vector checks its Go tests against:
-
-```sh
-./dist/vector spec run contracts/vector-core-hex.json --lang go --package vector=tests/fixtures/go/vector
-```
-
-```text
-SATISFIED: vector-core-hex (exit 0)
-  pass  R-HEX-LEN
-  pass  R-HEX-DIGITS
-  pass  R-SHA256
-```
-
-`spec run` builds the test with `go build` in a temporary module, offline
-and on the local toolchain, then runs it; set `VECTOR_GO` to build with
-another `go`. Each `--package <name>=<dir>` becomes a module of its own,
-`<name>`, with one package per `.go` file at the file's path: `--package
-vector=src/go` puts `src/go/core/hex.go` at `vector/core/hex`. The contract's
-`+`, `-` and `*` wrap, as Go's do, and an f64 compares bit for bit unless the
-clause gives a tolerance. A check that panics fails with the panic's
-message, and a test that does not build prints no transcript, so its verdict
-is ERROR, with go's messages.
-
-With `--harness gotest` the file also holds a `func Test_<clause>(*testing.T)`
-for each clause, so `go test` runs the same checks when the file is saved as
-a `_test.go` file in the package, and a failing clause fails with the detail
-the transcript prints. A property with no samples is skipped:
-
-```sh
-./dist/vector spec run contracts/rfc5869-hkdf-sha256.json --lang go --harness gotest --package nish=tests/fixtures/go/nish
-```
-
-```text
-SATISFIED: rfc5869-hkdf-sha256 (exit 0)
-  pass  R-EXTRACT
-  pass  R-SALT
-  pass  R-PRK-LEN
-  pass  R-L
-  pass  R-INFO-EMPTY
-  pass  R-OKM-LEN
-  pass  R-OKM-FIRST
-  pass  R-T
-```
-
-### TypeScript
-
-A TypeScript test is one `.ts` file that Node runs as it is, with its
-built-in type stripping: it needs no npm package and no tsc. Each function is
-called by its TypeScript name (`toHex`), imported from the module's path, or,
-for a module `--package` places, from the `.ts` file there, imported by a
-path relative to the test. A bytes value is a `Uint8Array`, an integer up to
-32 bits a `number` and an i64 or u64 a `bigint`; a function that refuses
-returns `null`, and an absent optional input is passed as `undefined`. A
-bytes result may come back as any typed-array view or an `ArrayBuffer`.
-`tests/fixtures/typescript/` holds the ports vector checks its TypeScript
-tests against:
-
-```sh
-./dist/vector spec run contracts/vector-core-hex.json --lang typescript --package vector=tests/fixtures/typescript/vector
-```
-
-```text
-SATISFIED: vector-core-hex (exit 0)
-  pass  R-HEX-LEN
-  pass  R-HEX-DIGITS
-  pass  R-SHA256
-```
-
-`spec run` writes the test to a temporary directory and runs it with `node`;
-set `VECTOR_NODE` to run it with another. JavaScript's numbers are binary64,
-so the test writes the contract's arithmetic out: `+`, `-` and `*` are exact
-in bigint and wrap to their operands' width, `%` truncates and is 0 on a zero
-divisor, and string lengths count UTF-8 bytes. A test Node cannot load prints
-no transcript, so its verdict is ERROR, with Node's messages.
-
-With `--harness node` the file also holds a `test()` from `node:test` for
-each clause, so `node --test` runs the same checks with the rest of your
-suite, and a failing clause fails with the detail the transcript prints. A
-property with no samples is skipped:
-
-```sh
-./dist/vector spec run contracts/rfc5869-hkdf-sha256.json --lang typescript --harness node --package nish=tests/fixtures/typescript/nish
-```
-
-```text
-SATISFIED: rfc5869-hkdf-sha256 (exit 0)
-  pass  R-EXTRACT
-  pass  R-SALT
-  pass  R-PRK-LEN
-  pass  R-L
-  pass  R-INFO-EMPTY
-  pass  R-OKM-LEN
-  pass  R-OKM-FIRST
-  pass  R-T
-```
-
-### Java
-
-A Java test is one `.java` file that needs the JDK alone, 11 or later. Its
-class, in the unnamed package, is the contract's id in UpperCamelCase with
-`Test` after it (`VectorCoreHexTest`), so save the file under that name. Each
-function is a public static method called by its Java name (`toHex`) on the
-class its module names: `vector/core/hex` is `vector.core.Hex`. A `java`
-override in `target.modules` names another class.
-
-Java has no unsigned types, so an integer is passed, and must come back, in
-the type that holds it:
-
-| Contract | Java |
-| --- | --- |
-| `u8[]` | `byte[]` |
-| `string` | `String` |
-| `i8`, `i16`, `i32`, `i64` | `byte`, `short`, `int`, `long` |
-| `u8`, `u16` | `int`, 0 to 255 or 65535 |
-| `u32` | `long`, 0 to 4294967295 |
-| `u64` | `long`, its 64 bits read unsigned (`Long.toUnsignedString`) |
-
-A result outside its unsigned range fails: a `u8` that comes back as -1 is not
-taken for 255. An absent optional input is `null`, and a function that may
-refuse returns an `Optional`, empty for the refusal. Arrays compare by content.
-`tests/fixtures/java/` holds the ports vector checks its Java tests against:
-
-```sh
-./dist/vector spec run contracts/vector-core-hex.json --lang java --package vector=tests/fixtures/java/vector
-```
-
-```text
-SATISFIED: vector-core-hex (exit 0)
-  pass  R-HEX-LEN
-  pass  R-HEX-DIGITS
-  pass  R-SHA256
-```
-
-`spec run` compiles the test with `javac` in a temporary directory, then runs
-it with `java`; set `VECTOR_JAVAC` and `VECTOR_JAVA` to use others.
-`--package vector=src/java` finds `vector/core/hex` at
-`src/java/core/Hex.java`, whose package is `vector.core`. For classes already
-compiled, leave `--package` out and put their directory or jar on `CLASSPATH`,
-which both commands read. The contract's `+`, `-` and `*` wrap, as Java's do. A
-check that throws fails with the exception, and a test that does not compile
-prints no transcript, so its verdict is ERROR, with javac's messages.
-
-With `--harness junit` the class also has one JUnit 5 `@Test` method for each
-clause, so your build runs the same checks when the file is under
-`src/test/java`, and a failing clause fails with the detail the transcript
-prints. A property with no samples is `@Disabled`. The file then needs the
-JUnit API to compile, so `spec run` finds it on `CLASSPATH`; in a clone of
-vector, `scripts/fetch-junit.sh` puts it at `.junit/junit.jar`:
-
-<!-- illustrative -->
-```sh
-CLASSPATH=.junit/junit.jar ./dist/vector spec run contracts/rfc5869-hkdf-sha256.json --lang java --harness junit --package nish=tests/fixtures/java/nish
 ```
 
 ## Run it
@@ -649,7 +450,7 @@ nish.
 An [iterated vector](spec-to-contract.md#an-iterated-vector) marked `slow`,
 such as RFC 7748's million X25519 calls, is too long to run on every test
 run. Without `--slow`, `spec emit` writes it skipped, with the reason `slow:
-pass --slow to run` (Rust's `#[ignore]` and node:test's `skip` carry the same
+pass --slow to run` (Rust's `#[ignore]` carries the same
 reason), and `spec run` lists it as skipped, never as passed. A requirement
 that only skipped vectors cover is skipped too, and `SATISFIED` is judged over
 what ran. Here `CHAIN-100000` hashes 100,000 times and is the only vector
@@ -758,7 +559,7 @@ rebuild the MAC input from the other functions catch it. A Poly1305 that
 makes one final carry pass instead of two passes all 325 ChaCha20-Poly1305
 vectors in Wycheproof; the contract's CARRY-POLY1305 vector, computed by a
 `command` source, drives the accumulator to a state where it differs
-(`tests/fixtures/python/carry/` is that bug in a Python port).
+(`tests/fixtures/rfc-broken/carry/` is that bug in a copy of the module).
 
 ## The smallest failing input
 
@@ -783,10 +584,9 @@ string's alphabet, digits first. The line under the sample is one of:
 - One failing sample costs at most 500 more inputs, each one evaluation of the
   property. The search uses no clock and no random numbers, so the same
   contract and code give the same input. A passing test runs nothing extra.
-- The search is in the emitted test, so pytest, `cargo test`, `go test` and
-  node print the same input without vector. A module that keeps state between
+- The search is in the emitted test, so `cargo test` prints the same input
+  without vector. A module that keeps state between
   calls sees the extra calls before the next clause runs.
-- A Java test does not shrink: it reports the failing sample alone.
 - Set `VECTOR_NO_SHRINK=1` to turn it off. `spec mutate` does.
 
 `--format json` gives the line as the clause's `"shrunk"`.

@@ -82,8 +82,49 @@ const shapePropRefused = (fn: string, clause: string): i32 => {
   return n
 }
 
+/** Each place a contract takes overrides: where its errors stand, the text it follows in BASE, and its key. */
+const shapeOverridePlaces = (): string[][] => [
+  ["contract.target.modules", `"module": "nish/hex"`, "modules"],
+  ["functions[0].names", `"name": "enc"`, "names"],
+  ["functions[0].params[0].names", `"name": "b", "type": "bytes"`, "names"],
+]
+
+/** An override object, and the errors it gives at `{at}`, joined by `|`: "" when it is accepted. */
+const shapeOverrideRows = (): string[][] => [
+  [`{"kotlin": "x"}`, ""],
+  [`{"zig": "x", "c": "y", "rust": "z"}`, ""],
+  [`{"python": "x"}`, "{at}.python: {was} python; {now}"],
+  [`{"go": "x"}`, "{at}.go: {was} go; {now}"],
+  [`{"java": "x"}`, "{at}.java: {was} java; {now}"],
+  [`{"typescript": "x"}`, "{at}.typescript: {was} typescript; {now}"],
+  [`{"go": 1}`, "{at}.go: {was} go; {now}"],
+  [`{"rust": "z", "go": "x", "java": "y"}`, "{at}.go: {was} go; {now}|{at}.java: {was} java; {now}"],
+  [`{"cobol": "x"}`, `{at}: unknown field "cobol"`],
+  [`{"cobol": 1}`, `{at}: unknown field "cobol"`],
+  [`{"Go": "x"}`, `{at}: unknown field "Go"`],
+  [`{"golang": "x"}`, `{at}: unknown field "golang"`],
+  [`{"nish": "x"}`, `{at}: unknown field "nish"`],
+  [`{"rust": 1}`, "{at}.rust: a string"],
+  [`{"rust": ""}`, "{at}.rust: a non-empty string"],
+  [`["go"]`, "{at}: an object"],
+]
+
+/** Checks each override object in each place a contract takes one. */
+const shapeOverrides = (t: Suite): void => {
+  for (const place of shapeOverridePlaces()) {
+    for (const row of shapeOverrideRows()) {
+      const got = shapeErrorsOf(place[1], `${place[1]}, "${place[2]}": ${row[0]}`)
+      const at = replaceAll(row[1], "{at}", place[0])
+      const was = replaceAll(at, "{was}", "vector no longer supports")
+      const want = replaceAll(was, "{now}", "it was removed (vector emits: nish, rust)")
+      t.eqStr(`${place[0]} ${row[0]}`, replaceAll(got.join("|"), "read: ", ""), want)
+    }
+  }
+}
+
 export const main = (): i32 => {
   const t = new Suite("spec/contract shape")
+  shapeOverrides(t)
   t.eqStr("the base contract is valid", shapeErrorsOf("", "").join("\n"), "")
 
   // Top level.
@@ -97,8 +138,8 @@ export const main = (): i32 => {
   shapeExpect(
     t,
     `"module": "nish/hex"}`,
-    `"module": "nish/hex", "modules": {"go": ""}}`,
-    "contract.target.modules.go: a non-empty string",
+    `"module": "nish/hex", "modules": {"zig": ""}}`,
+    "contract.target.modules.zig: a non-empty string",
   )
 
   // Requirements.

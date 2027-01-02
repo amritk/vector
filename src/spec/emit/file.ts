@@ -11,13 +11,9 @@ import { contractLoad } from "../contract/contract"
 import { Contract } from "../contract/types"
 import { sourceInstallRoot } from "../source/path"
 import { EmitOptions, emitProgram } from "./emit"
-import { emitGoProgram } from "./go"
-import { emitJavaProgram } from "./java"
 import { EmitPackages, emitPackageFlags, emitParsePackages, emitResolveModules } from "./packages"
-import { emitPyProgram } from "./python"
 import { emitRsProgram } from "./rust"
 import { EmitTarget, emitTargetExt, emitTargetFlags, emitTargetParse } from "./target"
-import { emitTsProgram } from "./typescript"
 
 /** A contract and the test emitted for it. */
 export class EmitFile {
@@ -91,17 +87,9 @@ export const emitContractFile = (
     return Err([usageError(unplaced)])
   }
   const program =
-    target.lang === "python"
-      ? emitPyProgram(c, checked.samples, opts, target.harness)
-      : target.lang === "rust"
-        ? emitRsProgram(c, checked.samples, opts, target.harness)
-        : target.lang === "go"
-          ? emitGoProgram(c, checked.samples, opts, target.harness)
-          : target.lang === "typescript"
-            ? emitTsProgram(c, checked.samples, opts, target.harness)
-            : target.lang === "java"
-              ? emitJavaProgram(c, checked.samples, opts, target.harness)
-              : emitProgram(c, checked.samples, opts)
+    target.lang === "rust"
+      ? emitRsProgram(c, checked.samples, opts, target.harness)
+      : emitProgram(c, checked.samples, opts)
   if (program.isErr()) {
     return Err(emitRefuseAll(path, program.error))
   }

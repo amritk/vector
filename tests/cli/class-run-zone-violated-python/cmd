@@ -1,1 +1,0 @@
-vector spec run tests/fixtures/class-args/contracts/class-zone.json --lang python --package fix=tests/fixtures/class-args/broken/python/fix

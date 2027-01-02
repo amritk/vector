@@ -441,9 +441,8 @@ vector and property passes it plain bytes (`crc32("123456789")`). The
 signatures gate checks it against the export's `(u8[], i32, i32)`, in that
 place. The Nish test copies the bytes between guard bytes, three on each
 side, and passes the offset 3 and their length, so an implementation
-that reads from 0 or past `len` fails. A Python, Rust, Go or TypeScript test
-passes the window as one view of the same guarded copy, and a Java test as the
-same three arguments
+that reads from 0 or past `len` fails. A Rust test
+passes the window as one view of the same guarded copy
 ([Shapes in each language](testing.md#shapes-in-each-language)).
 
 Extract refuses `/* window */` after any type but `u8[]`, twice on one
@@ -477,10 +476,10 @@ returns `i32`. The Nish test hands it a buffer of the capacity plus ten
 guard bytes, with `at` = 5, and fails a call whose `end` is outside
 `[at, at + capacity]` or that writes a byte outside `[at, end)`. A capacity
 that is not at most 2^20 on a sample, NaN included, fails that clause
-before anything is allocated. A Python, Rust, Go, TypeScript or Java test makes the
+before anything is allocated. A Rust test makes the
 same checks of a function that takes `(out, at)` and returns `end`
 ([Shapes in each language](testing.md#shapes-in-each-language)); `null` there
-is the language's own, not a negative `end`.
+is `None`, not a negative `end`.
 
 Extract refuses `/* out CAP */` with no capacity, after any type but
 `u8[]`, twice on one function or on a window, a capacity of more than 256 tokens (numbers, names and punctuation), one
@@ -513,8 +512,7 @@ which are which.
 The signatures gate checks the make, the constructor, the method or the
 function against the module. The Nish test builds each object, fails the
 clause when a make or the class result is `null`, and reads the result
-back. So do the Python, Rust, Go, TypeScript and Java tests, each in its
-language's idiom (see [Classes in each language](testing.md#classes-in-each-language)).
+back. So does the Rust test, in Rust's idiom (see [Classes in each language](testing.md#classes-in-each-language)).
 Only vectors may call such a function: a property is refused, and so is an
 iterated vector.
 
@@ -633,8 +631,8 @@ lives ([Test your own modules](testing.md#test-your-own-modules)).
   2^53; an `i64` builds those bits in `u64` and reads them back with `toI64`.
 - A word is a typed literal (`toU32(0) + 0x01020304`); a `u64` word past 32
   bits is its two halves, shifted and joined. A word-array result is
-  compared as its words in hex, so a failure prints both arrays. What the
-  other languages pass is in [Shapes in each
+  compared as its words in hex, so a failure prints both arrays. What
+  a Rust test passes is in [Shapes in each
   language](testing.md#shapes-in-each-language).
 - An f64 is its shortest round-tripping decimal, or, for `-0`, `NaN` and the
   infinities, its bits.
@@ -654,10 +652,17 @@ segment of RFC 3986 §3.3 limited to `[a-z][a-z0-9_]*(-[a-z0-9][a-z0-9_]*)*`:
 words joined by single `-`s, as in `nish/net/quic-packet`, with no `-` at
 either end. A language derives its own module name from the path, and
 [renames a `-`](testing.md#other-languages) where it cannot spell one; where its rule gives the wrong one,
-`target.modules` overrides it per language (`{"java": "org.example.Hkdf"}`).
+`target.modules` overrides it per language (`{"rust": "example::hkdf"}`).
 Likewise `names` on a function or a parameter overrides its name per language
 (`{"rust": "expand"}`). The language keys are those
-[`vocab.ts`][vocab] lists. The profile has no spelling for an override *yet*;
+[`vocab.ts`][vocab] lists. A contract with a key for a language vector removed
+(`python`, `go`, `java`, `typescript`) is refused (exit 1), so delete the key:
+
+```text
+contract.target.modules.go: vector no longer supports go; it was removed (vector emits: nish, rust)
+```
+
+The profile has no spelling for an override *yet*;
 the schema carries them.
 
 ## Properties

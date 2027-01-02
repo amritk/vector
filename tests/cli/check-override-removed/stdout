@@ -1,0 +1,11 @@
+── VECTOR RFC CONTRACT ─────────────────────────────────────────
+ tests/cli/check-override-removed/contract.json · not a contract the schema accepts
+ Status: INVALID
+
+ Gate failures
+  ✘ shape: contract.target.modules.go: vector no longer supports go; it was removed (vector emits: nish, rust)
+  ✘ shape: functions[0].names.python: vector no longer supports python; it was removed (vector emits: nish, rust)
+  ✘ shape: functions[0].params[0].names.java: vector no longer supports java; it was removed (vector emits: nish, rust)
+  ✘ shape: functions[0].params[0].names.typescript: vector no longer supports typescript; it was removed (vector emits: nish, rust)
+
+ ○ = checked by the contract, not yet run · ✓ pass · ✘ fail · · not run

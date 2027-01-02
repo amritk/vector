@@ -4,7 +4,7 @@
   "source": {
     "title": "vector/lang/names — naming a contract's functions in each language",
     "main": "vector-lang-names",
-    "sha256": "31478f6e1540a86b25a29fe852eade36314c6e0a174289ece00db0f0bfc38a5f"
+    "sha256": "f1b789acdf0fd0a2f24ad55ffbd7be1200098d8d0b195bd6e3d8f37a20d9fdca"
   },
   "sources": [
     {
@@ -26,19 +26,19 @@
       "id": "R-SNAKE",
       "section": "4.1",
       "level": "MUST",
-      "quote": "For rust, ruby, cpp, c and python, and for zig's parameters, langName MUST return the words in lowercase, joined by underscores."
+      "quote": "For rust, ruby, cpp and c, and for zig's parameters, langName MUST return the words in lowercase, joined by underscores."
     },
     {
       "id": "R-CAMEL",
       "section": "4.2",
       "level": "MUST",
-      "quote": "For java and typescript, and for zig's functions, langName MUST return the first word in lowercase and each later word with its first letter in capitals and the rest in lowercase."
+      "quote": "For zig's functions, langName MUST return the first word in lowercase and each later word with its first letter in capitals and the rest in lowercase."
     },
     {
       "id": "R-SHORT-CAPS",
       "section": "4.3",
       "level": "MUST",
-      "quote": "For kotlin and dart, langName MUST write names as java does, except that a later word of exactly two capitals MUST stay in capitals."
+      "quote": "For kotlin and dart, langName MUST write names as it writes zig's functions, except that a later word of exactly two capitals MUST stay in capitals."
     },
     {
       "id": "R-AS-WRITTEN",
@@ -53,14 +53,8 @@
       "quote": "For csharp, langName MUST name a parameter as kotlin does, and a function the same way but with its first word's first letter in capitals."
     },
     {
-      "id": "R-GO",
-      "section": "4.6",
-      "level": "MUST",
-      "quote": "For go, langName MUST write a function's first word with its first letter in capitals, so that it is exported, and a parameter's first word in lowercase; any other word that is an acronym or one of golint's initialisms MUST be written in capitals."
-    },
-    {
       "id": "R-UNKNOWN",
-      "section": "4.7",
+      "section": "4.6",
       "level": "MUST",
       "quote": "For a language vector does not know, langName and langModule MUST return the name and the module unchanged."
     },
@@ -68,7 +62,7 @@
       "id": "R-MODULE",
       "section": "5.1",
       "level": "MUST",
-      "quote": "langModule MUST write a contract's module path (segments joined by /) the way its language names a module: a crate path for rust and cpp, a constant path for ruby, a source file for zig, a header for c, a namespace for csharp and php, a package and class for java and kotlin, a dotted module for python, a module name for swift and a package library for dart."
+      "quote": "langModule MUST write a contract's module path (segments joined by /) the way its language names a module: a crate path for rust and cpp, a constant path for ruby, a source file for zig, a header for c, a namespace for csharp and php, a package and class for kotlin, a module name for swift and a package library for dart."
     },
     {
       "id": "R-QUALIFY",
@@ -137,13 +131,13 @@
       "title": "a run of capitals ends before the capital that starts the next word",
       "covers": ["R-WORDS", "R-SNAKE"],
       "source": {
-        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"rules\"][\"python\"][\"parseHTTPRequest\"][\"function\"])'"
+        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"rules\"][\"ruby\"][\"parseHTTPRequest\"][\"function\"])'"
       },
       "section": "7",
       "call": "langName",
       "args": [
         {
-          "str": "python"
+          "str": "ruby"
         },
         {
           "str": "parseHTTPRequest"
@@ -259,16 +253,16 @@
     {
       "kind": "vector",
       "id": "V6",
-      "title": "Java writes an acronym as a word",
+      "title": "Zig writes an acronym as a word",
       "covers": ["R-CAMEL"],
       "source": {
-        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"rules\"][\"java\"][\"parseHTTPRequest\"][\"function\"])'"
+        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"rules\"][\"zig\"][\"parseHTTPRequest\"][\"function\"])'"
       },
       "section": "7",
       "call": "langName",
       "args": [
         {
-          "str": "java"
+          "str": "zig"
         },
         {
           "str": "parseHTTPRequest"
@@ -284,22 +278,22 @@
     {
       "kind": "vector",
       "id": "V7",
-      "title": "TypeScript joins the words an underscore split",
+      "title": "a Zig function joins the words an underscore split",
       "covers": ["R-WORDS", "R-CAMEL"],
       "source": {
-        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"rules\"][\"typescript\"][\"x25519_publicKey\"][\"param\"])'"
+        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"rules\"][\"zig\"][\"x25519_publicKey\"][\"function\"])'"
       },
       "section": "7",
       "call": "langName",
       "args": [
         {
-          "str": "typescript"
+          "str": "zig"
         },
         {
           "str": "x25519_publicKey"
         },
         {
-          "bool": false
+          "bool": true
         }
       ],
       "expect": {
@@ -404,81 +398,6 @@
       ],
       "expect": {
         "str": "parseHttpRequest"
-      }
-    },
-    {
-      "kind": "vector",
-      "id": "V12",
-      "title": "Go exports a function and writes golint's ID initialism in capitals",
-      "covers": ["R-GO"],
-      "source": {
-        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"rules\"][\"go\"][\"userId\"][\"function\"])'"
-      },
-      "section": "7",
-      "call": "langName",
-      "args": [
-        {
-          "str": "go"
-        },
-        {
-          "str": "userId"
-        },
-        {
-          "bool": true
-        }
-      ],
-      "expect": {
-        "str": "UserID"
-      }
-    },
-    {
-      "kind": "vector",
-      "id": "V13",
-      "title": "a Go parameter is unexported, its first word in lowercase",
-      "covers": ["R-GO"],
-      "source": {
-        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"rules\"][\"go\"][\"utf8Decode\"][\"param\"])'"
-      },
-      "section": "7",
-      "call": "langName",
-      "args": [
-        {
-          "str": "go"
-        },
-        {
-          "str": "utf8Decode"
-        },
-        {
-          "bool": false
-        }
-      ],
-      "expect": {
-        "str": "utf8Decode"
-      }
-    },
-    {
-      "kind": "vector",
-      "id": "V14",
-      "title": "Go keeps an acronym in capitals",
-      "covers": ["R-GO"],
-      "source": {
-        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"rules\"][\"go\"][\"parseHTTPRequest\"][\"function\"])'"
-      },
-      "section": "7",
-      "call": "langName",
-      "args": [
-        {
-          "str": "go"
-        },
-        {
-          "str": "parseHTTPRequest"
-        },
-        {
-          "bool": true
-        }
-      ],
-      "expect": {
-        "str": "ParseHTTPRequest"
       }
     },
     {
@@ -600,16 +519,16 @@
     {
       "kind": "vector",
       "id": "V20",
-      "title": "a Java package and class",
+      "title": "a Kotlin package and class",
       "covers": ["R-MODULE"],
       "source": {
-        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"contracts\"][\"rfc5869-hkdf-sha256\"][\"java\"][\"module\"])'"
+        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"contracts\"][\"rfc5869-hkdf-sha256\"][\"kotlin\"][\"module\"])'"
       },
       "section": "7",
       "call": "langModule",
       "args": [
         {
-          "str": "java"
+          "str": "kotlin"
         },
         {
           "str": "nish/crypto/hkdf"
@@ -622,23 +541,23 @@
     {
       "kind": "vector",
       "id": "V21",
-      "title": "a Python dotted module",
+      "title": "a C++ namespace path",
       "covers": ["R-MODULE"],
       "source": {
-        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"contracts\"][\"rfc5869-hkdf-sha256\"][\"python\"][\"module\"])'"
+        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"contracts\"][\"rfc5869-hkdf-sha256\"][\"cpp\"][\"module\"])'"
       },
       "section": "7",
       "call": "langModule",
       "args": [
         {
-          "str": "python"
+          "str": "cpp"
         },
         {
           "str": "nish/crypto/hkdf"
         }
       ],
       "expect": {
-        "str": "nish.crypto.hkdf"
+        "str": "nish::crypto::hkdf"
       }
     },
     {
@@ -760,26 +679,26 @@
     {
       "kind": "vector",
       "id": "V27",
-      "title": "Go qualifies by the package's last segment",
+      "title": "Zig qualifies by the source file's name",
       "covers": ["R-QUALIFY"],
       "source": {
-        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"contracts\"][\"rfc5869-hkdf-sha256\"][\"go\"][\"functions\"][\"hkdfExtractSha256\"][\"qualified\"])'"
+        "command": "python3 -c 'import json; print(json.load(open(\"../tests/fixtures/languages/expected.json\"))[\"contracts\"][\"rfc5869-hkdf-sha256\"][\"zig\"][\"functions\"][\"hkdfExtractSha256\"][\"qualified\"])'"
       },
       "section": "7",
       "call": "langQualify",
       "args": [
         {
-          "str": "go"
+          "str": "zig"
         },
         {
-          "str": "nish/crypto/hkdf"
+          "str": "nish/crypto/hkdf.zig"
         },
         {
-          "str": "HkdfExtractSha256"
+          "str": "hkdfExtractSha256"
         }
       ],
       "expect": {
-        "str": "hkdf.HkdfExtractSha256"
+        "str": "hkdf.hkdfExtractSha256"
       }
     },
     {
@@ -848,7 +767,7 @@
                       "call": "langName",
                       "args": [
                         {
-                          "str": "java"
+                          "str": "zig"
                         },
                         {
                           "var": "n"
@@ -875,7 +794,7 @@
                       "call": "langName",
                       "args": [
                         {
-                          "str": "go"
+                          "str": "kotlin"
                         },
                         {
                           "var": "n"
@@ -972,7 +891,7 @@
               "call": "langName",
               "args": [
                 {
-                  "str": "python"
+                  "str": "rust"
                 },
                 {
                   "var": "n"
@@ -1024,7 +943,7 @@
               "call": "langName",
               "args": [
                 {
-                  "str": "python"
+                  "str": "rust"
                 },
                 {
                   "var": "n"
@@ -1170,80 +1089,9 @@
       "assert": {
         "let": [
           {
-            "name": "j",
-            "value": {
-              "call": "langName",
-              "args": [
-                {
-                  "str": "java"
-                },
-                {
-                  "var": "n"
-                },
-                {
-                  "bool": true
-                }
-              ]
-            }
-          },
-          {
             "name": "c",
             "value": {
               "op": "charAt",
-              "args": [
-                {
-                  "var": "j"
-                },
-                {
-                  "int": 0
-                }
-              ]
-            }
-          }
-        ],
-        "in": {
-          "op": "and",
-          "args": [
-            {
-              "op": "==",
-              "args": [
-                {
-                  "var": "c"
-                },
-                {
-                  "op": "lower",
-                  "args": [
-                    {
-                      "var": "c"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "op": "==",
-              "args": [
-                {
-                  "call": "langName",
-                  "args": [
-                    {
-                      "str": "typescript"
-                    },
-                    {
-                      "var": "n"
-                    },
-                    {
-                      "bool": false
-                    }
-                  ]
-                },
-                {
-                  "var": "j"
-                }
-              ]
-            },
-            {
-              "op": "==",
               "args": [
                 {
                   "call": "langName",
@@ -1260,7 +1108,23 @@
                   ]
                 },
                 {
-                  "var": "j"
+                  "int": 0
+                }
+              ]
+            }
+          }
+        ],
+        "in": {
+          "op": "==",
+          "args": [
+            {
+              "var": "c"
+            },
+            {
+              "op": "lower",
+              "args": [
+                {
+                  "var": "c"
                 }
               ]
             }
@@ -1470,72 +1334,6 @@
     },
     {
       "kind": "property",
-      "id": "P-GO-EXPORTED",
-      "title": "a Go function is exported",
-      "covers": ["R-GO"],
-      "forall": [
-        {
-          "name": "n",
-          "type": "string",
-          "minLen": 1,
-          "maxLen": 24,
-          "alphabet": ["alpha"]
-        }
-      ],
-      "assert": {
-        "let": [
-          {
-            "name": "g",
-            "value": {
-              "call": "langName",
-              "args": [
-                {
-                  "str": "go"
-                },
-                {
-                  "var": "n"
-                },
-                {
-                  "bool": true
-                }
-              ]
-            }
-          },
-          {
-            "name": "c",
-            "value": {
-              "op": "charAt",
-              "args": [
-                {
-                  "var": "g"
-                },
-                {
-                  "int": 0
-                }
-              ]
-            }
-          }
-        ],
-        "in": {
-          "op": "==",
-          "args": [
-            {
-              "var": "c"
-            },
-            {
-              "op": "upper",
-              "args": [
-                {
-                  "var": "c"
-                }
-              ]
-            }
-          ]
-        }
-      }
-    },
-    {
-      "kind": "property",
       "id": "P-UNKNOWN",
       "title": "an unknown language changes nothing",
       "covers": ["R-UNKNOWN"],
@@ -1700,7 +1498,7 @@
                 "call": "langQualify",
                 "args": [
                   {
-                    "str": "java"
+                    "str": "kotlin"
                   },
                   {
                     "var": "m"
@@ -1738,7 +1536,7 @@
                 "call": "langQualify",
                 "args": [
                   {
-                    "str": "python"
+                    "str": "csharp"
                   },
                   {
                     "var": "m"

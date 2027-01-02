@@ -7,8 +7,8 @@
 Every export the change adds to or changes in a contract's target module
 is one a contract targeting that module tests or lists out of scope
 (`spec/pr/exports`). Several contracts may be given: a module two of them
-target is judged on what they cover together. With `--lang`, the modules
-are Python, Rust, Go or TypeScript ones that `--package` places.
+target is judged on what they cover together. With `--lang rust`,
+the modules are ones that `--package` places.
 
 Generated from [src/cli/spec-exports.ts](https://github.com/amritk/vector/blob/main/src/cli/spec-exports.ts).
 
